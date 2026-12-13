@@ -1113,7 +1113,8 @@ const BAgent = (function () {
       ${html ? `<button class="ib" data-f="reload" title="Reload the page" aria-label="Reload the page"><svg viewBox="0 0 16 16"><path d="M13 8a5 5 0 1 1-1.5-3.6M13 2.5v3h-3"/></svg></button>` : ""}
       ${md || html ? `<button class="pill" data-f="raw" aria-pressed="${F.raw}">${F.raw ? "Preview" : "Source"}</button>` : ""}
       ${img ? "" : `<button class="ib" data-f="copy" title="Copy" aria-label="Copy"><svg viewBox="0 0 16 16"><rect x="5" y="5" width="8.5" height="8.5" rx="1.5"/><path d="M3 10.5V3.8A1.3 1.3 0 0 1 4.3 2.5H10"/></svg></button>`}
-      <button class="ib" data-f="dl" title="Download" aria-label="Download"><svg viewBox="0 0 16 16"><path d="M8 2v8m0 0-3-3m3 3 3-3M3 13h10"/></svg></button>`;
+      <button class="ib" data-f="dl" title="Download" aria-label="Download"><svg viewBox="0 0 16 16"><path d="M8 2v8m0 0-3-3m3 3 3-3M3 13h10"/></svg></button>
+      <button class="ib" data-f="close" title="Close" aria-label="Close the files">${I.x}</button>`;
     if (!quiet) $("#ag-fp-body").innerHTML = `<p class="dim fp-msg">Loading…</p>`;
     try {
       const b = await fetchBlob(fileUrl(path));
