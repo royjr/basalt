@@ -1887,7 +1887,7 @@ const BAgent = (function () {
     $("#ag-todos").innerHTML = `<button type="button" class="todo-head" aria-expanded="${!shut}" title="${shut ? "Show the list" : "Fold the list"}">
       <svg class="chev" viewBox="0 0 16 16"><path d="m4.5 6 3.5 3.5L11.5 6"/></svg><b>Tasks</b><span class="cnt">${todoStep(todos)}/${todos.length}</span>${open ? "" : `<span class="fin">✓ Done</span>`}
       <span class="cur">${shut && open && now ? esc(now.status === "in_progress" && now.activeForm ? now.activeForm : now.content) : ""}</span>
-      <span class="bar"><i style="width:${Math.round(100 * done / todos.length)}%"></i></span></button>${shut ? "" : todoList(todos)}`;
+      <span class="bar"><i style="width:${Math.round(100 * todoStep(todos) / todos.length)}%"></i></span></button>${shut ? "" : todoList(todos)}`;
     $("#ag-todos .todo-head").onclick = () => { localStorage.setItem("agent.todosShut", shut ? "0" : "1"); drawTodos(todos); };
   }
 
