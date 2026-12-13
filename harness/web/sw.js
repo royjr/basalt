@@ -11,3 +11,16 @@ self.addEventListener("notificationclick", e => {
     await self.clients.openWindow(url);
   })());
 });
+/* a push from the agent (harness/push.py): a chat finished, waits for an answer, or a routine ran. Shown unless that chat
+   is on screen in a window you are looking at (the agent skips those too; this covers the seconds between). */
+self.addEventListener("push", e => {
+  let d = {};
+  try { d = e.data ? e.data.json() : {}; } catch (_) { d = { title: "Basalt+ Agent", body: e.data ? e.data.text() : "" }; }
+  const url = new URL(d.url || "/agent", self.location.origin).href;
+  e.waitUntil((async () => {
+    const all = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+    if (all.some(c => c.visibilityState === "visible" && c.focused && c.url === url)) return;
+    await self.registration.showNotification(d.title || "Basalt+ Agent", {
+      body: d.body || "", tag: d.tag || undefined, renotify: !!d.tag, icon: "/agent/icon.png", badge: "/agent/icon.png", data: { url } });
+  })());
+});

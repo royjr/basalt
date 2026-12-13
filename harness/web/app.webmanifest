@@ -1,11 +1,24 @@
 {
   "name": "Basalt+ Agent",
   "short_name": "Agent",
-  "start_url": "./",
-  "scope": "./",
+  "start_url": "/agent",
+  "scope": "/agent",
   "display": "standalone",
   "background_color": "#090B0D",
   "theme_color": "#090B0D",
-  "icons": [{"src": "lib/mark.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any"},
-            {"src": "icon.png", "sizes": "512x512", "type": "image/png", "purpose": "any"}]
+  "icons": [
+    {
+      "src": "lib/mark.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "icon.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ],
+  "id": "/agent"
 }

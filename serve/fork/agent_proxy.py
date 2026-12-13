@@ -77,6 +77,10 @@ def route(h, path: str) -> bool:
             body = PAGE.read_bytes()
             # relative links from / on every agent page: the app moves between /agent and /agent/ID without reloading
             body = body.replace(b"<head>", b'<head><base href="/">', 1)
+            # installable on a phone's home screen (where iOS allows push notifications): the agent's own manifest
+            body = body.replace(b"</head>", b'<link rel="manifest" href="/agent/app.webmanifest">'
+                                b'<meta name="apple-mobile-web-app-capable" content="yes">'
+                                b'<meta name="apple-mobile-web-app-title" content="Agent"></head>', 1)
             h.send_response(200)
             h.send_header("Content-Type", "text/html; charset=utf-8")
             h.send_header("Cache-Control", "no-cache")

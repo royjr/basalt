@@ -533,6 +533,7 @@ const BAgent = (function () {
   }
   // ---------- opening a session ----------
   function open(id, push) {
+    setTimeout(viewingTick, 400);                       // this chat is on screen now: no pushes for it
     if (S.stream) S.stream.stop();
     Object.assign(S, { id, meta: {}, events: [], last: -1, since: 0, busy: false, live: {} });
     S.els = new Map(); S.cards = new Map(); S.draft = new Map(); S.reacts = {};
@@ -2332,11 +2333,11 @@ const BAgent = (function () {
     if (tab) setTab = tab;
     let data;
     try { data = setTab === "memory" ? await api("/agent/api/memory") : setTab === "rules" ? await api("/agent/api/permissions")
-      : setTab === "routines" ? await api("/agent/api/routines") : null; } catch (x) { return toast(x.message); }
-    const tabs = [["memory", "Memory"], ["routines", "Routines"], ["rules", "Permission rules"], ["phone", "Phone"]].map(([k, t]) =>
+      : setTab === "routines" ? await api("/agent/api/routines") : setTab === "notify" ? await pushState() : null; } catch (x) { return toast(x.message); }
+    const tabs = [["memory", "Memory"], ["routines", "Routines"], ["notify", "Notifications"], ["rules", "Permission rules"], ["phone", "Phone"]].map(([k, t]) =>
       `<button class="set-tab${k === setTab ? " on" : ""}" data-tab="${k}" role="tab" aria-selected="${k === setTab}">${t}</button>`).join("");
     dialog(`<div class="set-head"><h3>Settings</h3><button class="ib" data-close aria-label="Close"><svg viewBox="0 0 16 16"><path d="m4 4 8 8M12 4l-8 8"/></svg></button></div>
-      <div class="set-tabs" role="tablist">${tabs}</div><div class="set-body">${setTab === "memory" ? memoryHtml(data) : setTab === "rules" ? rulesHtml(data) : setTab === "routines" ? routinesHtml(data.routines) : phoneHtml()}</div>`);
+      <div class="set-tabs" role="tablist">${tabs}</div><div class="set-body">${setTab === "memory" ? memoryHtml(data) : setTab === "rules" ? rulesHtml(data) : setTab === "routines" ? routinesHtml(data.routines) : setTab === "notify" ? notifyHtml(data) : phoneHtml()}</div>`);
     if (setTab === "phone" && $("#ag-qr")) {
       const link = (info.addresses || [])[0];
       $("#ag-qr").innerHTML = typeof QR !== "undefined" ? QR.svg(link) : "";
@@ -2421,7 +2422,53 @@ const BAgent = (function () {
     };
     try { draw((await api("/agent/api/routines")).routines.find(r => r.id === id)); } catch (_) { el.remove(); }
   }
+  // ---- phone notifications: Web Push to this device (harness/push.py), even with the page closed ----
+  const iosTab = () => /iPhone|iPad|iPod/.test(navigator.userAgent) && !navigator.standalone && !matchMedia("(display-mode: standalone)").matches;
+  const deviceName = () => { const u = navigator.userAgent;
+    return /iPhone/.test(u) ? "iPhone" : /iPad/.test(u) ? "iPad" : /Android/.test(u) ? "Android phone" : /Mac/.test(u) ? "Mac" : /Windows/.test(u) ? "Windows PC" : "This device"; };
+  async function pushState() {
+    const srv = await api("/agent/api/push");
+    let mine = null;
+    try { const reg = await worker; const sub = reg && reg.pushManager ? await reg.pushManager.getSubscription() : null; mine = sub ? sub.endpoint : null; } catch (_) {}
+    return { ...srv, mine, can: !!(window.isSecureContext && "PushManager" in window && "Notification" in window), perm: "Notification" in window ? Notification.permission : "unsupported" };
+  }
+  function notifyHtml(d) {
+    const on = !!d.mine;
+    let state;
+    if (!d.key) state = `<p class="dim">Push is off on the agent's side: its Python has no <code>cryptography</code> package.</p>`;
+    else if (iosTab()) state = `<p>On an iPhone, notifications work only from the home-screen app. In Safari tap <b>Share</b>, then <b>Add to Home Screen</b>, open <b>Agent</b> from your home screen, and come back to this tab there.</p>`;
+    else if (!d.can) state = `<p class="dim">This browser can't receive push notifications${window.isSecureContext ? "" : " on a page that isn't https"}.</p>`;
+    else if (d.perm === "denied") state = `<p>Notifications are blocked for this site in the browser's settings; allow them there, then come back.</p>`;
+    else state = `<div class="nt-row"><span class="nt-dot ${on ? "on" : ""}"></span><span>${on ? "On for this device" : "Off for this device"}</span>
+      ${on ? `<button class="btn sm" data-nt="test">Send a test</button><button class="btn sm" data-nt="off">Turn off</button>` : `<button class="btn sm primary" data-nt="on">Turn on</button>`}</div>`;
+    const devs = (d.devices || []).map(x => `<div class="nt-dev"><span><b>${esc(x.name || "Device")}</b> <span class="dim">· ${esc(x.host)} · added ${esc(new Date(x.added * 1000).toLocaleDateString())}</span></span><button class="ib" data-nt-rm="${esc(x.id)}" title="Remove" aria-label="Remove">${I.x}</button></div>`).join("");
+    return `<p class="dim set-intro">A notification when a chat finishes, asks you something, or a routine runs, even with the page closed. None for the chat you have on screen. They go through your phone maker's push service, encrypted so it can't read them.</p>
+      ${state}${devs ? `<h4 class="nt-h">Devices</h4><div class="nt-devs">${devs}</div>` : ""}`;
+  }
+  async function pushClick(b) {
+    const reg = await worker;
+    try {
+      if (b.dataset.nt === "on") {
+        if (await Notification.requestPermission() !== "granted") return settingsDialog();
+        const { key } = await api("/agent/api/push");
+        const raw = Uint8Array.from(atob(key.replace(/-/g, "+").replace(/_/g, "/")), c => c.charCodeAt(0));
+        const sub = (await reg.pushManager.getSubscription()) || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: raw });
+        await api("/agent/api/push/subscribe", { subscription: sub.toJSON(), name: deviceName() });
+        toast("Notifications on for this device");
+      } else if (b.dataset.nt === "off") {
+        const sub = await reg.pushManager.getSubscription();
+        if (sub) { const d = await api("/agent/api/push"); const me = d.devices.find(x => sub.endpoint.includes(x.host)); await sub.unsubscribe(); if (me) await api("/agent/api/push/unsubscribe", { id: me.id }); }
+      } else if (b.dataset.nt === "test") {
+        const r = await api("/agent/api/push/test", {}); toast(r.sent ? "Sent: it should arrive in a few seconds" : "No devices to send to");
+        return;
+      } else if (b.dataset.ntRm) {
+        await api("/agent/api/push/unsubscribe", { id: b.dataset.ntRm });
+      }
+    } catch (x) { toast(x.message || String(x)); }
+    settingsDialog();
+  }
   async function settingsClick(e) {
+    const nb = e.target.closest("[data-nt],[data-nt-rm]"); if (nb) return pushClick(nb);
     if (e.target.matches("[data-rt-on]")) {
       try { await api("/agent/api/routines/save", { id: e.target.dataset.rtOn, enabled: e.target.checked }); settingsDialog(); } catch (x) { toast(x.message); }
       return;
@@ -2626,6 +2673,16 @@ Messages sent while it works join at its next step. Reloading the page, or openi
   // phones: the view is sized to the part of the screen really visible (the browser's visual viewport), kept current. When
   // the keyboard opens the view shrinks so the box sits just above it; when it closes the view grows back. iOS may leave
   // that visible part shifted after the keyboard goes (with the page's own scroll still 0): it is put back to the top.
+  // which chat is on screen, told to the agent every 20 seconds: it sends no phone notification for that one
+  let viewingId = null;
+  function viewingTick() {
+    const now = active && !document.hidden && S.id ? S.id : null;
+    if (viewingId && viewingId !== now) api(`/agent/api/sessions/${viewingId}/viewing`, { on: false }).catch(() => {});
+    if (now) api(`/agent/api/sessions/${now}/viewing`, { on: true }).catch(() => {});
+    viewingId = now;
+  }
+  setInterval(viewingTick, 20000);
+  document.addEventListener("visibilitychange", viewingTick);
   const vv = window.visualViewport;
   let fitT = 0;
   function fit() {

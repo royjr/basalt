@@ -245,6 +245,13 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(200, folders(q.get("path") or str(Path.home())))
         if path == "/api/permissions":
             return self._json(200, permissions._load())
+        if path == "/api/push":
+            from harness import push
+            try:
+                key = push.public_key()
+            except ImportError:
+                key = None                         # no cryptography in this Python: push is off
+            return self._json(200, {"key": key, "devices": push.devices()})
         if path == "/api/routines":
             from harness import routines
             return self._json(200, {"routines": routines.listing()})
@@ -279,6 +286,16 @@ class Handler(BaseHTTPRequestHandler):
             a = self._session(str(body.get("session") or ""))
             res = a.procs.kill(str(body.get("id") or ""))
             return self._json(200, {"ok": True, "text": res.content, "procs": running_procs(app.manager)})
+        if method == "POST" and path in ("/api/push/subscribe", "/api/push/unsubscribe", "/api/push/test"):
+            from harness import push
+            if path.endswith("subscribe") and not path.endswith("unsubscribe"):
+                push.subscribe(body.get("subscription") or {}, str(body.get("name") or ""))
+            elif path.endswith("unsubscribe"):
+                push.unsubscribe(str(body.get("id") or ""))
+            else:
+                n = push.notify("Basalt+ Agent", "Notifications work on this device.", "/agent", tag="test")
+                return self._json(200, {"sent": n, "devices": push.devices()})
+            return self._json(200, {"devices": push.devices()})
         if method == "POST" and path in ("/api/routines/save", "/api/routines/delete", "/api/routines/run"):
             from harness import routines
             if path.endswith("save"):
@@ -367,6 +384,10 @@ class Handler(BaseHTTPRequestHandler):
         if act == "answer":
             ok = a.answer(str(body["ask_id"]), body.get("answer") or {})
             return self._json(200 if ok else 404, {"ok": ok})
+        if act == "viewing":                      # the page has this chat on screen (or not): no pushes for it meanwhile
+            from harness import push
+            push.viewing(a.session.id, bool(body.get("on")))
+            return self._json(200, {"ok": True})
         if act == "seen":
             a.session.mark_seen(float(body.get("t") or 0))
             return self._json(200, {"ok": True})
@@ -746,6 +767,8 @@ def main(argv=None):
     app = App(a.basalt, a.port)
     from harness.routines import Scheduler
     app.scheduler = Scheduler(app)                # routines start their chats from here
+    from harness import push
+    app.manager.on_turn_end.append(push.turn_ended)  # phone notifications (harness/push.py)
     Handler.app = app
     srv = Server((a.host, a.port), Handler)
     print(f"Basalt+ Agent on http://{a.host}:{a.port}; open it at /agent on the Basalt server", flush=True)

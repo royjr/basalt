@@ -270,6 +270,11 @@ class Agent:
         root.asks[ask_id] = rec
         label = None if root is self else self.session.meta.get("title")
         logged = root.session.add("ask", id=ask_id, payload=payload, status="pending", subagent=label)
+        try:
+            from harness import push
+            push.asking(root.session, payload)        # the phone hears of it (harness/push.py)
+        except Exception:                             # a notification never stops the prompt
+            pass
         root.session.set(waiting=True)
         while not ev.wait(0.5):
             if self.cancel.is_set():

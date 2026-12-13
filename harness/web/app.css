@@ -1015,3 +1015,12 @@
 .ag .msg .rimg img { display: block; max-width: 100%; max-height: 420px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); cursor: zoom-in; object-fit: contain; }
 .ag .msg .rimg .cap { display: block; margin-top: 4px; font-size: 12.5px; color: var(--fg-3); }
 .ag .msg .rimg-miss { color: var(--fg-3); font-size: 13px; }
+
+/* Settings > Notifications */
+.ag .nt-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; }
+.ag .nt-row > span:nth-child(2) { flex: 1; min-width: 140px; }
+.ag .nt-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--fg-3); flex: none; }
+.ag .nt-dot.on { background: var(--ok); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ok) 25%, transparent); }
+.ag .nt-h { margin: 6px 0 0; font-size: 13px; font-weight: 600; color: var(--fg-2); }
+.ag .nt-devs { display: flex; flex-direction: column; gap: 4px; }
+.ag .nt-dev { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 6px 6px 12px; border: 1px solid var(--line-soft); border-radius: 8px; font-size: 13px; }
