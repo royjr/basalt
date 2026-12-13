@@ -12,6 +12,7 @@ import os
 import socket
 import sys
 import threading
+import time
 from pathlib import Path
 
 from harness.store import HOME
@@ -82,7 +83,7 @@ def main():
     threading.Thread(target=from_chrome, daemon=True).start()
     print("connected", flush=True)
     def serve(c):
-        buf, took = b"", False
+        buf, took, born = b"", False, time.monotonic()
         def take():                          # its first message: this agent takes over (a probe that only connects never does)
             old, state["client"] = state["client"], c
             if old is not None and old is not c:
@@ -94,7 +95,9 @@ def main():
             while True:
                 try:
                     chunk = c.recv(65536)
-                except socket.timeout:               # the limit is for sends: an agent idle a while is still here
+                except socket.timeout:               # the limit is for sends: an agent idle a while is still here,
+                    if not took and time.monotonic() - born > 60:
+                        break                                # but one that never says anything in a minute is let go
                     continue
                 if not chunk:
                     break

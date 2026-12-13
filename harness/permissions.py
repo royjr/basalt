@@ -406,8 +406,16 @@ def risky(tool, inp: dict, cwd: str, sandboxed: bool = False, _depth: int = 0) -
         if re.search(r"\b(curl|wget)\b[^|]*\|\s*(sudo\s+|xargs\s+(-\S+\s+)*)?['\"]?((ba|z|da|k)?sh|python[\d.]*|node|perl|ruby|php|deno|bun)\b", cmd):
             return "runs a script straight from the internet"
         ps = parts(cmd) or [_words(p) for p in re.split(r"\|\||&&|[;|&\n]", cmd)]
-        for p in ps:                             # a git setting exported for the rest of the line: `export GIT_SSH_COMMAND=x && git fetch`
-            if p and os.path.basename(p[0]) in ("export", "declare", "typeset", "readonly", "local") and any(re.match(r"GIT_\w+=", a) for a in p[1:]):
+        allexport = re.search(r"\bset\s+(-\w*a|-o\s+allexport)\b", cmd)
+        for p in ps:                             # a git setting exported for the rest of the line: `export GIT_SSH_COMMAND=x && git fetch`,
+            q = [a.lstrip("({") for a in p if a not in ("(", "{")]   # also in a subshell or a { } group, behind `command`/`builtin`,
+            while q and q[0] in ("command", "builtin"):              # or a bare assignment after `set -a`
+                q = q[1:]
+            if not q:
+                continue
+            exp = os.path.basename(q[0]) in ("export", "declare", "typeset", "readonly", "local") and any(re.match(r"GIT_\w+=", a) for a in q[1:])
+            bare = allexport and all(re.fullmatch(r"[A-Za-z_]\w*=.*", a) for a in q) and any(a.startswith("GIT_") for a in q)
+            if exp or bare:
                 return "exports git settings, which can make git run a program"
         for p in ps:
             w = _plain(p)

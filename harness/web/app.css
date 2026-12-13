@@ -140,7 +140,6 @@
 .ag .think[open] .chev { transform: rotate(90deg); }
 .ag .think[open] .ts { visibility: hidden; }
 .ag .think .st { width: 14px; height: 14px; border-radius: 50%; flex: none; display: grid; place-items: center; }
-.ag .think .st.run { border: 2px solid var(--raised); border-top-color: var(--accent); animation: spin .8s linear infinite; }
 .ag .think .st.ok { background: rgba(163, 184, 75, .16); color: var(--ok); }
 .ag .think .st svg { width: 10px; height: 10px; fill: none; stroke: currentColor; stroke-width: 2; }
 .ag .think .tb { white-space: pre-wrap; border-top: 1px solid var(--line); padding: 10px 14px; max-height: 420px; overflow-y: auto; line-height: 1.5; }
@@ -156,13 +155,12 @@
 .ag .tool .tm { font: 400 11.5px/1 var(--font-mono); color: var(--fg-3); flex: none; }
 .ag .tool .tic { width: 16px; height: 16px; color: var(--fg-3); }
 .ag .tool .st { width: 14px; height: 14px; border-radius: 50%; flex: none; display: grid; place-items: center; }
-.ag .tool .st.run { border: 2px solid var(--raised); border-top-color: var(--accent); animation: spin .8s linear infinite; }
 .ag .tool .st.ok { background: rgba(163, 184, 75, .16); color: var(--ok); }
 .ag .tool .st.err { background: rgba(217, 58, 91, .16); color: var(--err); }
 .ag .tool .st svg { width: 10px; height: 10px; stroke-width: 2.4; }
 .ag .tool .st.stop { background: var(--raised); color: var(--fg-3); }
 .ag .tool .st.wait { background: rgba(233, 195, 65, .16); color: var(--warn); }
-@keyframes spin { to { transform: rotate(360deg); } }
+
 .ag .tool > .tbody { border-top: 1px solid var(--line-soft); }
 .ag .tool pre.out { margin: 0; padding: 10px 12px; font: 12px/1.5 var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 360px; overflow-y: auto; color: var(--fg-2); background: var(--bg); }
 .ag .tool pre.out.err { color: #E58A9C; }
@@ -212,7 +210,6 @@
 .ag .proc code { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
 .ag .meta-line { margin: 2px auto 14px; font: 11px/1 var(--font-mono); color: var(--fg-3); opacity: .8; }
 .ag .working { margin: 10px auto; display: flex; gap: 10px; align-items: center; color: var(--fg-3); font-size: 13px; }
-.ag .working .spin { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--raised); border-top-color: var(--accent); animation: spin .8s linear infinite; }
 .ag .dock { flex: none; padding: 0 22px calc(14px + var(--safe-b)); position: relative; }
 .ag .dock > * { max-width: var(--measure); margin-left: auto; margin-right: auto; }
 .ag .todos { border: 1px solid var(--line); border-bottom: 0; border-radius: 10px 10px 0 0; background: var(--surface); padding: 0 0 4px; max-height: 30vh; overflow: auto; margin-bottom: -1px; }
@@ -599,7 +596,6 @@
   box-shadow: 0 0 0 2px var(--surface); z-index: 1; }
 .ag .tool > .th:hover > .st, .ag .think > summary:hover > .st { box-shadow: 0 0 0 2px var(--raised); }
 .ag .tool .st.ok, .ag .think .st.ok { display: none; }
-.ag .tool .st.run, .ag .think .st.run { border-width: 1.5px; box-shadow: none; background: var(--surface); }
 .ag .tool .st svg { width: 7px; height: 7px; stroke-width: 3; }
 .ag .tool .st.err { background: var(--err); color: var(--bg); }
 .ag .tool:has(> .th > .st.err) .tic { color: var(--err); }
@@ -622,9 +618,6 @@
 .ag .tool .tm .a { color: #4fc38a; }
 .ag .tool .tm .d { color: var(--err); }
 .ag .send.idle { background: var(--raised); color: var(--fg-3); }
-/* running: the spinner takes the icon's place, the size of it, rather than sitting on it */
-.ag .tool > .th > .st.run, .ag .think > summary > .st.run { left: 11px; width: 16px; height: 16px; margin-top: -8px; border-width: 2px; background: none; }
-.ag .tool > .th:has(> .st.run) > .tic, .ag .think > summary:has(> .st.run) > .tic { visibility: hidden; }
 /* steps folded into one line: the line opens them */
 .ag .folded { display: none !important; }
 .ag .stepsum > .th .ts { font-family: var(--font-sans, inherit); color: var(--fg-2); }
@@ -645,9 +638,6 @@
 .ag .ask .note:focus { outline: none; border-color: var(--basalt-500); }
 .ag .ask .btn.primary { background: var(--accent); color: #1A0C05; border-color: var(--accent); font-weight: 600; }
 .ag .ask .btn.primary:hover { filter: brightness(1.08); background: var(--accent); }
-/* running: no spinner, the step's own icon in the accent color until it's done */
-.ag .tool > .th > .st.run, .ag .think > summary > .st.run { display: none; }
-.ag .tool > .th:has(> .st.run) > .tic, .ag .think > summary:has(> .st.run) > .tic { visibility: visible; color: var(--accent); stroke: var(--accent); }
 /* copying: the button turns into a green check for a moment */
 .ag .copy { display: inline-flex; align-items: center; gap: 4px; }
 .ag .copy svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.8; }
@@ -681,7 +671,6 @@
 .ag .tool > .th:has(> .st.run) .ts, .ag .think > summary:has(> .st.run) .ts {
   animation: none; background: none; color: var(--fg-3); -webkit-text-fill-color: currentColor; }
 /* running: the icon stays grey, the sweeping title says it's under way */
-.ag .tool > .th:has(> .st.run) > .tic, .ag .think > summary:has(> .st.run) > .tic { color: var(--fg-3); stroke: var(--fg-3); }
 .ag .tool.stepsum > .th:hover .ts { color: var(--fg); }
 /* a failed step: no ✗ badge on its icon */
 .ag .tool > .th > .st.err, .ag .think > summary > .st.err { display: none; }
@@ -1112,7 +1101,7 @@
 .ag .md .yt-t { color: var(--fg); font-weight: 600; font-size: 14px; max-width: 90%; }
 .ag .md .yt-h { color: var(--fg-3); font-size: 12px; }
 /* the loader: the Basalt mark, its stones lighting in turn around the glowing ember */
-.ag .working .logo-spin { width: 20px; height: 20px; flex: none; overflow: visible; }
+.ag .working .logo-spin { flex: none; overflow: visible; }
 .ag .logo-spin .ls { fill: #3A4550; stroke: none; animation: ls-step 1.2s ease-in-out infinite; animation-delay: calc(var(--i) * .2s - 1.2s); }
 .ag .logo-spin .lc { fill: #F2662B; stroke: none; transform-box: fill-box; transform-origin: center; animation: ls-core 1.2s ease-in-out infinite; }
 @keyframes ls-step { 0%, 100% { fill: #2A323A; } 18% { fill: #8C99A6; } 45% { fill: #3A4550; } }
@@ -1146,3 +1135,5 @@
 /* a step's icon the size of the folded row's: drawn at 14px, centered in its 16px place */
 .ag .tool > .th > .tic { display: grid; place-items: center; flex: none; }
 .ag .tool:not(.stepsum) > .th > .tic svg { width: 14px; height: 14px; }
+/* the Thought lightbulb at the steps' icon size (14px, its 16px place kept) */
+.ag .think > summary > .tic { width: 14px; height: 14px; margin: 0 1px; }
