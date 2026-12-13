@@ -768,3 +768,7 @@
 .ag .queued .qd-steer:hover { background: var(--accent); filter: brightness(1.1); }
 .ag .queued .qd-r .ib.qd-steer { color: #1A0C05; background: var(--accent); width: 22px; height: 22px; }
 .ag .queued .qd-r .ib.qd-steer svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2.4; }
+/* steer: the send arrow on the same plain background as edit and cancel */
+.ag .queued .qd-r .ib.qd-steer { background: none; color: var(--accent); width: 26px; height: 26px; margin-left: 0; }
+.ag .queued .qd-r .ib.qd-steer:hover { background: var(--raised); filter: none; }
+.ag .queued .qd-pad { width: 26px; }
