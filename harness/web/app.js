@@ -1980,6 +1980,11 @@ const BAgent = (function () {
   $("#ag-more").onclick = e => menu(e.currentTarget, [
     [condense ? "Show every step" : "Condense steps", () => { condense = !condense; try { localStorage.setItem("agent.condense", condense ? "on" : "off"); } catch (_) {} fold(); }, "",
       condense ? "M3 4h10M3 8h10M3 12h10" : "M3 4.5h10M3 8h10M3 11.5h6"],
+    ["New title", async () => {
+      const t = $("#ag-title"), was = t.value; t.value = "Naming…";
+      try { const r = await api(`/agent/api/sessions/${S.id}/retitle`, {}); if (!r.ok) { t.value = was; toast("Couldn't make a title"); } else t.value = r.title; }
+      catch (x) { t.value = was; toast(x.message); }
+    }, "", "M3 12.5h3l7-7-3-3-7 7zM9 4.5l3 3M2 14.5h12"],
     ["Copy as Markdown", () => command("/export"), "", "M5.5 5.5V3.2c0-.4.3-.7.7-.7h6.6c.4 0 .7.3.7.7v6.6c0 .4-.3.7-.7.7h-2.3M3.2 5.5h6.6c.4 0 .7.3.7.7v6.6c0 .4-.3.7-.7.7H3.2c-.4 0-.7-.3-.7-.7V6.2c0-.4.3-.7.7-.7z"],
     ["Permission rules", () => permissionsDialog(), "", "M8 1.8 13 3.6v4c0 3.1-2.1 5.5-5 6.6-2.9-1.1-5-3.5-5-6.6v-4zM5.8 8l1.6 1.6L10.4 6.6"],
     ["New session in this folder", () => command("/clear"), "", "M2 4.2c0-.6.5-1 1-1h3.2l1.4 1.6H13c.6 0 1 .4 1 1v6.8c0 .6-.4 1-1 1H3c-.5 0-1-.4-1-1zM8 7.4v4M6 9.4h4"],

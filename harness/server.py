@@ -318,6 +318,9 @@ class Handler(BaseHTTPRequestHandler):
         if act == "answer":
             ok = a.answer(str(body["ask_id"]), body.get("answer") or {})
             return self._json(200 if ok else 404, {"ok": ok})
+        if act == "retitle":
+            t = regen_title(app.model, a.session)
+            return self._json(200, {"ok": bool(t), "title": t})
         if act == "settings":
             if "mode" in body:
                 a.set_mode(body["mode"])
@@ -603,6 +606,38 @@ def rename_session(model, session, said: list[str]):
         return
     if session.meta.get("title") == title and session.meta.get("auto_title") == title:
         session.set(title=t, auto_title=t)
+
+
+REGEN_PROMPT = ("You name chat sessions. Below is a conversation, in short. Reply with a title for it: 3 to 6 words, in "
+                "the conversation's language, sentence case, saying what it is mostly about. No quotes, no punctuation "
+                "at the end, nothing else.")
+
+
+def regen_title(model, session) -> str | None:
+    """A new title from the whole conversation, asked for: it replaces whatever the title is, a rename included."""
+    said = []
+    for e in session.events:
+        if e["kind"] == "user" and not e.get("subagent") and (e.get("text") or "").strip():
+            said.append("User: " + e["text"].strip()[:800])
+        elif e["kind"] == "assistant":
+            t = " ".join(b.get("text", "") for b in e.get("content", []) if b.get("type") == "text").strip()
+            if t:
+                said.append("Assistant: " + t[:400])
+    if not said:
+        return None
+    if len(said) > 16:                                   # the start says what it began as; the end, where it went
+        said = said[:8] + ["…"] + said[-8:]
+    try:
+        t = model.once(REGEN_PROMPT, "\n\n".join(said) + "\n\nIts title:", max_tokens=24)
+    except Exception:
+        return None
+    t = re.sub(r"<think>.*?</think>", "", t, flags=re.S)
+    t = re.sub(r"\s+", " ", t.strip().splitlines()[0] if t.strip() else "").strip(" \"'`*#.:")
+    t = re.sub(r"^(title|session)\s*:\s*", "", t, flags=re.I)
+    if not t or len(t) > 80:
+        return None
+    session.set(title=t, auto_title=t)
+    return t
 
 
 def _title(text: str) -> str:
