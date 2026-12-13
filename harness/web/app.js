@@ -29,10 +29,10 @@ const BAgent = (function () {
           <div class="ch-sub"><span id="ag-where"></span><span id="ag-state" class="state"></span></div>
         </div>
         <span class="grow"></span>
-        <div class="ctx" id="ag-ctx" title="Context used" role="button" tabindex="0" aria-haspopup="dialog"><svg class="ring" viewBox="0 0 20 20"><circle class="rt" cx="10" cy="10" r="7.5"/><circle class="rv" cx="10" cy="10" r="7.5" pathLength="100" stroke-dasharray="0 100"/></svg><span class="n"></span></div>
+        <div class="hb ctx" id="ag-ctx" title="Context used" role="button" tabindex="0" aria-haspopup="dialog"><svg class="brain" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3.4v9.4M8 3.4C7.4 2.4 5.6 2.1 4.7 3.1c-.9-.1-1.8.6-1.7 1.6-1 .4-1.4 1.6-.9 2.5-.8.7-.8 2 .1 2.7-.3 1 .5 2 1.5 2 .4 1 1.6 1.4 2.5.9.8.1 1.6-.2 1.8-.9M8 3.4c.6-1 2.4-1.3 3.3-.3.9-.1 1.8.6 1.7 1.6 1 .4 1.4 1.6.9 2.5.8.7.8 2-.1 2.7.3 1-.5 2-1.5 2-.4 1-1.6 1.4-2.5.9-.8.1-1.6-.2-1.8-.9M5.6 6.2c.8 0 1.4.5 1.6 1.2M10.4 6.2c-.8 0-1.4.5-1.6 1.2"/></svg><span class="n"></span></div>
         <button class="pill bg-pill" id="ag-bg-here" hidden aria-haspopup="dialog" title="This session's commands still running in the background"><span class="bg-dot"></span><b></b> running</button>
-        <button class="ib files-btn" id="ag-files-btn" hidden title="The files this session made" aria-label="Files"><svg viewBox="0 0 16 16"><path d="M4 1.8h5l3.5 3.5v8.9H4z M9 1.8v3.5h3.5"/></svg><b id="ag-files-n"></b></button>
-        <button class="ib" id="ag-more" aria-label="Session menu" title="Session menu"><svg viewBox="0 0 20 20"><circle cx="5" cy="10" r="1.3"/><circle cx="10" cy="10" r="1.3"/><circle cx="15" cy="10" r="1.3"/></svg></button>
+        <button class="hb files-btn" id="ag-files-btn" hidden title="The files this session made" aria-label="Files"><svg viewBox="0 0 16 16"><path d="M4 1.8h5l3.5 3.5v8.9H4z M9 1.8v3.5h3.5"/></svg><b id="ag-files-n"></b></button>
+        <button class="hb dots" id="ag-more" aria-label="Session menu" title="Session menu"><svg width="16" height="4" viewBox="0 0 16 4" aria-hidden="true"><circle cx="2" cy="2" r="1.5" fill="currentColor"/><circle cx="8" cy="2" r="1.5" fill="currentColor"/><circle cx="14" cy="2" r="1.5" fill="currentColor"/></svg></button>
       </div>
       <section class="empty" id="ag-welcome">
         <img src="/agent/lib/mark.svg" alt="" class="hero-mark">
@@ -438,8 +438,7 @@ const BAgent = (function () {
     const used = S.meta.context_used || 0, max = ctxMax(S.meta.model);
     const pct = max ? Math.min(100, used * 100 / max) : 0;
     $("#ag-ctx").hidden = !used;
-    $("#ag-ctx .rv").setAttribute("stroke-dasharray", `${Math.max(pct > 0 ? 2 : 0, Math.min(100, pct)).toFixed(1)} 100`);
-    $("#ag-ctx .n").textContent = max ? (pct < 1 ? "<1%" : `${Math.round(pct)}%`)          // the share; the size is in the tooltip
+    $("#ag-ctx .n").textContent = max ? (pct < 1 ? "" : `${Math.round(pct)}%`)          // the share; the size is in the tooltip
       : used >= 1000 ? `${Math.round(used / 1000)}k` : used;
     $("#ag-ctx").classList.toggle("hi", pct > 70);
     $("#ag-ctx").title = max ? `${num(used)} of ${num(max)} tokens of context (${pct.toFixed(0)}%); it is summarized near the limit` : `${num(used)} tokens of context`;
