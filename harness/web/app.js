@@ -2600,26 +2600,35 @@ Messages sent while it works join at its next step. Reloading the page, or openi
       api("/agent/api/info").then(x => { info = x; if (S.id) setMeta(S.meta); }, () => {});
     }, 30000);
     routeFromPath();
+    fit();
   }
   function stop() {               // the view hides: no streams while nobody looks; the agent keeps working
     active = false;
+    fit();
     lava.off();
     listStream?.stop(); listStream = null;
     S.stream?.stop(); S.stream = null;
     root.querySelector(".pop")?.remove();
     if ($("#ag-dlg").open) $("#ag-dlg").close();
   }
-  // a phone's browser scrolls the whole page to show the box when the keyboard opens, and does not always scroll it back:
-  // the view, sized to the screen, then leaves a strip of nothing under it. With the keyboard down, put the page back.
-  const kbdUp = () => window.visualViewport && visualViewport.height < innerHeight - 120;
-  let settleT = 0;
-  function settle() {
-    clearTimeout(settleT);
-    settleT = setTimeout(() => { if (active && !kbdUp() && (scrollY || document.documentElement.scrollTop)) scrollTo(0, 0); }, 120);
+  // phones: the view is sized to the part of the screen really visible (the browser's visual viewport), kept current. When
+  // the keyboard opens the view shrinks so the box sits just above it; when it closes the view grows back. iOS may leave
+  // that visible part shifted after the keyboard goes (with the page's own scroll still 0): it is put back to the top.
+  const vv = window.visualViewport;
+  let fitT = 0;
+  function fit() {
+    if (!vv) return;
+    const de = document.documentElement;
+    if (!active || innerWidth > 860) { de.style.removeProperty("--ag-vh"); return; }
+    de.style.setProperty("--ag-vh", Math.round(vv.height) + "px");
+    cancelAnimationFrame(fitT);
+    fitT = requestAnimationFrame(() => { if (vv.offsetTop > 0 || scrollY > 0) scrollTo(0, 0); });
   }
-  addEventListener("scroll", settle, { passive: true });
-  window.visualViewport?.addEventListener("resize", settle);
-  document.addEventListener("focusout", settle);
+  vv?.addEventListener("resize", fit);
+  vv?.addEventListener("scroll", fit);
+  addEventListener("scroll", fit, { passive: true });
+  addEventListener("resize", fit);
+  document.addEventListener("focusout", () => setTimeout(fit, 60));
   return { start, stop, route: () => { if (active) routeFromPath(); } };
   }
 

@@ -275,7 +275,7 @@
 .ag .toast { position: fixed; left: 50%; bottom: calc(24px + var(--safe-b)); transform: translateX(-50%); z-index: 100; background: var(--raised); border: 1px solid var(--line); border-radius: 10px; padding: 9px 16px; font-size: 14px; box-shadow: 0 10px 30px rgba(0,0,0,.5); }
 @media (max-width: 860px) {
   .ag { --head: 54px; }
-  #view-agent.ag { height: calc(100dvh - var(--ag-top, 60px)); }   /* the bar of a phone's browser comes and goes */
+  #view-agent.ag { height: calc(var(--ag-vh, 100dvh) - var(--ag-top, 60px)); }   /* --ag-vh: the screen really visible (app.js fit) */
   .ag .ib.menu { display: grid; }
   .ag .chat-head { padding-left: 52px !important; }
   .ag .side { position: fixed; z-index: 45; top: 0; bottom: 0; left: 0; width: min(86vw, 320px); transform: translateX(-100%);
