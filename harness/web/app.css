@@ -391,3 +391,21 @@
 .ag .wh b + span { display: block; font-size: 12px; color: var(--fg-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (max-width: 600px) { .ag .where { grid-template-columns: 1fr; } }
 .ag .empty h1 .plus { color: var(--accent); -webkit-text-fill-color: var(--accent); margin-left: 1px; }
+
+/* the pickers' own menus */
+.ag .pick select { position: absolute; opacity: 0; pointer-events: none; width: 1px; height: 1px; }
+.ag .pick .pv { white-space: nowrap; }
+.ag .pick:focus-visible { outline: 2px solid var(--accent-line); outline-offset: 1px; }
+.ag .pick[aria-expanded="true"] { border-color: var(--accent-line); color: var(--fg); }
+.ag .pk { min-width: 250px; padding: 6px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, .5); display: grid; gap: 1px; }
+.ag .pk-h { font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--fg-3); padding: 6px 10px 4px; }
+.ag .pk [role=option] { display: flex; align-items: center; gap: 12px; width: 100%; padding: 8px 10px; border-radius: 8px; text-align: left;
+  background: none; border: 0; color: var(--fg-2); }
+.ag .pk [role=option]:hover, .ag .pk [role=option]:focus-visible { background: var(--raised); color: var(--fg); outline: none; }
+.ag .pk .pk-t { flex: 1; min-width: 0; }
+.ag .pk .pk-t b { display: block; font-weight: 550; font-size: 13.5px; color: var(--fg); }
+.ag .pk .pk-t span { display: block; font-size: 12px; color: var(--fg-3); margin-top: 2px; }
+.ag .pk .pk-ok { width: 15px; height: 15px; flex: none; fill: none; stroke: var(--accent); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; visibility: hidden; }
+.ag .pk [aria-selected="true"] .pk-ok { visibility: visible; }
+.ag .pop.pk { position: fixed; }

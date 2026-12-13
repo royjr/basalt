@@ -49,19 +49,19 @@ const BAgent = (function () {
           <div class="c-row">
             <button type="button" class="ib" id="ag-attach" title="Attach an image" aria-label="Attach an image"><svg viewBox="0 0 20 20"><path d="M13.5 6.5 7.8 12.2a1.6 1.6 0 0 0 2.3 2.3l6-6a3.2 3.2 0 0 0-4.5-4.5l-6 6a4.8 4.8 0 0 0 6.8 6.8l5-5"/></svg></button>
             <input type="file" id="ag-file" accept="image/*" multiple hidden>
-            <label class="pick" id="ag-mode-pick" title="Permissions: what the agent may do without asking (Shift+Tab cycles)">
+            <div class="pick" id="ag-mode-pick" title="Permissions: what the agent may do without asking (Shift+Tab cycles)">
               <svg viewBox="0 0 16 16"><path d="M8 1.8 13 3.6v4c0 3.2-2.2 5.6-5 6.6-2.8-1-5-3.4-5-6.6v-4z"/></svg>
               <select id="ag-mode" aria-label="Permissions">
                 <option value="default">Ask first</option><option value="acceptEdits">Accept edits</option><option value="auto">Auto</option><option value="plan">Plan</option>
               </select>
-            </label>
-            <label class="pick" id="ag-effort-pick" title="Thinking: how much the model reasons before it answers">
+            </div>
+            <div class="pick" id="ag-effort-pick" title="Thinking: how much the model reasons before it answers">
               <svg viewBox="0 0 16 16"><path d="M6 12.5h4M6.5 14.5h3M8 1.8a4.4 4.4 0 0 0-2.6 8c.4.3.6.8.6 1.2v.5h4V11c0-.4.2-.9.6-1.2A4.4 4.4 0 0 0 8 1.8z"/></svg>
               <select id="ag-effort" aria-label="Thinking">
                 <option value="">Auto</option><option value="none">Off</option><option value="low">Low</option>
                 <option value="medium">Medium</option><option value="high">High</option><option value="max">Max</option>
               </select>
-            </label>
+            </div>
             <span class="grow"></span>
             <button type="submit" class="send" id="ag-send" aria-label="Send"><svg viewBox="0 0 20 20"><path d="M10 16V4m0 0-5 5m5-5 5 5"/></svg></button>
             <button type="button" class="send stop" id="ag-stop" aria-label="Stop" hidden><svg viewBox="0 0 20 20"><rect x="5.5" y="5.5" width="9" height="9" rx="1.5"/></svg></button>
@@ -1127,6 +1127,62 @@ const BAgent = (function () {
   }
   $("#ag-ctx").onclick = e => { const p = root.querySelector(".ctxp"); if (p) p.remove(); else contextPanel(e.currentTarget); };
   $("#ag-ctx").onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.currentTarget.click(); } };
+
+  // ---------- the composer's pickers: a menu of our own over each <select>, which keeps the value ----------
+  const PICK_INFO = {
+    "ag-mode": { title: "Permissions", d: { default: "Asks before edits and commands", acceptEdits: "Edits run; commands still ask",
+      auto: "Everything runs without asking", plan: "Reads only, then proposes a plan" } },
+    "ag-effort": { title: "Thinking", d: { "": "The model decides", none: "Answers straight away; fastest", low: "A quick think first",
+      medium: "Thinks it through", high: "Thinks hard", max: "Thinks longest; slowest" } },
+  };
+  const nativeValue = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value");
+  function picker(sel) {
+    const box = sel.closest(".pick"), info = PICK_INFO[sel.id];
+    const shown = document.createElement("span");
+    shown.className = "pv"; box.insertBefore(shown, sel);
+    box.tabIndex = 0; box.setAttribute("role", "button"); box.setAttribute("aria-haspopup", "listbox");
+    box.setAttribute("aria-label", info.title);
+    sel.tabIndex = -1; sel.setAttribute("aria-hidden", "true");
+    const paint = () => { shown.textContent = sel.selectedOptions[0]?.text || ""; };
+    Object.defineProperty(sel, "value", { get() { return nativeValue.get.call(this); }, set(v) { nativeValue.set.call(this, v); paint(); } });
+    paint();
+    const choose = v => { if (v !== sel.value) { sel.value = v; sel.dispatchEvent(new Event("change", { bubbles: true })); } };
+    const openMenu = () => {
+      if (root.querySelector(".pop.pk")) { root.querySelector(".pop.pk").remove(); return; }
+      document.querySelector(".pop")?.remove();
+      const m = document.createElement("div");
+      m.className = "pop pk"; m.setAttribute("role", "listbox"); m.setAttribute("aria-label", info.title);
+      m.innerHTML = `<div class="pk-h">${esc(info.title)}</div>` + [...sel.options].map((o, i) =>
+        `<button role="option" data-v="${esc(o.value)}" aria-selected="${o.value === sel.value}" data-i="${i}">
+          <span class="pk-t"><b>${esc(o.text)}</b><span>${esc(info.d[o.value] || "")}</span></span>
+          <svg class="pk-ok" viewBox="0 0 16 16"><path d="m3.5 8.5 3 3 6-7"/></svg></button>`).join("");
+      root.append(m);
+      const r = box.getBoundingClientRect(), up = r.top > innerHeight / 2;
+      m.style.left = `${Math.max(8, Math.min(r.left, innerWidth - m.offsetWidth - 8))}px`;
+      if (up) m.style.bottom = `${innerHeight - r.top + 6}px`; else m.style.top = `${r.bottom + 6}px`;
+      box.setAttribute("aria-expanded", "true");
+      const items = [...m.querySelectorAll("[role=option]")];
+      (items.find(b => b.getAttribute("aria-selected") === "true") || items[0]).focus();
+      const close = refocus => { m.remove(); box.setAttribute("aria-expanded", "false"); document.removeEventListener("click", off, true); if (refocus) box.focus(); };
+      const off = e => { if (!m.contains(e.target) && !box.contains(e.target)) close(); };
+      setTimeout(() => document.addEventListener("click", off, true), 0);
+      m.onclick = e => { const b = e.target.closest("[role=option]"); if (b) { choose(b.dataset.v); close(true); } };
+      m.onkeydown = e => {
+        const i = items.indexOf(document.activeElement);
+        if (e.key === "ArrowDown") { e.preventDefault(); items[(i + 1) % items.length].focus(); }
+        else if (e.key === "ArrowUp") { e.preventDefault(); items[(i - 1 + items.length) % items.length].focus(); }
+        else if (e.key === "Home") { e.preventDefault(); items[0].focus(); }
+        else if (e.key === "End") { e.preventDefault(); items[items.length - 1].focus(); }
+        else if (e.key === "Escape" || e.key === "Tab") { e.preventDefault(); close(true); }
+      };
+    };
+    box.addEventListener("click", e => { if (!e.target.closest(".pop")) openMenu(); });
+    box.addEventListener("keydown", e => {
+      if (e.target !== box) return;
+      if (e.key === "Enter" || e.key === " " || e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); openMenu(); }
+    });
+  }
+  picker($("#ag-mode")); picker($("#ag-effort"));
 
   // ---------- menus and dialogs ----------
   function menu(anchor, items) {
