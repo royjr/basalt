@@ -1268,4 +1268,4 @@
 .ag .sfx-set svg { width: 10px; height: 10px; fill: currentColor; stroke: none; }
 .ag .sfx-set.playing { border-color: var(--accent); color: var(--accent); }
 /* a reply right after another, with no message of yours between (a reaction or a finished task set it going): apart */
-.ag .log > .turn + .turn { margin-top: 26px; }
+.ag .log > .turn:has(> .meta-line) + .turn { margin-top: 26px; }   /* after a finished reply (its time line), not between a reply's steps */
