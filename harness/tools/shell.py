@@ -246,7 +246,13 @@ class Procs:
             new_cwd = open(item["cwd_file"]).read().strip()
             os.unlink(item["cwd_file"])
             if item["keep_cwd"] and new_cwd and not item["sandbox"] and os.path.isdir(new_cwd) and new_cwd != self.agent.cwd:
-                self.agent.set_cwd(new_cwd)
+                # within the folder the session started in, a `cd` carries over; leaving it goes through Cd, which asks
+                root = os.path.realpath(self.agent.session.meta.get("root") or self.agent.cwd)
+                if os.path.commonpath([os.path.realpath(new_cwd), root]) == root:
+                    self.agent.set_cwd(new_cwd)
+                else:
+                    self.agent.session.add("note", to_model=True, text=f"the command's cd to {new_cwd} was not kept: it is "
+                                           f"outside {root}, where this session works; use the Cd tool to move there (it asks the user)")
         except OSError:
             pass
 

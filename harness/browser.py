@@ -208,24 +208,36 @@ class Browser:
              f"--user-data-dir={self.profile}", "--no-first-run", "--no-default-browser-check", "--disable-gpu",
              "--disable-extensions", "--disable-background-networking", "--disable-sync", "--mute-audio",
              "--window-size=1280,900", "about:blank"],
-            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True, start_new_session=True)
-        port = None
-        t0 = time.time()
-        while time.time() - t0 < 20:
-            line = self.proc.stderr.readline()
-            if not line and self.proc.poll() is not None:
-                break
-            m = re.search(r"DevTools listening on ws://127\.0\.0\.1:(\d+)/", line)
-            if m:
-                port = int(m.group(1))
-                break
-        if not port:
+            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, start_new_session=True)
+        try:
+            self._connect()
+        except Exception as e:                      # nothing left running, nor its profile, when it can't start
             self.close()
+            raise e if isinstance(e, BrowserError) else BrowserError(f"Chrome did not start ({type(e).__name__}: {e})")
+
+    def _connect(self):
+        import select
+        port, buf, t0 = None, "", time.time()
+        fd = self.proc.stderr.fileno()
+        while time.time() - t0 < 20 and not port:    # a deadline even when Chrome says nothing at all
+            if not select.select([fd], [], [], 0.5)[0]:
+                if self.proc.poll() is not None:
+                    break
+                continue
+            chunk = os.read(fd, 65536).decode("utf-8", "replace")
+            if not chunk:
+                break
+            buf += chunk
+            m = re.search(r"DevTools listening on ws://127\.0\.0\.1:(\d+)/", buf)
+            port = int(m.group(1)) if m else None
+        if not port:
             raise BrowserError("Chrome did not start")
         threading.Thread(target=self._drain, daemon=True).start()
         self.port = port
         pages = json.loads(urllib.request.urlopen(f"http://127.0.0.1:{port}/json/list", timeout=10).read())
-        page = next(p for p in pages if p.get("type") == "page")
+        page = next((p for p in pages if p.get("type") == "page"), None)
+        if page is None:
+            raise BrowserError("Chrome started without a page")
         self.ws = _WS(page["webSocketDebuggerUrl"])
         self.lock = threading.Lock()
         self.n = 0

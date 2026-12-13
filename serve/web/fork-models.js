@@ -250,6 +250,7 @@ const FMModels = (function () {
     if (hubView.repo) drawFiles(hubView.repo);
   }
   async function checkUpdates() {   // each origin repo once: is a newer upload there?
+    if (!data?.models) return;      // the first load failed: nothing to check yet
     const repos = [...new Set(data.models.filter(m => m.origin).map(m => m.origin.repo))];
     for (const repo of repos) {
       try {

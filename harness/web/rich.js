@@ -37,6 +37,7 @@ window.BRich = (() => {
     return {
       text: out,
       restore: html => found.length ? html.replace(/(\d+)/g, (m, n) => {
+        if (!found[+n]) return m;                 // the same marks typed in the text itself: left as they were
         const [tex, display] = found[+n];
         return `<span class="math${display ? " display" : ""}" data-tex="${esc(tex.trim())}">${esc(tex)}</span>`;
       }) : html,

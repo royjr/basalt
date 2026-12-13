@@ -758,13 +758,16 @@ const BAgent = (function () {
     const m = info.models.find(x => x.status?.value === "loaded") || info.models.find(x => x.id === model) || {};
     return m.context_length || (m.meta && m.meta.n_ctx) || 0;
   }
+  function sendState() {         // the send button, from the box alone: what typing changes
+    const empty = !$("#ag-input").value.trim() && !atts.length;
+    $("#ag-send").hidden = S.busy && empty;
+    $("#ag-send").classList.toggle("idle", empty);          // orange once there is something to send
+  }
   function drawBusy() {
     regroup();
     if (!S.busy) $("#ag-log").querySelectorAll(".tool .st.run").forEach(st => setStatus(st.closest(".tool"), "stop"));  // cut off
     $("#ag-stop").hidden = !S.busy;
-    const empty = !$("#ag-input").value.trim() && !atts.length;
-    $("#ag-send").hidden = S.busy && empty;
-    $("#ag-send").classList.toggle("idle", empty);          // orange once there is something to send
+    sendState();
     let w = $("#ag-log .working");
     // not while a tool card already spins for the work under way
     const show = S.busy && !S.draft.size && !S.meta.waiting && !(S.meta.state === "tools" && $("#ag-log .tool .st.run"));
@@ -781,7 +784,8 @@ const BAgent = (function () {
   let condense = (() => { try { return localStorage.getItem("agent.condense") !== "off"; } catch (_) { return true; } })();
   const foldOpen = new WeakSet();               // runs opened by a click, known by their first step
   let foldQ = 0;
-  function regroup() { if (!foldQ) foldQ = requestAnimationFrame(() => { foldQ = 0; fold(); }); }
+  // what fold() itself changes (classes, the groups' buttons) is not news to fold again: dropped as it finishes
+  function regroup() { if (!foldQ) foldQ = requestAnimationFrame(() => { foldQ = 0; fold(); foldWatch?.takeRecords(); }); }
   const isStep = el => el.matches(".think, .tool, .procc") && !el.classList.contains("stepsum") && !el.classList.contains("perm");
   function stepRuns() {
     const runs = []; let run = [];
@@ -872,7 +876,13 @@ const BAgent = (function () {
     log.querySelectorAll(":scope .stepsum").forEach(x => { if (!x._seen) { (x._run || []).forEach(el => el.classList.remove("folded")); x.remove(); } });
     if (!condense) log.querySelectorAll(".folded").forEach(el => el.classList.remove("folded"));
   }
-  new MutationObserver(ms => { if (ms.some(m => !(m.target.closest?.(".stepsum")))) regroup(); }).observe($("#ag-log"), { childList: true, subtree: true, attributes: true, attributeFilter: ["class", "hidden"] });
+  // folding reads only the log's rows (and a turn's): which there are, and their class and hidden; what streams inside
+  // a row (its words, a tool's output, a spinner) changes none of that, and is most of what changes
+  const rowLevel = el => el && (el.id === "ag-log" || el.classList?.contains("turn"));
+  const foldWatch = new MutationObserver(ms => {
+    if (ms.some(m => m.type === "childList" ? rowLevel(m.target) : rowLevel(m.target.parentElement) && !m.target.classList.contains("stepsum"))) regroup();
+  });
+  foldWatch.observe($("#ag-log"), { childList: true, subtree: true, attributes: true, attributeFilter: ["class", "hidden"] });
   function addEvent(e) {
     if (e.seq <= S.last && S.events.some(x => x.seq === e.seq)) return;
     S.last = Math.max(S.last, e.seq);
@@ -898,7 +908,7 @@ const BAgent = (function () {
   const REACTS = ["👍", "👎", "❤️", "😂", "🤔", "🎉", "👀", "🙏"];
   const reactHtml = seq => {
     const r = (S.reacts || {})[seq];
-    return r ? `<button class="react-chip" data-react-pick="${seq}" title="Your reaction: click to change or remove">${r}</button>`
+    return r ? `<button class="react-chip" data-react-pick="${seq}" title="Your reaction: click to change or remove">${esc(r)}</button>`
       : `<button class="ib react-add" data-react-pick="${seq}" title="React" aria-label="React"><svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="6"/><path d="M5.6 9.6c.6.9 1.4 1.3 2.4 1.3s1.8-.4 2.4-1.3"/><circle cx="6" cy="6.6" r=".5" fill="currentColor"/><circle cx="10" cy="6.6" r=".5" fill="currentColor"/></svg></button>`;
   };
   function reactPicker(btn) {
@@ -940,7 +950,7 @@ const BAgent = (function () {
         // in a subagent's session, what the agent that started it sent: its brief (the first message, in older logs)
         if (e.brief || (S.meta.parent && !S.events.some(x => x.kind === "user" && x.seq < e.seq)))
           return frag(`<div class="brief"><div class="bh">${I.agent}<b>Brief from ${esc(parentTitle())}</b></div><div class="md">${mdRender(e.text || "")}</div></div>`);
-        const imgs = (e.images || []).map(im => `<img src="data:${esc(im.media_type)};base64,${im.data}" alt="">`).join("");
+        const imgs = (e.images || []).map(im => `<img src="data:${esc(im.media_type)};base64,${esc(im.data)}" alt="">`).join("");
         const acts = S.meta.parent ? "" : `<button class="ib" data-ma="retry" title="Retry: send it again" aria-label="Retry"><svg viewBox="0 0 16 16"><path d="M3 8a5 5 0 1 0 1.5-3.6M3 2.5v3h3"/></svg></button><button class="ib" data-ma="branch" title="Branch: a new chat from here, to take it another way (this one stays)" aria-label="Branch from here"><svg viewBox="0 0 16 16"><circle cx="4.5" cy="3.5" r="1.5"/><circle cx="4.5" cy="12.5" r="1.5"/><circle cx="11.5" cy="5.5" r="1.5"/><path d="M4.5 5v6M11.5 7c0 2.5-2 3-5 4"/></svg></button>`;
         return frag(`<div class="msg user" data-seq="${e.seq}"><div class="bubble">${imgs}${quoted(e.text)}</div><div class="mact">${e.t ? `<time datetime="${new Date(e.t * 1000).toISOString()}" title="${esc(fullTime(e.t))}">${esc(when(e.t))}</time>` : ""}${acts}
           <button class="ib" data-ma="copy" title="Copy" aria-label="Copy"><svg viewBox="0 0 16 16"><rect x="5" y="5" width="8.5" height="8.5" rx="1.5"/><path d="M3 10.5V3.8A1.3 1.3 0 0 1 4.3 2.5H10"/></svg></button></div></div>`);
@@ -1225,7 +1235,7 @@ const BAgent = (function () {
     if (d.diff) html = diffHtml(d.diff);
     else if (name === "TodoWrite") html = todoList(d.todos || c._input.todos);   // an {advance} call: the list it made
     else if (name === "Agent" && !e.is_error) html = `<div class="sub md">${mdRender(text.replace(/\n\n\[subagent [\w-]+;[^\]]*\]$/, ""))}</div>`;
-    else if (Array.isArray(e.content) && e.content.some(b => b.type === "image")) html = `<div class="img">${e.content.filter(b => b.type === "image").map(b => `<img src="data:${esc(b.source.media_type)};base64,${b.source.data}" alt="">`).join("")}</div>`;
+    else if (Array.isArray(e.content) && e.content.some(b => b.type === "image")) html = `<div class="img">${e.content.filter(b => b.type === "image").map(b => `<img src="data:${esc(b.source.media_type)};base64,${esc(b.source.data)}" alt="">`).join("")}</div>`;
     else if (name === "AskUserQuestion" && d.answers) html = `<div class="qa">${(c._input.questions || []).map((q, i) => {
         const a = d.answers[String(i)], shown = Array.isArray(a) ? a.join(", ") : a;
         return `<div class="q">${esc(q.question)}</div><div class="result">→ ${esc(shown || "no answer")}</div>`; }).join("")}</div>`;
@@ -1892,7 +1902,7 @@ const BAgent = (function () {
     getSelection().removeAllRanges();
     input.focus(); input.setSelectionRange(input.value.length, input.value.length);
   });
-  function grow() { input.style.height = "auto"; input.style.height = Math.min(input.scrollHeight, innerHeight * .4) + "px"; drawBusy(); slashMenu(); }
+  function grow() { input.style.height = "auto"; input.style.height = Math.min(input.scrollHeight, innerHeight * .4) + "px"; sendState(); slashMenu(); }
   input.addEventListener("input", grow);
   input.addEventListener("keydown", e => {
     const menu = $("#ag-slash");
@@ -1959,7 +1969,9 @@ const BAgent = (function () {
         const el = btwEl({ id, question: arg }, true);
         (document.querySelector("#ag-draft") ? $("#ag-log").insertBefore(el, document.querySelector("#ag-draft")) : $("#ag-log").append(el));
         stick = true; scrollEnd(true);
-        await api(`/agent/api/sessions/${S.id}/btw`, { text: arg, id }); return true;
+        try { await api(`/agent/api/sessions/${S.id}/btw`, { text: arg, id }); }
+        catch (x) { const a = el.querySelector?.(".btw-a") || document.querySelector(`#ag-log .btw[data-btw="${CSS.escape(id)}"] .btw-a`); if (a) { a.classList.add("err"); a.textContent = `Couldn't ask: ${x.message}`; } }
+        return true;
       }
       case "/compact": await api(`/agent/api/sessions/${S.id}/compact`, { focus: arg }); toast("Summarizing…"); return true;
       case "/clear": newSession({ cwd: S.meta.sandbox ? "" : S.meta.cwd, sandbox: S.meta.sandbox, mode: S.meta.mode }); return true;
@@ -2047,7 +2059,7 @@ const BAgent = (function () {
     if (!S.id) {                                 // the start page: the session starts with this message
       const goal = text.match(/^\/goal\s+([\s\S]+)/);
       if (text.startsWith("/") && !goal) { toast("Commands work in a session: send a message first"); return; }
-      const images = atts.map(a => ({ media_type: a.type, data: a.data }));
+      const images = atts.map(a => ({ media_type: a.type, data: a.data })), heldAtts = atts;
       const w = where && (where.sandbox || where.cwd) ? where : { sandbox: true };
       input.value = ""; atts = []; drawAtts(); grow();
       try {
@@ -2055,7 +2067,9 @@ const BAgent = (function () {
         stick = true;
         if (goal) await api(`/agent/api/sessions/${S.id}/goal`, { text: goal[1].trim() });   // a chat that starts with its goal
         else await api(`/agent/api/sessions/${S.id}/message`, { text, images });
-      } catch (x) { toast(x.message); if (!S.id) { input.value = typed; back(); grow(); } }
+      } catch (x) {               // the chat may exist by now (only its message failed): the words and pictures come back either way
+        toast(x.message); input.value = typed; atts = heldAtts; drawAtts(); back(); grow();
+      }
       return;
     }
     if (text.startsWith("/") && !atts.length) {

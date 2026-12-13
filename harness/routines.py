@@ -159,8 +159,11 @@ class Scheduler:
                 continue
             due = self._due(r, now)
             if due is not None and self.seen.get(r["id"]) != due:
-                self.seen[r["id"]] = due
-                self.start(r)
+                self.seen[r["id"]] = due                 # once per due time, even if it fails to start: no retry storm
+                try:
+                    self.start(r)
+                except Exception as e:                  # said, and the other routines still run
+                    print(f"routine {r.get('name') or r['id']}: could not start: {type(e).__name__}: {e}", flush=True)
 
     @staticmethod
     def _due(r: dict, now: float) -> float | None:

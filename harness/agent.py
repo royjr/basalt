@@ -312,7 +312,7 @@ class Agent:
         if ans is None:
             return False, "stopped by the user"
         if ans.get("always") and rule:
-            permissions.add_rule(rule, None if ans.get("everywhere") else self.cwd)
+            permissions.add_rule(rule, None if ans.get("everywhere") else "(sandbox)" if self.sandbox else self.cwd)   # the key it's looked up by
         if ans.get("mode"):
             self.set_mode(ans["mode"])
         if ans.get("allow"):

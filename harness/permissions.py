@@ -180,6 +180,9 @@ def _safe(words: list[str]) -> bool:
         return False                             # git branch lists branches; these change them
     if w[:2] == ["git", "tag"] and any(a in ("-d", "--delete", "-f", "--force") for a in w[2:]):
         return False
+    if w[:2] == ["git", "remote"] and any(a not in ("-v", "--verbose", "show", "get-url", "--push", "--all") and not a.startswith("-")
+                                          for a in w[2:3]):
+        return False                             # git remote lists remotes; add, set-url, rename, remove change them
     if w[:2] == ["git", "tag"] and not any(a in ("-l", "--list") for a in w[2:]) and any(a in ("-d", "--delete", "-f", "--force", "-a", "-s", "-m") or not a.startswith("-") for a in w[2:]
                                        if a not in ("-l", "--list", "-n", "--sort", "--contains", "--points-at")):
         return False                             # git tag lists tags; with a name or these it makes or deletes one
@@ -241,7 +244,7 @@ def _glob(pat: str) -> re.Pattern:
 def _paths(name: str, inp: dict) -> list[str]:
     """The files a call touches, as given."""
     if name == "ApplyPatch":
-        return re.findall(r"^\*\*\* (?:Update|Add|Delete) File: (.+?)\s*$", inp.get("patch") or inp.get("input") or "", re.M)
+        return re.findall(r"^\*\*\* (?:(?:Update|Add|Delete) File|Move to): (.+?)\s*$", inp.get("patch") or inp.get("input") or "", re.M)
     return [p for k in ("file_path", "notebook_path", "path") if isinstance(p := inp.get(k), str) and p]
 
 
@@ -323,15 +326,14 @@ _UPLOAD = re.compile(r"^(-d|--data.*|-F|--form.*|-T|--upload-file|-X|--request|-
 
 
 def _outside(path: str, cwd: str, sandboxed: bool) -> bool:
+    """True when the path, relative ones read against cwd and every `..` and link followed, leaves cwd."""
     if sandboxed:
         return False                    # the sandbox holds it
-    if path in ("/", "~", "*", "..", ".") or path.startswith(("~", "../")) or path == "$HOME":
-        return path != "."
-    if not path.startswith("/"):
-        return False
+    if path in ("*", "$HOME") or path.startswith(("$HOME/", "${HOME}")):
+        return True
     try:
         c = os.path.realpath(cwd)
-        return os.path.commonpath([os.path.realpath(path), c]) != c
+        return os.path.commonpath([os.path.realpath(os.path.join(c, os.path.expanduser(path))), c]) != c
     except ValueError:
         return True
 
@@ -352,9 +354,10 @@ def _substitutions(cmd: str) -> list[str]:
     out += re.findall(r"`([^`]*)`", cmd)
     for w in (parts(cmd) or [_words(p) for p in re.split(r"\|\||&&|[;|&\n]", cmd)]):
         p = _plain(w)
-        if p and os.path.basename(p[0]) in ("bash", "sh", "zsh", "dash", "ksh") and "-c" in p[1:]:
-            k = p.index("-c", 1)
-            if k + 1 < len(p):
+        if p and os.path.basename(p[0]) in ("bash", "sh", "zsh", "dash", "ksh"):
+            # -c, or -c among other short flags (-lc, -ec, -xc): the next word is a script
+            k = next((i for i, a in enumerate(p[1:], 1) if re.fullmatch(r"-[a-zA-Z]*c[a-zA-Z]*", a)), None)
+            if k is not None and k + 1 < len(p):
                 out.append(p[k + 1])
         if p and os.path.basename(p[0]) == "eval":
             out.append(" ".join(p[1:]))
@@ -386,12 +389,16 @@ def risky(tool, inp: dict, cwd: str, sandboxed: bool = False, _depth: int = 0) -
     backticks or `bash -c` is checked too, so a risky step can't hide in one."""
     if tool.name == "Bash":
         cmd = inp.get("command", "")
+        if inp.get("workdir") and _depth == 0:
+            if _outside(inp["workdir"], cwd, sandboxed):
+                return "runs in a folder outside the project"
+            cwd = os.path.join(cwd, inp["workdir"])     # its relative paths are read from there
         if _depth < 4:
             for inner in _substitutions(cmd):
                 why = risky(tool, {"command": inner}, cwd, sandboxed, _depth + 1)
                 if why:
                     return why
-        if re.search(r"\b(curl|wget)\b[^|]*\|\s*(sudo\s+)?(ba|z|da)?sh\b", cmd):
+        if re.search(r"\b(curl|wget)\b[^|]*\|\s*(sudo\s+)?((ba|z|da|k)?sh|python[\d.]*|node|perl|ruby|php|deno|bun)\b", cmd):
             return "runs a script straight from the internet"
         ps = parts(cmd) or [_words(p) for p in re.split(r"\|\||&&|[;|&\n]", cmd)]
         for p in ps:
@@ -414,6 +421,10 @@ def risky(tool, inp: dict, cwd: str, sandboxed: bool = False, _depth: int = 0) -
                     return "`git branch -D` deletes a branch"
                 if sub == "tag" and any(a in ("-d", "--delete") for a in w[2:]):
                     return "`git tag -d` deletes a tag"
+                if sub == "remote" and len(w) > 2 and w[2] in ("add", "set-url", "rename", "remove", "rm", "set-head", "set-branches"):
+                    return "`git remote` changes where git pushes and pulls"
+                if sub == "config" and any(re.match(r"(remote|url|branch)\.|core\.(sshcommand|hookspath|fsmonitor|pager|editor)|alias\.", a, re.I) for a in w[2:]):
+                    return "`git config` changes where git sends things, or what it runs"
                 if sub == "stash" and any(a in ("drop", "clear") for a in w[2:]):
                     return "`git stash drop` deletes saved work"
             if name in ("rm", "rmdir", "shred", "unlink"):
@@ -424,9 +435,15 @@ def risky(tool, inp: dict, cwd: str, sandboxed: bool = False, _depth: int = 0) -
                 if name == "rm" and not sandboxed and any(re.fullmatch(r"-[a-zA-Z]*[rR][a-zA-Z]*|--recursive", a) for a in w[1:]) \
                         and any(a in ("*", ".", "./") for a in w[1:]):
                     return "`rm -r` deletes everything here"
-            if name in ("chmod", "chown", "chgrp", "mv", "cp", "ln") and any(_outside(a, cwd, sandboxed) for a in w[2:] if not a.startswith("-")) \
-                    and name in ("chmod", "chown", "chgrp", "mv"):
+            args = [a for a in w[1:] if not a.startswith("-")]
+            if name in ("chmod", "chown", "chgrp") and any(_outside(a, cwd, sandboxed) for a in args[1:]) \
+                    or name == "mv" and any(_outside(a, cwd, sandboxed) for a in args):      # a source moved out is gone from there
                 return f"`{name}` changes something outside the project"
+            if name in ("cp", "ln", "install", "rsync") and args:
+                dest = [w[i + 1] for i, a in enumerate(w[:-1]) if a in ("-t", "--target-directory")] or \
+                       [a.split("=", 1)[1] for a in w if a.startswith("--target-directory=")] or args[-1:]
+                if any(_outside(d, cwd, sandboxed) for d in dest):
+                    return f"`{name}` writes outside the project"
             if name in ("curl", "wget", "http", "https") and any(_UPLOAD.match(a) for a in w[1:]):
                 return f"`{name}` sends data off this machine"
             if name in ("npm", "pnpm", "yarn") and any(a in ("-g", "--global", "publish") for a in w[1:]):
@@ -443,10 +460,11 @@ def risky(tool, inp: dict, cwd: str, sandboxed: bool = False, _depth: int = 0) -
         return "fetches from this machine or the local network"
     if tool.name == "Browser" and inp.get("action") == "open" and private_url(inp.get("url", "") if "://" in inp.get("url", "") else "http://" + inp.get("url", "")):
         return "opens a page on this machine or the local network"
-    if tool.kind == "edit":
-        p = inp.get("file_path") or inp.get("path") or ""
-        if p and _outside(os.path.expanduser(p), cwd, sandboxed):
+    if tool.kind == "edit" or tool.name in EDIT_TOOLS:
+        if any(_outside(p, cwd, sandboxed) for p in _paths(tool.name, inp) if p):
             return "edits a file outside the project"
+    if tool.name == "Worktree" and inp.get("action") == "remove" and inp.get("force"):
+        return "throws away a worktree's uncommitted changes"
     return ""
 
 

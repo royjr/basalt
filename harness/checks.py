@@ -125,11 +125,14 @@ def _formatter(p: Path, root: Path) -> list[str] | None:
     if ext == ".rs" and _up(p, root, ("rustfmt.toml", ".rustfmt.toml")) and (exe := _tool("rustfmt")):
         return [exe, "--quiet"]
     if ext in (".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs", ".css", ".scss", ".html", ".vue", ".svelte", ".md", ".json", ".yaml", ".yml"):
-        cfg = _up(p, root, (".prettierrc", ".prettierrc.json", ".prettierrc.js", ".prettierrc.cjs", ".prettierrc.mjs",
-                            ".prettierrc.yaml", ".prettierrc.yml", ".prettierrc.toml", "prettier.config.js", "prettier.config.cjs",
-                            "prettier.config.mjs"))
-        if cfg and (exe := _tool("prettier")):
-            return [exe, "--write", "--log-level", "warn"]
+        # only a config that is data, named on the command line, and loads no plugins: prettier runs a .js config (or a
+        # plugin) as code, and the project's code doesn't run because a file was edited
+        cfg = _up(p, root, (".prettierrc", ".prettierrc.json", ".prettierrc.yaml", ".prettierrc.yml", ".prettierrc.toml",
+                            ".prettierrc.js", ".prettierrc.cjs", ".prettierrc.mjs", ".prettierrc.ts", "prettier.config.js",
+                            "prettier.config.cjs", "prettier.config.mjs", "prettier.config.ts"))
+        if cfg and cfg.suffix not in (".js", ".cjs", ".mjs", ".ts") and "plugin" not in cfg.read_text(errors="replace") \
+                and (exe := _tool("prettier")):
+            return [exe, "--write", "--log-level", "warn", "--config", str(cfg)]
     return None
 
 

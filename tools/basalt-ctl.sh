@@ -256,11 +256,14 @@ build_as() {         # $1: "all" or a ;-list
   cmake --build --preset release
 }
 
-fork_tests() {
+fork_tests() {     # the tests' own status decides (not tail's): a failure rolls the update back
   cd "$BASALT_HOME" || return 1
-  "$py" -m unittest discover -s serve/tests -t . -p 'test_fork_*.py' 2>&1 | tail -n 3 &&
-    "$py" -m unittest serve.tests.test_config 2>&1 | tail -n 3 &&
-    bash -n tools/basalt-ctl.sh
+  local out rc
+  out=$("$py" -m unittest discover -s serve/tests -t . -p 'test_fork_*.py' 2>&1); rc=$?
+  tail -n 3 <<<"$out"; (( rc == 0 )) || return 1
+  out=$("$py" -m unittest serve.tests.test_config 2>&1); rc=$?
+  tail -n 3 <<<"$out"; (( rc == 0 )) || return 1
+  bash -n tools/basalt-ctl.sh
 }
 
 update() {
@@ -615,7 +618,9 @@ _download() {     # the background downloader: $1 repo, $2 path, $3 size, $4 sha
   mkdir -p "$stage"
   printf 'repo=%s\npath=%s\nsize=%s\nsha=%s\npid=%s\nstarted=%s\nstart_bytes=%s\nstatus=running\n' \
     "$repo" "$path" "$size" "$sha" "$$" "$(date +%s)" "$(dl_bytes "$stage")" >"$stage/state"
-  set_status() { sed -i "s|^status=.*|status=$1|" "$stage/state"; }
+  set_status() {   # the message as text: &, \ and | in curl's error would mean something to sed
+    local m=${1//\\/\\\\}; m=${m//&/\\&}; m=${m//|/ }; m=${m//$'\n'/ }
+    sed -i "s|^status=.*|status=$m|" "$stage/state"; }
   tok="${HF_TOKEN:-$(cat "${HF_HOME:-$HOME/.cache/huggingface}/token" 2>/dev/null)}"
   if [[ -n "$tok" ]]; then        # a header file, so the token never shows in the process list
     ( umask 077; printf 'Authorization: Bearer %s\n' "$tok" >"$stage/.auth" ); hdr=(-H "@$stage/.auth")
@@ -628,7 +633,7 @@ _download() {     # the background downloader: $1 repo, $2 path, $3 size, $4 sha
   [[ "$(stat -c %s "$part")" == "$size" ]] || { set_status "failed: size differs from the repo's"; return 1; }
   if [[ -n "$sha" ]]; then
     set_status verifying
-    [[ "$(sha256sum "$part" | cut -d' ' -f1)" == "$sha" ]] || { set_status "failed: checksum differs; cancel and download again"; return 1; }
+    [[ "$(sha256sum "$part" | cut -d' ' -f1)" == "$sha" ]] || { rm -f "$part"; set_status "failed: checksum differs; resume downloads it again"; return 1; }
   fi
   if [[ -n "$upd" ]]; then dest=$upd
   else
@@ -712,7 +717,7 @@ dl_menu() {       # the downloads, each cancellable or resumable; Esc back
 }
 
 pull() {          # pull: browse (in a terminal); pull REPO: its files; pull REPO FILE: download it
-  command -v hf >/dev/null || die "the Hugging Face CLI (hf) is not installed (uv tool install huggingface_hub)"
+  command -v curl >/dev/null || die "curl is not installed"
   local repo=${1:-} file=${2:-}
   if [[ -z "$repo" ]]; then
     [[ -t 0 && -t 1 ]] || die "usage: basalt pull REPO [FILE.basalt]"

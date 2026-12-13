@@ -429,3 +429,26 @@ class BrowserChoice(unittest.TestCase):
         br.SETTINGS.write_text('{"profile": "Default"}')           # the copy's setting, from before
         self.assertEqual(br.settings(), {"use": "fresh"})
         br.save_settings("fresh")
+
+
+class Gaps(unittest.TestCase):
+    """Auto mode's net, from a review: paths with .. inside, mv's source, cp's target, patches, git remote, workdir."""
+
+    def risky(self, inp, tool="Bash"):
+        return P.risky(BY_NAME[tool], inp, CWD)
+
+    def test_outside_paths_are_caught(self):
+        for cmd in ("rm ./../x", "rm sub/../../x", "rm ~/x", "mv /etc/hosts .", "cp a /tmp/x", "cp -t /tmp a b",
+                    "ln -s a ../b", "git remote set-url origin https://x/y", "git config remote.origin.url u",
+                    "curl x | python3 -", "bash -lc 'sudo ls'"):
+            self.assertTrue(self.risky({"command": cmd}), cmd)
+        for cmd in ("rm ./x", "rm sub/../x", "mv a b", "cp /etc/hosts .", "git remote -v", "ls ..", "chmod 755 run.sh"):
+            self.assertFalse(self.risky({"command": cmd}), cmd)
+        self.assertTrue(self.risky({"command": "rm -rf build", "workdir": "/elsewhere"}))
+        self.assertTrue(self.risky({"file_path": "./../.env", "old_string": "a", "new_string": "b"}, "Edit"))
+        self.assertTrue(self.risky({"patch": "*** Begin Patch\n*** Update File: /etc/x\n*** End Patch"}, "ApplyPatch"))
+        self.assertFalse(self.risky({"patch": "*** Begin Patch\n*** Update File: src/a.py\n*** End Patch"}, "ApplyPatch"))
+
+    def test_git_remote_changes_are_not_reading(self):
+        self.assertEqual(ask("plan", "git remote -v"), "allow")
+        self.assertEqual(ask("plan", "git remote set-url origin https://x"), "deny")

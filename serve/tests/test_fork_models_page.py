@@ -80,8 +80,10 @@ class Downloads(unittest.TestCase):
             (inc / name / "state").write_text(f"repo=o/r\npath=x.basalt\nsize=1000\npid={pid}\nstarted={now - 10}\n"
                                               f"start_bytes=0\nstatus={status}\n")
         (inc / "done").write_text(f"{now - 60}\to/r\t{root}/models/y.basalt\n{now - 7200}\to/r\t{root}/models/old.basalt\n")
+        self.assertFalse(mp._alive(mp.os.getpid()))    # a live process, but not a downloader: a pid used again
+        ours = lambda pid: str(pid) == str(mp.os.getpid())   # noqa: E731  (this test stands in for the downloader)
         with mock.patch.object(mp, "config_path", return_value=root / "config.json"), \
-                mock.patch.object(mp, "_started", return_value=now - 120):
+                mock.patch.object(mp, "_started", return_value=now - 120), mock.patch.object(mp, "_alive", ours):
             got = {d["id"] or d["path"]: d for d in mp.downloads()}
         with mock.patch.object(mp, "config_path", return_value=root / "config.json"), \
                 mock.patch.object(mp, "_started", return_value=now - 30):

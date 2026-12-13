@@ -21,11 +21,31 @@ _lock = threading.Lock()
 _fetching = threading.Event()
 
 
+def _num(v) -> bool:
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and v > 0
+
+
+def _clean(runs) -> list[dict]:
+    """Only the runs shaped as the page reads them: anyone can submit one, and one odd entry mustn't break the page."""
+    out = []
+    for r in runs if isinstance(runs, list) else []:
+        if not (isinstance(r, dict) and isinstance(r.get("model"), str) and r["model"] and _num(r.get("decode_tps"))):
+            continue
+        g = r.get("gpus")
+        if not (isinstance(g, list) and g and all(isinstance(x, dict) and isinstance(x.get("name"), str) for x in g)):
+            continue
+        if r.get("quant") is not None and not isinstance(r["quant"], str):
+            continue
+        out.append({**r, "prefill_16k_tps": r.get("prefill_16k_tps") if _num(r.get("prefill_16k_tps")) else None})
+    return out
+
+
 def _fetch():
     try:
         req = urllib.request.Request(URL, headers={"User-Agent": "basalt-models-page"})
         with urllib.request.urlopen(req, timeout=10) as r:
-            runs = json.load(r).get("runs") or []
+            d = json.load(r)
+            runs = _clean(d.get("runs") if isinstance(d, dict) else None)
         with _lock:
             _cache.update(at=time.time(), runs=runs)
     except (OSError, ValueError):

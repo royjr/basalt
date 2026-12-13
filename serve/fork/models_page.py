@@ -7,6 +7,7 @@ Every /api/fork route needs the API key when the server has one; a POST must als
 from __future__ import annotations
 
 import json
+import threading
 import os
 import re
 import shutil
@@ -125,8 +126,19 @@ def _check_engine_value(k: str, v):
 
 def save_settings(name: str, settings: dict) -> dict:
     """Give the model `name` (a file in the models folder) these settings in an entry of its own; an empty value drops a
-    setting, and an entry left with only its file is removed (the folder entry covers it). Checked as the server would
-    read it before it replaces the file."""
+    setting, and an entry left with only its file is removed (when a folder entry covers it). Checked as the server would
+    read it before it replaces the file. One save at a time, across processes too (the page, `basalt set`)."""
+    import fcntl
+    lock = config_path().with_name(f".{config_path().name}.lock")
+    with open(lock, "a") as fd:
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        try:
+            return _save_settings(name, dict(settings))
+        finally:
+            fcntl.flock(fd, fcntl.LOCK_UN)
+
+
+def _save_settings(name: str, settings: dict) -> dict:
     mdir = models_dir()
     file = mdir / name
     if "/" in name or not file.is_file() or not name.endswith(".basalt"):
@@ -151,15 +163,18 @@ def save_settings(name: str, settings: dict) -> dict:
             entry.pop(k, None)
         else:
             entry[k] = v
-    for e in list(cfg.get("models", [])):      # entries of the folder's files left with only their file: the folder entry covers them
-        f = (config_path().parent / os.path.expanduser(e.get("model") or "")).resolve()
-        if set(e) == {"model"} and f.is_file() and f.parent == mdir.resolve():
-            cfg["models"].remove(e)
+    def where(e):
+        return (config_path().parent / os.path.expanduser(e.get("model") or "")).resolve()
+    if any(where(e) == mdir.resolve() for e in cfg.get("models", [])):
+        for e in list(cfg.get("models", [])):  # the folder's files left with only their file: the folder entry covers them
+            f = where(e)
+            if set(e) == {"model"} and f.is_file() and f.parent == mdir.resolve():
+                cfg["models"].remove(e)
     import contextlib
     import io
     from serve.config import build_parser, model_settings
     path = config_path()
-    tmp = path.with_name(f".{path.name}.check")
+    tmp = path.with_name(f".{path.name}.{os.getpid()}.{threading.get_ident()}.check")
     tmp.write_text(json.dumps(cfg, indent=2) + "\n")
     err = io.StringIO()
     try:
@@ -183,11 +198,20 @@ def _state(stage: Path) -> dict:
 
 
 def _alive(pid) -> bool:
+    """The download's own process still running: alive, and still basalt-ctl.sh (a pid left in an old state file may
+    belong to some other program by now)."""
     try:
         os.kill(int(pid), 0)
-        return True
-    except (ValueError, TypeError, ProcessLookupError, PermissionError):
+        return b"basalt-ctl" in Path(f"/proc/{int(pid)}/cmdline").read_bytes()
+    except (ValueError, TypeError, ProcessLookupError, PermissionError, OSError):
         return False
+
+
+def _stage(req) -> Path | None:
+    """The download named by a request's id: a folder right inside .incoming, or None."""
+    i = str(req.get("id", "")) if isinstance(req, dict) else ""
+    stage = models_dir() / ".incoming" / i
+    return stage if i and "/" not in i and i not in (".", "..") and stage.is_dir() else None
 
 
 def _bytes(stage: Path) -> int:
@@ -402,6 +426,8 @@ def route(h, path: str) -> bool:
                 return h._json(200, {"files": hub_files(q.get("repo", ""))}) or True
         else:
             req = json.loads(h._body(65536) or b"{}")
+            if not isinstance(req, dict):
+                raise ValueError("send a JSON object")
             if path == "/api/fork/download":
                 repo, file = str(req.get("repo", "")), str(req.get("path", ""))
                 if repo.count("/") != 1 or not file.endswith(".basalt") or file.startswith("-") or repo.startswith("-"):
@@ -409,8 +435,8 @@ def route(h, path: str) -> bool:
                 rc, out = _ctl("pull", repo, file)
                 return h._json(200 if rc == 0 else 400, {"ok": rc == 0, "message": out}) or True
             if path == "/api/fork/cancel":
-                stage = models_dir() / ".incoming" / str(req.get("id", ""))
-                if not req.get("id") or "/" in str(req["id"]) or not stage.is_dir():
+                stage = _stage(req)
+                if stage is None:
                     return h._json(404, {"error": {"message": "no such download"}}) or True
                 pid = _state(stage).get("pid")
                 if _alive(pid):
@@ -422,8 +448,9 @@ def route(h, path: str) -> bool:
                 shutil.rmtree(stage, ignore_errors=True)
                 return h._json(200, {"ok": True}) or True
             if path == "/api/fork/resume":
-                st = _state(models_dir() / ".incoming" / str(req.get("id", "")))
-                if not st:
+                stage = _stage(req)
+                st = _state(stage) if stage else {}
+                if not st.get("repo") or not st.get("path"):
                     return h._json(404, {"error": {"message": "no such download"}}) or True
                 rc, out = _ctl("pull", st["repo"], st["path"])
                 return h._json(200 if rc == 0 else 400, {"ok": rc == 0, "message": out}) or True
@@ -437,8 +464,10 @@ def route(h, path: str) -> bool:
                 return h._json(200, {"ok": True}) or True
     except ValueError as e:
         return h._json(400, {"error": {"message": str(e)}}) or True
-    except (OSError, urllib.error.URLError) as e:
+    except (OSError, urllib.error.URLError, subprocess.TimeoutExpired) as e:
         return h._json(502, {"error": {"message": f"{type(e).__name__}: {e}"}}) or True
+    except Exception as e:                     # an answer whatever went wrong (a body too big, a bad entry upstream)
+        return h._json(400 if "body" in type(e).__name__.lower() else 500, {"error": {"message": f"{type(e).__name__}: {e}"}}) or True
     h._json(404, {"error": {"message": "not found"}})
     return True
 

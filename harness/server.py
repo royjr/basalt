@@ -874,12 +874,19 @@ def main(argv=None):
     print(f"Basalt+ Agent on http://{a.host}:{a.port}; open it at /agent on the Basalt server", flush=True)
     for u in addresses(app.public_port):
         print(f"  {u}", flush=True)
+    import signal
+
+    def _term(*_):                              # `basalt agent stop` (systemd's SIGTERM) shuts down as Ctrl-C does
+        raise KeyboardInterrupt
+    signal.signal(signal.SIGTERM, _term)
     try:
         srv.serve_forever()
     except KeyboardInterrupt:
         pass
     finally:
         app.manager.shutdown()
+        from harness import browser
+        browser.close_all()                     # the headless Chromes and their profiles; in your Chrome, its own tabs
 
 
 if __name__ == "__main__":
