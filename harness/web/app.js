@@ -822,7 +822,7 @@ const BAgent = (function () {
     if (w) {
       if (!show) w.remove();
       else {
-        const say = { tools: "Running tools…", compacting: "Summarizing the conversation…" }[S.meta.state] || (S.phase === "thinking" ? "Thinking…" : "Working…");
+        const say = { tools: "Running tools…", compacting: "Summarizing the conversation…" }[S.meta.state] || (S.phase === "thinking" ? "Thinking…" : "Reading…");   // before its first word: the model reading the chat
         if (!w.firstChild) w.innerHTML = `${LOGO_SPIN}<span class="wt"></span>`;   // drawn once: redrawing would restart the animation
         if (w.lastChild.textContent !== say) w.lastChild.textContent = say;
         $("#ag-log").append(w);
@@ -1243,7 +1243,7 @@ const BAgent = (function () {
   function setStatus(c, st) {
     const s = c.querySelector(".st");
     s.className = "st " + st;
-    s.innerHTML = st === "ok" ? I.check : st === "err" || st === "stop" ? I.x : st === "wait" ? I.pause : "";
+    s.innerHTML = st === "ok" ? I.check : st === "err" || st === "stop" ? I.x : st === "wait" ? I.pause : st === "run" ? LOGO_SPIN : "";
     s.title = { ok: "Done", err: "Failed", stop: "Did not finish", wait: "Not run", run: "Running" }[st] || "";
   }
   function liveOutput(id, text, replace) {
@@ -2458,6 +2458,9 @@ const BAgent = (function () {
     document.querySelectorAll('#ag-log .tool[data-name="Agent"][data-session]').forEach(c => {
       const on = live.has(c.dataset.session), ts = c.querySelector(":scope > .th .ts");
       c.classList.toggle("ag-live", on);
+      const th = c.querySelector(":scope > .th"), lg = th?.querySelector(":scope > .live-logo");   // the loader in its icon's place
+      if (on && th && !lg) th.insertAdjacentHTML("afterbegin", `<span class="live-logo">${LOGO_SPIN}</span>`);
+      else if (!on && lg) lg.remove();
       if (!ts) return;
       if (ts._title == null) ts._title = ts.textContent;           // its task, put back once it's done
       const st = on && steps.get(c.dataset.session);

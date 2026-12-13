@@ -1118,3 +1118,10 @@
 @keyframes ls-step { 0%, 100% { fill: #2A323A; } 18% { fill: #8C99A6; } 45% { fill: #3A4550; } }
 @keyframes ls-core { 0%, 100% { transform: scale(.9); filter: drop-shadow(0 0 1px rgba(242,102,43,.5)); } 50% { transform: scale(1.05); filter: drop-shadow(0 0 4px rgba(242,102,43,.9)); } }
 @media (prefers-reduced-motion: reduce) { .ag .logo-spin .ls, .ag .logo-spin .lc { animation-duration: 3s; } }
+/* a card under way: the Basalt loader in its icon's place */
+.ag .tool > .th > .st.run, .ag .think > summary > .st.run { display: grid; left: 11px; width: 16px; height: 16px; margin-top: -8px;
+  border: 0; border-radius: 0; animation: none; background: none; box-shadow: none !important; }
+.ag .tool > .th > .st.run .logo-spin, .ag .think > summary > .st.run .logo-spin, .ag .live-logo .logo-spin { width: 16px; height: 16px; overflow: visible; }
+.ag .tool > .th:has(> .st.run) > .tic, .ag .think > summary:has(> .st.run) > .tic, .ag .tool.ag-live > .th > .tic { visibility: hidden; }
+.ag .live-logo { position: absolute; left: 11px; top: 50%; margin-top: -8px; width: 16px; height: 16px; display: grid; }
+.ag .tool > .th:has(> .live-logo) > .st { display: none; }
