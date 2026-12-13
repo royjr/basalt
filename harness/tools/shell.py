@@ -156,10 +156,10 @@ several Bash calls in one reply; they run at the same time. Quote paths with spa
                     rc = int(open(item["rc_file"]).read().strip() or 0)
                 except (OSError, ValueError):
                     rc = 0
-                procs.carry_cwd(item)
+                cd = procs.carry_cwd(item)
                 left = [c for c in (_cmdline(x) for x in _tagged(item["id"])) if c and c != "sleep 2" and not c.startswith(("bash -c", "bwrap "))]
                 procs.background(ctx, item)
-                head = self._text(item)
+                head = self._text(item) + (f"\n{cd}" if cd else "")
                 names = "; ".join(c[:120] for c in left[:4]) or "something it started"
                 return Result(f"{head}\n[The command finished ({_exit_text(rc)}) but left this running: {names}. It is "
                               f"kept alive as background task {item['id']}, still running, and the user sees it with their "
@@ -169,8 +169,8 @@ several Bash calls in one reply; they run at the same time. Quote paths with spa
             if ctx.cancelled.is_set():
                 _kill(item["p"], item["id"])
                 self._pump(ctx, item, pos)
-                procs.finish(item, quiet=True)
-                return Result(self._text(item) + "\n[stopped by the user]", is_error=True,
+                cd = procs.finish(item, quiet=True)
+                return Result(self._text(item) + (f"\n{cd}" if cd else "") + "\n[stopped by the user]", is_error=True,
                               display={"stopped": "user", "seconds": round(time.time() - start, 1)})
             if time.time() - start > timeout:
                 item["read"] = pos
@@ -182,10 +182,12 @@ several Bash calls in one reply; they run at the same time. Quote paths with spa
                               display={"background": item["id"], "seconds": timeout})
             time.sleep(0.1)
         rc = item["p"].wait()
-        procs.finish(item, quiet=True)
+        cd = procs.finish(item, quiet=True)
         text = self._text(item)
         if rc:
             text += f"\n[{_exit_text(rc)}]"
+        if cd:
+            text = f"{text}\n{cd}" if text else cd
         return Result(ctx.spill(text or "(no output)") if text else f"(no output, {_exit_text(rc)})", is_error=False,
                       display={"exit": rc, "seconds": round(time.time() - start, 1)})
 
@@ -240,8 +242,9 @@ class Procs:
             self.items[item["id"]] = item
         threading.Thread(target=self._wait, args=(item,), daemon=True).start()
 
-    def carry_cwd(self, item: dict):
-        """The folder the command left its shell in becomes the working folder (once)."""
+    def carry_cwd(self, item: dict) -> str:
+        """The folder the command left its shell in becomes the working folder (once). A cd it may not keep comes back
+        as a line for the command's own result (not a note in the conversation, which repeated for every command)."""
         try:
             new_cwd = open(item["cwd_file"]).read().strip()
             os.unlink(item["cwd_file"])
@@ -251,14 +254,15 @@ class Procs:
                 if os.path.commonpath([os.path.realpath(new_cwd), root]) == root:
                     self.agent.set_cwd(new_cwd)
                 else:
-                    self.agent.session.add("note", to_model=True, text=f"the command's cd to {new_cwd} was not kept: it is "
-                                           f"outside {root}, where this session works; use the Cd tool to move there (it asks the user)")
+                    return (f"[the command's cd to {new_cwd} was not kept: it is outside {root}, where this session "
+                            "works; use the Cd tool to move there (it asks the user), or use absolute paths]")
         except OSError:
             pass
+        return ""
 
     def finish(self, item: dict, quiet: bool):
         """The command ended: carry its working folder over, and record the end of a background one."""
-        self.carry_cwd(item)
+        cd = self.carry_cwd(item)
         try:
             os.unlink(item["rc_file"])
         except OSError:
@@ -273,8 +277,9 @@ class Procs:
             item["read"] = len(data)
             tail = new[-TAIL:]
             self.agent.notify(f"Background process {item['id']} ({item['command'][:200]}) ended: {_exit_text(rc)}."
-                              + (f" Its last output:\n{tail}" if tail else " It printed nothing new."),
+                              + (f" Its last output:\n{tail}" if tail else " It printed nothing new.") + (f"\n{cd}" if cd else ""),
                               kind="proc", ref=item["id"])
+        return cd
 
     def _wait(self, item):
         item["p"].wait()
