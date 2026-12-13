@@ -1105,6 +1105,17 @@ const BAgent = (function () {
       b.classList.toggle("on", y + m.offsetHeight > top && y < bot);
     });
   }
+  // let go near one of your messages and the view settles on it: within a third of a screen, and not at the very end
+  function snapRail() {
+    const top = log.scrollTop, reach = log.clientHeight / 3;
+    if (top + log.clientHeight >= log.scrollHeight - 8) return;
+    let best = null, dist = Infinity;
+    log.querySelectorAll(":scope > .msg.user").forEach(m => {
+      const d = Math.abs(m.offsetTop - log.offsetTop - 16 - top);
+      if (d < dist) { dist = d; best = m; }
+    });
+    if (best && dist > 2 && dist <= reach) log.scrollTo({ top: best.offsetTop - log.offsetTop - 16, behavior: "smooth" });
+  }
   // drag the bright stretch, or press anywhere on the line, to scroll the conversation
   rail.addEventListener("pointerdown", e => {
     if (e.button || e.target.closest(".rm")) return;
@@ -1114,7 +1125,7 @@ const BAgent = (function () {
     const go = y => { stick = false; touched?.(); log.scrollTop = (y - r.top - grab) / r.height * log.scrollHeight; };
     rail.classList.add("drag"); rail.setPointerCapture(e.pointerId); go(e.clientY);
     const move = ev => go(ev.clientY);
-    const up = () => { rail.classList.remove("drag"); rail.removeEventListener("pointermove", move); rail.removeEventListener("pointerup", up); rail.removeEventListener("pointercancel", up); };
+    const up = () => { snapRail(); rail.classList.remove("drag"); rail.removeEventListener("pointermove", move); rail.removeEventListener("pointerup", up); rail.removeEventListener("pointercancel", up); };
     rail.addEventListener("pointermove", move); rail.addEventListener("pointerup", up); rail.addEventListener("pointercancel", up);
   });
   log.addEventListener("scroll", railLater, { passive: true });
