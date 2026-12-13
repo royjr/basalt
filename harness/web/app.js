@@ -55,7 +55,7 @@
   function askKey() {
     if ($("#dlg").open) return;
     dialog(`<h3>Pair this device</h3>
-      <p class="dim" style="margin:0">Open the pairing link from the machine running Basalt+ (its <b>Open on another device</b> button), or paste the key from <code>~/.basalt/agent/key</code>.</p>
+      <p class="dim" style="margin:0">This agent asks other devices for a key (it was started with <code>--require-key</code>). Open the pairing link from the machine running Basalt+ (its <b>Open on another device</b> button), or paste the key from <code>~/.basalt/agent/key</code>.</p>
       <input type="text" id="k" placeholder="Key" autocomplete="off" spellcheck="false">
       <div class="acts"><button class="btn primary" id="k-ok">Connect</button></div>`);
     $("#k-ok").onclick = () => { try { localStorage.setItem("agent.key", $("#k").value.trim()); } catch (_) {} location.reload(); };
@@ -808,14 +808,16 @@ Messages sent while it works join at its next step. Reloading the page, or openi
     return out.join("\n");
   }
   $("#pair").onclick = async () => {
-    const k = info.key || key();
-    const links = (info.addresses || []).map(a => `${a}/#key=${k}`);
+    const k = info.key_required ? info.key : "";
+    const links = (info.addresses || []).map(a => `${a}/` + (k ? `#key=${k}` : ""));
+    const need = info.key_required && !k;
     dialog(`<h3>Open on another device</h3>
-      ${k ? `<p class="dim" style="margin:0">Scan with your phone, or open the link on any device in your tailnet. It pairs that device once; keep the link private.</p>
+      ${need ? `<p class="dim">Open this from the machine running Basalt+ to see the pairing link.</p><div class="acts"><button class="btn" data-close>Close</button></div>`
+      : `<p class="dim" style="margin:0">${k ? "Scan with your phone, or open the link on a device in your tailnet. It pairs that device once; keep the link private."
+          : "Scan with your phone, or open the link on any device in your tailnet: Tailscale lets it in, no pairing needed."}</p>
       <div class="qr" id="qr"></div>${links.map(l => `<div class="pair-link">${esc(l)}</div>`).join("") || `<p class="dim">No address found.</p>`}
-      <div class="acts"><button class="btn" id="pair-copy">Copy link</button><button class="btn" data-close>Close</button></div>`
-      : `<p class="dim">Open this from the machine running Basalt+ to see the pairing link.</p><div class="acts"><button class="btn" data-close>Close</button></div>`}`);
-    if (k && links[0]) {
+      <div class="acts"><button class="btn" id="pair-copy">Copy link</button><button class="btn" data-close>Close</button></div>`}`);
+    if (!need && links[0]) {
       $("#qr").innerHTML = typeof QR !== "undefined" ? QR.svg(links[0]) : "";
       $("#qr").hidden = typeof QR === "undefined";
       $("#pair-copy").onclick = () => copy(links[0]).then(() => toast("Copied"));

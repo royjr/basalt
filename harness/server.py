@@ -17,6 +17,7 @@ it once from a pairing link (#key=...) and keeps it."""
 from __future__ import annotations
 
 import argparse
+import ipaddress
 import json
 import mimetypes
 import os
@@ -42,6 +43,17 @@ SHARED = {"/fonts/geist-latin-wght.woff2": "fonts/geist-latin-wght.woff2",
           "/fonts/geist-mono-latin-wght.woff2": "fonts/geist-mono-latin-wght.woff2",
           "/lib/mark.svg": "mark.svg", "/lib/marked.js": "marked.js"}
 LOCAL = {"127.0.0.1", "::1", "::ffff:127.0.0.1"}
+TAILNET = [ipaddress.ip_network("100.64.0.0/10"), ipaddress.ip_network("fd7a:115c:a1e0::/48")]   # Tailscale's addresses
+
+
+def tailnet(addr: str) -> bool:
+    try:
+        ip = ipaddress.ip_address(addr)
+    except ValueError:
+        return False
+    if getattr(ip, "ipv4_mapped", None):
+        ip = ip.ipv4_mapped
+    return any(ip in n for n in TAILNET)
 
 
 def agent_key() -> str:
@@ -83,8 +95,9 @@ def addresses(port: int) -> list[str]:
 
 
 class App:
-    def __init__(self, basalt_url: str, port: int):
+    def __init__(self, basalt_url: str, port: int, require_key: bool = False):
         self.port = port
+        self.require_key = require_key
         self.key = agent_key()
         self.model = Model(basalt_url, basalt_key())
         self.store = Store()
@@ -124,8 +137,12 @@ class Handler(BaseHTTPRequestHandler):
         return self.client_address[0] in LOCAL
 
     def _authorized(self) -> bool:
+        """This machine always; by default also any device on the tailnet (Tailscale already vouches for it), and
+        nothing else. With --require-key every other device needs the key, wherever it is."""
         if self._local():
             return True
+        if not self.app.require_key:
+            return tailnet(self.client_address[0])
         h = self.headers.get("Authorization", "")
         got = h[7:].strip() if h.startswith("Bearer ") else ""
         return bool(got) and secrets.compare_digest(got, self.app.key)
@@ -214,7 +231,8 @@ class Handler(BaseHTTPRequestHandler):
                 err = None
             return self._json(200, {"models": models, "models_error": err, "home": str(Path.home()),
                                     "modes": list(permissions.MODES), "addresses": addresses(app.port),
-                                    "local": self._local(), "key": app.key if self._local() else None,
+                                    "local": self._local(), "key": app.key if self._local() and app.require_key else None,
+                                    "key_required": app.require_key,
                                     "host": socket.gethostname()})
         if path == "/api/sessions":
             return self._json(200, {"sessions": app.store.list()})
@@ -395,13 +413,18 @@ def main(argv=None):
     ap.add_argument("--port", type=int, default=int(os.environ.get("BASALT_AGENT_PORT", 8081)))
     ap.add_argument("--basalt", default=os.environ.get("BASALT_URL", "http://127.0.0.1:8080"),
                     help="the Basalt server the agent's models run on")
+    ap.add_argument("--require-key", action="store_true", default=os.environ.get("BASALT_AGENT_REQUIRE_KEY") == "1",
+                    help="other devices need the pairing key (~/.basalt/agent/key); by default this machine and the "
+                         "devices on your tailnet get in without one, and nothing else does")
     a = ap.parse_args(argv)
-    app = App(a.basalt, a.port)
+    app = App(a.basalt, a.port, a.require_key)
     Handler.app = app
     srv = Server((a.host, a.port), Handler)
     print(f"Basalt+ Agent on http://{a.host}:{a.port} (models from {a.basalt})", flush=True)
     for u in addresses(a.port):
-        print(f"  {u}/#key={app.key}", flush=True)
+        print(f"  {u}/" + (f"#key={app.key}" if app.require_key else ""), flush=True)
+    if not app.require_key:
+        print("  open to this machine and your tailnet; --require-key asks other devices for a key", flush=True)
     try:
         srv.serve_forever()
     except KeyboardInterrupt:
