@@ -25,9 +25,8 @@ const BAgent = (function () {
     <section class="chat" id="ag-chat">
       <div class="chat-head">
         <div class="ch-title">
-          <a class="crumb" id="ag-crumb" hidden></a>
-          <input id="ag-title" class="title-in" aria-label="Session title" spellcheck="false">
-          <div class="ch-sub"><span id="ag-where"></span><span id="ag-state" class="state"></span></div>
+          <div class="trow"><a class="crumb" id="ag-crumb" hidden></a><input id="ag-title" class="title-in" aria-label="Session title" spellcheck="false"></div>
+          <div class="ch-sub"><span class="sub-tag" id="ag-subtag" hidden></span><span id="ag-where"></span><span id="ag-state" class="state"></span></div>
         </div>
         <span class="grow"></span>
         <div class="ctx" id="ag-ctx" title="Context used" role="button" tabindex="0" aria-haspopup="dialog"><span class="bar"><i></i></span><span class="n"></span></div>
@@ -609,10 +608,12 @@ const BAgent = (function () {
     const c = $("#ag-crumb"), p = S.meta.parent;
     root.classList.toggle("is-sub", !!p);
     c.hidden = !p;
+    $("#ag-subtag").hidden = !p;
+    $("#ag-subtag").innerHTML = p ? `${I.agent}agent` : "";
     if (!p) return;
     c.href = `/agent/${p}`;
     c.dataset.sub = p;
-    c.innerHTML = `<svg viewBox="0 0 16 16"><path d="M10 3.5 5.5 8l4.5 4.5"/></svg><span>${esc(parentTitle())}</span><i>›</i><span class="tag">${I.agent}Agent</span>`;
+    c.innerHTML = `<span>${esc(parentTitle())}</span><i>›</i>`;
     c.title = "Back to the chat that started this agent";
   }
   $("#ag-crumb").onclick = e => { e.preventDefault(); open($("#ag-crumb").dataset.sub, true); };

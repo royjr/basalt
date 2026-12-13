@@ -520,16 +520,17 @@
 .ag.resizing iframe { pointer-events: none; }
 @media (max-width: 860px) { .ag .fp-grip { display: none; } .ag .files { width: min(92%, 520px) !important; } }
 
-/* a subagent's session: the way back to its chat, and the brief it was given */
-.ag .crumb { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; font-size: 12px; color: var(--fg-3); text-decoration: none; margin-bottom: 1px; }
+/* a subagent's session: its title as a breadcrumb after the chat that started it (a link back), "agent" beneath */
+.ag .trow { display: flex; align-items: baseline; gap: 7px; min-width: 0; }
+.ag .trow .title-in { flex: 1; min-width: 6em; }
+.ag .crumb { display: inline-flex; align-items: baseline; gap: 7px; min-width: 0; max-width: 45%; flex: 0 1 auto; font-weight: 500; font-size: 15px; color: var(--fg-3); text-decoration: none; }
 .ag .crumb[hidden] { display: none; }
-.ag .crumb:hover { color: var(--fg); }
-.ag .crumb svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.6; flex: none; }
 .ag .crumb span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ag .crumb i { font-style: normal; opacity: .6; }
-.ag .crumb .tag { display: inline-flex; align-items: center; gap: 4px; color: var(--accent); flex: none; }
-.ag .crumb .tag svg { width: 12px; height: 12px; }
-.ag.is-sub .chat-head { box-shadow: inset 0 2px 0 var(--accent-line, rgba(255,140,60,.35)); }
+.ag .crumb:hover span { color: var(--fg); text-decoration: underline; text-underline-offset: 3px; }
+.ag .crumb i { font-style: normal; color: var(--fg-3); opacity: .7; flex: none; }
+.ag .sub-tag { display: inline-flex; align-items: center; gap: 4px; color: var(--accent); }
+.ag .sub-tag[hidden] { display: none; }
+.ag .sub-tag svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.4; }
 .ag .brief { margin: 6px auto 14px; border: 1px solid var(--accent-line, var(--line)); border-radius: 10px; background: var(--surface); overflow: hidden; }
 .ag .brief .bh { display: flex; align-items: center; gap: 8px; padding: 8px 12px; font-size: 13px; color: var(--fg-2); border-bottom: 1px solid var(--line-soft); }
 .ag .brief .bh svg { width: 15px; height: 15px; color: var(--accent); }
@@ -541,4 +542,5 @@
   font: 12px/1.5 var(--font-sans, inherit); color: var(--fg-2); text-decoration: none; }
 .ag .tool > .ag-open:hover { color: var(--accent); border-color: var(--accent-line, var(--accent)); }
 .ag .tool > .ag-open svg { width: 11px; height: 11px; fill: none; stroke: currentColor; stroke-width: 1.8; }
-.ag .brief .bh svg, .ag .crumb .tag svg { fill: none; stroke: currentColor; stroke-width: 1.4; }
+.ag .brief .bh svg { fill: none; stroke: currentColor; stroke-width: 1.4; }
+.ag.is-sub .chat-head > .grow { display: none; }   /* the breadcrumb takes the room */
