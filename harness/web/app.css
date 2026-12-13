@@ -430,12 +430,24 @@
 .ag .pk .pk-ic:empty { display: none; }
 @media (max-width: 600px) { .ag .pick.place .pv { display: none; } .ag .pick.place { padding: 0 8px; } }
 
-/* steps taken back to back (thinking, tool calls) join into one stack, within a reply and across replies */
+/* steps taken back to back (thinking, tool calls, answered permissions) join into one stack, within a reply
+   and across replies: a step's top joins the step before it, its bottom the step after */
 .ag :is(.think, .tool) + :is(.think, .tool),
-.ag .turn:has(> :is(.think, .tool):last-child) + .turn > :is(.think, .tool):first-child {
+.ag .turn:has(> :is(.think, .tool):last-child) + .tool.perm,
+.ag .turn:has(> :is(.think, .tool):last-child) + .turn > :is(.think, .tool):first-child,
+.ag .tool.perm + .turn > :is(.think, .tool):first-child {
   margin-top: -1px; border-top-left-radius: 0; border-top-right-radius: 0; }
 .ag :is(.think, .tool):has(+ :is(.think, .tool)),
-.ag .turn:has(+ .turn > :is(.think, .tool):first-child) > :is(.think, .tool):last-child {
+.ag .turn:has(+ .tool.perm) > :is(.think, .tool):last-child,
+.ag .turn:has(+ .turn > :is(.think, .tool):first-child) > :is(.think, .tool):last-child,
+.ag .tool.perm:has(+ .turn > :is(.think, .tool):first-child) {
   margin-bottom: 0; border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
-.ag .where-q { transition: opacity .35s ease; }
-.ag .where-q.fade { opacity: 0; }
+
+/* an answered permission: one line among the steps */
+.ag .tool.perm > .th { cursor: default; }
+.ag .tool.perm > .th:hover { background: none; }
+.ag .tool.perm .pmi { display: grid; width: 16px; height: 16px; color: var(--fg-3); flex: none; }
+.ag .tool.perm .pmi svg { width: 15px; height: 15px; }
+.ag .tool.perm .tn { font-family: var(--font-sans, inherit); font-weight: 500; color: var(--fg-2); }
+.ag .tool.perm.yes .pmi { color: var(--ok); }
+.ag .tool.perm.no .pmi, .ag .tool.perm.no .tn { color: var(--err, #e5484d); }

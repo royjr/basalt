@@ -622,6 +622,13 @@ const BAgent = (function () {
       const what = p.tool === "Bash" ? p.input.command : p.tool === "Edit" || p.tool === "Write" || p.tool === "MultiEdit" ? (p.input.file_path || "") : p.summary || JSON.stringify(p.input, null, 1);
       const preview = p.tool === "Edit" ? `--- ${p.input.file_path}\n` + (p.input.old_string || "").split("\n").map(l => "- " + l).join("\n") + "\n" + (p.input.new_string || "").split("\n").map(l => "+ " + l).join("\n")
         : p.tool === "Write" ? (p.input.content || "").slice(0, 3000) : p.tool === "ApplyPatch" ? p.input.patch : "";
+      if (!pending) {       // answered: one line in the stack of steps, as the call it let through sits beside it
+        const ok = e.status === "answered" && e.answer?.allow;
+        const verdict = e.status !== "answered" ? "Not answered" : ok ? (e.answer.always ? "Always allowed" : "Allowed") : "Denied";
+        const sub = ok && e.answer.always ? p.rule : !ok && e.answer?.message ? e.answer.message : what;
+        return frag(`<div class="tool perm ${ok ? "yes" : e.status === "answered" ? "no" : "unanswered"}" data-ask="${esc(e.id)}"><div class="th">
+          <span class="pmi">${I.q}</span><span class="tn">${esc(verdict)}</span><span class="ts">${esc(p.tool)} · ${esc(sub || "")}</span>${who}</div></div>`);
+      }
       const el = frag(`<div class="ask${pending ? "" : " done"}" data-ask="${esc(e.id)}"><h4>${I.q} ${esc(p.tool)} needs your OK${who}</h4>
         <div class="what">${esc(what)}</div>${preview && pending ? `<details><summary class="dim" style="font-size:13px;cursor:pointer">Preview</summary><div class="what">${esc(preview)}</div></details>` : ""}
         ${pending ? `<div class="acts"><button class="btn primary sm" data-a="allow">Allow</button>
