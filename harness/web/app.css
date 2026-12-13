@@ -671,15 +671,8 @@
   animation: none; background: none; color: var(--fg-3); -webkit-text-fill-color: currentColor; }
 /* running: the icon stays grey, the sweeping title says it's under way */
 .ag .tool > .th:has(> .st.run) > .tic, .ag .think > summary:has(> .st.run) > .tic { color: var(--fg-3); stroke: var(--fg-3); }
-/* the folded line: plain text, no box; the steps it opens keep theirs, as a stack of their own */
-.ag .tool.stepsum { border-color: transparent; background: none; }
-.ag .tool.stepsum > .th { padding-left: 4px; }
-.ag .tool.stepsum > .th:hover { background: none; }
 .ag .tool.stepsum > .th:hover .ts { color: var(--fg); }
-.ag .tool.stepsum + :is(.think, .tool):not(.folded) { margin-top: 2px; border-top-left-radius: 9px; border-top-right-radius: 9px; }
-.ag .tool.stepsum:has(+ :is(.think, .tool):not(.folded)) { margin-bottom: 0; }
 /* a failed step: no ✗ badge on its icon */
 .ag .tool > .th > .st.err, .ag .think > summary > .st.err { display: none; }
-/* the folded line: no icon, its text lined up with the reply's */
+/* the folded line: no icon */
 .ag .tool.stepsum > .th .tic { display: none; }
-.ag .tool.stepsum > .th { padding-left: 0; }
