@@ -619,7 +619,7 @@
 .ag .stepsum > .th .ts { font-family: var(--font-sans, inherit); color: var(--fg-2); }
 .ag .stepsum > .th .tic { display: grid; color: var(--fg-3); }
 .ag .stepsum > .th .tic svg { width: 16px; height: 16px; }
-.ag .stepsum.has-err > .th .tm, .ag .stepsum.has-err > .th .tic { color: var(--err); }
+.ag .stepsum.has-err > .th .tm { color: var(--err); }
 .ag .stepsum > .th[aria-expanded="true"] .ts { color: var(--fg); }
 /* a question for you: the app's own greys, the choice picked in white, Answer the one solid button */
 .ag .ask { border-color: var(--line); background: var(--surface); padding: 14px 16px; }
