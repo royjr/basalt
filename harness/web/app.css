@@ -1243,7 +1243,6 @@
 /* voice mode: the mic by the message box */
 .ag #ag-mic { align-self: flex-end; }
 .ag #ag-mic.hands svg { stroke: var(--accent); }
-.ag #ag-mic.listening { color: #fff; background: #d14b3f; border-radius: 50%; animation: ag-listen 1.4s ease-in-out infinite; }
 .ag #ag-mic.listening svg { stroke: #fff; }
-@keyframes ag-listen { 0%, 100% { box-shadow: 0 0 0 0 rgba(209, 75, 63, .45); } 50% { box-shadow: 0 0 0 6px rgba(209, 75, 63, 0); } }
+.ag #ag-mic.listening svg rect { fill: #fff; }
 .ag .vc-mode { margin-bottom: 14px; }
