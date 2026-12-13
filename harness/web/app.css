@@ -1060,4 +1060,9 @@
 .ag .br-st.ok { color: var(--ok); }
 /* the sidebar: each chat's folder, before its last words */
 .ag .si .p .fo { color: var(--fg-2, var(--fg)); opacity: .75; margin-right: 6px; font-family: var(--font-mono); font-size: 10.5px; }
-.ag .si .p .fo::after { content: " ·"; opacity: .6; }
+.ag .si .p .fo:not(:last-child)::after { content: " ·"; opacity: .6; }
+/* the sidebar: a chat at work spins a small ring where its dot goes */
+.ag .si .dot.busy { width: 9px; height: 9px; box-sizing: border-box; background: none; box-shadow: none; border: 1.6px solid var(--accent);
+  border-right-color: transparent; animation: si-spin .8s linear infinite; left: 2px; top: 11.5px; }
+@keyframes si-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .ag .si .dot.busy { animation: none; border-right-color: var(--accent); } }

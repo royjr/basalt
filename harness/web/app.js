@@ -265,8 +265,8 @@ const BAgent = (function () {
     const where = s => s.sandbox ? "sandbox" : base(s.cwd || "");
     // a dot only for news: a chat that finished, or is waiting for you, since you last had it open
     const dot = s => {
+      if (s.state !== "idle" && !s.waiting) return "busy";          // working: a spinning ring, in place of the words
       if (s.id === S.id || s.id === S.meta.parent) { seen(s); return ""; }
-      if (s.state !== "idle" && !s.waiting) return "";
       const local = readSeen()[s.id];
       if (local >= s.updated && (s.seen || 0) < s.updated) postSeen(s.id, s.updated);   // read here before the server kept it: tell it
       return s.updated > Math.max(s.seen || 0, local ?? seenFrom) ? (s.waiting ? "wait" : "new") : "";
@@ -274,7 +274,7 @@ const BAgent = (function () {
     $("#ag-sessions").innerHTML = [...groups].map(([g, ss]) => `<div class="grp"><span>${g}</span></div>` +
       ss.map(s => `<button class="si${s.id === picked ? " kb" : ""}" data-sid="${esc(s.id)}" aria-current="${s.id === S.id || s.id === S.meta.parent}">
         <span class="dot ${dot(s)}"></span><span class="b"><span class="t">${esc(s.title || "New session")}</span>
-        <span class="p"><span class="fo" title="${esc(s.sandbox ? "Sandbox" : s.cwd || "")}">${esc(where(s))}</span>${esc(s.waiting ? "Waiting for you" : s.state !== "idle" ? "Working…" : s.preview || "")}</span></span></button>`).join("")).join("")
+        <span class="p"><span class="fo" title="${esc(s.sandbox ? "Sandbox" : s.cwd || "")}">${esc(where(s))}</span>${(t => t ? `<span>${esc(t)}</span>` : "")(s.waiting ? "Waiting for you" : s.preview || "")}</span></span></button>`).join("")).join("")
       || (f && found.q === f && found.rows.length ? "" : `<p class="dim" style="padding:10px;font-size:13px">${f ? (found.q === f ? "No session matches." : "Searching…") : "No sessions yet."}</p>`);
     // what the search found inside chats (harness/server.py search_chats), past those already listed by name
     const shown = new Set(list.map(s => s.id)), more = f && found.q === f ? found.rows.filter(r => !shown.has(r.id)) : [];
