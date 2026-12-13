@@ -787,3 +787,5 @@
 @keyframes hm-core { 0% { opacity: 0; transform: scale(.2); } 60% { opacity: 1; transform: scale(1.18); filter: drop-shadow(0 0 6px #F2662B); } 100% { transform: none; filter: drop-shadow(0 0 2px rgba(242, 102, 43, .5)); } }
 @keyframes hm-glow { 0%, 100% { filter: drop-shadow(0 0 2px rgba(242, 102, 43, .5)); } 50% { filter: drop-shadow(0 0 7px rgba(242, 102, 43, .85)); } }
 @media (prefers-reduced-motion: reduce) { .ag .hero-mark.play .hx { animation: none !important; } }
+/* the mark draws as the logo does: no icon outline on its stones */
+.ag svg.hero-mark, .ag svg.hero-mark * { stroke: none !important; }
