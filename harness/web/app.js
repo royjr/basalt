@@ -2335,6 +2335,14 @@ const BAgent = (function () {
       off:     { name: "None",    every: 0 },
     },
     style() { const k = localStorage.getItem("ag-hum"); return this.styles[k] ? k : "breath"; },
+    previewing: null, pvTimer: null,
+    preview(style) {                           // Settings: the sound on a loop, as it would play, until it's stopped
+      this.stopPreview();
+      const every = this.styles[style]?.every; if (!every) return;
+      this.previewing = style; this.swell(style);
+      this.pvTimer = setInterval(() => this.swell(style), every * 1000);
+    },
+    stopPreview() { clearInterval(this.pvTimer); this.pvTimer = null; this.previewing = null; },
     sync() {
       const every = this.styles[this.style()].every;
       if (every && this.want() && this.ctx) {
@@ -3231,8 +3239,8 @@ const BAgent = (function () {
           `<button type="button" class="sfx-try" data-sfx-try="${k}" title="Play"><svg viewBox="0 0 16 16"><path d="M5 3.5v9l7-4.5z"/></svg>${t}</button>`).join("")}
           </div></div>
       <div class="vc-row">Thinking sound<div class="sfx-sets" id="ag-hum-sets" role="radiogroup">${Object.entries(hum.styles).map(([k, v]) =>
-        `<button type="button" class="sfx-set${hum.style() === k ? " on" : ""}" data-hum="${k}" role="radio" aria-checked="${hum.style() === k}">${k === "off" ? v.name : `<svg viewBox="0 0 16 16"><path d="M5 3.5v9l7-4.5z"/></svg>${v.name}`}</button>`).join("")}</div>
-        <span class="dim">While the agent works. Tap one to hear it.</span></div>
+        `<button type="button" class="sfx-set${hum.style() === k ? " on" : ""}" data-hum="${k}" role="radio" aria-checked="${hum.style() === k}">${k === "off" ? "" : `<svg viewBox="0 0 16 16"><path d="M5 3.5v9l7-4.5z"/></svg>`}${v.name}</button>`).join("")}</div>
+        <span class="dim">While the agent works. Tap one to choose it and hear it on a loop; tap it again to stop.</span></div>
       ${voice.R ? `<p class="dim set-intro">The mic button by the message box writes what you say. This browser's speech recognition does the listening${/iPhone|iPad|Mac/.test(navigator.userAgent) && !/Chrome/.test(navigator.userAgent) ? " (Apple's)" : " (Google's, in Chrome)"}, so what you say may go to its servers.</p>` : `<p class="dim set-intro">This browser can't take dictation; replies can still be read aloud.</p>`}
       <p class="dim set-intro">The voice replies are read in: these are the voices this browser and device offer. All of this is kept on this device.</p>
       <label class="vc-row">Voice<select id="ag-voice"></select></label>
@@ -3269,12 +3277,23 @@ const BAgent = (function () {
       hum.unlock();
       setTimeout(() => sfx.play(b.dataset.sfxTry, true), 30);
     };
+    const PLAY = `<svg viewBox="0 0 16 16"><path d="M5 3.5v9l7-4.5z"/></svg>`, STOP = `<svg viewBox="0 0 16 16"><rect x="4" y="4" width="8" height="8" rx="1"/></svg>`;
+    const drawHum = () => document.querySelectorAll("[data-hum]").forEach(x => {
+      const k = x.dataset.hum, play = hum.previewing === k;
+      x.classList.toggle("on", hum.style() === k); x.setAttribute("aria-checked", hum.style() === k); x.classList.toggle("playing", play);
+      x.innerHTML = (k === "off" ? "" : play ? STOP : PLAY) + esc(hum.styles[k].name);
+      x.title = play ? "Stop the preview" : k === "off" ? "No thinking sound" : "Choose and hear it";
+    });
     $("#ag-hum-sets").onclick = e => {
       const b = e.target.closest("[data-hum]"); if (!b) return;
-      localStorage.setItem("ag-hum", b.dataset.hum);
-      document.querySelectorAll("[data-hum]").forEach(x => { x.classList.toggle("on", x === b); x.setAttribute("aria-checked", x === b); });
-      hum.unlock(); setTimeout(() => { hum.swell(b.dataset.hum); hum.sync(); }, 30);
+      const k = b.dataset.hum;
+      if (hum.previewing === k) { hum.stopPreview(); return drawHum(); }
+      localStorage.setItem("ag-hum", k);
+      hum.unlock(); setTimeout(() => { hum.preview(k); drawHum(); hum.sync(); }, 30);
+      drawHum();
     };
+    $("#ag-dlg").addEventListener("close", () => hum.stopPreview(), { once: true });
+    $(".set-tabs")?.addEventListener("click", () => hum.stopPreview(), { once: true });
     $("#ag-speak").onchange = e => { localStorage.setItem("ag-speak", e.target.checked ? "1" : ""); voice.prime(); if (!e.target.checked) tts.stop(); drawAutoplay(); };
     const h = $("#ag-hands"); if (h) h.onchange = e => {
       localStorage.setItem("ag-hands", e.target.checked ? "1" : "");
