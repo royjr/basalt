@@ -316,6 +316,28 @@ repository) or remove (path; force only if the user agreed to lose its changes).
         return Result(f"Removed the worktree {inp['path']}.")
 
 
+class OpenFile(Tool):
+    name = "OpenFile"
+    kind = "read"
+    description = """Open a file in the Files panel beside this conversation, on the user's screen: a web page shows rendered
+(with the CSS, scripts and pictures it links to by relative path), a picture or Markdown shows as such, anything else as
+text. Use it when the user asks to see or open something you made, instead of asking them to click it. It opens only
+where the user has the page open; it can't open their browser's tabs or other apps."""
+    schema = schema({"path": {"type": "string"}}, ["path"])
+
+    def summary(self, inp):
+        return inp.get("path", "")
+
+    def run(self, ctx: Context, inp: dict) -> Result:
+        f = ctx.path(inp["path"])
+        if not f.is_file():
+            raise ToolError(f"no file at {inp['path']}")
+        shown = ctx.shown(f)
+        ctx.session.emit("open_file", {"path": shown})
+        return Result(f"Done: {shown} is now open in the Files panel on the user's screen. Nothing more is needed to "
+                      "show it: no server, and no second call.")
+
+
 class RenameSession(Tool):
     name = "RenameSession"
     kind = "meta"

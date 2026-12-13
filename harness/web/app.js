@@ -111,7 +111,7 @@ const BAgent = (function () {
     q: `<svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="6"/><path d="M6.3 6.2a1.8 1.8 0 1 1 2.4 1.7c-.5.2-.7.6-.7 1.1v.4M8 11.5h.01"/></svg>`,
     gear: `<svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="2.2"/><path d="M8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2M3.4 3.4l1.4 1.4M11.2 11.2l1.4 1.4M3.4 12.6l1.4-1.4M11.2 4.8l1.4-1.4"/></svg>`,
   };
-  const TOOL_ICON = { Read: "file", Write: "edit", Edit: "edit", MultiEdit: "edit", ApplyPatch: "edit", Glob: "search", Grep: "search",
+  const TOOL_ICON = { OpenFile: "file", Read: "file", Write: "edit", Edit: "edit", MultiEdit: "edit", ApplyPatch: "edit", Glob: "search", Grep: "search",
     Bash: "term", BashOutput: "term", KillShell: "term", Wait: "pause", WebFetch: "globe", WebSearch: "globe", Agent: "agent",
     TodoWrite: "list", AskUserQuestion: "q", ExitPlanMode: "list", Skill: "gear", Cd: "folder", Worktree: "folder",
     SessionSearch: "search", SessionRead: "file", RenameSession: "edit" };
@@ -412,7 +412,8 @@ const BAgent = (function () {
         drawn();
         return;
       case "meta": setMeta(ev.meta); return;
-      case "rewound": open(S.id, false); return;         // edited or retried, here or on another device: drawn again
+      case "rewound": open(S.id, false); return;
+      case "open_file": if (ev.path) showFile(ev.path); return;     // the agent opened a file it made, for you to see         // edited or retried, here or on another device: drawn again
       case "update": {
         const e = S.events.find(x => x.seq === ev.seq);
         if (e) { Object.assign(e, ev.data); redraw(e); }
@@ -533,6 +534,7 @@ const BAgent = (function () {
       else if (name === "SessionSearch" || name === "SessionRead") add("past");
       else if (name === "RenameSession") add("rename");
       else if (name === "Cd") add("cd");
+      else if (name === "OpenFile") add("open");
       else if (name === "Wait") add("wait");
       else if (name === "Worktree") add("tree");
       else add("tool:" + name);
@@ -547,7 +549,7 @@ const BAgent = (function () {
       ask: pl(n.ask, "asked a question", "asked # questions"), plan: "proposed a plan",
       peek: pl(n.peek, "checked a background task", "checked background tasks # times"),
       kill: pl(n.kill, "stopped a background task", "stopped # background tasks"),
-      skill: pl(n.skill, "used a skill", "used # skills"), past: "looked through past chats", rename: "named the chat", cd: "changed folder", wait: "waited", tree: "used a branch copy",
+      skill: pl(n.skill, "used a skill", "used # skills"), past: "looked through past chats", rename: "named the chat", cd: "changed folder", open: pl(n.open, "opened a file", "opened # files"), wait: "waited", tree: "used a branch copy",
     }[k] || (k.startsWith("tool:") ? `used ${k.slice(5)}` : k))).map((w, i) => i ? w : w[0].toUpperCase() + w.slice(1))
       .map(w => { const k = w.indexOf(" "); return k < 0 ? `<b>${esc(w)}</b>` : `<b>${esc(w.slice(0, k))}</b>${esc(w.slice(k))}`; }).join(" · ");
   }
@@ -715,6 +717,7 @@ const BAgent = (function () {
     };
     const task = id => { const e = S.events.find(x => x.kind === "proc" && x.id === id); return e?.command || id || ""; };
     switch (name) {
+      case "OpenFile": return p(inp.path);
       case "Read": return p(inp.file_path) + (inp.offset ? `, from line ${inp.offset}` : "");
       case "Write": case "Edit": case "MultiEdit": return p(inp.file_path);
       case "ApplyPatch": return ((inp.patch || "").match(/^\*\*\* (?:Add|Delete|Update) File: .+$/gm) || []).map(l => p(l.replace(/^\*\*\* \w+ File: /, ""))).join(", ");
@@ -821,7 +824,7 @@ const BAgent = (function () {
   const TOOL_LABEL = { AskUserQuestion: "Asked", ExitPlanMode: "Plan", BashOutput: "Output", KillShell: "Stop",
     TodoWrite: "To-dos", SessionSearch: "Past chats", SessionRead: "Past chat", RenameSession: "Rename", ApplyPatch: "Edit", MultiEdit: "Edit",
     Bash: "Run", Glob: "List files", Grep: "Search files", WebFetch: "Open page", WebSearch: "Web search", Cd: "Change folder",
-    Worktree: "Branch copy", Agent: "Agent", Skill: "Skill", Wait: "Wait" };
+    Worktree: "Branch copy", Agent: "Agent", Skill: "Skill", Wait: "Wait", OpenFile: "Open" };
   function toolCard(b) {
     if (b.name === "Task") b = { ...b, name: "Agent" };    // its name before it was renamed, in older sessions
     const c = document.createElement("div");

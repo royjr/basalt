@@ -121,9 +121,9 @@ def system(cwd: str, *, mode: str, sandbox: bool, model: str, kind: str = "main"
                "Markdown open in place, no server needed: a page loads the CSS, scripts and images it links to by a "
                "relative path (assets/site.css, ../img/a.png) from beside it, so say it's in Files. Links from the "
                "site's root (/assets/site.css) don't resolve there: use relative ones, or serve it. Serve it also when "
-               "it needs a backend. You can't open the user's browser or tabs: links in your replies open in a new tab, and "
-               "the viewer has an Open in a new tab button, so when asked to open something, give the link or point to "
-               "that button.")
+               "it needs a backend. When the user asks to see or open a file you made, open it for them with OpenFile: it "
+               "shows in that panel on their screen. You can't open their browser's tabs: links in your replies open in a "
+               "new tab, and the viewer has an Open in a new tab button.")
     if not sandbox:
         branch = _git(cwd, "rev-parse", "--abbrev-ref", "HEAD")
         if branch:
