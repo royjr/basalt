@@ -271,6 +271,13 @@ class Rules(unittest.TestCase):
         self.assertEqual(self.verdict("default", "Read", {"file_path": f"{CWD}/README.md"})[0], "allow")
         self.assertEqual(self.verdict("plan", "Write", {"file_path": "src/a.py", "content": ""})[0], "deny")   # plan's own no
 
+    def test_plan_mode_runs_read_only_commands(self):
+        for cmd in ("git log --oneline -15 --format='%h %an %ad %s' --date=short", "git log main..royjr | head -20",
+                    "git status", "ls -la", "grep -rn foo . | head"):
+            self.assertEqual(ask("plan", cmd), "allow", cmd)
+        for cmd in ("rm a", "git commit -m x", "git log > out.txt", "echo $(rm x)", "npm test", "git branch -D x"):
+            self.assertEqual(ask("plan", cmd), "deny", cmd)
+
     def test_patterns(self):
         self.assertTrue(P.path_matches(".env*", "/x/y/.env.prod", "/x"))
         self.assertTrue(P.path_matches("**/*.pem", "keys/a/b.pem", CWD))

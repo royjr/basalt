@@ -8,8 +8,9 @@
 
 Rules let a call through without asking: "Bash(git status:*)" (a command starting with these words), "Bash(npm test)"
 (exactly this command), "Edit" or "Write" (every edit), "WebFetch(domain:docs.python.org)". They are kept per project
-(the folder) and for everything, in ~/.basalt/agent/permissions.json. A few read-only commands run in any mode but plan
-without a rule: ls, pwd, git status/diff/log/show, and the like, when they hold no redirection or chaining.
+(the folder) and for everything, in ~/.basalt/agent/permissions.json. A few read-only commands run in every mode, plan
+too, without a rule: ls, pwd, cat, grep, git status/diff/log/show, and the like, piped into each other or not, when
+they hold no redirection to a file or command substitution.
 
 Ask and deny rules, kept the same way, say the opposite, and win over everything: a deny rule refuses the call in every
 mode (Bypass too), an ask rule asks even where the mode would let it run. Deny before ask before allow. Beside the forms
@@ -459,7 +460,10 @@ def decide(mode: str, tool, inp: dict, cwd: str, sandboxed: bool = False) -> tup
     if tool.kind in ("read", "meta"):
         return "allow", ""
     if mode == "plan":
-        return "deny", "plan mode: only reading until the plan is approved (present it with ExitPlanMode)"
+        if tool.name == "Bash" and (ps := parts(inp.get("command", ""))) and all(_safe(p) for p in ps):
+            return "allow", ""                          # a read-only command reads: plan mode is for reading
+        return "deny", ("plan mode: only reading until the plan is approved (present it with ExitPlanMode); read-only "
+                        "commands (git log/status/diff/show, ls, cat, grep, …) run, others wait for the plan")
     if mode == "bypass":
         return "allow", ""
     if mode == "auto":
