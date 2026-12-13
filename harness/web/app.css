@@ -678,3 +678,5 @@
 .ag .tool.stepsum > .th:hover .ts { color: var(--fg); }
 .ag .tool.stepsum + :is(.think, .tool):not(.folded) { margin-top: 2px; border-top-left-radius: 9px; border-top-right-radius: 9px; }
 .ag .tool.stepsum:has(+ :is(.think, .tool):not(.folded)) { margin-bottom: 0; }
+/* a failed step: no ✗ badge on its icon */
+.ag .tool > .th > .st.err, .ag .think > summary > .st.err { display: none; }
