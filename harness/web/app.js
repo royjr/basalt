@@ -316,7 +316,8 @@ const BAgent = (function () {
     const c = $("#ag-lava"), ctx = c.getContext && c.getContext("2d");
     if (!ctx) return { on() {}, off() {} };
     const STEP = 10, LEVELS = 26, still = matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const hash = (x, y) => { const s = Math.sin(x * 127.1 + y * 311.7 + 821.7) * 43758.5453; return s - Math.floor(s); };
+    let seed = 821.7;
+    const hash = (x, y) => { const s = Math.sin(x * 127.1 + y * 311.7 + seed) * 43758.5453; return s - Math.floor(s); };
     const noise = (x, y) => {
       const i = Math.floor(x), j = Math.floor(y); let u = x - i, v = y - j; u = u * u * (3 - 2 * u); v = v * v * (3 - 2 * v);
       const a = hash(i, j) + (hash(i + 1, j) - hash(i, j)) * u, b = hash(i, j + 1) + (hash(i + 1, j + 1) - hash(i, j + 1)) * u;
@@ -328,12 +329,24 @@ const BAgent = (function () {
       return h * Math.exp(-((u / rx) ** 2 + (v / ry) ** 2));
     };
     // in a 1600 x 900 frame placed as a cover picture is, right and bottom; t moves the warp, so the lines flow
+    // the hills: the big one always low on the right, where the eye ends; the others placed afresh each time
+    let hills = [];
     const height = (x, y, t) => {
       const wx = x + (fbm(x / 260 + t * .02, y / 260) - .5) * 230, wy = y + (fbm(x / 260 + 31, y / 260 + 47 - t * .015) - .5) * 230;
-      return fbm(wx / 330, wy / 250) * .62 + hill(wx, wy, 1420, 900, 560, 150, -.42, .62) + hill(wx, wy, 1010, 420, 330, 150, .5, .26)
-        + hill(wx, wy, 1640, 260, 220, 130, -.2, .34) + hill(wx, wy, 720, 180, 260, 120, .2, .14);
+      let v = fbm(wx / 330, wy / 250) * .62;
+      for (const h of hills) v += hill(wx, wy, ...h);
+      return v;
     };
-    const LO = .1, HI = 1.07;
+    let LO = .1, HI = 1.07;
+    function reseed() {           // a new ground each time the screen shows: new noise, new hills, its own height range
+      const r = (a, b) => a + Math.random() * (b - a);
+      seed = Math.random() * 1000;
+      hills = [[r(1250, 1600), r(820, 960), r(420, 620), r(120, 190), r(-.7, .1), r(.5, .7)],
+        ...Array.from({ length: 2 + Math.floor(Math.random() * 3) }, () => [r(500, 1700), r(80, 700), r(180, 360), r(100, 170), r(-.8, .8), r(.12, .36)])];
+      let lo = Infinity, hi = -Infinity;
+      for (let y = 0; y <= 900; y += 30) for (let x = 0; x <= 1600; x += 30) { const v = height(x, y, 0); lo = Math.min(lo, v); hi = Math.max(hi, v); }
+      LO = lo; HI = hi + .02;
+    }
     const look = k => { const t = k / LEVELS;
       return t > .8 ? ["rgba(232,220,196,.8)", 1.8] : t > .7 ? ["rgba(255,197,102,.75)", 1.7] : t > .52 && k % 3 === 0 ? ["rgba(255,122,61,.7)", 1.7]
         : t > .36 && k % 2 === 0 ? ["rgba(201,70,28,.55)", 1.4] : ["rgba(58,69,80,.5)", 1]; };
@@ -381,7 +394,7 @@ const BAgent = (function () {
     new ResizeObserver(() => { if (running) { size(); paint(); } }).observe(c);
     document.addEventListener("visibilitychange", () => { if (running && !document.hidden && !raf && !still) raf = requestAnimationFrame(frame); });
     return {
-      on() { if (running) return; running = true; size(); paint(); if (!still && !raf) { last = performance.now(); raf = requestAnimationFrame(frame); } },
+      on() { if (running) return; running = true; reseed(); clock = 0; size(); paint(); if (!still && !raf) { last = performance.now(); raf = requestAnimationFrame(frame); } },
       off() { running = false; if (raf) cancelAnimationFrame(raf); raf = 0; },
     };
   })();
