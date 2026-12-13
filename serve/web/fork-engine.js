@@ -43,7 +43,6 @@ function engTick() {
   q(".dec .v").textContent = dec ? kf(dec) : "–";
   q(".pre .v").textContent = pre ? kf(pre) : "–";
   // the map shows only while the engine works: it fades out once a request ends (after its cells have cooled)
-  ENG.cv.classList.toggle("idle", !(gen || read || live.state === "generating" || live.state === "reading"));
   q(".dec").classList.toggle("live", gen);
   q(".pre").classList.toggle("live", read);
   q(".dec").title = gen ? `${Math.round(dec)} tok/s now` : dec ? `${Math.round(dec)} tok/s, the last request` : "";

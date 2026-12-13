@@ -104,7 +104,6 @@ html.fork-in-view .top .nav a[aria-current]:not([data-fork-view]):hover { color:
   -webkit-mask-image: linear-gradient(90deg, rgba(0,0,0,.4), #000 28%, #000 72%, rgba(0,0,0,.4));
           mask-image: linear-gradient(90deg, rgba(0,0,0,.4), #000 28%, #000 72%, rgba(0,0,0,.4)); }
 .ag-hexbg.on { opacity: .72; }   /* a glow behind the bar; its words keep their halo */
-.ag-hexbg.on.idle { opacity: 0; transition: opacity 1.4s ease .6s; }   /* idle: fades out once its cells have cooled */
 .top:has(.ag-hexbg) > :not(.ag-hexbg):not(.ag-eng) { position: relative; z-index: 1; }
 .ag-eng { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 1; display: flex; gap: 14px;
   padding: 7px 14px; border-radius: 999px; background: rgba(12,13,15,.8); box-shadow: 0 0 18px 8px rgba(12,13,15,.55);
