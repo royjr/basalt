@@ -812,8 +812,41 @@ const BAgent = (function () {
     return `<svg class="logo-spin" viewBox="8 9 48 46" aria-hidden="true">${ring.map((p, i) => `<polygon class="ls" style="--i:${i}" points="${p}"/>`).join("")}`
       + `<polygon class="lc" points="32.00,23.90 39.01,27.95 39.01,36.05 32.00,40.10 24.99,36.05 24.99,27.95"/></svg>`;
   })();
+  /* speeds while it works, from Basalt's own /slots: while the model reads the prompt, how far and how fast (on the
+     "Reading…" row); while it thinks, how fast it writes (on the live Thought card) */
+  let ppTimer = 0, ppLast = null;
+  function ppStop() { clearInterval(ppTimer); ppTimer = 0; ppLast = null; document.querySelectorAll("#ag-log .working .pp, #ag-log .think .tg").forEach(x => x.remove()); }
+  async function ppTick() {
+    if (!S.busy) return ppStop();
+    let rows;
+    try { rows = await (await fetch("/slots", { cache: "no-store" })).json(); } catch (_) { return; }
+    rows = Array.isArray(rows) ? rows : [];
+    // this chat's request: the one that started as its "Reading…" began (other chats may be running at the same time)
+    const t0 = S.reqT0 || 0;
+    const ours = st => rows.filter(x => x.state === st && x.started && Math.abs(x.started - t0) < 5)
+      .sort((a, b) => Math.abs(a.started - t0) - Math.abs(b.started - t0))[0];
+    const w = $("#ag-log .working"), r = ours("prefill");
+    let pp = w?.querySelector(".pp");
+    if (w && r && r.prompt_tokens && w.querySelector(".wt")?.textContent === "Reading…") {
+      const base = r.reused || 0, done = Math.max(0, (r.prefill_done || 0) - base), total = Math.max(1, r.prompt_tokens - base);   // the new part only:
+      const now = performance.now();                                                                                     // a cached start is no reading
+      let rate = 0;
+      if (ppLast && ppLast.id === r.id && ppLast.started === r.started && now > ppLast.t && done > ppLast.done && ppLast.done > 0)
+        rate = (done - ppLast.done) / ((now - ppLast.t) / 1000);
+      ppLast = { id: r.id, started: r.started, done, t: now, rate: rate || (ppLast?.started === r.started ? ppLast.rate : 0) };
+      if (!pp) { pp = document.createElement("span"); pp.className = "pp"; w.append(pp); }
+      pp.textContent = `${kfmt(done)} / ${kfmt(total)} · ${Math.min(100, Math.round(100 * done / total))}%${ppLast.rate ? ` · ${num(Math.round(ppLast.rate))} tok/s` : ""}`;
+    } else pp?.remove();
+    const d = ours("decoding"), live = [...document.querySelectorAll("#ag-log .think.live")].pop();
+    let tg = live?.querySelector(".tg");
+    if (live && d && d.tok_s) {
+      if (!tg) { tg = document.createElement("span"); tg.className = "tg"; live.querySelector("summary .tm")?.before(tg); }
+      tg.textContent = `${num(Math.round(d.tok_s))} tok/s`;
+    } else tg?.remove();
+  }
   function drawBusy() {
     regroup();
+    if (S.busy && !ppTimer) { ppTick(); ppTimer = setInterval(ppTick, 400); } else if (!S.busy && ppTimer) ppStop();
     if (!S.busy) $("#ag-log").querySelectorAll(".tool .st.run").forEach(st => setStatus(st.closest(".tool"), "stop"));  // cut off
     $("#ag-stop").hidden = !S.busy;
     sendState();
@@ -825,7 +858,7 @@ const BAgent = (function () {
       if (!show) w.remove();
       else {
         const say = { tools: "Running tools…", compacting: "Summarizing the conversation…" }[S.meta.state] || (S.phase === "thinking" ? "Thinking…" : "Reading…");   // before its first word: the model reading the chat
-        if (!w.firstChild) w.innerHTML = `${LOGO_SPIN}<span class="wt"></span>`;   // drawn once: redrawing would restart the animation
+        if (!w.firstChild) { w.innerHTML = `${LOGO_SPIN}<span class="wt"></span>`; S.reqT0 = Date.now() / 1000; }   // a model call begins   // drawn once: redrawing would restart the animation
         if (w.lastChild.textContent !== say) w.lastChild.textContent = say;
         $("#ag-log").append(w);
       }
