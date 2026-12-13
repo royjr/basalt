@@ -1546,7 +1546,7 @@ const BAgent = (function () {
   let stick = true;
   const log = $("#ag-log");
   // only the user's own scrolling lets go of the end: the page's (content growing, swapped, anchored) never does
-  let userScroll = 0, touching = false, lastTop = 0;
+  let userScroll = 0, touching = false, lastTop = 0, lastHeight = 0;
   const touched = () => { userScroll = Date.now(); };
   const userBusy = () => touching || dragging || Date.now() - userScroll < 600;
   ["wheel", "touchmove"].forEach(k => log.addEventListener(k, touched, { passive: true }));
@@ -1559,9 +1559,10 @@ const BAgent = (function () {
   addEventListener("pointerup", () => { dragging = false; });
   log.addEventListener("keydown", e => { if (["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " "].includes(e.key)) touched(); });
   log.addEventListener("scroll", () => {
-    const atEnd = log.scrollHeight - log.scrollTop - log.clientHeight < 80;
-    const up = log.scrollTop < lastTop - 1;
-    lastTop = log.scrollTop;
+    const gap = log.scrollHeight - log.scrollTop - log.clientHeight, atEnd = gap < 80;
+    // up only when the page stayed the same height: content shrinking at the end pulls the scroll up by itself
+    const up = log.scrollTop < lastTop - 1 && log.scrollHeight >= lastHeight;
+    lastTop = log.scrollTop; lastHeight = log.scrollHeight;
     if (userBusy()) {
       touched();                               // a glide after the finger lifts is still the user's
       // the user's scroll follows the end only if it lands there: up, or down short of the end, is reading
@@ -1569,8 +1570,10 @@ const BAgent = (function () {
     }
     else if (atEnd) stick = true;
     else if (stick) scrollEnd();               // pushed off the end by the page itself: back down
-    $("#ag-jump").hidden = stick || log.scrollHeight <= log.clientHeight;
+    jumpShow();
   }, { passive: true });
+  // the arrow is for being away from the end: never shown at the end itself, whatever led there
+  const jumpShow = () => { $("#ag-jump").hidden = stick || log.scrollHeight - log.scrollTop - log.clientHeight < 8 || log.scrollHeight <= log.clientHeight; };
   let scrollQueued = false, scrollLater = 0;
   function scrollEnd(force) {     // once a frame, however many pieces arrive in it
     if (force) { stick = true; touching = false; userScroll = 0; }
@@ -1592,7 +1595,7 @@ const BAgent = (function () {
     requestAnimationFrame(() => { log.scrollTop += h.getBoundingClientRect().top - top; });
   }, true);
   // whatever grows in the log (a reply laid out, a card opened, an image loaded) keeps the end in view while following
-  const grown = new ResizeObserver(() => { if (stick) scrollEnd(); });
+  const grown = new ResizeObserver(() => { if (stick) scrollEnd(); else requestAnimationFrame(jumpShow); });
   new MutationObserver(ms => { for (const m of ms) for (const n of m.addedNodes) if (n.nodeType === 1) grown.observe(n); })
     .observe(log, { childList: true });
   [...log.children].forEach(n => grown.observe(n));
