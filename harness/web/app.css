@@ -502,3 +502,11 @@
 .ag .md code.flink { cursor: pointer; text-decoration: underline dotted; text-underline-offset: 3px; }
 .ag .md code.flink:hover { color: var(--accent); }
 .ag .tool.procc > .th { cursor: default; } .ag .tool.procc > .th:hover { background: none; }
+
+/* the sidebar hidden on a wide screen: the ☰ button brings it back */
+.ag .side-head .side-hide { flex: none; }
+@media (min-width: 861px) {
+  .ag.side-hidden .side { display: none; }
+  .ag.side-hidden .ib.menu { display: grid; }
+  .ag.side-hidden .chat-head { padding-left: 52px !important; }
+}

@@ -12,6 +12,7 @@ const BAgent = (function () {
     <div class="side-head">
       <label class="side-find"><svg viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.5"/><path d="m10.5 10.5 3 3"/></svg>
         <input id="ag-filter" type="search" placeholder="Find a session" aria-label="Find a session"><kbd>Ctrl K</kbd></label>
+      <button class="ib side-hide" id="ag-side-hide" title="Hide the sidebar (Ctrl B)" aria-label="Hide the sidebar"><svg viewBox="0 0 20 20"><rect x="3" y="4" width="14" height="12" rx="2"/><path d="M8 4v12M12.5 8 10.5 10l2 2"/></svg></button>
       <button class="new-btn" id="ag-new" title="New session" aria-label="New session"><svg viewBox="0 0 20 20"><path d="M10 4v12M4 10h12"/></svg></button>
     </div>
     <nav class="sessions" id="ag-sessions" aria-label="Sessions"></nav>
@@ -1574,7 +1575,20 @@ Messages sent while it works join at its next step. Reloading the page, or openi
     else if (b.hasAttribute("data-open-folder")) newDialog(where && where.cwd ? where.cwd : info.home, w => {
       setWhere(w); });
   });
-  $("#ag-menu").onclick = () => { root.classList.add("side-open"); $("#ag-scrim").hidden = false; };
+  /* on a wide screen the sidebar can be hidden (and stays so); the ☰ button brings it back. On a narrow one it slides over */
+  const wide = () => innerWidth > 860;
+  function sideHidden(on) {
+    root.classList.toggle("side-hidden", on);
+    try { localStorage.setItem("agent.side", on ? "hidden" : "shown"); } catch (_) {}
+  }
+  try { if (localStorage.getItem("agent.side") === "hidden") root.classList.add("side-hidden"); } catch (_) {}
+  $("#ag-side-hide").onclick = () => { if (wide()) sideHidden(true); else { root.classList.remove("side-open"); $("#ag-scrim").hidden = true; } };
+  document.addEventListener("keydown", e => {
+    if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "b" && active && wide()) {
+      e.preventDefault(); sideHidden(!root.classList.contains("side-hidden"));
+    }
+  });
+  $("#ag-menu").onclick = () => { if (wide()) { sideHidden(false); return; } root.classList.add("side-open"); $("#ag-scrim").hidden = false; };
   $("#ag-scrim").onclick = () => { root.classList.remove("side-open"); $("#ag-scrim").hidden = true; };
   document.addEventListener("keydown", e => {
     if (!active) return;
