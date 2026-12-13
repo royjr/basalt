@@ -1153,3 +1153,9 @@
 .ag .cx-rd[open] { padding-bottom: 4px; }
 .ag .cx-rd summary span:first-child::before { content: none; }
 .ag .cx-rd > summary, .ag .cx-rd > summary * { font-weight: 400; }
+/* a step under way: the Basalt loader in its icon's place says so; its name and text stay still */
+.ag .tool > .th:has(> .st.run) :is(.tn, .ts), .ag .think > summary:has(> .st.run) :is(.tn, .ts), .ag .tool.ag-live > .th .tn, .ag .working .wt {
+  animation: none; background: none; -webkit-background-clip: border-box; background-clip: border-box; }
+.ag .tool > .th:has(> .st.run) .tn, .ag .think > summary:has(> .st.run) .tn, .ag .tool.ag-live > .th .tn, .ag .working .wt { color: var(--fg); }
+.ag .tool > .th:has(> .st.run) .ts { color: var(--fg-2); }
+.ag .think > summary:has(> .st.run) .ts { color: var(--fg-3); }
