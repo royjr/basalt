@@ -682,8 +682,8 @@ def files_now(a) -> list[dict]:
     return out
 
 
-def _host(a, p: str) -> Path | None:
-    cwd = a.session.meta.get("cwd") or str(Path.home())
+def _host(a, p: str, cwd: str | None = None) -> Path | None:
+    cwd = cwd or a.session.meta.get("cwd") or str(Path.home())
     try:
         if a.sandbox:
             return a.sandbox.host_path(p, cwd)
@@ -693,10 +693,17 @@ def _host(a, p: str) -> Path | None:
 
 
 def session_file(a, p: str) -> Path | None:
-    """A file this session may show: one it touched, or one in its own folder (its sandbox, or its project's root)."""
+    """A file this session may show: one it touched, or one in its own folder (its sandbox, or its project's root).
+    A relative path is read from the working folder, and failing that from the folder the session started in: a reply
+    written there links its files from there, and the working folder may have moved deeper since."""
     f = _host(a, p)
     if f is None:
         return None
+    start = "/sandbox" if a.sandbox else a.session.meta.get("root")
+    if not f.exists() and start and not os.path.isabs(os.path.expanduser(p)):
+        g = _host(a, p, start)
+        if g is not None and g.exists():
+            f = g
     if any(f == g for _, g in touched(a)):
         return f
     root = a.sandbox.root if a.sandbox else Path(a.session.meta.get("root") or a.session.meta.get("cwd") or "/nonexistent").resolve()
