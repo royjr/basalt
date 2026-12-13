@@ -56,6 +56,7 @@ const BAgent = (function () {
             <button type="button" class="ib" id="ag-attach" title="Attach an image" aria-label="Attach an image"><svg viewBox="0 0 20 20"><path d="M13.5 6.5 7.8 12.2a1.6 1.6 0 0 0 2.3 2.3l6-6a3.2 3.2 0 0 0-4.5-4.5l-6 6a4.8 4.8 0 0 0 6.8 6.8l5-5"/></svg></button>
             <input type="file" id="ag-file" multiple hidden>
             <textarea id="ag-input" rows="1" aria-label="Message"></textarea>
+            <button type="button" class="ib" id="ag-mic" title="Talk: speak your message" aria-label="Talk" hidden><svg viewBox="0 0 20 20"><rect x="7.5" y="2.5" width="5" height="9.5" rx="2.5"/><path d="M4.5 9.5a5.5 5.5 0 0 0 11 0M10 15v2.5"/></svg></button>
             <button type="submit" class="send" id="ag-send" aria-label="Send"><svg viewBox="0 0 20 20"><path d="M10 16V4m0 0-5 5m5-5 5 5"/></svg></button>
             <button type="button" class="send stop" id="ag-stop" aria-label="Stop" hidden><svg viewBox="0 0 20 20"><rect x="5.5" y="5.5" width="9" height="9" rx="1.5"/></svg></button>
           </div>
@@ -783,6 +784,8 @@ const BAgent = (function () {
     if (S.meta && (m.context_used !== S.meta.context_used || m.compact_at !== S.meta.compact_at)) contextChanged();
     S.meta = m || {};
     const busy = S.meta.state && S.meta.state !== "idle";
+    if (S.busy && !busy && S.metaId === S.id) voice.turnEnded();
+    S.metaId = S.id;
     S.busy = busy;
     if (document.activeElement !== $("#ag-title")) $("#ag-title").value = S.meta.title || "New session";
     document.title = `${S.meta.title || "Session"} · Basalt+`;
@@ -2088,7 +2091,7 @@ const BAgent = (function () {
     else if (e.key === "Tab" && e.shiftKey) { e.preventDefault(); cycleMode(); }
     else if (e.key === "Escape" && S.busy) { stopTurn(); }
   });
-  $("#ag-composer").addEventListener("submit", e => { e.preventDefault(); send(); });
+  $("#ag-composer").addEventListener("submit", e => { e.preventDefault(); voice.rec?.abort(); voice.prime(); send(); });
   $("#ag-stop").onclick = () => stopTurn();
   // not "stop": that is the view's own (below), which shuts this page's streams when it hides, and a second function of the
   // same name would replace this one
@@ -2202,7 +2205,7 @@ const BAgent = (function () {
       return d.textContent.replace(/\s+/g, " ").trim();
     },
     stop() { speechSynthesis.cancel(); if (this.on) { this.on.classList.remove("speaking"); this.on.innerHTML = I_SPEAK; this.on.title = "Read aloud"; } this.on = null; },
-    say(text, btn) {
+    say(text, btn, done) {
       this.stop();
       // in pieces of a sentence or so: some browsers cut one long utterance off after a few seconds
       const bits = [];                         // a sentence ends at . ! ? followed by a space: never inside 3.8M or a version
@@ -2212,7 +2215,7 @@ const BAgent = (function () {
       bits.map(t => t.trim()).filter(Boolean).forEach((t, i, all) => {
         const u = new SpeechSynthesisUtterance(t);
         if (voice) { u.voice = voice; u.lang = voice.lang; } u.rate = rate;
-        if (i === all.length - 1) u.onend = u.onerror = () => { if (this.on === btn) this.stop(); };
+        if (i === all.length - 1) u.onend = u.onerror = ev => { if (this.on === btn) this.stop(); if (done && ev.type === "end") done(); };
         speechSynthesis.speak(u);
       });
     },
@@ -2223,13 +2226,64 @@ const BAgent = (function () {
     if (tts.on === b) return tts.stop();
     const seq = +b.dataset.tts, parts = [], at = S.events.findIndex(x => x.seq === seq);
     if (S.events[at]?.kind === "user") return tts.say(tts.plain(S.events[at].text || ""), b);   // your own message
+    tts.say(tts.plain(replyText(at)), b);
+  });
+  function replyText(at) {                     // what the agent wrote, from event `at` back to your last message
+    const parts = [];
     for (let i = at; i >= 0; i--) {
       const x = S.events[i];
       if (x.kind === "user") break;
       if (x.kind === "assistant") parts.unshift(...(x.content || []).filter(c => c.type === "text" && c.text).map(c => c.text.trim()));
     }
-    tts.say(tts.plain(parts.join("\n\n")), b);
-  });
+    return parts.join("\n\n");
+  }
+  // voice mode, by the browser's own speech: replies read aloud as each turn ends (Settings › Voice), and the mic,
+  // which writes what you say into the message box; hands-free, it sends when you pause and listens again after a reply
+  const voice = {
+    R: window.SpeechRecognition || window.webkitSpeechRecognition,
+    rec: null, heard: "", sent: false,
+    speak: () => localStorage.getItem("ag-speak") === "1",
+    hands: () => localStorage.getItem("ag-hands") === "1",
+    turnEnded() {                              // the chat on screen finished a turn
+      if (!this.speak() || !("speechSynthesis" in window) || S.meta.waiting) return;
+      const text = tts.plain(replyText(S.events.length - 1));
+      if (text) tts.say(text, null, () => { if (this.hands() && !this.rec && !input.value.trim()) this.listen(); });
+    },
+    prime() {                                  // iOS speaks without a tap only once the page has spoken from one
+      if (this.speak() && "speechSynthesis" in window && !this.primed) { this.primed = true; speechSynthesis.speak(new SpeechSynthesisUtterance(" ")); }
+    },
+    listen() {
+      if (!this.R) return toast("This browser can't take dictation");
+      if (this.rec) return this.rec.stop();
+      tts.stop(); this.prime();
+      const r = this.rec = new this.R(), base = input.value.replace(/\s*$/, m => input.value ? " " : "");
+      r.lang = navigator.language || "en-US"; r.interimResults = true;
+      r.continuous = !this.hands();           // hands-free: it ends at a pause, and sends
+      this.heard = "";
+      r.onresult = ev => {
+        let fin = "", mid = "";
+        for (const x of ev.results) (x.isFinal ? (fin += x[0].transcript) : (mid += x[0].transcript));
+        this.heard = (fin + mid).trim();
+        input.value = base + this.heard; grow();
+      };
+      r.onerror = ev => {
+        if (ev.error === "not-allowed" || ev.error === "service-not-allowed") toast("The microphone is blocked for this page: allow it in the browser's site settings");
+        else if (ev.error !== "no-speech" && ev.error !== "aborted") toast("Dictation stopped: " + ev.error);
+      };
+      r.onend = () => {
+        this.rec = null; drawMic();
+        if (this.hands() && this.heard && input.value.trim()) $("#ag-composer").requestSubmit();
+      };
+      try { r.start(); } catch (x) { this.rec = null; return toast(x.message); }
+      drawMic();
+    },
+  };
+  function drawMic() {
+    const m = $("#ag-mic"), on = !!voice.rec;
+    m.classList.toggle("listening", on); m.classList.toggle("hands", voice.hands());
+    m.title = on ? "Stop listening" : voice.hands() ? "Talk (hands-free: sends when you pause)" : "Talk: speak your message";
+  }
+  if (voice.R) { $("#ag-mic").hidden = false; $("#ag-mic").onclick = () => voice.listen(); drawMic(); }
   // a reply's copy: the text of every message the agent wrote since your message, steps left out
   $("#ag-log").addEventListener("click", async ev => {
     const b = ev.target.closest("[data-rc]"); if (!b) return;
@@ -2988,7 +3042,11 @@ const BAgent = (function () {
   // ---------- settings: the voice replies are read aloud in (the browser's own voices; kept on this device) ----------
   function voiceHtml() {
     if (!("speechSynthesis" in window)) return `<p class="dim set-intro">This browser can't read aloud.</p>`;
-    return `<p class="dim set-intro">The voice the speaker button under a reply reads it in. These are the voices this browser and device offer; the choice is kept on this device.</p>
+    const chk = (id, on, t, sub) => `<label class="br-opt"><input type="checkbox" id="${id}"${on ? " checked" : ""}><span><b>${t}</b><span class="dim">${sub}</span></span></label>`;
+    return `<div class="br-opts vc-mode">${chk("ag-speak", voice.speak(), "Speak replies", "Each reply is read aloud when the agent finishes")}
+      ${voice.R ? chk("ag-hands", voice.hands(), "Hands-free", "The mic sends when you pause, and listens again after a reply is read") : ""}</div>
+      ${voice.R ? `<p class="dim set-intro">The mic button by the message box writes what you say. This browser's speech recognition does the listening${/iPhone|iPad|Mac/.test(navigator.userAgent) && !/Chrome/.test(navigator.userAgent) ? " (Apple's)" : " (Google's, in Chrome)"}, so what you say may go to its servers.</p>` : `<p class="dim set-intro">This browser can't take dictation; replies can still be read aloud.</p>`}
+      <p class="dim set-intro">The voice replies are read in: these are the voices this browser and device offer. All of this is kept on this device.</p>
       <label class="vc-row">Voice<select id="ag-voice"></select></label>
       <label class="vc-row">Speed <b id="ag-rate-v">${tts.rate().toFixed(1)}×</b><input type="range" id="ag-rate" min="0.5" max="2" step="0.1" value="${tts.rate()}"></label>
       <div class="acts"><button type="button" class="btn sm" id="ag-voice-test">Try it</button></div>`;
@@ -3005,6 +3063,12 @@ const BAgent = (function () {
     sel.onchange = () => { localStorage.setItem("ag-voice", sel.value); tts.say("This is how replies will sound.", null); };
     $("#ag-rate").oninput = e => { localStorage.setItem("ag-rate", e.target.value); $("#ag-rate-v").textContent = (+e.target.value).toFixed(1) + "×"; };
     $("#ag-voice-test").onclick = () => tts.say("Hi! This is how your replies will sound when read aloud.", null);
+    $("#ag-speak").onchange = e => { localStorage.setItem("ag-speak", e.target.checked ? "1" : ""); voice.prime(); if (!e.target.checked) tts.stop(); };
+    const h = $("#ag-hands"); if (h) h.onchange = e => {
+      localStorage.setItem("ag-hands", e.target.checked ? "1" : "");
+      if (e.target.checked && !voice.speak()) { localStorage.setItem("ag-speak", "1"); $("#ag-speak").checked = true; voice.prime(); }
+      drawMic();
+    };
   }
   function notifyHtml(d) {
     const on = !!d.mine;
