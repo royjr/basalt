@@ -21,24 +21,62 @@ from harness.tools.base import Context, Result, Tool, ToolError, cut, schema
 class TodoWrite(Tool):
     name = "TodoWrite"
     kind = "meta"
-    description = """Keep the task list the user sees while you work. Use it for work of 3 or more steps: write the
-whole list each time, each item with a status (pending, in_progress, completed), exactly one in_progress while you
-work. Mark an item completed as soon as it is done, not in batches."""
+    description = """Keep the task list the user sees while you work. Use it for work of 3 or more steps.
+- First, or when the plan changes: {todos: [...]}, the whole list, each item with a status (pending, in_progress,
+  completed), exactly one in_progress.
+- Then, the moment a step is done: {advance: true}: it marks the in_progress step completed and starts the next pending
+  one. Send it in the same message as the first tool call of the next step, so it costs nothing extra.
+- Out of order: {done: [2, 3], start: 4} (1-based).
+The user watches the list tick as you work: one step at a time as each finishes, never all at once at the end."""
     schema = schema({"todos": {"type": "array", "items": schema(
         {"content": {"type": "string", "description": "The step, imperative: Run the tests"},
          "status": {"type": "string", "enum": ["pending", "in_progress", "completed", "cancelled"]},
          "activeForm": {"type": "string", "description": "The step while it runs: Running the tests"}},
-        ["content", "status"])}}, ["todos"])
+        ["content", "status"])},
+        "advance": {"type": "boolean", "description": "Complete the in_progress step and start the next pending one"},
+        "done": {"type": "array", "items": {"type": "integer"}, "description": "Steps (1-based) to mark completed"},
+        "start": {"type": "integer", "description": "The step (1-based) to mark in_progress"}}, [])
 
     def summary(self, inp):
-        todos = inp.get("todos") or []
+        todos = inp.get("todos")
+        if todos is None:
+            return "next step" if inp.get("advance") else "update"
         return f"{sum(t.get('status') == 'completed' for t in todos)}/{len(todos)} done"
 
     def run(self, ctx: Context, inp: dict) -> Result:
-        todos = inp["todos"]
+        todos = inp.get("todos")
+        if todos is None:
+            if not (inp.get("advance") or inp.get("done") or inp.get("start")):
+                raise ToolError("send todos (the whole list), or advance: true, or done/start")
+            todos = [dict(t) for t in ctx.session.meta.get("todos") or []]
+            if not todos:
+                raise ToolError("there is no list yet: send todos, the whole list, first")
+            n = len(todos)
+            for i in inp.get("done") or []:
+                if not (isinstance(i, int) and 1 <= i <= n):
+                    raise ToolError(f"done: step numbers 1 to {n}")
+                todos[i - 1]["status"] = "completed"
+            if inp.get("advance"):
+                cur = next((i for i, t in enumerate(todos) if t.get("status") == "in_progress"), None)
+                if cur is not None:
+                    todos[cur]["status"] = "completed"
+                nxt = next((i for i, t in enumerate(todos) if t.get("status") == "pending" and (cur is None or i > cur)),
+                           next((i for i, t in enumerate(todos) if t.get("status") == "pending"), None))
+                if nxt is not None:
+                    todos[nxt]["status"] = "in_progress"
+            if inp.get("start") is not None:
+                i = inp["start"]
+                if not (isinstance(i, int) and 1 <= i <= n):
+                    raise ToolError(f"start: a step number 1 to {n}")
+                for t in todos:
+                    if t.get("status") == "in_progress":
+                        t["status"] = "pending"
+                todos[i - 1]["status"] = "in_progress"
         ctx.session.set(todos=todos)
         open_ = [t for t in todos if t.get("status") not in ("completed", "cancelled")]
-        return Result("the list is updated" + (f"; {len(open_)} open" if open_ else "; all done"), display={"todos": todos})
+        now = next((t["content"] for t in todos if t.get("status") == "in_progress"), "")
+        return Result("the list is updated" + (f"; {len(open_)} open" + (f", now: {now}" if now else "") if open_ else "; all done"),
+                      display={"todos": todos})
 
 
 class AgentTool(Tool):

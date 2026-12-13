@@ -13,7 +13,9 @@ class Browser(Tool):
     name = "Browser"
     kind = "exec"                # it reaches the web and can submit forms: as a command, it asks in Ask first
     description = """
-A real web browser (headless Chrome, a fresh profile with no logins) that keeps its page between calls. Use it when
+A real web browser (headless Chrome) that keeps its page between calls. It starts with a fresh profile with no logins,
+or, if the user chose it in Settings, a copy of their own Chrome profile: signed in to their sites as them (the first
+result says which). Use it when
 WebFetch isn't enough: pages built by JavaScript, content behind clicks or forms, or to check a web app you are working
 on (http://localhost:PORT). For a plain page or document, WebFetch is quicker.
 
@@ -26,7 +28,9 @@ Actions:
 - scroll {direction: down|up}, back: as in a browser.
 - screenshot {full?}: what the page looks like (the visible part, or the whole page): for layout, images, charts.
 - close: shut the browser (it also closes itself after 10 idle minutes).
-Numbers change when the page does: act on the latest outline. Don't sign in or enter personal data unless the user asks."""
+Numbers change when the page does: act on the latest outline. Don't sign in or enter personal data unless the user asks.
+Signed in as the user, you act as them: read freely, but post, send, buy, delete or change an account's settings only
+when the user asked for exactly that."""
     schema = schema({
         "action": {"type": "string", "enum": list(ACTIONS)},
         "url": {"type": "string", "description": "open: the address"},
@@ -56,6 +60,7 @@ Numbers change when the page does: act on the latest outline. Don't sign in or e
             br.close(sid)
             return Result("Closed the browser.", display={"browser": "closed"})
         try:
+            fresh = sid not in br._open
             b = br.get(sid)
             if a == "open":
                 url = (inp.get("url") or "").strip()
@@ -92,4 +97,7 @@ Numbers change when the page does: act on the latest outline. Don't sign in or e
         where = f"{'more below' if o['scroll'] + o['view'] < o['height'] - 4 else 'the end of the page'}"
         text = (f"{o['title']}\n{o['url']}\n\n{o['text']}" + (" …(cut)" if o["cut"] else "") +
                 f"\n\n({where}; scrolled {o['scroll']}px of {o['height']}px)\n\nActions:\n" + ("\n".join(o["actions"]) or "(none)"))
+        if fresh:
+            text = (f"(Browser started with a copy of the user's Chrome profile {b.mine!r}: signed in to their sites as them.)\n\n"
+                    if b.mine else "(Browser started with a fresh profile: signed in nowhere.)\n\n") + text
         return Result(cut(text, 40000), display={"browser": o["url"], "title": o["title"]})

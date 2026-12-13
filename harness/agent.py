@@ -526,11 +526,11 @@ class Agent:
             return ["this is turning into multi-step work and the user can't see a plan: write a TodoWrite list now (the "
                     "steps done so far as completed, the one under way in_progress, the rest pending), then keep it current "
                     "as you go. Skip this only if you are about to finish."]
-        if open_ and st["since"] >= 5:
+        if open_ and st["since"] >= 3:
             st["since"] = 0
             now = next((t["content"] for t in open_ if t.get("status") == "in_progress"), open_[0]["content"])
-            return [f"your to-do list hasn't changed in a while; it still shows \"{now}\" under way. Update it with "
-                    "TodoWrite: mark finished steps completed and the current one in_progress."]
+            return [f"the user's task list still shows \"{now}\" under way. If that step is done, tick it now: TodoWrite "
+                    "{advance: true} (with your next call). The user watches it tick step by step, not all at the end."]
         return []
 
     def goal_check(self, reply) -> bool:

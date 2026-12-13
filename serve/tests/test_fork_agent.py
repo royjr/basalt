@@ -392,3 +392,52 @@ class Prompts(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Todos(unittest.TestCase):
+    """The task list ticks one step at a time: {advance: true} moves it on without resending the whole list."""
+
+    def test_advance_done_and_start(self):
+        from harness.tools.base import Context
+        s = Session(f"t-{time.time_ns()}", {"cwd": TMP.name, "mode": "default"})
+        ctx, tw = Context(session=s, cwd=TMP.name), BY_NAME["TodoWrite"]
+        with self.assertRaises(ToolError):
+            tw.run(ctx, {"advance": True})                       # nothing to advance yet
+        tw.run(ctx, {"todos": [{"content": c, "status": "in_progress" if c == "a" else "pending"} for c in "abcd"]})
+        st = lambda: "".join(t["status"][0] for t in s.meta["todos"])   # noqa: E731
+        r = tw.run(ctx, {"advance": True})
+        self.assertEqual(st(), "cipp")
+        self.assertIn("now: b", r.content)
+        tw.run(ctx, {"done": [2, 3], "start": 4})
+        self.assertEqual(st(), "ccci")
+        tw.run(ctx, {"advance": True})
+        self.assertEqual(st(), "cccc")
+        with self.assertRaises(ToolError):
+            tw.run(ctx, {"done": [9]})
+
+
+class BrowserProfile(unittest.TestCase):
+    """A copy of your Chrome profile takes the sign-ins, never the saved passwords, cards or history."""
+
+    def test_the_copy_leaves_out_passwords_cards_and_history(self):
+        from harness import browser as br
+        src = Path(TMP.name) / "chrome"
+        (src / "Default" / "Local Storage").mkdir(parents=True)
+        (src / "Local State").write_text(json.dumps({"profile": {"info_cache": {"Default": {"name": "Me", "user_name": "me@x"}}}}))
+        for f in ("Cookies", "Preferences", "Login Data", "Web Data", "History", "Local Storage/leveldb"):
+            (src / "Default" / f).write_text("x")
+        old = br.CHROME_DIR
+        br.CHROME_DIR = src
+        try:
+            self.assertEqual(br.profiles(), [{"dir": "Default", "name": "Me", "account": "me@x"}])
+            dst = Path(TMP.name) / "copy"
+            br._copy_profile("Default", str(dst))
+            got = sorted(str(p.relative_to(dst)) for p in dst.rglob("*") if p.is_file())
+            self.assertEqual(got, ["Default/Cookies", "Default/Local Storage/leveldb", "Default/Preferences", "Local State"])
+            with self.assertRaises(ValueError):
+                br.save_settings("Profile 9")
+            br.save_settings("Default")
+            self.assertEqual(br.settings(), {"profile": "Default"})
+            br.save_settings("")
+        finally:
+            br.CHROME_DIR = old

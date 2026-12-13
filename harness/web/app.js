@@ -1048,7 +1048,7 @@ const BAgent = (function () {
       case "Agent": return inp.description || "";
       case "BashOutput": return task(inp.bash_id);
       case "KillShell": return task(inp.shell_id);
-      case "TodoWrite": { const t = inp.todos || []; return `${t.filter(x => x.status === "completed").length}/${t.length} done`; }
+      case "TodoWrite": { if (!inp.todos) return inp.advance ? "next step" : "update"; const t = inp.todos; return `${t.filter(x => x.status === "completed").length}/${t.length} done`; }
       case "AskUserQuestion": return (inp.questions || [])[0]?.question || "";
       case "Skill": return inp.name || "";
       case "Cd": return inp.path || "";
@@ -1154,7 +1154,7 @@ const BAgent = (function () {
     S.cards.set(b.id, c);
     const body = c.querySelector(".tbody");
     if (b.name === "Bash" && c._input.command) body.innerHTML = `<div class="cmd">${esc(c._input.command)}</div>`;
-    if (b.name === "TodoWrite") { body.innerHTML = todoList(c._input.todos); body.hidden = false; }
+    if (b.name === "TodoWrite" && c._input.todos) { body.innerHTML = todoList(c._input.todos); body.hidden = false; }
     // opened while the reply was still streaming in: stays open now that it's saved
     const drafted = $(`#ag-draft .tool[data-id="${CSS.escape(b.id)}"]`);
     if (openCards.has(b.id) || (drafted && !drafted.querySelector(":scope > .tbody").hidden)) {
@@ -1213,7 +1213,7 @@ const BAgent = (function () {
     const text = textOf(e.content);
     let html = "";
     if (d.diff) html = diffHtml(d.diff);
-    else if (name === "TodoWrite") html = todoList(c._input.todos);
+    else if (name === "TodoWrite") html = todoList(d.todos || c._input.todos);   // an {advance} call: the list it made
     else if (name === "Agent" && !e.is_error) html = `<div class="sub md">${mdRender(text.replace(/\n\n\[subagent [\w-]+;[^\]]*\]$/, ""))}</div>`;
     else if (Array.isArray(e.content) && e.content.some(b => b.type === "image")) html = `<div class="img">${e.content.filter(b => b.type === "image").map(b => `<img src="data:${esc(b.source.media_type)};base64,${b.source.data}" alt="">`).join("")}</div>`;
     else if (name === "AskUserQuestion" && d.answers) html = `<div class="qa">${(c._input.questions || []).map((q, i) => {
@@ -2486,11 +2486,12 @@ const BAgent = (function () {
     if (tab) setTab = tab;
     let data;
     try { data = setTab === "memory" ? await api("/agent/api/memory") : setTab === "rules" ? await api("/agent/api/permissions")
-      : setTab === "routines" ? await api("/agent/api/routines") : setTab === "notify" ? await pushState() : null; } catch (x) { return toast(x.message); }
-    const tabs = [["memory", "Memory"], ["routines", "Routines"], ["notify", "Notifications"], ["rules", "Permission rules"], ["phone", "Phone"]].map(([k, t]) =>
+      : setTab === "routines" ? await api("/agent/api/routines") : setTab === "notify" ? await pushState()
+      : setTab === "browser" ? await api("/agent/api/browser") : null; } catch (x) { return toast(x.message); }
+    const tabs = [["memory", "Memory"], ["routines", "Routines"], ["notify", "Notifications"], ["rules", "Permission rules"], ["browser", "Browser"], ["phone", "Phone"]].map(([k, t]) =>
       `<button class="set-tab${k === setTab ? " on" : ""}" data-tab="${k}" role="tab" aria-selected="${k === setTab}">${t}</button>`).join("");
     dialog(`<div class="set-head"><h3>Settings</h3><button class="ib" data-close aria-label="Close"><svg viewBox="0 0 16 16"><path d="m4 4 8 8M12 4l-8 8"/></svg></button></div>
-      <div class="set-tabs" role="tablist">${tabs}</div><div class="set-body">${setTab === "memory" ? memoryHtml(data) : setTab === "rules" ? rulesHtml(data) : setTab === "routines" ? routinesHtml(data.routines) : setTab === "notify" ? notifyHtml(data) : phoneHtml()}</div>`);
+      <div class="set-tabs" role="tablist">${tabs}</div><div class="set-body">${setTab === "memory" ? memoryHtml(data) : setTab === "rules" ? rulesHtml(data) : setTab === "routines" ? routinesHtml(data.routines) : setTab === "notify" ? notifyHtml(data) : setTab === "browser" ? browserHtml(data) : phoneHtml()}</div>`);
     if (setTab === "phone" && $("#ag-qr")) {
       const link = (info.addresses || [])[0];
       $("#ag-qr").innerHTML = typeof QR !== "undefined" ? QR.svg(link) : "";
@@ -2632,8 +2633,23 @@ const BAgent = (function () {
     } catch (x) { toast(x.message || String(x)); }
     settingsDialog();
   }
+  /* the Browser tool's profile (harness/browser.py): a fresh one, or a copy of one of your Chrome profiles */
+  function browserHtml(d) {
+    const opt = (v, t, sub) => `<label class="br-opt"><input type="radio" name="br-prof" value="${esc(v)}"${d.profile === v ? " checked" : ""}>
+      <span><b>${t}</b><span class="dim">${sub}</span></span></label>`;
+    return `<p class="dim set-intro">The browser the agent drives. With your Chrome profile it starts signed in to your sites, from a copy taken
+      fresh each time it starts: your sign-ins and the sites' storage come along; saved passwords, cards, autofill, history and extensions don't.
+      What it does there stays in the copy. Signed in, it acts as you, so in Ask first it asks before each step.</p>
+      <div class="br-opts">${opt("", "Fresh profile", "Signed in nowhere")}${d.profiles.map(p => opt(p.dir, `Your Chrome: ${esc(p.name)}`, esc(p.account || p.dir))).join("")}</div>
+      ${d.profiles.length ? "" : `<p class="dim">No Google Chrome profile found on this machine.</p>`}`;
+  }
   async function settingsClick(e) {
     const nb = e.target.closest("[data-nt],[data-nt-rm]"); if (nb) return pushClick(nb);
+    if (e.target.matches('input[name="br-prof"]')) {
+      try { await api("/agent/api/browser", { profile: e.target.value }); toast(e.target.value ? "The browser starts signed in as you" : "The browser starts fresh"); settingsDialog(); }
+      catch (x) { toast(x.message); }
+      return;
+    }
     if (e.target.matches("[data-rt-on]")) {
       try { await api("/agent/api/routines/save", { id: e.target.dataset.rtOn, enabled: e.target.checked }); settingsDialog(); } catch (x) { toast(x.message); }
       return;

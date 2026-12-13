@@ -1045,3 +1045,12 @@
 .ag .btw-a { font-size: 14px; }
 .ag .btw-a.err { color: #f87171; }
 .ag .btw-f { font-size: 11px; margin-top: 6px; }
+
+/* Settings · Browser: which profile the agent's browser starts from */
+.ag .br-opts { display: flex; flex-direction: column; gap: 8px; }
+.ag .br-opt { display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; cursor: pointer; }
+.ag .br-opt:has(input:checked) { border-color: var(--accent-line); background: color-mix(in srgb, var(--accent) 6%, transparent); }
+.ag .br-opt { flex-direction: row !important; }
+.ag .br-opt input { width: auto !important; flex: none; margin: 3px 0 0; accent-color: var(--accent); }
+.ag .br-opt > span { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.ag .br-opt .dim { font-size: 12.5px; overflow-wrap: anywhere; }

@@ -2,6 +2,11 @@
 standard library, so nothing to install). One browser per chat, started on first use with a fresh profile of its own
 (none of your cookies or logins), closed after a few idle minutes, when the chat is deleted, or when the agent stops.
 
+Or, when you turn it on in the agent's Settings (Browser), from a copy of one of your Chrome profiles, taken fresh each
+time a browser starts: your sign-ins (cookies, site storage) come along; saved passwords, cards, autofill, history and
+extensions do not. What the agent does there stays in the copy, which goes when its browser closes. A copy, because
+Chrome won't share a profile it has open, and won't be driven on your real one.
+
 The page is read as an outline: its title, address, visible text, and the things you can act on, each with a number the
 model clicks or types into ([12]); a screenshot when it needs to see the page."""
 from __future__ import annotations
@@ -20,9 +25,58 @@ import tempfile
 import threading
 import time
 import urllib.request
+from pathlib import Path
 from urllib.parse import urlsplit
 
+from harness.store import HOME
+
 IDLE = 600                      # seconds unused before a chat's browser closes
+CHROME_DIR = Path.home() / ".config" / "google-chrome"
+SETTINGS = HOME / "browser.json"            # {"profile": "" (a fresh one) or the Chrome profile folder ("Default", …)}
+# what a profile copy takes: the sign-ins and the sites' own storage; never Login Data (passwords), Web Data (cards,
+# addresses), History, or Extensions
+TAKE = ("Cookies", "Preferences", "Local Storage", "Session Storage", "IndexedDB", "WebStorage")
+
+
+def settings() -> dict:
+    try:
+        d = json.loads(SETTINGS.read_text())
+    except (OSError, ValueError):
+        d = {}
+    return {"profile": d.get("profile") or ""}
+
+
+def save_settings(profile: str):
+    if profile and profile not in {p["dir"] for p in profiles()}:
+        raise ValueError(f"no Chrome profile {profile!r}")
+    SETTINGS.parent.mkdir(parents=True, exist_ok=True)
+    SETTINGS.write_text(json.dumps({"profile": profile}))
+    close_all()                                     # browsers open now started from the old choice
+
+
+def profiles() -> list[dict]:
+    """Your Chrome profiles: folder, the name Chrome shows, and the account signed in to Chrome, if any."""
+    try:
+        cache = json.loads((CHROME_DIR / "Local State").read_text())["profile"]["info_cache"]
+    except (OSError, ValueError, KeyError):
+        return []
+    return [{"dir": k, "name": v.get("name") or k, "account": v.get("user_name") or ""}
+            for k, v in sorted(cache.items()) if (CHROME_DIR / k / "Cookies").exists()]
+
+
+def _copy_profile(src: str, dst: str):
+    os.makedirs(os.path.join(dst, "Default"), exist_ok=True)
+    shutil.copy2(CHROME_DIR / "Local State", dst)
+    for name in TAKE:
+        f = CHROME_DIR / src / name
+        try:
+            if f.is_dir():
+                shutil.copytree(f, os.path.join(dst, "Default", name), symlinks=True,
+                                ignore=shutil.ignore_patterns("LOCK", "*.lock"))
+            elif f.is_file():
+                shutil.copy2(f, os.path.join(dst, "Default", name))
+        except (OSError, shutil.Error):
+            pass                                    # a file Chrome changed mid-copy: the rest still counts
 CHROMES = ("google-chrome-stable", "google-chrome", "chromium", "chromium-browser")
 
 
@@ -125,14 +179,18 @@ OUTLINE_JS = r"""
 
 
 class Browser:
-    def __init__(self):
-        exe = next((shutil.which(c) for c in CHROMES if shutil.which(c)), None)
+    def __init__(self, mine: str = ""):
+        # your profile's sign-ins open only in Google Chrome (their key in the keyring is Chrome's)
+        exe = next((shutil.which(c) for c in (CHROMES[:2] if mine else CHROMES) if shutil.which(c)), None)
         if not exe:
-            raise BrowserError("no Chrome or Chromium on this machine")
+            raise BrowserError("no Google Chrome on this machine" if mine else "no Chrome or Chromium on this machine")
+        self.mine = mine
         self.profile = tempfile.mkdtemp(prefix="basalt-browser-")
+        if mine:
+            _copy_profile(mine, self.profile)
         self.proc = subprocess.Popen(
             [exe, "--headless=new", "--remote-debugging-port=0", "--remote-debugging-address=127.0.0.1",
-             f"--user-data-dir={self.profile}", "--no-first-run", "--no-default-browser-check", "--disable-gpu",
+             f"--user-data-dir={self.profile}", "--profile-directory=Default", "--no-first-run", "--no-default-browser-check", "--disable-gpu",
              "--disable-extensions", "--disable-background-networking", "--disable-sync", "--mute-audio",
              "--window-size=1280,900", "about:blank"],
             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True, start_new_session=True)
@@ -163,6 +221,14 @@ class Browser:
         except BrowserError:
             pass
         self.call("Emulation.setDeviceMetricsOverride", {"width": 1280, "height": 900, "deviceScaleFactor": 1, "mobile": False})
+        if mine:
+            # the sites know you from your Chrome: they see the same browser name, not "HeadlessChrome"
+            try:
+                ua = self.call("Browser.getVersion").get("userAgent", "")
+                if "HeadlessChrome" in ua:
+                    self.call("Network.setUserAgentOverride", {"userAgent": ua.replace("HeadlessChrome", "Chrome")})
+            except BrowserError:
+                pass
 
     def _drain(self):
         try:
@@ -290,7 +356,7 @@ def get(sid: str) -> Browser:
             b.close()
             b = None
         if b is None:
-            b = _open[sid] = Browser()
+            b = _open[sid] = Browser(settings()["profile"])
         b.used = time.time()
         _reaper()
         return b
