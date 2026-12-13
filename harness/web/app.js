@@ -1110,8 +1110,11 @@ const BAgent = (function () {
     F.view = { path, text: prev };
     $("#ag-fp-head").innerHTML = `<button class="ib" data-f="back" title="All files" aria-label="All files"><svg viewBox="0 0 16 16"><path d="M10 3 5 8l5 5"/></svg></button>
       <b class="vn" title="${esc(path)}">${esc(name)}</b><span class="grow"></span>
+      ${html && !key() ? `<a class="ib" href="${esc(viewUrl(path))}" target="_blank" rel="noopener noreferrer" title="Open in a new tab" aria-label="Open in a new tab"><svg viewBox="0 0 16 16"><path d="M9 2.5h4.5V7M13.5 2.5 7.5 8.5M12 9.5v3.2c0 .5-.4.8-.8.8H3.3c-.5 0-.8-.3-.8-.8V4.8c0-.4.3-.8.8-.8h3.2"/></svg></a>` : ""}
       ${html ? `<button class="ib" data-f="reload" title="Reload the page" aria-label="Reload the page"><svg viewBox="0 0 16 16"><path d="M13 8a5 5 0 1 1-1.5-3.6M13 2.5v3h-3"/></svg></button>` : ""}
-      ${md || html ? `<button class="pill" data-f="raw" aria-pressed="${F.raw}">${F.raw ? "Preview" : "Source"}</button>` : ""}
+      ${md || html ? `<button class="ib" data-f="raw" aria-pressed="${F.raw}" title="${F.raw ? "Show the preview" : "Show the source"}" aria-label="${F.raw ? "Show the preview" : "Show the source"}">${F.raw
+        ? `<svg viewBox="0 0 16 16"><path d="M1.5 8S4 3.5 8 3.5 14.5 8 14.5 8 12 12.5 8 12.5 1.5 8 1.5 8z"/><circle cx="8" cy="8" r="2"/></svg>`
+        : `<svg viewBox="0 0 16 16"><path d="m5.5 4.5-3.5 3.5 3.5 3.5M10.5 4.5l3.5 3.5-3.5 3.5"/></svg>`}</button>` : ""}
       ${img ? "" : `<button class="ib" data-f="copy" title="Copy" aria-label="Copy"><svg viewBox="0 0 16 16"><rect x="5" y="5" width="8.5" height="8.5" rx="1.5"/><path d="M3 10.5V3.8A1.3 1.3 0 0 1 4.3 2.5H10"/></svg></button>`}
       <button class="ib" data-f="dl" title="Download" aria-label="Download"><svg viewBox="0 0 16 16"><path d="M8 2v8m0 0-3-3m3 3 3-3M3 13h10"/></svg></button>
       <button class="ib" data-f="close" title="Close" aria-label="Close the files">${I.x}</button>`;
