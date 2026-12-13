@@ -403,6 +403,7 @@ const BAgent = (function () {
         for (const e of ev.events) addEvent(e);
         F.list = collectFiles(); drawFiles(true); checkDisk(true);
         clearDraft();
+        drawQueued(ev.live.queued || { count: 0 });
         S.live = ev.live.outputs || {};
         for (const [id, text] of Object.entries(S.live)) liveOutput(id, text, true);
         ev.live.draft.forEach((b, i) => draftStart(b._index ?? i, b));
@@ -437,8 +438,7 @@ const BAgent = (function () {
       case "tool_start": { const c = S.cards.get(ev.id); if (c) setStatus(c, "run"); return; }
       case "tool_output": liveOutput(ev.id, ev.text); return;
       case "tool_done": return;
-      case "queued": $("#ag-queued").hidden = !ev.count; $("#ag-queued").innerHTML = ev.count ? `<span>${ev.count} message${ev.count > 1 ? "s" : ""} queued: the agent reads ${ev.count > 1 ? "them" : "it"} at its next step</span>
-          <button class="btn sm" data-steer title="Stop the reply being written and go on from your message now">Steer now</button>` : ""; return;
+      case "queued": drawQueued(ev); return;
       case "subagent": { const c = S.cards.get(ev.id); if (c) { agentLink(c, ev.session); if (!c.querySelector(":scope > .tbody").hidden) agentSteps(c); } return; }
       default:
         if (typeof ev.seq === "number") addEvent(ev);
@@ -654,7 +654,12 @@ const BAgent = (function () {
         return null;
       }
       case "ask": return askEl(e);
-      case "note": return frag(`<div class="note-line${e.background ? " bg" : ""}">${esc(e.background ? (e.background === "proc" ? "background process finished" : "subagent finished") : e.text)}</div>`);
+      case "note": {
+        // a permission-mode change: said plainly; a run of them shows only the last (older chats kept every one)
+        const m = e.mode || ({ "plan mode": "plan", "ask first": "default", "accept edits": "acceptEdits", "auto": "auto" })[(/^The user changed the permission mode to ([a-z ]+):/.exec(e.text || "") || [])[1]];
+        if (m) return frag(`<div class="note-line modenote" title="${esc(e.text)}">Mode changed to ${esc(MODES[m] || m)}</div>`);
+        return frag(`<div class="note-line${e.background ? " bg" : ""}">${esc(e.background ? (e.background === "proc" ? "background process finished" : "subagent finished") : e.text)}</div>`);
+      }
       case "error": return frag(`<div class="error"><b>Something went wrong.</b> ${esc(e.message)}${e.trace ? `<details><summary class="dim">Details</summary><pre>${esc(e.trace)}</pre></details>` : ""}</div>`);
       case "compact": { const d = frag(`<details class="compact"><summary>The conversation above was summarized to free context</summary><div class="md"></div></details>`); d.querySelector(".md").innerHTML = mdRender(e.summary); return d; }
       case "proc": {                // a background command: a step like the others, saying how it stands
@@ -1022,7 +1027,8 @@ const BAgent = (function () {
     else if (type === "input") {
       x.el._json += text;
       const m = x.el._json.match(/"(?:command|file_path|pattern|url|query|description|path)"\s*:\s*"((?:[^"\\]|\\.)*)/);
-      if (m) x.el.querySelector(".ts").textContent = m[1].replace(/\\n/g, " ").replace(/\\"/g, '"');
+      const ts = x.el.querySelector(".ts");
+      if (m && ts) ts.textContent = m[1].replace(/\\n/g, " ").replace(/\\"/g, '"');
     }
     scrollEnd();
   }
@@ -1033,7 +1039,7 @@ const BAgent = (function () {
     paintQueued = true;
     requestAnimationFrame(() => {
       paintQueued = false;
-      for (const j of painting) { const x = S.draft.get(j); if (x) x.el.innerHTML = mdRender(x.el._text); }
+      for (const j of painting) { const x = S.draft.get(j); if (x && x.b.type === "text") x.el.innerHTML = mdRender(x.el._text); }   // only text: the slot may hold a newer step by now
       painting.clear();
       scrollEnd();
     });
@@ -1041,7 +1047,7 @@ const BAgent = (function () {
   function clearDraft() {          // the saved reply replaces it: the thinking you opened stays open there
     S.keepOpen = [...($("#ag-draft")?.querySelectorAll(".think") || [])].map(t => t.open);
     for (const t of $("#ag-draft")?.querySelectorAll(".tool:not(.stepsum)") || []) if (t.querySelector(":scope > .tbody")?.hidden === false) openCards.add(t.dataset.id);
-    $("#ag-draft")?.remove(); S.draft.clear(); drawBusy();
+    $("#ag-draft")?.remove(); S.draft.clear(); painting.clear(); drawBusy();
   }
 
   // ---------- scrolling: follow the end unless the user scrolled up ----------
@@ -1618,6 +1624,17 @@ const BAgent = (function () {
     const a = e.target.closest(".ask [data-a]");
     if (a) answerAsk(a.closest(".ask"), a.dataset.a);
   });
+  /* messages sent while the agent works: each shown as you wrote it, waiting above the box until its next step */
+  function drawQueued(ev) {
+    const q = $("#ag-queued"), texts = ev.texts || [];
+    q.hidden = !ev.count;
+    if (!ev.count) { q.innerHTML = ""; return; }
+    const items = texts.length ? texts : Array(ev.count).fill("");
+    q.innerHTML = `<div class="qd-h"><svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="6"/><path d="M8 4.8V8l2.2 1.4"/></svg>
+        <span>${ev.count > 1 ? `${ev.count} messages wait` : "Waiting"} for the agent's next step</span>
+        <button class="btn sm" data-steer title="Stop the reply being written and go on from your message now">Steer now</button></div>
+      ${items.map(t => t ? `<div class="qd-m">${esc(t)}</div>` : "").join("")}`;
+  }
   $("#ag-queued").addEventListener("click", e => {
     const b = e.target.closest("[data-steer]"); if (!b) return;
     b.disabled = true; b.textContent = "Steering…";
@@ -1824,6 +1841,12 @@ const BAgent = (function () {
           <button class="btn ghost bgp-stop" data-k="${i}">Stop</button></div>`).join("")
       : `<div class="bgp-none">Nothing running.</div>`);
     m.querySelectorAll("[data-go]").forEach(a => a.onclick = e => { e.preventDefault(); m._close(); open(a.dataset.go, true); });
+    // a task's row, anywhere but its Stop button, goes to the chat that started it
+    m.querySelectorAll(".bgp-row").forEach((r, i) => r.onclick = e => {
+      if (e.target.closest("button, a")) return;
+      const p = list[i]; m._close();
+      if (p && p.root !== S.id) open(p.root, true);
+    });
     const all = m.querySelector(".bgp-all");
     if (all) all.onclick = async () => {
       if (!confirm(`Stop all ${list.length} background tasks${m._only ? " in this session" : ", in every session"}?`)) return;

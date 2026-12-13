@@ -714,3 +714,18 @@
 @media (hover: none) { .ag .ft-x { opacity: 1; } }
 /* the writing caret: the app's grey, not the accent, and gone once the text block ends */
 .ag .cursor::after { background: var(--fg-3); }
+/* permission-mode changes in a row: only the last one shows */
+.ag .note-line.modenote:has(+ .note-line.modenote) { display: none; }
+/* the summary line: all one weight and face, the action words too */
+.ag .stepsum > .th .ts b { font: inherit; color: inherit; }
+.ag .bgp-row { cursor: pointer; border-radius: 8px; }
+.ag .bgp-row:hover { background: var(--hover); }
+/* queued messages: a quiet card above the box, each message as you wrote it */
+.ag .queued { display: block; margin: 0 0 8px; padding: 8px 10px 10px; border: 1px solid var(--line-soft); border-radius: 12px; background: var(--surface); font-size: 12.5px; color: var(--fg-3); }
+.ag .queued[hidden] { display: none; }
+.ag .qd-h { display: flex; align-items: center; gap: 8px; }
+.ag .qd-h svg { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; }
+.ag .qd-h span { flex: 1; min-width: 0; }
+.ag .qd-h .btn { flex: none; }
+.ag .qd-m { margin: 8px 0 0 22px; padding: 6px 10px; border-radius: 10px; background: var(--raised); color: var(--fg-2); font-size: 13px; line-height: 1.4;
+  white-space: pre-wrap; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }

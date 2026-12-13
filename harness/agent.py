@@ -70,8 +70,13 @@ class Agent:
         self.session.set(mode=mode)
         if mode != was and any(e["kind"] in ("user", "assistant") for e in self.session.events):
             # the model's own earlier words may say otherwise: it hears of the change at its next step
-            self.session.add("note", text=f"The user changed the permission mode to {self.MODE_NOTES[mode]}. "
-                                          "This replaces any mode mentioned earlier in the conversation.", to_model=True)
+            text = (f"The user changed the permission mode to {self.MODE_NOTES[mode]}. "
+                    "This replaces any mode mentioned earlier in the conversation.")
+            last = self.session.events[-1]
+            if last["kind"] == "note" and last.get("mode"):    # changed again with nothing in between: one note, the latest
+                self.session.update(last["seq"], text=text, mode=mode)
+            else:
+                self.session.add("note", text=text, mode=mode, to_model=True)
 
     @property
     def busy(self) -> bool:
@@ -93,7 +98,8 @@ class Agent:
             if self.busy:
                 self.inbox.append(msg)
                 self.wake.set()
-                self.session.emit("queued", {"count": sum("text" in m for m in self.inbox)})
+                texts = [m["text"] for m in self.inbox if "text" in m]
+                self.session.emit("queued", {"count": len(texts), "texts": [t[:300] for t in texts]})
                 return
             self.session.add("user", **msg)
             self._start()

@@ -23,6 +23,7 @@ class Session:
         self.id = sid
         self.dir = HOME / "sessions" / sid
         self.lock = threading.RLock()
+        self.gone = False          # deleted: a turn still finishing writes nothing more to its folder
         self.watchers: list[queue.Queue] = []
         # what is under way and not yet in the log: the reply being written and the output of running tools, so a
         # device that connects (or reloads) mid-turn sees it at once
@@ -50,6 +51,8 @@ class Session:
     def save_meta(self):
         with self.lock:
             self.meta["updated"] = time.time()
+            if self.gone:
+                return
             tmp = self.dir / "meta.json.tmp"
             tmp.write_text(json.dumps(self.meta, indent=1))
             os.replace(tmp, self.dir / "meta.json")
@@ -68,6 +71,8 @@ class Session:
         with self.lock:
             ev = {"seq": len(self.events), "t": time.time(), "kind": kind, **data}
             self.events.append(ev)
+            if self.gone:
+                return ev
             with open(self.dir / "log.jsonl", "a") as f:
                 f.write(json.dumps(ev) + "\n")
             self._send(ev)
@@ -78,6 +83,8 @@ class Session:
         with self.lock:
             data = {**data, "u": time.time()}           # when: a page that reconnects asks for what changed since
             self.events[seq].update(data)
+            if self.gone:
+                return
             tmp = self.dir / "log.jsonl.tmp"
             with open(tmp, "w") as f:
                 for ev in self.events:
@@ -90,6 +97,8 @@ class Session:
         session redraws it. What the agent did to files stays as it is."""
         with self.lock:
             del self.events[seq:]
+            if self.gone:
+                return
             tmp = self.dir / "log.jsonl.tmp"
             with open(tmp, "w") as f:
                 for ev in self.events:
@@ -116,6 +125,8 @@ class Session:
             if b is not None:
                 key = {"text": "text", "thinking": "thinking", "input": "partial_input"}[data["type"]]
                 b[key] = b.get(key, "") + data["text"]
+        elif kind == "queued":                 # what you sent mid-turn, still waiting: shown again after a reload
+            lv["queued"] = data
         elif kind == "draft_clear":
             lv["draft"] = {}
         elif kind == "tool_output":
@@ -212,7 +223,9 @@ class Store:
         with self.lock:
             s = self.sessions.pop(sid, None)
         if s:
-            shutil.rmtree(s.dir, ignore_errors=True)
+            with s.lock:                               # a write under way finishes first; none follow
+                s.gone = True
+                shutil.rmtree(s.dir, ignore_errors=True)
             box = HOME / "sandboxes" / sid           # its sandbox goes with it; a subagent's is its parent's, kept
             if s.meta.get("sandbox") and not s.meta.get("parent") and box.parent == HOME / "sandboxes" and box.is_dir():
                 shutil.rmtree(box, ignore_errors=True)
