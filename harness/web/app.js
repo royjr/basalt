@@ -532,14 +532,22 @@ const BAgent = (function () {
     d.querySelector(".ts").textContent = (d.querySelector(".tb").textContent.trim().split("\n")[0] || "").slice(0, 200);
   }
   function thinkLatest(d) {           // while it thinks: its latest finished sentence, a glimpse of what it is doing now
-    const text = d.querySelector(".tb").textContent;
-    const done = text.match(/[^.!?\n]*[^.!?\n\s][^.!?\n]*[.!?](?=\s)|[^.!?\n]*\S[^.!?\n]*(?=\n)/g);
-    const clean = x => x.trim().replace(/^[-*#>:·•\d.)\s]+/, "");
-    const real = (done || []).map(clean).filter(x => x.length >= 12);          // not a stray "✓" or "= 2401."
-    const line = (real.length ? real[real.length - 1] : clean(text.split("\n")[0])).slice(0, 200);
-    const ts = d.querySelector(".ts");
-    if (line && ts.textContent !== line) { ts.textContent = line; ts.classList.remove("swap"); void ts.offsetWidth; ts.classList.add("swap"); }
+    if (d._glimpse) return;             // at most every 350 ms, and only the text's end is read: deltas come by the hundred
+    d._glimpse = setTimeout(() => {
+      d._glimpse = null;
+      const text = d.querySelector(".tb").textContent, tail = text.slice(-1200);
+      const parts = tail.split(/(?<=[.!?])\s+|\n+/);
+      parts.pop();                      // the sentence still being written
+      const clean = x => x.trim().replace(/^[-*#>:·•\d.)\s]+/, "");
+      let line = "";
+      for (let k = parts.length - 1; k >= 0 && !line; k--) { const c = clean(parts[k]); if (c.length >= 12) line = c; }
+      if (!line && text.length === tail.length) line = clean(text.split("\n")[0]);
+      line = line.slice(0, 200);
+      const ts = d.querySelector(".ts");
+      if (line && ts.textContent !== line) { ts.textContent = line; ts.classList.remove("swap"); requestAnimationFrame(() => ts.classList.add("swap")); }
+    }, 350);
   }
+
 
   // ---------- tool cards ----------
   function summary(name, inp) {
@@ -752,7 +760,7 @@ const BAgent = (function () {
   function setPhase(p) { if (S.phase !== p) { S.phase = p; drawBusy(); } }
   function draftDelta(i, type, text) {
     const x = S.draft.get(i); if (!x) return;
-    if (type === "thinking") { const tb = x.el.querySelector(".tb"); tb.textContent += text; thinkLatest(x.el); if (x.el.hidden && tb.textContent.trim()) { x.el.hidden = false; setPhase("thinking"); } if (x.el.open) tb.scrollTop = tb.scrollHeight; }
+    if (type === "thinking") { const tb = x.el.querySelector(".tb"); if (tb.lastChild) tb.lastChild.appendData(text); else tb.textContent = text; thinkLatest(x.el); if (x.el.hidden && tb.textContent.trim()) { x.el.hidden = false; setPhase("thinking"); } if (x.el.open && !tb._q) { tb._q = 1; requestAnimationFrame(() => { tb._q = 0; tb.scrollTop = tb.scrollHeight; }); } }
     else if (type === "text") { x.el._text += text; paint(i); }
     else if (type === "input") {
       x.el._json += text;
@@ -782,9 +790,12 @@ const BAgent = (function () {
     stick = log.scrollHeight - log.scrollTop - log.clientHeight < 80;
     $("#ag-jump").hidden = stick || log.scrollHeight <= log.clientHeight;
   }, { passive: true });
-  function scrollEnd(force) {
+  let scrollQueued = false;
+  function scrollEnd(force) {     // once a frame, however many pieces arrive in it
     if (force) stick = true;
-    if (stick) requestAnimationFrame(() => { log.scrollTop = log.scrollHeight; });
+    if (!stick || scrollQueued) return;
+    scrollQueued = true;
+    requestAnimationFrame(() => { scrollQueued = false; if (stick) log.scrollTop = log.scrollHeight; });
   }
   $("#ag-jump").onclick = () => scrollEnd(true);
 
