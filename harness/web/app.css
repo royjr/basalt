@@ -1089,3 +1089,10 @@
 .ag .dock > .todos.all-done, .ag .dock > .todos.all-done .todo-head { background: var(--surface); border-color: var(--line); }
 .ag .dock > .todos .todo-head .bar i { background: var(--fg-2); }
 .ag .queued:not([hidden]) ~ .composer .c-box, .ag .todos:not([hidden]) ~ .composer .c-box { border-top-color: var(--line); }
+/* your messages, drawn as Markdown: the bubble's own spacing, no extra margins around it */
+.ag .msg.user .bubble { white-space: normal; }
+.ag .msg.user .bubble .md > :first-child { margin-top: 0; }
+.ag .msg.user .bubble .md > :last-child { margin-bottom: 0; }
+.ag .msg.user .bubble .md p { margin: 0 0 8px; }
+.ag .msg.user .bubble .md blockquote { border-left: 2px solid var(--accent); padding: 1px 0 1px 10px; margin: 2px 0 8px; color: var(--fg-2); }
+.ag .msg.user .bubble .md pre { white-space: pre; }
