@@ -43,12 +43,15 @@ def settings() -> dict:
         d = json.loads(SETTINGS.read_text())
     except (OSError, ValueError):
         d = {}
-    return {"use": "chrome" if d.get("use") == "chrome" else "fresh"}
+    return {"use": d.get("use") if d.get("use") in USES else "fresh", "extension": Ext.state()}
+
+
+USES = ("fresh", "extension", "chrome", "off")
 
 
 def save_settings(use: str):
-    if use not in ("fresh", "chrome"):
-        raise ValueError("use: fresh or chrome")
+    if use not in USES:
+        raise ValueError("use: " + ", ".join(USES))
     SETTINGS.parent.mkdir(parents=True, exist_ok=True)
     SETTINGS.write_text(json.dumps({"use": use}))
     close_all()                                     # browsers open now started from the old choice
@@ -58,6 +61,67 @@ def chrome_state() -> dict:
     """Your Chrome: open, and letting programs in (it writes DevToolsActivePort while remote debugging is on)."""
     running = subprocess.run(["pgrep", "-x", "chrome"], capture_output=True).returncode == 0
     return {"running": running, "debugging": running and (CHROME_DIR / "DevToolsActivePort").exists()}
+
+
+class Ext:
+    """Your Chrome through the Basalt Agent extension (harness/chrome-extension): the extension asks this agent for work
+    (GET /api/ext/poll, a long poll) and posts each answer back (/api/ext/result). It drives a tab of the agent's own
+    with chrome.debugger: Chrome shows a bar while it does, but asks nothing, so nothing waits on a dialog on this
+    computer's screen. Only the extension reaches those endpoints: from this machine, with a chrome-extension:// Origin
+    no web page can send, and never through the Basalt server, which other devices reach (harness/server.py)."""
+    lock = threading.Lock()
+    work: list[dict] = []
+    waiting: dict[int, dict] = {}
+    more = threading.Condition(lock)
+    n = 0
+    seen = 0.0
+    version = ""
+
+    @classmethod
+    def state(cls) -> dict:
+        return {"connected": time.time() - cls.seen < 45, "version": cls.version}
+
+    @classmethod
+    def ask(cls, cmd: str, args: dict, timeout: float = 30) -> dict:
+        if not cls.state()["connected"]:
+            raise BrowserError("the Basalt Agent extension isn't connected: in Chrome, load it from Settings > Browser (or "
+                               "switch the browser to Fresh there)")
+        with cls.lock:
+            cls.n += 1
+            job = {"id": cls.n, "cmd": cmd, "args": args, "done": threading.Event()}
+            cls.waiting[job["id"]] = job
+            cls.work.append(job)
+            cls.more.notify_all()
+        try:
+            if not job["done"].wait(timeout):
+                raise BrowserError(f"the page did not answer in {timeout:.0f}s")
+        finally:
+            with cls.lock:
+                cls.waiting.pop(job["id"], None)
+                if job in cls.work:
+                    cls.work.remove(job)
+        if job.get("error"):
+            raise BrowserError(job["error"])
+        return job.get("result") or {}
+
+    @classmethod
+    def poll(cls, version: str, wait: float = 20) -> list[dict]:
+        """The extension's long poll: the work waiting for it, or nothing after `wait` seconds."""
+        cls.seen, cls.version = time.time(), version[:20]
+        with cls.lock:
+            if not cls.work:
+                cls.more.wait(wait)
+            jobs, cls.work[:] = cls.work[:], []
+        cls.seen = time.time()
+        return [{"id": j["id"], "cmd": j["cmd"], "args": j["args"]} for j in jobs]
+
+    @classmethod
+    def result(cls, jid: int, result=None, error: str = ""):
+        with cls.lock:
+            job = cls.waiting.get(int(jid))
+        if job:
+            job["result"], job["error"] = result, error
+            job["done"].set()
 
 
 class _Chrome:
@@ -463,6 +527,33 @@ _open: dict[str, Browser] = {}
 _lock = threading.Lock()
 
 
+class ExtBrowser(Browser):
+    """The Browser tool's page, in a tab of your Chrome driven by the extension (Ext)."""
+    mine = True
+
+    def __init__(self):
+        self.tab = Ext.ask("open", {}, 20)["tab"]
+        self.n, self.used = 0, time.time()
+        for m, p in (("Page.enable", {}), ("Page.setDownloadBehavior", {"behavior": "deny"}),
+                     ("Emulation.setFocusEmulationEnabled", {"enabled": True})):   # a background tab still draws
+            try:
+                self.call(m, p)
+            except BrowserError:
+                pass
+
+    def call(self, method: str, params: dict | None = None, timeout: float = 30) -> dict:
+        return Ext.ask("cdp", {"tab": self.tab, "method": method, "params": params or {}}, timeout + 5)
+
+    def alive(self) -> bool:
+        return Ext.state()["connected"]
+
+    def close(self):
+        try:
+            Ext.ask("close", {"tab": self.tab}, 10)
+        except BrowserError:
+            pass
+
+
 def get(sid: str) -> Browser:
     with _lock:
         b = _open.get(sid)
@@ -478,7 +569,10 @@ def get(sid: str) -> Browser:
     if dead:
         dead.close()
     # started outside the lock: a first connect waits for you to allow it in Chrome, and the other chats needn't wait too
-    nb = Browser(settings()["use"])
+    use = settings()["use"]
+    if use == "off":
+        raise BrowserError("the browser is turned off in Settings > Browser")
+    nb = ExtBrowser() if use == "extension" else Browser(use)
     with _lock:
         b = _open.get(sid)
         if b is None:

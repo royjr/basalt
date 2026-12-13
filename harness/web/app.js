@@ -3045,18 +3045,24 @@ const BAgent = (function () {
   function browserHtml(d) {
     const opt = (v, t, sub) => `<label class="br-opt"><input type="radio" name="br-prof" value="${v}"${d.use === v ? " checked" : ""}>
       <span><b>${t}</b><span class="dim">${sub}</span></span></label>`, c = d.chrome;
-    const state = d.use !== "chrome" ? "" : !c.running ? `<p class="br-st warn">Chrome isn't open on this machine. Open it, then come back.</p>`
+    const x = d.extension || {};
+    const extState = x.connected ? `<p class="br-st ok">The extension is connected${x.version ? ` (version ${esc(x.version)})` : ""}.</p>`
+      : `<div class="br-st warn"><p><b>Add the extension, once, on this computer:</b></p><ol>
+          <li>In Chrome, open <code>chrome://extensions</code> and turn on <b>Developer mode</b> (top right).</li>
+          <li>Click <b>Load unpacked</b> and pick the folder <code>${esc(d.ext_dir || "~/basalt/harness/chrome-extension")}</code>.</li></ol>
+          <p class="dim">It connects by itself and stays connected through restarts. Chrome shows a bar on the agent's tab while it works there; it never asks you to allow it.</p></div>`;
+    const state = d.use === "extension" ? extState : d.use !== "chrome" ? "" : !c.running ? `<p class="br-st warn">Chrome isn't open on this machine. Open it, then come back.</p>`
       : !c.debugging ? `<div class="br-st warn"><p><b>One step in Chrome:</b> open <code>chrome://inspect/#remote-debugging</code> and turn on remote debugging for this browser.</p>
           <p class="dim">Chrome then asks you to allow the agent the first time it connects (on this computer's screen); after that it asks again only when Chrome or the agent restarts.</p></div>`
       : `<p class="br-st ok">Chrome is letting the agent in.</p>`;
     return `<p class="dim set-intro">The browser the agent drives. In your Chrome it works in tabs of its own, in the background of your window, signed in to your
       sites as you, and closes them when it's done; your other tabs are never touched. Signed in, it acts as you, so in Ask first it asks before each step.</p>
-      <div class="br-opts">${opt("fresh", "Fresh browser", "Hidden, signed in nowhere")}${opt("chrome", "Your Chrome", "The one open on this computer, signed in as you")}</div>${state}`;
+      <div class="br-opts">${opt("fresh", "Fresh browser", "Hidden, signed in nowhere")}${opt("extension", "Your Chrome", "Through the Basalt Agent extension, signed in as you")}${d.use === "chrome" ? opt("chrome", "Your Chrome (remote debugging)", "The old way: Chrome asks to allow each connection") : ""}${opt("off", "Off", "The agent doesn't browse; it still searches and fetches pages")}</div>${state}`;
   }
   async function settingsClick(e) {
     const nb = e.target.closest("[data-nt],[data-nt-rm]"); if (nb) return pushClick(nb);
     if (e.target.matches('input[name="br-prof"]')) {
-      try { await api("/agent/api/browser", { use: e.target.value }); toast(e.target.value === "chrome" ? "The agent uses your Chrome" : "The agent uses a fresh browser"); settingsDialog(); }
+      try { await api("/agent/api/browser", { use: e.target.value }); toast({ chrome: "The agent uses your Chrome", extension: "The agent uses your Chrome, through the extension", off: "The agent's browser is off" }[e.target.value] || "The agent uses a fresh browser"); settingsDialog(); }
       catch (x) { toast(x.message); }
       return;
     }

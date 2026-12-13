@@ -153,6 +153,8 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         u = urllib.parse.urlsplit(self.path)
         path, q = u.path, dict(urllib.parse.parse_qsl(u.query))
+        if path.startswith("/api/ext/"):
+            return self._ext(path, q, None)
         if not path.startswith("/api/"):
             return self._static(path)
         if not self._authorized():
@@ -172,6 +174,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def _write(self, method):
         path = urllib.parse.urlsplit(self.path).path
+        if path.startswith("/api/ext/"):
+            return self._ext(path, {}, self._body())
         if not self._authorized():
             return self._error(403, "this service answers this machine only; open it at /agent on the Basalt server")
         origin = self.headers.get("Origin")
@@ -186,6 +190,28 @@ class Handler(BaseHTTPRequestHandler):
             self._error(400, str(e))
         except Exception as e:
             self._error(500, f"{type(e).__name__}: {e}")
+
+    def _ext(self, path: str, q: dict, body: dict | None):
+        """The Chrome extension's line to the agent (browser.Ext): from this machine only, straight to this port (never
+        through the Basalt server, which marks what it passes on with X-Forwarded-For and which other devices reach),
+        and from an extension: it sends X-Basalt-Ext, a header a web page can only send after a CORS preflight this
+        server never approves, and any Origin it sends is chrome-extension://, which no page can claim."""
+        origin = self.headers.get("Origin") or ""
+        if (self.client_address[0] not in ("127.0.0.1", "::1") or self.headers.get("X-Forwarded-For")
+                or self.headers.get("X-Basalt-Ext") != "1" or (origin and not origin.startswith("chrome-extension://"))):
+            return self._error(403, "only the Basalt Agent extension, on this machine")
+        from harness import browser
+        try:
+            if path == "/api/ext/poll" and body is None:
+                return self._json(200, {"jobs": browser.Ext.poll(str(q.get("v") or ""))})
+            if path == "/api/ext/result" and body is not None:
+                browser.Ext.result(body["id"], body.get("result"), str(body.get("error") or ""))
+                return self._json(200, {"ok": True})
+        except (BrokenPipeError, ConnectionResetError):
+            return
+        except (ValueError, KeyError, TypeError) as e:
+            return self._error(400, str(e))
+        return self._error(404, "no such endpoint")
 
     def _static(self, path: str):
         if path in ("/", "/index.html") or re.fullmatch(r"/s/[\w-]+", path):   # the app is a view of Basalt's page
@@ -276,7 +302,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(200, {"key": key, "devices": push.devices()})
         if path == "/api/browser":                # the Browser tool's profile: a fresh one or a copy of one of yours
             from harness import browser
-            return self._json(200, {**browser.settings(), "chrome": browser.chrome_state()})
+            return self._json(200, {**browser.settings(), "chrome": browser.chrome_state(),
+                                    "ext_dir": str(Path(__file__).resolve().parent / "chrome-extension")})
         if path == "/api/routines":
             from harness import routines
             return self._json(200, {"routines": routines.listing()})
@@ -361,7 +388,8 @@ class Handler(BaseHTTPRequestHandler):
                 browser.save_settings(str(body.get("use") or ""))
             except ValueError as e:
                 return self._error(400, str(e))
-            return self._json(200, {**browser.settings(), "chrome": browser.chrome_state()})
+            return self._json(200, {**browser.settings(), "chrome": browser.chrome_state(),
+                                    "ext_dir": str(Path(__file__).resolve().parent / "chrome-extension")})
         if method == "POST" and path == "/api/permissions/add":
             try:
                 permissions.add_rule(str(body.get("rule") or ""), body.get("project") or None, body.get("kind") or "allow")

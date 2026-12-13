@@ -163,6 +163,9 @@ class Agent:
         ts = [t for t in ALL if not (t.name == "ExitPlanMode" and self.mode != "plan")]
         if self.kind != "main":
             ts = [t for t in ts if t.name not in ("Agent", "AskUserQuestion", "ExitPlanMode")]
+        from harness import browser
+        if browser.settings()["use"] == "off":       # turned off in Settings: not offered at all
+            ts = [t for t in ts if t.name != "Browser"]
         return ts
 
     # ---- the user's side ----
