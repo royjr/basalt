@@ -808,3 +808,6 @@
 @keyframes hm-breathe { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.06); } }
 @media (max-width: 600px) { .ag svg.hero-mark { width: 68px; height: 68px; } }
 @media (prefers-reduced-motion: reduce) { .ag svg.hero-mark.play { animation: none; } }
+/* into a chat the ground dims at once; back to new it brightens gently */
+.ag .lava { transition: opacity .12s ease-out; }
+.ag.no-session .lava { transition: opacity .4s ease-in; }
