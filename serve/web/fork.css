@@ -101,9 +101,9 @@ html.fork-in-view .top .nav a[aria-current]:not([data-fork-view]):hover { color:
    its links (dimmer toward the ends, where they sit), and decode and prefill on a pill in the middle */
 .ag-hexbg { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 0; pointer-events: none; display: block;
   opacity: 0; transition: opacity .35s;
-  -webkit-mask-image: linear-gradient(90deg, rgba(0,0,0,.15), #000 32%, #000 68%, rgba(0,0,0,.15));
-          mask-image: linear-gradient(90deg, rgba(0,0,0,.15), #000 32%, #000 68%, rgba(0,0,0,.15)); }
-.ag-hexbg.on { opacity: .42; }   /* subtle: a glow behind the bar, never over its words */
+  -webkit-mask-image: linear-gradient(90deg, rgba(0,0,0,.4), #000 28%, #000 72%, rgba(0,0,0,.4));
+          mask-image: linear-gradient(90deg, rgba(0,0,0,.4), #000 28%, #000 72%, rgba(0,0,0,.4)); }
+.ag-hexbg.on { opacity: .72; }   /* a glow behind the bar; its words keep their halo */
 .ag-hexbg.on.idle { opacity: 0; transition: opacity 1.4s ease .6s; }   /* idle: fades out once its cells have cooled */
 .top:has(.ag-hexbg) > :not(.ag-hexbg):not(.ag-eng) { position: relative; z-index: 1; }
 .ag-eng { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 1; display: flex; gap: 14px;
