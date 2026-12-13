@@ -640,13 +640,18 @@ const BAgent = (function () {
       return el;
     }
     if (p.type === "question") {
-      const qs = p.questions || [];
-      const el = frag(`<div class="ask${pending ? "" : " done"}" data-ask="${esc(e.id)}"><h4>${I.q} A question for you${who}</h4>
-        ${qs.map((q, i) => `<div class="q">${esc(q.question)}${q.multiSelect ? ` <span class="dim" style="font-weight:400">(any number)</span>` : ""}</div>
+      const qs = p.questions || [], paged = pending && qs.length > 1;
+      const el = frag(`<div class="ask${pending ? "" : " done"}${paged ? " paged" : ""}" data-ask="${esc(e.id)}"${paged ? ` data-page="0"` : ""}>
+        <h4>${I.q} ${qs.length > 1 ? `${qs.length} questions for you` : "A question for you"}${who}${paged ? `<span class="qnav-n"></span>` : ""}</h4>
+        ${paged ? `<div class="qdots">${qs.map((q, i) => `<button class="qdot" data-go="${i}" title="${esc(q.header || q.question)}">${esc(q.header || `${i + 1}`)}</button>`).join("")}</div>` : ""}
+        ${qs.map((q, i) => `<div class="qpage" data-p="${i}"><div class="q">${esc(q.question)}${q.multiSelect ? ` <span class="dim" style="font-weight:400">(any number)</span>` : ""}</div>
           ${pending ? `<div class="opts" data-q="${i}" data-multi="${q.multiSelect ? 1 : ""}">${(q.options || []).map(o => `<button class="opt" aria-pressed="false" data-v="${esc(o.label)}"><span><b>${esc(o.label)}</b>${o.description ? `<span>${esc(o.description)}</span>` : ""}</span></button>`).join("")}
             <input class="note" placeholder="Or answer in your own words, then Enter" data-own="${i}" enterkeyhint="send"></div>`
-          : done(`→ ${(() => { const a = (e.answer || {})[String(i)]; return Array.isArray(a) ? a.join(", ") : a || "no answer"; })()}`)}`).join("")}
-        ${pending ? `<div class="acts" style="margin-top:6px"><button class="btn primary sm" data-a="answer">Answer</button></div>` : ""}</div>`);
+          : done(`→ ${(() => { const a = (e.answer || {})[String(i)]; return Array.isArray(a) ? a.join(", ") : a || "no answer"; })()}`)}</div>`).join("")}
+        ${paged ? `<div class="acts qnav"><button class="btn sm" data-back>Back</button><span class="grow"></span>
+            <button class="btn sm" data-next>Next</button><button class="btn primary sm" data-a="answer">Submit answers</button></div>`
+          : pending ? `<div class="acts" style="margin-top:6px"><button class="btn primary sm" data-a="answer">Answer</button></div>` : ""}</div>`);
+      if (paged) qPage(el, 0);
       return el;
     }
     if (p.type === "plan") {
@@ -658,6 +663,19 @@ const BAgent = (function () {
       return el;
     }
     return null;
+  }
+  // several questions: one page each, with Back/Next and the dots to jump; Submit sends them all
+  const qAnswered = (box, i) => !!(box.querySelector(`[data-own="${i}"]`)?.value.trim() || box.querySelector(`.opts[data-q="${i}"] .opt[aria-pressed="true"]`));
+  function qPage(box, n) {
+    const pages = box.querySelectorAll(".qpage"), last = pages.length - 1;
+    n = Math.max(0, Math.min(last, n));
+    box.dataset.page = n;
+    pages.forEach((p, i) => p.hidden = i !== n);
+    box.querySelectorAll(".qdot").forEach((d, i) => { d.classList.toggle("on", i === n); d.classList.toggle("ok", qAnswered(box, i)); });
+    box.querySelector(".qnav-n").textContent = `${n + 1} of ${pages.length}`;
+    box.querySelector("[data-back]").disabled = n === 0;
+    box.querySelector("[data-next]").hidden = n === last;
+    box.querySelector('[data-a="answer"]').hidden = n !== last;
   }
   async function answerAsk(el, a) {
     const id = el.dataset.ask, note = el.querySelector("[data-note]")?.value.trim() || "";
@@ -1030,7 +1048,7 @@ const BAgent = (function () {
 
   // ---------- clicks in the conversation ----------
   $("#ag-log").addEventListener("click", e => {
-    const th = e.target.closest(".tool > .th");
+    const th = e.target.closest(".tool:not(.perm) > .th");
     if (th) { const body = th.nextElementSibling; body.hidden = !body.hidden; th.setAttribute("aria-expanded", String(!body.hidden)); return; }
     const sub = e.target.closest("[data-sub]");
     if (sub) { open(sub.dataset.sub, true); return; }
@@ -1039,6 +1057,19 @@ const BAgent = (function () {
       const box = opt.parentElement;
       if (!box.dataset.multi) box.querySelectorAll(".opt").forEach(b => b.setAttribute("aria-pressed", b === opt));
       else opt.setAttribute("aria-pressed", opt.getAttribute("aria-pressed") !== "true");
+      const ask = opt.closest(".ask.paged");
+      if (ask) {                                     // a single pick moves on to the next question
+        const n = +ask.dataset.page;
+        if (!box.dataset.multi && n < ask.querySelectorAll(".qpage").length - 1) setTimeout(() => qPage(ask, n + 1), 220);
+        else qPage(ask, n);
+      }
+      return;
+    }
+    const nav = e.target.closest(".ask.paged [data-back], .ask.paged [data-next], .ask.paged [data-go]");
+    if (nav && !nav.disabled) {
+      const ask = nav.closest(".ask"), n = +ask.dataset.page;
+      qPage(ask, nav.dataset.go != null ? +nav.dataset.go : nav.hasAttribute("data-back") ? n - 1 : n + 1);
+      ask.querySelector(".qpage:not([hidden]) [data-own]")?.focus({ preventScroll: true });
       return;
     }
     const a = e.target.closest(".ask [data-a]");
@@ -1052,11 +1083,19 @@ const BAgent = (function () {
   $("#ag-log").addEventListener("input", e => {          // words of your own replace a picked option
     if (e.target.matches(".ask [data-own]") && e.target.value.trim())
       e.target.closest(".opts").querySelectorAll(".opt").forEach(b => b.setAttribute("aria-pressed", "false"));
+    const pg = e.target.closest(".ask.paged");
+    if (pg && e.target.matches("[data-own]")) qPage(pg, +pg.dataset.page);
   });
   $("#ag-log").addEventListener("keydown", e => {
     if (e.key === "Enter" && !e.isComposing && e.target.matches(".ask [data-own]") && e.target.value.trim()) {
       e.preventDefault();
       const box = e.target.closest(".ask"), owns = [...box.querySelectorAll("[data-own]")];
+      if (box.classList.contains("paged")) {
+        const n = +box.dataset.page, last = owns.length - 1;
+        if (n < last) { qPage(box, n + 1); box.querySelector(".qpage:not([hidden]) [data-own]")?.focus({ preventScroll: true }); }
+        else answerAsk(box, "answer");
+        return;
+      }
       const next = owns.slice(owns.indexOf(e.target) + 1).find(o => !o.value.trim() &&
         !o.closest(".opts").querySelector('.opt[aria-pressed="true"]'));
       if (next) next.focus(); else answerAsk(box, "answer");   // several questions: on to the next unanswered one

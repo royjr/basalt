@@ -451,3 +451,16 @@
 .ag .tool.perm .tn { font-family: var(--font-sans, inherit); font-weight: 500; color: var(--fg-2); }
 .ag .tool.perm.yes .pmi { color: var(--ok); }
 .ag .tool.perm.no .pmi, .ag .tool.perm.no .tn { color: var(--err, #e5484d); }
+
+/* several questions, one page at a time */
+.ag .ask.paged h4 { display: flex; align-items: center; gap: 8px; }
+.ag .ask.paged .qnav-n { margin-left: auto; font: 400 12px/1 var(--font-mono); color: var(--fg-3); }
+.ag .qdots { display: flex; flex-wrap: wrap; gap: 6px; margin: 2px 0 10px; }
+.ag .qdot { font-size: 12px; padding: 3px 10px; border-radius: 999px; border: 1px solid var(--line); color: var(--fg-3); background: none; }
+.ag .qdot:hover { color: var(--fg); border-color: var(--basalt-500); }
+.ag .qdot.ok { color: var(--fg-2); }
+.ag .qdot.ok::before { content: "✓ "; color: var(--ok); }
+.ag .qdot.on { color: var(--fg); border-color: var(--fg-3); background: var(--raised); }
+.ag .qnav { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
+.ag .qnav .grow { flex: 1; }
+.ag .qnav [hidden] { display: none !important; }
