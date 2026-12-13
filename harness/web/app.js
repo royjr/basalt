@@ -46,11 +46,17 @@ const BAgent = (function () {
         <div class="queued" id="ag-queued" hidden></div>
         <div class="sub-note" id="ag-subnote" hidden></div>
         <form class="composer" id="ag-composer">
+          <div class="c-box">
           <div class="atts" id="ag-atts" hidden></div>
-          <textarea id="ag-input" rows="1" placeholder="What should we do?" aria-label="Message"></textarea>
-          <div class="c-row">
+          <div class="c-main">
             <button type="button" class="ib" id="ag-attach" title="Attach an image" aria-label="Attach an image"><svg viewBox="0 0 20 20"><path d="M13.5 6.5 7.8 12.2a1.6 1.6 0 0 0 2.3 2.3l6-6a3.2 3.2 0 0 0-4.5-4.5l-6 6a4.8 4.8 0 0 0 6.8 6.8l5-5"/></svg></button>
             <input type="file" id="ag-file" accept="image/*" multiple hidden>
+            <textarea id="ag-input" rows="1" placeholder="What should we do?" aria-label="Message"></textarea>
+            <button type="submit" class="send" id="ag-send" aria-label="Send"><svg viewBox="0 0 20 20"><path d="M10 16V4m0 0-5 5m5-5 5 5"/></svg></button>
+            <button type="button" class="send stop" id="ag-stop" aria-label="Stop" hidden><svg viewBox="0 0 20 20"><rect x="5.5" y="5.5" width="9" height="9" rx="1.5"/></svg></button>
+          </div>
+          </div>
+          <div class="c-row">
             <div class="pick" id="ag-mode-pick" title="Permissions: what the agent may do without asking (Shift+Tab cycles)">
               <svg viewBox="0 0 16 16"><path d="M8 1.8 13 3.6v4c0 3.2-2.2 5.6-5 6.6-2.8-1-5-3.4-5-6.6v-4z"/></svg>
               <select id="ag-mode" aria-label="Permissions">
@@ -65,9 +71,6 @@ const BAgent = (function () {
               </select>
             </div>
             <button type="button" class="pick place" id="ag-place" aria-haspopup="menu"><span class="pi"></span><span class="pv"></span></button>
-            <span class="grow"></span>
-            <button type="submit" class="send" id="ag-send" aria-label="Send"><svg viewBox="0 0 20 20"><path d="M10 16V4m0 0-5 5m5-5 5 5"/></svg></button>
-            <button type="button" class="send stop" id="ag-stop" aria-label="Stop" hidden><svg viewBox="0 0 20 20"><rect x="5.5" y="5.5" width="9" height="9" rx="1.5"/></svg></button>
           </div>
         </form>
         <div class="slash" id="ag-slash" hidden></div>
@@ -451,7 +454,9 @@ const BAgent = (function () {
   function drawBusy() {
     if (!S.busy) $("#ag-log").querySelectorAll(".tool .st.run").forEach(st => setStatus(st.closest(".tool"), "stop"));  // cut off
     $("#ag-stop").hidden = !S.busy;
-    $("#ag-send").hidden = S.busy && !$("#ag-input").value.trim() && !atts.length;
+    const empty = !$("#ag-input").value.trim() && !atts.length;
+    $("#ag-send").hidden = S.busy && empty;
+    $("#ag-send").classList.toggle("idle", empty);          // orange once there is something to send
     let w = $("#ag-log .working");
     // not while a tool card already spins for the work under way
     const show = S.busy && !S.draft.size && !S.meta.waiting && !(S.meta.state === "tools" && $("#ag-log .tool .st.run"));
@@ -1351,6 +1356,7 @@ const BAgent = (function () {
   }
   function drawAtts() {
     $("#ag-atts").hidden = !atts.length;
+    queueMicrotask(() => drawBusy());
     $("#ag-atts").innerHTML = atts.map((a, i) => `<div class="att"><img src="${a.url}" alt=""><button type="button" data-rm="${i}" aria-label="Remove">×</button></div>`).join("");
   }
   $("#ag-atts").onclick = e => { const b = e.target.closest("[data-rm]"); if (b) { atts.splice(+b.dataset.rm, 1); drawAtts(); drawBusy(); } };
