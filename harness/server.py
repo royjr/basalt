@@ -805,6 +805,7 @@ def main(argv=None):
     app.scheduler = Scheduler(app)                # routines start their chats from here
     from harness import push
     app.manager.on_turn_end.append(push.turn_ended)  # phone notifications (harness/push.py)
+    push.attach(app.store)                         # its badge counts the chats (harness/push.py)
     Handler.app = app
     srv = Server((a.host, a.port), Handler)
     print(f"Basalt+ Agent on http://{a.host}:{a.port}; open it at /agent on the Basalt server", flush=True)

@@ -267,6 +267,7 @@ const BAgent = (function () {
         <span class="dot ${dot(s)}"></span><span class="b"><span class="t">${esc(s.title || "New session")}</span>
         <span class="p">${esc(s.waiting ? "Waiting for you" : s.state !== "idle" ? "Working…" : s.preview || "")}</span></span></button>`).join("")).join("")
       || `<p class="dim" style="padding:10px;font-size:13px">${f ? "No session matches." : "No sessions yet."}</p>`;
+    appBadge();
   }
   const seenFrom = (() => { try { let t = +localStorage.getItem("agent.seen0"); if (!t) { t = Date.now() / 1000; localStorage.setItem("agent.seen0", t); } return t; } catch (_) { return 0; } })();
   let seenMap = null;
@@ -296,6 +297,49 @@ const BAgent = (function () {
         for (const r of await navigator.serviceWorker.getRegistrations()) if (r !== reg && r.scope.endsWith("/agent/")) r.unregister();
         return reg;
       }).catch(() => null) : Promise.resolve(null);
+  /* the worker answers a prompt from a notification's button (harness/web/sw.js) as the page would: with this server's
+     API key when it has one, which it reads from here (a worker cannot see the page's storage) */
+  function shareKey() {
+    if (!("caches" in window)) return;
+    caches.open("agent-key").then(c => key() ? c.put("/agent/__key", new Response(key())) : c.delete("/agent/__key")).catch(() => {});
+  }
+  worker.then(reg => { if (reg) shareKey(); });
+  /* the home-screen icon's badge: the chats with a dot (news since you had them open), as the server counts it for a push */
+  const news = s => !s.archived && !s.parent && s.id !== S.id && s.id !== S.meta.parent && (s.state === "idle" || s.waiting)
+    && s.updated > Math.max(s.seen || 0, readSeen()[s.id] ?? seenFrom);
+  function appBadge() {
+    if (!("setAppBadge" in navigator) || !listLive) return;
+    const n = sessions.filter(news).length;
+    (n ? navigator.setAppBadge(n) : navigator.clearAppBadge()).catch(() => {});
+  }
+  /* the offline shell: the list and the chat on screen are kept here as they last were, and shown when the page opens
+     without a connection (the worker keeps the page itself); the streams bring them up to date once they connect */
+  const SNAP_MAX = 2_000_000;
+  let snapTimer = null, listLive = false;
+  function snapSoon() {
+    clearTimeout(snapTimer);
+    snapTimer = setTimeout(() => {
+      try {
+        if (listLive) localStorage.setItem("agent.snap.list", JSON.stringify(sessions));
+        if (S.id && S.last >= 0) {
+          const j = JSON.stringify({ id: S.id, meta: S.meta, since: S.since, events: S.events });
+          if (j.length < SNAP_MAX) localStorage.setItem("agent.snap.chat", j); else localStorage.removeItem("agent.snap.chat");
+        }
+      } catch (_) {}
+    }, 1500);
+  }
+  function snapList() {
+    if (listLive || sessions.length) return;
+    try { sessions = JSON.parse(localStorage.getItem("agent.snap.list") || "[]"); } catch (_) { sessions = []; }
+    if (sessions.length) drawSessions();
+  }
+  function snapChat(id) {
+    if (S.id !== id || S.last >= 0) return;
+    let c = null;
+    try { c = JSON.parse(localStorage.getItem("agent.snap.chat") || "null"); } catch (_) {}
+    if (!c || c.id !== id || !c.events.length) return;
+    onEvent({ kind: "hello", events: c.events, meta: c.meta, now: c.since || 0, changed: [], busy: false, live: { draft: [] } });
+  }
   function askNotify() { if (canNotify() && Notification.permission === "default") Notification.requestPermission().catch(() => {}); }
   function badge() {
     const t = document.title.replace(/^\(\d+\) /, "");
@@ -325,16 +369,16 @@ const BAgent = (function () {
   }
   function followList() {
     listStream = stream(() => "/agent/api/stream", ev => {
-      if (ev.kind === "hello") { sessions = ev.sessions; for (const x of sessions) watchTurn(x); if (!S.id) setTimeout(drawn); }
+      if (ev.kind === "hello") { listLive = true; sessions = ev.sessions; for (const x of sessions) watchTurn(x); if (!S.id) setTimeout(drawn); }
       else if (ev.kind === "session") {
         watchTurn(ev.session);
         const i = sessions.findIndex(s => s.id === ev.session.id);
         if (i >= 0) sessions[i] = ev.session; else sessions.unshift(ev.session);
         sessions.sort((a, b) => (b.updated || 0) - (a.updated || 0));
       } else if (ev.kind === "deleted") sessions = sessions.filter(s => s.id !== ev.id);
-      drawSessions();
+      drawSessions(); snapSoon();
       if (!S.id) drawStarts();
-    }, ok => { $("#ag-conn").hidden = ok; $("#ag-conn").textContent = ok ? "" : "reconnecting…"; });
+    }, ok => { $("#ag-conn").hidden = ok; $("#ag-conn").textContent = ok ? "" : "reconnecting…"; if (!ok) snapList(); });
   }
 
   // ---------- welcome and new sessions ----------
@@ -569,7 +613,7 @@ const BAgent = (function () {
     stick = true;
     setTimeout(focusInput, 60);
     S.stream = stream(() => `/agent/api/sessions/${id}/stream?after=${S.last}${S.since ? `&since=${S.since}` : ""}`, onEvent,
-      ok => { $("#ag-conn").hidden = ok; $("#ag-conn").textContent = ok ? "" : "reconnecting…"; },
+      ok => { $("#ag-conn").hidden = ok; $("#ag-conn").textContent = ok ? "" : "reconnecting…"; if (!ok) snapChat(id); },
       () => { if (S.id !== id) return; toast("That session no longer exists"); sessions = sessions.filter(x => x.id !== id); open(null, false); history.replaceState(null, "", "/agent"); });
   }
   function routeFromPath() {
@@ -582,6 +626,7 @@ const BAgent = (function () {
 
   // ---------- events ----------
   function onEvent(ev) {
+    snapSoon();
     switch (ev.kind) {
       case "hello":
         if (ev.reset || (S.last >= 0 && ev.events.length && ev.events[0].seq !== S.last + 1)) {   // the log is not the one we had

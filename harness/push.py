@@ -148,12 +148,16 @@ def _send_one(sub: dict, payload: bytes) -> bool:
     return True
 
 
-def notify(title: str, body: str, url: str = "/agent", tag: str = "") -> int:
-    """To every device, in the background; returns how many it is going to."""
+def notify(title: str, body: str, url: str = "/agent", tag: str = "", news: str = "", act: dict | None = None) -> int:
+    """To every device, in the background; returns how many it is going to. Each carries the home-screen badge (how
+    many chats wait for you, counting news, the chat this is about) and, for a prompt, the buttons that answer it."""
     subs = _subs()
     if not subs:
         return 0
-    payload = json.dumps({"title": title[:80], "body": body[:180], "url": url, "tag": tag}).encode()
+    d = {"title": title[:80], "body": body[:180], "url": url, "tag": tag, "badge": waiting(news)}
+    if act:
+        d["act"] = act
+    payload = json.dumps(d).encode()
 
     def run():
         gone = [s["id"] for s in subs if not _send_one(s, payload)]
@@ -162,6 +166,28 @@ def notify(title: str, body: str, url: str = "/agent", tag: str = "") -> int:
                 _save([s for s in _subs() if s["id"] not in gone])
     threading.Thread(target=run, daemon=True, name="push").start()
     return len(subs)
+
+
+# ---- the badge: chats that finished or wait for you since you last had them open (the page's dots, harness/web/app.js) ----
+_store = None
+
+
+def attach(store):
+    """Where the chats are: set once at start (harness/server.py)."""
+    global _store
+    _store = store
+
+
+def waiting(news: str = "") -> int:
+    if _store is None:
+        return 1 if news else 0
+    ids = {news} if news else set()
+    for s in _store.list():
+        if s.get("archived") or s.get("parent") or (s.get("state") != "idle" and not s.get("waiting")):
+            continue
+        if (s.get("updated") or 0) > (s.get("seen") or 0):
+            ids.add(s["id"])
+    return len(ids)
 
 
 # ---- which chat the user has on screen: none of its news is pushed ----
@@ -200,10 +226,10 @@ def turn_ended(agent):
     if s.meta.get("waiting"):
         return                                   # the prompt already sent its own
     title = s.meta.get("title") or "Chat"
-    notify(f"{title} is done", _last_words(s)[:180] or "Finished", f"/agent/{s.id}", tag=f"agent-{s.id}")
+    notify(f"{title} is done", _last_words(s)[:180] or "Finished", f"/agent/{s.id}", tag=f"agent-{s.id}", news=s.id)
 
 
-def asking(session, payload: dict):
+def asking(session, payload: dict, ask_id: str = ""):
     """A prompt waits for the user: a question, a plan, a permission."""
     if session.meta.get("parent") or on_screen(session.id):
         return
@@ -214,4 +240,16 @@ def asking(session, payload: dict):
         detail = ((payload.get("questions") or [{}])[0].get("question") or "")
     elif kind == "permission":
         detail = f"{payload.get('tool', '')}: {payload.get('summary', '')}"
-    notify(f"{session.meta.get('title') or 'Chat'} {what}", detail[:180], f"/agent/{session.id}", tag=f"agent-{session.id}")
+    # buttons where the phone shows them (Android, desktop; not iOS, where a tap opens the chat at the prompt): the
+    # worker posts the answer the page's own buttons would (harness/web/sw.js)
+    act = None
+    if ask_id and kind == "permission":
+        act = {"session": session.id, "ask": ask_id, "buttons": [
+            {"action": "allow", "title": "Allow", "answer": {"allow": True}},
+            {"action": "deny", "title": "Deny", "answer": {"allow": False, "message": ""}}]}
+    elif ask_id and kind == "plan":
+        act = {"session": session.id, "ask": ask_id, "buttons": [
+            {"action": "approve", "title": "Approve", "answer": {"approve": True, "mode": "default"}},
+            {"action": "reject", "title": "Reject", "answer": {"approve": False, "message": ""}}]}
+    notify(f"{session.meta.get('title') or 'Chat'} {what}", detail[:180], f"/agent/{session.id}", tag=f"agent-{session.id}",
+           news=session.id, act=act)

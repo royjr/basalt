@@ -199,6 +199,49 @@ class Push(unittest.TestCase):
         pub.verify(encode_dss_signature(int.from_bytes(raw[:32], "big"), int.from_bytes(raw[32:], "big")),
                    f"{head}.{claims}".encode(), ec.ECDSA(hashes.SHA256()))
 
+    def test_the_badge_counts_chats_with_news_and_a_permission_carries_its_buttons(self):
+        from harness import push
+        sent = []
+
+        class Store:
+            def list(self):
+                return [
+                    {"id": "a", "updated": 10, "seen": 5, "state": "idle"},                     # finished, unread
+                    {"id": "b", "updated": 10, "seen": 10, "state": "idle"},                    # read
+                    {"id": "c", "updated": 10, "seen": 0, "state": "running", "waiting": True},  # asks you
+                    {"id": "d", "updated": 10, "seen": 0, "state": "running"},                  # still working
+                    {"id": "e", "updated": 10, "seen": 0, "state": "idle", "archived": True},
+                    {"id": "f", "updated": 10, "seen": 0, "state": "idle", "parent": "a"}]     # a subagent's
+        old = push._store, push._subs, push._send_one, push.on_screen
+        try:
+            push.attach(Store())
+            self.assertEqual(push.waiting(), 2)
+            self.assertEqual(push.waiting("b"), 3)              # the chat a push is about counts, read or not
+            push._subs = lambda: [{"id": "x"}]
+            push._send_one = lambda sub, payload: sent.append(json.loads(payload)) or True
+            push.on_screen = lambda sid: False
+
+            class S:
+                id, meta = "b", {"title": "Fix"}
+            push.asking(S(), {"type": "permission", "tool": "Bash", "summary": "rm x"}, "ask_1")
+            for _ in range(100):
+                if sent:
+                    break
+                time.sleep(0.01)
+            d = sent[0]
+            self.assertEqual(d["badge"], 3)
+            self.assertEqual((d["act"]["session"], d["act"]["ask"]), ("b", "ask_1"))
+            self.assertEqual([b["answer"] for b in d["act"]["buttons"]], [{"allow": True}, {"allow": False, "message": ""}])
+            sent.clear()
+            push.asking(S(), {"type": "question", "questions": [{"question": "Which?"}]}, "ask_2")
+            for _ in range(100):
+                if sent:
+                    break
+                time.sleep(0.01)
+            self.assertNotIn("act", sent[0])                    # a question needs words: the tap opens the chat
+        finally:
+            push._store, push._subs, push._send_one, push.on_screen = old
+
 
 class TurnEnd(unittest.TestCase):
     """The end of a turn tells the manager (phone notifications hang off it), once per run of turns."""

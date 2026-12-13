@@ -281,7 +281,7 @@ class Agent:
         logged = root.session.add("ask", id=ask_id, payload=payload, status="pending", subagent=label)
         try:
             from harness import push
-            push.asking(root.session, payload)        # the phone hears of it (harness/push.py)
+            push.asking(root.session, payload, ask_id)        # the phone hears of it (harness/push.py)
         except Exception:                             # a notification never stops the prompt
             pass
         root.session.set(waiting=True)
