@@ -530,7 +530,11 @@ pull_file() {     # $1 repo, $2 path in the repo, $3 its size (looked up when em
     else say "downloading anyway (no terminal to ask)"; fi
   fi
   mkdir -p "$stage"
-  setsid nohup "$self" _download "$repo" "$path" "$size" "$sha" "$upd" >/dev/null 2>&1 </dev/null &
+  # its own scope unit when systemd can make one: a download started from the web page would otherwise live in the
+  # server's service and die with a restart of it
+  local scope=()
+  systemd-run --user --scope --quiet true >/dev/null 2>&1 && scope=(systemd-run --user --scope --quiet --collect)
+  setsid nohup "${scope[@]}" "$self" _download "$repo" "$path" "$size" "$sha" "$upd" >/dev/null 2>&1 </dev/null &
   say "downloading $name ($(gb "$size")) in the background; it carries on when basalt closes"
   say "progress: $(cmd_ basalt downloads), or the menu"
   return 0
