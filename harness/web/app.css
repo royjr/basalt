@@ -821,3 +821,11 @@
 @media (prefers-reduced-motion: reduce) { .ag .log.arrive { animation: log-fade .15s both; } @keyframes log-fade { from { opacity: 0; } } }
 .ag svg.hero-mark { width: 66px; height: 66px; }
 @media (max-width: 600px) { .ag svg.hero-mark { width: 56px; height: 56px; } }
+
+/* the new-session screen comes in as a chat does: its title, line and choices rise one after another */
+.ag #ag-welcome.arrive > :not(.hero-mark):not(svg) { animation: log-in .4s cubic-bezier(.2,.7,.2,1) both; }
+.ag #ag-welcome.arrive > :nth-child(2) { animation-delay: .06s; }
+.ag #ag-welcome.arrive > :nth-child(3) { animation-delay: .12s; }
+.ag #ag-welcome.arrive > :nth-child(n+4) { animation-delay: .18s; }
+@media (prefers-reduced-motion: reduce) { .ag #ag-welcome.arrive > * { animation: log-fade .15s both; } }
+.ag.no-session .lava { opacity: .78; }

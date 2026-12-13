@@ -482,7 +482,10 @@ const BAgent = (function () {
     stick = true; $("#ag-jump").hidden = true;      // a new log starts at its end
     F.list = []; F.view = null; F.disk = null; F.tabs = []; $("#ag-fp-body").innerHTML = ""; drawFiles();
     $("#ag-welcome").hidden = !!id; root.classList.toggle("no-session", !id);
-    if (!id) { const m = $("#ag-welcome .hero-mark"); m.classList.remove("play"); void m.getBoundingClientRect(); m.classList.add("play"); }   // the mark assembles again
+    if (!id) {                                          // the mark assembles again, and the screen rises in as a chat does
+      const m = $("#ag-welcome .hero-mark"), w = $("#ag-welcome");
+      m.classList.remove("play"); w.classList.remove("arrive"); void w.offsetWidth; m.classList.add("play"); w.classList.add("arrive");
+    }
     if (id) { lava.off(); requestAnimationFrame(() => lava.dim()); } else requestAnimationFrame(() => lava.on());
     if (push !== false) history.pushState(null, "", id ? `/agent/${encodeURIComponent(id)}` : "/agent");
     root.classList.remove("side-open"); $("#ag-scrim").hidden = true;
