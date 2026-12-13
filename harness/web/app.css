@@ -813,3 +813,9 @@
 .ag.no-session .lava { transition: opacity .4s ease-in; }
 .ag .lava { opacity: .12; }
 .ag.no-session .lava { opacity: 1; }
+
+/* opening a chat: the log waits for its first load, then rises and fades in */
+.ag .log.waiting { opacity: 0; }
+.ag .log.arrive { animation: log-in .32s cubic-bezier(.2,.7,.2,1) both; }
+@keyframes log-in { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .ag .log.arrive { animation: log-fade .15s both; } @keyframes log-fade { from { opacity: 0; } } }

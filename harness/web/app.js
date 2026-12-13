@@ -477,6 +477,8 @@ const BAgent = (function () {
     Object.assign(S, { id, meta: {}, events: [], last: -1, since: 0, busy: false, live: {} });
     S.els = new Map(); S.cards = new Map(); S.draft = new Map();
     $("#ag-log").innerHTML = "";
+    $("#ag-log").classList.remove("arrive"); $("#ag-log").classList.toggle("waiting", !!id); S.arrive = !!id;   // held back until its log comes
+    if (id) setTimeout(() => { if (S.id === id && S.arrive) { S.arrive = false; $("#ag-log").classList.remove("waiting"); } }, 1500);   // never hidden for long
     stick = true; $("#ag-jump").hidden = true;      // a new log starts at its end
     F.list = []; F.view = null; F.disk = null; F.tabs = []; $("#ag-fp-body").innerHTML = ""; drawFiles();
     $("#ag-welcome").hidden = !!id; root.classList.toggle("no-session", !id);
@@ -523,6 +525,10 @@ const BAgent = (function () {
         F.list = collectFiles(); drawFiles(true); checkDisk(true);
         clearDraft();
         drawQueued(ev.live.queued || { count: 0 });
+        if (S.arrive) {                                  // the chat's first load: it rises in rather than just appearing
+          S.arrive = false; const lg = $("#ag-log");
+          lg.classList.remove("waiting"); void lg.offsetWidth; lg.classList.add("arrive");
+        }
         S.live = ev.live.outputs || {};
         for (const [id, text] of Object.entries(S.live)) liveOutput(id, text, true);
         ev.live.draft.forEach((b, i) => draftStart(b._index ?? i, b));
