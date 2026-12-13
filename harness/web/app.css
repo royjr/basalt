@@ -683,6 +683,3 @@
 /* the folded line: no icon, its text lined up with the reply's */
 .ag .tool.stepsum > .th .tic { display: none; }
 .ag .tool.stepsum > .th { padding-left: 0; }
-/* the folded line, quieter: dimmer text, brighter on hover */
-.ag .tool.stepsum > .th .ts { color: var(--fg-3); }
-.ag .tool.stepsum > .th:hover .ts, .ag .tool.stepsum > .th[aria-expanded="true"] .ts { color: var(--fg-2); }
