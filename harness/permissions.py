@@ -173,6 +173,9 @@ def _plain(words: list[str]) -> list[str]:
 
 def _safe(words: list[str]) -> bool:
     w = _plain(words)
+    if w[:1] == ["git"] and any(re.match(r"GIT_\w+=", a) or a in ("-c", "--config-env") or a.startswith("--config-env=")
+                                or a.startswith("--exec-path") for a in words):
+        return False                             # settings given to git as it runs can make even git log run a program
     if not w:                                    # only a wrapper (`env` alone prints the environment)
         return bool(words) and os.path.basename(words[0]) in ("env", "time", "true")
     if w[:2] == ["git", "branch"] and any(a in ("-d", "-D", "--delete", "-m", "-M", "--move", "-c", "-C", "--copy", "-f", "--force",
@@ -410,7 +413,11 @@ def risky(tool, inp: dict, cwd: str, sandboxed: bool = False, _depth: int = 0) -
             for pat, why in _RISKY_CMD:
                 if pat.match(name):
                     return f"`{name}` {why}"
-            _GITCFG = r"(remote|url|branch|include|includeif|credential)\.|core\.(sshcommand|hookspath|fsmonitor|pager|editor|gitproxy|worktree)|diff\.(external|.*\.textconv|.*\.command)|filter\.|alias\."
+            _GITCFG = (r"(remote|url|branch|include|includeif|credential)\.|core\.(sshcommand|hookspath|fsmonitor|pager|editor|gitproxy|"
+                       r"worktree|askpass)|diff\.(external|.*\.textconv|.*\.command)|(merge|diff)tool\.|sequence\.editor|filter\.|alias\.")
+            if name == "git" and any(re.match(r"GIT_(CONFIG_(COUNT|KEY_|VALUE_|PARAMETERS|GLOBAL|SYSTEM)|EXTERNAL_DIFF|SSH|ASKPASS|PAGER|EDITOR|EXEC_PATH|DIR|WORK_TREE)", a)
+                                     for a in p):        # config from the environment: VAR=value words _plain cuts
+                return "git run with settings from the environment, which can make it run a program"
             if name == "git" and any(a == "-c" and i + 1 < len(p) and re.match(_GITCFG, p[i + 1], re.I) or a.startswith("--config-env")
                                      for i, a in enumerate(p)):          # the raw words: -c is cut from w as a global option
                 return "`git -c` sets something that sends data or runs a program"
@@ -450,7 +457,8 @@ def risky(tool, inp: dict, cwd: str, sandboxed: bool = False, _depth: int = 0) -
                     or name == "mv" and any(_outside(a, cwd, sandboxed) for a in args):      # a source moved out is gone from there
                 return f"`{name}` changes something outside the project"
             if name in ("cp", "ln", "install", "rsync") and args:
-                dest = [w[i + 1] for i, a in enumerate(w[:-1]) if a in ("-t", "--target-directory")] or \
+                dest = [w[i + 1] for i, a in enumerate(w[:-1]) if a in ("-t", "--target-directory")
+                        or re.fullmatch(r"-[a-zA-Z]*t", a)] or \
                        [a[2:] for a in w if re.fullmatch(r"-t.+", a)] or \
                        [a.split("=", 1)[1] for a in w if a.startswith("--target-directory=")] or args[-1:]
                 if any(_outside(d, cwd, sandboxed) for d in dest):

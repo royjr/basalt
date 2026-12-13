@@ -786,7 +786,9 @@ const BAgent = (function () {
   let foldQ = 0;
   // what fold() itself changes (classes, the groups' buttons) is not news to fold again: dropped as it finishes
   function regroup() { if (!foldQ) foldQ = requestAnimationFrame(() => { foldQ = 0; fold(); foldWatch?.takeRecords(); }); }
-  const isStep = el => el.matches(".think, .tool, .procc") && !el.classList.contains("stepsum") && !el.classList.contains("perm");
+  // an agent it started is never folded away with the reads and searches: its card is the way into that agent's chat
+  const isStep = el => el.matches(".think, .tool, .procc") && !el.classList.contains("stepsum") && !el.classList.contains("perm")
+    && el.dataset.name !== "Agent";
   function stepRuns() {
     const runs = []; let run = [];
     const end = () => { if (run.length) runs.push(run); run = []; };

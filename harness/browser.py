@@ -337,7 +337,7 @@ class Browser:
                 self.ws.sock.settimeout(timeout)
                 self.ws.send(json.dumps(msg))
             except OSError:
-                if self.mine:
+                if self.mine and _Chrome.ws is self.ws:     # only its own: a newer connection another chat made stays
                     _Chrome.drop()
                 raise BrowserError("the connection to the browser went")
             end = time.monotonic() + timeout   # other tabs' events keep the shared socket busy: a deadline of its own
@@ -349,7 +349,7 @@ class Browser:
                 except socket.timeout:
                     raise BrowserError(f"the page did not answer in {timeout:.0f}s")
                 except (OSError, BrowserError):
-                    if self.mine:
+                    if self.mine and _Chrome.ws is self.ws:
                         _Chrome.drop()
                     raise BrowserError("the connection to the browser went")
                 if msg.get("id") == mid:

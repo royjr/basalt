@@ -23,7 +23,12 @@ _fetching = threading.Event()
 
 
 def _num(v) -> bool:
-    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v) and v > 0   # json reads Infinity
+    if not isinstance(v, (int, float)) or isinstance(v, bool):
+        return False
+    try:                                     # json reads Infinity, and ints too big for a float overflow it
+        return math.isfinite(v) and 0 < v < 1e12
+    except OverflowError:
+        return False
 
 
 def _clean(runs) -> list[dict]:

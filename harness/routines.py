@@ -142,6 +142,7 @@ class Scheduler:
     def __init__(self, app):
         self.app = app
         self.seen: dict[str, float] = {}       # id -> the due time this process already handled
+        self.tries: dict[tuple, int] = {}      # (id, due time) -> failed starts
         threading.Thread(target=self._run, daemon=True, name="routines").start()
 
     def _run(self):
@@ -159,13 +160,15 @@ class Scheduler:
                 continue
             due = self._due(r, now)
             if due is not None and self.seen.get(r["id"]) != due:
-                self.seen[r["id"]] = due                 # once per due time, even if it fails to start: no retry storm
+                self.seen[r["id"]] = due                 # handled for this due time: started, or a retry is set below
                 try:
                     self.start(r)
                 except Exception as e:                  # said, and the other routines still run
                     print(f"routine {r.get('name') or r['id']}: could not start: {type(e).__name__}: {e}", flush=True)
-                    if r.get("repeat") == "every":      # its due time only moves on a run: tried again in 10 minutes
-                        rid = r["id"]
+                    # its due time only moves on a run: tried again in 10 minutes, three times at most for one due time
+                    rid, key = r["id"], (r["id"], due)
+                    self.tries[key] = self.tries.get(key, 0) + 1
+                    if self.tries[key] <= 3:
                         threading.Timer(600, lambda: self.seen.pop(rid, None)).start()
 
     @staticmethod
@@ -190,15 +193,22 @@ class Scheduler:
         app = self.app
         s = app.store.create(title=r["name"], cwd="" if r["sandbox"] else r["cwd"], root="" if r["sandbox"] else r["cwd"],
                              sandbox=r["sandbox"], mode=r["mode"], model=None, effort=None, routine=r["id"])
-        agent = app.manager.attach(s)
+        try:
+            agent = app.manager.attach(s)
+        except Exception:
+            app.store.delete(s.id)               # not started: no empty chat left for each failed try
+            raise
         agent.send(f"{r['prompt']}\n\n[This chat was started by the routine \"{r['name']}\" ({describe(r).lower()}); the "
                    "user may not be watching, so finish the work and leave a clear summary of what you did and found.]")
-        with _lock:
-            rs = load()
-            for x in rs:
-                if x["id"] == r["id"]:
-                    x["last_run"], x["last_session"] = time.time(), s.id
-                    if x["repeat"] == "once":
-                        x["enabled"] = False
-            _save(rs)
+        try:                                     # it's running now: a failure saving that mustn't start it again
+            with _lock:
+                rs = load()
+                for x in rs:
+                    if x["id"] == r["id"]:
+                        x["last_run"], x["last_session"] = time.time(), s.id
+                        if x["repeat"] == "once":
+                            x["enabled"] = False
+                _save(rs)
+        except Exception as e:
+            print(f"routine {r.get('name') or r['id']}: started, but its last run wasn't saved: {e}", flush=True)
         return s.id

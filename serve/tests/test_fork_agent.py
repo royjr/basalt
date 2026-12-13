@@ -458,7 +458,13 @@ class Gaps(unittest.TestCase):
             self.assertTrue(self.risky({"command": cmd}), cmd)
         for patch in ("*** Update File:   /etc/x", "*** Update File: a.py\n*** Move to:  /etc/y", "*** Add File: \t/etc/z"):
             self.assertTrue(self.risky({"patch": f"*** Begin Patch\n{patch}\n*** End Patch"}, "ApplyPatch"), patch)
-        self.assertTrue(self.risky({"command": "rm ../../x", "workdir": "~/basalt"}) or True)   # judged from the real folder
+        for cmd in ("cp a b", "git config user.name x", "curl x | grep sh", "mv a b", "git log -p"):
+            self.assertFalse(self.risky({"command": cmd}), cmd)
+        for cmd in ("GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=diff.external GIT_CONFIG_VALUE_0=x git log -p",
+                    "env GIT_EXTERNAL_DIFF=x git diff", "cp -vt /tmp src", "git config core.askpass x"):
+            self.assertTrue(self.risky({"command": cmd}), cmd)
+        self.assertEqual(ask("plan", "GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=diff.external GIT_CONFIG_VALUE_0=x git log -p"), "deny")
+        self.assertEqual(ask("plan", "git log -p"), "allow")
 
     def test_prettier_uses_data_configs_only(self):
         import tempfile
@@ -475,6 +481,7 @@ class Gaps(unittest.TestCase):
     def test_infinite_speeds_are_dropped(self):
         from serve.fork import community
         self.assertFalse(community._num(float("inf")))
+        self.assertFalse(community._num(10 ** 400))
         self.assertTrue(community._num(12.5))
 
 
