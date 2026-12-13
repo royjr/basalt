@@ -12,6 +12,7 @@ It serves the web app and its API:
                                          everything as it happens; a reload or a dropped phone reconnects with its last N
   GET  /api/stream                       server-sent events: the session list as it changes
   GET  /api/fs?path=                     folders, for the folder picker
+  GET  /api/search?q= (chats whose words hold every term)
   GET  /api/permissions; POST /api/permissions/remove {rule, project, kind} | add {rule, project, kind}"""
 from __future__ import annotations
 
@@ -259,6 +260,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(200, {"procs": running_procs(app.manager)})
         if path == "/api/fs":
             return self._json(200, folders(q.get("path") or str(Path.home())))
+        if path == "/api/search":                 # ?q=: the chats whose words hold every term, for the sidebar's find
+            return self._json(200, {"results": search_chats(app.store, q.get("q") or "")})
         if path == "/api/permissions":
             return self._json(200, permissions._load())
         if path == "/api/push":
@@ -703,6 +706,38 @@ def running_procs(manager) -> list[dict]:
                         "pid": item["p"].pid, "started": item.get("started") or 0,
                         "sandbox": bool(item["sandbox"])})
     return sorted(out, key=lambda x: -x["started"])
+
+
+def search_chats(store, query: str, limit: int = 30) -> list[dict]:
+    """The sidebar's find past titles: chats whose conversation (what you and the agent said) holds every term, with
+    the first place one appears. Newest first."""
+    from harness.tools.agentic import _event_text
+    terms = [t for t in query.lower().split() if t][:8]
+    if not terms or max(len(t) for t in terms) < 2:
+        return []
+    out = []
+    for s in list(store.sessions.values()):
+        m = s.meta
+        if m.get("hidden") or m.get("parent") or m.get("archived"):
+            continue
+        found, snip = {t for t in terms if t in (m.get("title") or "").lower()}, ""
+        for e in list(s.events):
+            if e["kind"] not in ("user", "assistant", "compact"):
+                continue
+            text = _event_text(e, False)
+            low = text.lower()
+            have = [t for t in terms if t in low]
+            if have:
+                found.update(have)
+                if not snip:
+                    i = low.find(have[0])
+                    snip = ("…" if i > 40 else "") + " ".join(text[max(0, i - 40):i + 120].split()) + "…"
+            if len(found) == len(terms) and snip:
+                break
+        if len(found) == len(terms):
+            out.append({"id": s.id, "title": m.get("title") or "", "snippet": snip, "updated": m.get("updated") or 0})
+    out.sort(key=lambda r: -r["updated"])
+    return out[:limit]
 
 
 def clean_title(t: str) -> str:

@@ -266,8 +266,25 @@ const BAgent = (function () {
       ss.map(s => `<button class="si${s.id === picked ? " kb" : ""}" data-sid="${esc(s.id)}" aria-current="${s.id === S.id || s.id === S.meta.parent}">
         <span class="dot ${dot(s)}"></span><span class="b"><span class="t">${esc(s.title || "New session")}</span>
         <span class="p">${esc(s.waiting ? "Waiting for you" : s.state !== "idle" ? "Working…" : s.preview || "")}</span></span></button>`).join("")).join("")
-      || `<p class="dim" style="padding:10px;font-size:13px">${f ? "No session matches." : "No sessions yet."}</p>`;
+      || (f && found.q === f && found.rows.length ? "" : `<p class="dim" style="padding:10px;font-size:13px">${f ? (found.q === f ? "No session matches." : "Searching…") : "No sessions yet."}</p>`);
+    // what the search found inside chats (harness/server.py search_chats), past those already listed by name
+    const shown = new Set(list.map(s => s.id)), more = f && found.q === f ? found.rows.filter(r => !shown.has(r.id)) : [];
+    if (more.length) $("#ag-sessions").insertAdjacentHTML("beforeend", `<div class="grp"><span>In messages</span></div>` + more.map(r =>
+      `<button class="si${r.id === picked ? " kb" : ""}" data-sid="${esc(r.id)}"><span class="dot"></span><span class="b"><span class="t">${esc(r.title || "New session")}</span>
+        <span class="p">${esc(r.snippet)}</span></span></button>`).join(""));
     appBadge();
+  }
+  /* the find box searches inside chats too, a moment after you stop typing */
+  const found = { q: "", rows: [] };
+  let findT = 0;
+  function findInChats() {
+    clearTimeout(findT);
+    const q = $("#ag-filter").value.trim().toLowerCase();
+    if (q.length < 2) { found.q = q; found.rows = []; return; }
+    findT = setTimeout(async () => {
+      try { const r = await api(`/agent/api/search?q=${encodeURIComponent(q)}`); if ($("#ag-filter").value.trim().toLowerCase() === q) { found.q = q; found.rows = r.results; drawSessions(); } }
+      catch (_) {}
+    }, 250);
   }
   const seenFrom = (() => { try { let t = +localStorage.getItem("agent.seen0"); if (!t) { t = Date.now() / 1000; localStorage.setItem("agent.seen0", t); } return t; } catch (_) { return 0; } })();
   let seenMap = null;
@@ -2703,7 +2720,7 @@ Messages sent while it works join at its next step. Reloading the page, or openi
 
   // ---------- the sidebar ----------
   $("#ag-sessions").addEventListener("click", e => { const b = e.target.closest("[data-sid]"); if (b) open(b.dataset.sid, true); });
-  $("#ag-filter").addEventListener("input", () => { picked = null; drawSessions(); });
+  $("#ag-filter").addEventListener("input", () => { picked = null; findInChats(); drawSessions(); });
   $("#ag-filter").addEventListener("keydown", e => {
     const rows = [...$("#ag-sessions").querySelectorAll("[data-sid]")];
     const at = rows.findIndex(r => r.dataset.sid === picked);
@@ -2716,6 +2733,7 @@ Messages sent while it works join at its next step. Reloading the page, or openi
     else if (e.key === "ArrowUp") { e.preventDefault(); go(at < 0 ? rows.length - 1 : at - 1); }
     else if (e.key === "Enter") {
       e.preventDefault();
+      if (!picked && matchMedia("(pointer: coarse)").matches) { e.target.blur(); return; }   // a phone: Enter puts the keyboard away, the results stay
       const id = picked || rows[0]?.dataset.sid;
       if (id) { picked = null; e.target.value = ""; e.target.blur(); open(id, true); }
     } else if (e.key === "Escape") { picked = null; e.target.value = ""; drawSessions(); e.target.blur(); }

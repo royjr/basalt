@@ -185,3 +185,22 @@ html.fork-in-view .top .nav a[aria-current]:not([data-fork-view]):hover { color:
 @media (display-mode: standalone) and (max-width: 760px) {
   .top { padding-top: calc(env(safe-area-inset-top, 0px) + 10px) !important; }
 }
+/* the Models page on a phone: edge to edge, and each card tighter (one line for the name, smaller buttons and badges) */
+@media (max-width: 640px) {
+  main.fork-view:has(> .fm) { padding-left: 0; padding-right: 0; }
+  .fm { padding: 12px 10px 60px; gap: 22px; }
+  .fm-cards { gap: 8px; }
+  .fm-card { padding: 10px 11px 10px 12px; gap: 6px; border-radius: 10px; }
+  .fm-head { align-items: center; gap: 8px; }
+  .fm-head .fm-card-top { padding-top: 0; gap: 9px; }
+  .fm-title { gap: 0; }
+  .fm-title b { font-size: 15px; }
+  .fm-head .fm-title .fm-small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11.5px; }
+  .fm-acts { gap: 4px; }
+  .fm-acts .fm-ib { width: 28px; height: 28px; border-radius: 7px; }
+  .fm-acts .fm-ib svg { width: 14px; height: 14px; }
+  .fm-meta { gap: 4px 8px; font-size: 12px; }
+  .fm-badges { gap: 4px; }
+  .fm-badge { font-size: 10.5px; padding: 3px 7px; }
+  .fm-card-foot { font-size: 11.5px; line-height: 1.35; }
+}
