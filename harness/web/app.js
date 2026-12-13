@@ -1120,7 +1120,7 @@ const BAgent = (function () {
   const lastText = evs => { for (let i = evs.length - 1; i >= 0; i--) if (evs[i].kind === "assistant" && (evs[i].content || []).some(b => b.type === "text" && b.text.trim())) return evs[i].seq; return -1; };
   const openCards = new Set();
   // the name a step shows, where the tool's own name is for the model
-  const TOOL_LABEL = { AskUserQuestion: "Asked", ExitPlanMode: "Plan", BashOutput: "Output", KillShell: "Stop",
+  const TOOL_LABEL = { AskUserQuestion: "Asking", ExitPlanMode: "Plan", BashOutput: "Output", KillShell: "Stop",
     TodoWrite: "To-dos", SessionSearch: "Past chats", SessionRead: "Past chat", RenameSession: "Rename", ApplyPatch: "Edit", MultiEdit: "Edit",
     Bash: "Run", Glob: "List files", Grep: "Search files", WebFetch: "Open page", WebSearch: "Web search", Cd: "Change folder",
     Worktree: "Branch copy", Agent: "Agent", Skill: "Skill", Wait: "Wait", OpenFile: "Open" };
@@ -1175,6 +1175,7 @@ const BAgent = (function () {
   function fillCard(c, e) {
     const d = e.display || {}, name = c.dataset.name, body = c.querySelector(".tbody");
     setStatus(c, e.is_error ? "err" : "ok");
+    if (name === "AskUserQuestion") c.querySelector(".tn").textContent = "Asked";   // "Asking" while it waits
     const meta = [];
     if (d.denied) meta.push("denied");
     if (d.seconds >= 1) meta.push(`${d.seconds < 10 ? d.seconds.toFixed(1) : Math.round(d.seconds)}s`);

@@ -22,6 +22,7 @@ from harness.tools import ALL, BY_NAME, READ_ONLY, Context, Procs, Result, ToolE
 
 MAX_STEPS = 400                       # model calls in one turn, a guard against a loop that never ends
 COMPACT_AT = 0.80                     # of the model's context: summarize the older part of the conversation
+REPLY_TOKENS = 64000                  # one reply's length limit (the server lowers it for a model with less room)
 
 
 
@@ -432,7 +433,7 @@ class Agent:
                                       model=model, kind=self.kind, context=self.m.context_length(model)),
                 messages=self.messages(),
                 tools=[] if last else [t.declaration() for t in self.tools()],
-                max_tokens=int(self.session.meta.get("max_tokens") or 32000),
+                max_tokens=int(self.session.meta.get("max_tokens") or REPLY_TOKENS),
                 on_event=lambda kind, d: self.session.emit(kind, d),
                 cancelled=lambda: self.cancel.is_set() or self.steering.is_set(),
                 extra=self._extra())
@@ -463,6 +464,8 @@ class Agent:
                 self._drain(queued)
                 continue
             calls = [b for b in reply.content if b.get("type") == "tool_use"]
+            # a reply stopped by its length limit mid-call: that call's arguments were cut off, and say so (not "invalid")
+            self._cut = {calls[-1]["id"]} if calls and reply.stop_reason == "max_tokens" else set()
             if not calls:
                 if reply.stop_reason == "max_tokens":
                     self.session.add("note", text="the reply hit the length limit; continue where you stopped", to_model=True)
@@ -584,6 +587,12 @@ class Agent:
                     raise ToolError(f"there is no tool {call['name']}; the tools are: {', '.join(t.name for t in self.tools())}")
                 inp = call.get("input") or {}
                 if "_unparsed" in inp:
+                    if call["id"] in getattr(self, "_cut", ()):
+                        n = int(self.session.meta.get("max_tokens") or REPLY_TOKENS)
+                        raise ToolError(f"your reply reached its length limit ({n} tokens) in the middle of this call, so its "
+                                        "arguments were cut off and nothing ran. Send big content in parts, each well under "
+                                        "the limit: Write the first part, then add the rest with Bash (cat >> file) or Edit; "
+                                        "or give it in the chat, where a long reply carries on by itself.")
                     raise ToolError("the arguments were not valid JSON; send them again")
                 ok, why = self.permit(ctx, tool, inp)
                 if not ok:
@@ -722,7 +731,7 @@ class Agent:
                 "system": c_base, "skills": c_skills, "instructions": max(0, c_sys - c_base - c_skills),
                 "tools": max(0, c_tools_all - c_sys), "messages": c_msgs, "message_parts": parts,
                 "tool_rows": tools, "skill_rows": skill_rows, "instruction_rows": instr_rows,
-                "compacted": last["t"] if last else None, "max_reply": int(self.session.meta.get("max_tokens") or 32000)}
+                "compacted": last["t"] if last else None, "max_reply": int(self.session.meta.get("max_tokens") or REPLY_TOKENS)}
 
     def compact_now(self, focus: str = ""):
         """/compact between turns: the state goes back to idle however it ends, and a failure says why."""

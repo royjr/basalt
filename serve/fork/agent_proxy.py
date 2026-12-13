@@ -77,6 +77,8 @@ def route(h, path: str) -> bool:
             body = PAGE.read_bytes()
             # relative links from / on every agent page: the app moves between /agent and /agent/ID without reloading
             body = body.replace(b"<head>", b'<head><base href="/">', 1)
+            # a tapped field never zooms the page on a phone (iOS still lets you pinch to zoom)
+            body = body.replace(b"initial-scale=1, viewport-fit=cover", b"initial-scale=1, maximum-scale=1, viewport-fit=cover", 1)
             # installable on a phone's home screen (where iOS allows push notifications): the agent's own manifest
             body = body.replace(b"</head>", b'<link rel="manifest" href="/agent/app.webmanifest">'
                                 b'<meta name="apple-mobile-web-app-capable" content="yes">'

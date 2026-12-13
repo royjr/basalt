@@ -1024,3 +1024,7 @@
 .ag .nt-h { margin: 6px 0 0; font-size: 13px; font-weight: 600; color: var(--fg-2); }
 .ag .nt-devs { display: flex; flex-direction: column; gap: 4px; }
 .ag .nt-dev { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 6px 6px 12px; border: 1px solid var(--line-soft); border-radius: 8px; font-size: 13px; }
+/* phones: iOS zooms the page into a field whose text is under 16px when it is tapped, and leaves it zoomed */
+@media (pointer: coarse) {
+  .ag input, .ag textarea, .ag select, .ag [contenteditable] { font-size: 16px !important; }
+}
