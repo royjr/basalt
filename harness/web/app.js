@@ -33,6 +33,7 @@ const BAgent = (function () {
         <button class="hb files-btn" id="ag-files-btn" hidden title="The files this session made" aria-label="Files"><svg viewBox="0 0 16 16"><path d="M4 1.8h5l3.5 3.5v8.9H4z M9 1.8v3.5h3.5"/></svg><b id="ag-files-n"></b></button>
         <button class="hb dots" id="ag-more" aria-label="Session menu" title="Session menu"><svg width="16" height="4" viewBox="0 0 16 4" aria-hidden="true"><circle cx="2" cy="2" r="1.5" fill="currentColor"/><circle cx="8" cy="2" r="1.5" fill="currentColor"/><circle cx="14" cy="2" r="1.5" fill="currentColor"/></svg></button>
       </div>
+      <canvas class="lava" id="ag-lava" aria-hidden="true"></canvas>
       <section class="empty" id="ag-welcome">
         <svg class="hero-mark" viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="hm-ember" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFC566"/><stop offset=".55" stop-color="#F2662B"/><stop offset="1" stop-color="#C9461C"/></linearGradient></defs><rect width="64" height="64" rx="14" fill="#0E1114"/><polygon class="hx" style="--i:2" points="47.59,23.90 54.60,27.95 54.60,36.05 47.59,40.10 40.57,36.05 40.57,27.95" fill="#2C353E"/><polygon class="hx" style="--i:3" points="39.79,37.40 46.81,41.45 46.81,49.55 39.79,53.60 32.78,49.55 32.78,41.45" fill="#222A31"/><polygon class="hx" style="--i:4" points="24.21,37.40 31.22,41.45 31.22,49.55 24.21,53.60 17.19,49.55 17.19,41.45" fill="#2C353E"/><polygon class="hx" style="--i:5" points="16.41,23.90 23.43,27.95 23.43,36.05 16.41,40.10 9.40,36.05 9.40,27.95" fill="#222A31"/><polygon class="hx" style="--i:0" points="24.21,10.40 31.22,14.45 31.22,22.55 24.21,26.60 17.19,22.55 17.19,14.45" fill="#3A4550"/><polygon class="hx" style="--i:1" points="39.79,10.40 46.81,14.45 46.81,22.55 39.79,26.60 32.78,22.55 32.78,14.45" fill="#2C353E"/><polygon class="hx core" points="32.00,23.90 39.01,27.95 39.01,36.05 32.00,40.10 24.99,36.05 24.99,27.95" fill="url(#hm-ember)"/></svg>
         <h1>Basalt<span class="plus">+</span> Agent</h1>
@@ -308,6 +309,82 @@ const BAgent = (function () {
     q.classList.add("fade");
     setTimeout(() => { q.textContent = greeting(); q.classList.remove("fade"); }, 350);
   }, 10000);
+  /* the new-session screen's ground, drawn as basaltllm.com draws its own: a height field of layered noise and a few
+     hills low on the right, traced into contour lines (marching squares) and coloured by height, slate low down, then
+     rust, ember, gold and ash. It drifts slowly while the screen shows; under reduced motion it holds still */
+  const lava = (() => {
+    const c = $("#ag-lava"), ctx = c.getContext && c.getContext("2d");
+    if (!ctx) return { on() {}, off() {} };
+    const STEP = 10, LEVELS = 26, still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const hash = (x, y) => { const s = Math.sin(x * 127.1 + y * 311.7 + 821.7) * 43758.5453; return s - Math.floor(s); };
+    const noise = (x, y) => {
+      const i = Math.floor(x), j = Math.floor(y); let u = x - i, v = y - j; u = u * u * (3 - 2 * u); v = v * v * (3 - 2 * v);
+      const a = hash(i, j) + (hash(i + 1, j) - hash(i, j)) * u, b = hash(i, j + 1) + (hash(i + 1, j + 1) - hash(i, j + 1)) * u;
+      return a + (b - a) * v;
+    };
+    const fbm = (x, y) => noise(x, y) * .62 + noise(x * 2.1 + 5, y * 2.1 + 9) * .26 + noise(x * 4.3 + 17, y * 4.3 + 3) * .12;
+    const hill = (x, y, cx, cy, rx, ry, a, h) => {
+      const dx = x - cx, dy = y - cy, u = dx * Math.cos(a) + dy * Math.sin(a), v = dy * Math.cos(a) - dx * Math.sin(a);
+      return h * Math.exp(-((u / rx) ** 2 + (v / ry) ** 2));
+    };
+    // in a 1600 x 900 frame placed as a cover picture is, right and bottom; t moves the warp, so the lines flow
+    const height = (x, y, t) => {
+      const wx = x + (fbm(x / 260 + t * .02, y / 260) - .5) * 230, wy = y + (fbm(x / 260 + 31, y / 260 + 47 - t * .015) - .5) * 230;
+      return fbm(wx / 330, wy / 250) * .62 + hill(wx, wy, 1420, 900, 560, 150, -.42, .62) + hill(wx, wy, 1010, 420, 330, 150, .5, .26)
+        + hill(wx, wy, 1640, 260, 220, 130, -.2, .34) + hill(wx, wy, 720, 180, 260, 120, .2, .14);
+    };
+    const LO = .1, HI = 1.07;
+    const look = k => { const t = k / LEVELS;
+      return t > .8 ? ["rgba(232,220,196,.8)", 1.8] : t > .7 ? ["rgba(255,197,102,.75)", 1.7] : t > .52 && k % 3 === 0 ? ["rgba(255,122,61,.7)", 1.7]
+        : t > .36 && k % 2 === 0 ? ["rgba(201,70,28,.55)", 1.4] : ["rgba(58,69,80,.5)", 1]; };
+    let W = 0, H = 0, raf = 0, last = 0, clock = 0, running = false, slow = 0;
+    function size() {
+      const d = Math.min(devicePixelRatio || 1, 2);
+      W = c.clientWidth; H = c.clientHeight;
+      c.width = Math.max(1, W * d); c.height = Math.max(1, H * d); ctx.setTransform(d, 0, 0, d, 0, 0);
+    }
+    function paint() {
+      if (!W || !H) return;
+      const nx = Math.ceil(W / STEP) + 1, ny = Math.ceil(H / STEP) + 1, k = Math.max(W / 1600, H / 900), z = new Float32Array(nx * ny);
+      for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++)
+        z[j * nx + i] = (height((i * STEP - W) / k + 1600, (j * STEP - H) / k + 900, clock) - LO) / (HI - LO);
+      const paths = Array.from({ length: LEVELS }, () => new Path2D());
+      for (let j = 0; j < ny - 1; j++) for (let i = 0; i < nx - 1; i++) {        // marching squares: the levels each cell spans
+        const a = z[j * nx + i], b = z[j * nx + i + 1], e = z[(j + 1) * nx + i + 1], f = z[(j + 1) * nx + i];
+        const px = i * STEP, py = j * STEP, hiV = Math.max(a, b, e, f);
+        for (let l = Math.max(1, Math.ceil(Math.min(a, b, e, f) * LEVELS)); l < hiV * LEVELS && l < LEVELS; l++) {
+          const v = l / LEVELS, p = [];
+          if ((a > v) !== (b > v)) p.push(px + STEP * (v - a) / (b - a), py);
+          if ((b > v) !== (e > v)) p.push(px + STEP, py + STEP * (v - b) / (e - b));
+          if ((f > v) !== (e > v)) p.push(px + STEP * (v - f) / (e - f), py + STEP);
+          if ((a > v) !== (f > v)) p.push(px, py + STEP * (v - a) / (f - a));
+          for (let n = 0; n + 3 < p.length; n += 4) { paths[l].moveTo(p[n], p[n + 1]); paths[l].lineTo(p[n + 2], p[n + 3]); }
+        }
+      }
+      ctx.clearRect(0, 0, W, H); ctx.lineCap = "round";
+      ctx.save(); ctx.translate(0, 4); ctx.strokeStyle = "rgba(7,9,11,.7)"; ctx.lineWidth = 7;   // a shadow under each line
+      for (let l = 1; l < LEVELS; l++) ctx.stroke(paths[l]);
+      ctx.restore();
+      for (let l = 1; l < LEVELS; l++) { const [col, w] = look(l); ctx.strokeStyle = col; ctx.lineWidth = w; ctx.stroke(paths[l]); }
+    }
+    function frame(now) {
+      raf = 0;
+      if (!running || document.hidden) return;
+      if (now - last > 66) {                                   // about 15 frames a second: it moves slowly
+        clock += Math.min(now - last, 120) / 1000; last = now;
+        const t0 = performance.now(); paint();
+        slow = performance.now() - t0 > 30 ? slow + 1 : 0;
+        if (slow > 5) return;                                 // too much for this device: it stays as it is
+      }
+      raf = requestAnimationFrame(frame);
+    }
+    new ResizeObserver(() => { if (running) { size(); paint(); } }).observe(c);
+    document.addEventListener("visibilitychange", () => { if (running && !document.hidden && !raf && !still) raf = requestAnimationFrame(frame); });
+    return {
+      on() { if (running) return; running = true; size(); paint(); if (!still && !raf) { last = performance.now(); raf = requestAnimationFrame(frame); } },
+      off() { running = false; if (raf) cancelAnimationFrame(raf); raf = 0; },
+    };
+  })();
   function drawStarts() {
     if (!lastGreet) $("#ag-where-q").textContent = greeting();
     if (!where || (!where.sandbox && !where.cwd)) where = { sandbox: true };
@@ -374,6 +451,7 @@ const BAgent = (function () {
     F.list = []; F.view = null; F.disk = null; F.tabs = []; $("#ag-fp-body").innerHTML = ""; drawFiles();
     $("#ag-welcome").hidden = !!id; root.classList.toggle("no-session", !id);
     if (!id) { const m = $("#ag-welcome .hero-mark"); m.classList.remove("play"); void m.getBoundingClientRect(); m.classList.add("play"); }   // the mark assembles again
+    if (id) lava.off(); else requestAnimationFrame(() => lava.on());
     if (push !== false) history.pushState(null, "", id ? `/agent/${encodeURIComponent(id)}` : "/agent");
     root.classList.remove("side-open"); $("#ag-scrim").hidden = true;
     drawSessions();
@@ -2112,6 +2190,7 @@ Messages sent while it works join at its next step. Reloading the page, or openi
   async function start(done) {
     active = true;
     setTimeout(focusInput, 80);
+    if (!S.id) requestAnimationFrame(() => lava.on());
     ready = done || null;
     if (ready) setTimeout(drawn, 1200);
     if (!loaded) loaded = api("/agent/api/info").then(x => {
@@ -2130,6 +2209,7 @@ Messages sent while it works join at its next step. Reloading the page, or openi
   }
   function stop() {               // the view hides: no streams while nobody looks; the agent keeps working
     active = false;
+    lava.off();
     listStream?.stop(); listStream = null;
     S.stream?.stop(); S.stream = null;
     root.querySelector(".pop")?.remove();

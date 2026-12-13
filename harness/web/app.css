@@ -791,8 +791,8 @@
 .ag svg.hero-mark, .ag svg.hero-mark * { stroke: none !important; }
 /* the new-session screen: the contour lines of basaltllm.com behind it, fading out toward the text and the box */
 .ag.no-session .chat { position: relative; isolation: isolate; }
-.ag.no-session .chat::before { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
-  background: url("/agent/contours.svg") right bottom / cover no-repeat; opacity: .9; }
+.ag .lava { display: none; }
+.ag.no-session .lava { display: block; position: absolute; inset: 0; width: 100%; height: 100%; z-index: -1; pointer-events: none; }
 .ag.no-session .chat::after { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
   background: radial-gradient(ellipse 55% 50% at 50% 46%, var(--bg) 25%, transparent 100%),
               linear-gradient(to top, var(--bg) 0, transparent 150px); }
