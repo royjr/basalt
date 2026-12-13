@@ -522,8 +522,12 @@ class Handler(BaseHTTPRequestHandler):
         elif ctype not in SAFE_TYPES:            # a page the agent wrote must never run as one of ours: shown as text
             ctype = "text/plain; charset=utf-8"
         name = urllib.parse.quote(f.name)
+        # a PDF opens in the browser's own viewer, which refuses a sandboxed page: it gets a policy that loads nothing
+        # from the document itself instead (the viewer is the browser's, not this origin's)
+        csp = ("default-src 'none'; object-src 'self'" if ctype == "application/pdf" else
+               "sandbox; default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'")
         self._send(200, f.read_bytes(), ctype, {
-            "Content-Security-Policy": "sandbox; default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'",
+            "Content-Security-Policy": csp,
             "Content-Disposition": f"{'attachment' if download else 'inline'}; filename*=UTF-8''{name}"})
 
     def _view(self, a, path: str):
@@ -627,7 +631,7 @@ class NotFound(Exception):
     pass
 
 
-SAFE_TYPES = {"image/png", "image/jpeg", "image/gif", "image/webp", "image/avif", "image/bmp"}
+SAFE_TYPES = {"application/pdf", "image/png", "image/jpeg", "image/gif", "image/webp", "image/avif", "image/bmp"}
 EDITS = ("Write", "Edit", "MultiEdit")
 
 
