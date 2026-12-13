@@ -83,8 +83,8 @@ name gives one; with none on this GPU the runs on others stand in, marked "elsew
 repos by it. The public list (`https://basaltllm.com/api/runs`) is fetched by the server and kept an hour; nothing about
 the machine is sent, and offline the page goes without the numbers (`serve/fork/community.py`).
 
-The engine at a glance: every page's top bar carries the Console's experts map across its whole width, behind its links,
-drawn its way (heat, sparks, ripples), with decode and prefill on a pill in the middle, from the state the bar already
+The engine at a glance: every page's top bar carries the Console's experts map across its whole width, behind its links:
+each cell glows with its experts' real lookups a second (no sparks or ripples), dark the moment the engine stops; with decode and prefill on a pill in the middle, from the state the bar already
 follows (`serve/web/fork-engine.js`, loaded by `fork.js`).
 
 ## The agent
