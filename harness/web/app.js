@@ -1730,13 +1730,24 @@ const BAgent = (function () {
   function fillProcs(m) {
     m._key = procKey();
     const list = m._only ? procs.filter(p => p.root === S.id) : procs;
-    m.innerHTML = `<div class="pk-h">${m._only ? "Running in this session" : "Running in the background"}</div>`
+    m.innerHTML = `<div class="pk-h bgp-h"><span>${m._only ? "Running in this session" : "Running in the background"}</span>${list.length > 1 ? `<button class="btn ghost bgp-all">Stop all</button>` : ""}</div>`
       + (list.length ? list.map((p, i) => `<div class="bgp-row">
           <div class="bgp-t"><code title="${esc(p.command)}">${esc(p.command)}</code>
             <span>${m._only ? "" : `<a href="/agent/${esc(p.root)}" data-go="${esc(p.root)}">${esc(p.title)}</a> · `}${esc(p.id)} · started ${esc(procAgo(p.started))}${p.sandbox ? " · sandbox" : ""}</span></div>
           <button class="btn ghost bgp-stop" data-k="${i}">Stop</button></div>`).join("")
       : `<div class="bgp-none">Nothing running.</div>`);
     m.querySelectorAll("[data-go]").forEach(a => a.onclick = e => { e.preventDefault(); m._close(); open(a.dataset.go, true); });
+    const all = m.querySelector(".bgp-all");
+    if (all) all.onclick = async () => {
+      if (!confirm(`Stop all ${list.length} background commands${m._only ? " in this session" : ", in every session"}?`)) return;
+      all.disabled = true; all.textContent = "Stopping…";
+      let n = 0;
+      for (const p of list) {
+        try { procs = (await api("/agent/api/procs/kill", { session: p.session, id: p.id })).procs || []; n++; } catch (x) { toast(x.message); }
+      }
+      toast(`Stopped ${n} background command${n === 1 ? "" : "s"}`);
+      drawProcs();
+    };
     m.querySelectorAll("[data-k]").forEach(b => b.onclick = async () => {
       const p = list[+b.dataset.k];
       b.disabled = true; b.textContent = "Stopping…";

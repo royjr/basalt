@@ -653,10 +653,16 @@
 .ag .msg.user .mact time { font: 11px/1 var(--font-mono); color: var(--fg-3); opacity: .8; margin-right: 4px; }
 .ag .msg.user .mact .ib { width: 26px; height: 26px; }
 .ag .msg.user .mact .ib svg { width: 14px; height: 14px; }
-   which of your messages you're at and its day. The labels show where there's room beside the conversation */
 /* a step under way: a light sweeps across its name and what it's doing */
 @keyframes shimmer { from { background-position: 150% 0; } to { background-position: -50% 0; } }
 .ag .tool > .th:has(> .st.run) :is(.tn, .ts), .ag .think > summary:has(> .st.run) :is(.tn, .ts) {
   color: transparent; background: linear-gradient(90deg, var(--fg-3) 0%, var(--fg-3) 40%, var(--fg) 50%, var(--fg-3) 60%, var(--fg-3) 100%);
   background-size: 250% 100%; -webkit-background-clip: text; background-clip: text; animation: shimmer 1.8s linear infinite; }
 @media (prefers-reduced-motion: reduce) { .ag .tool > .th:has(> .st.run) :is(.tn, .ts), .ag .think > summary:has(> .st.run) :is(.tn, .ts) { animation: none; color: var(--fg-2); background: none; } }
+/* stronger sweep: dim text with a bright band moving through it, so the bold title visibly moves too */
+.ag .tool > .th:has(> .st.run) :is(.tn, .ts), .ag .think > summary:has(> .st.run) :is(.tn, .ts) {
+  background-image: linear-gradient(100deg, var(--fg-3) 0%, var(--fg-3) 35%, #fff 47%, #fff 53%, var(--fg-3) 65%, var(--fg-3) 100%);
+  background-size: 200% 100%; animation-duration: 1.4s; }
+.ag .bgp-h { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.ag .bgp-all { height: 26px; padding: 0 8px; font-size: 12px; color: var(--err); }
+.ag .bgp-all:hover { border-color: rgba(217, 58, 91, .45); }
