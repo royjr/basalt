@@ -319,7 +319,7 @@ class Agent:
                     [{"type": "text", "text": "(interrupted by the user)"}]
                 reply.stop_reason = "steered"
             self.session.add("assistant", content=reply.content, usage=reply.usage, timings=reply.timings,
-                             stop_reason=reply.stop_reason, model=model)
+                             stop_reason=reply.stop_reason, model=model, think_seconds=reply.think_seconds or None)
             self._account(reply)
             if reply.stop_reason == "cancelled":
                 self.session.add("note", text="stopped by the user", to_model=True)

@@ -470,3 +470,6 @@
 .ag .tool .qa .q { font-weight: 600; color: var(--fg); margin-top: 8px; }
 .ag .tool .qa .q:first-child { margin-top: 0; }
 .ag .tool .qa .result { color: var(--fg-3); margin-top: 2px; }
+.ag .think .ts.swap { animation: ts-in .25s ease; }
+@keyframes ts-in { from { opacity: 0; transform: translateY(3px); } to { opacity: 1; transform: none; } }
+.ag .think .tm { font: 400 11.5px/1 var(--font-mono); color: var(--fg-3); flex: none; }

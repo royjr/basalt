@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import re
+import time
 import urllib.error
 import urllib.request
 from dataclasses import dataclass, field
@@ -20,6 +21,7 @@ class Reply:
     stop_reason: str | None = None
     usage: dict = field(default_factory=dict)
     timings: dict = field(default_factory=dict)
+    think_seconds: dict = field(default_factory=dict)   # a thinking block's place in content: how long it took
 
 
 class Model:
@@ -132,7 +134,7 @@ class Model:
                 raise ModelError(_error_text(e2)) from None
         except (urllib.error.URLError, OSError) as e:
             raise ModelError(f"the model server at {self.base_url} is not answering ({e})") from None
-        reply, partial = Reply(), {}
+        reply, partial, started = Reply(), {}, {}
         with resp:
             for event, data in _sse(resp):
                 if cancelled():
@@ -146,6 +148,7 @@ class Model:
                     if blk["type"] == "tool_use":
                         blk["_json"] = ""
                     partial[i] = blk
+                    started[i] = time.time()
                     on_event("block_start", {"index": i, "block": _public(blk)})
                 elif t == "content_block_delta":
                     i, d = data["index"], data["delta"]
@@ -174,8 +177,10 @@ class Model:
                             blk["input"] = json.loads(raw) if raw.strip() else (blk.get("input") or {})
                         except json.JSONDecodeError:
                             blk["input"] = {"_unparsed": raw}
+                    if blk["type"] == "thinking":
+                        reply.think_seconds[str(len(reply.content))] = round(time.time() - started.pop(i, time.time()), 1)
                     reply.content.append(blk)
-                    on_event("block_stop", {"index": i, "block": blk})
+                    on_event("block_stop", {"index": i, "block": blk, "seconds": reply.think_seconds.get(str(len(reply.content) - 1))})
                 elif t == "message_delta":
                     reply.stop_reason = data.get("delta", {}).get("stop_reason") or reply.stop_reason
                     reply.usage.update(data.get("usage") or {})

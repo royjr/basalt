@@ -391,7 +391,17 @@ const BAgent = (function () {
       }
       case "block_start": draftStart(ev.index, ev.block); return;
       case "delta": draftDelta(ev.index, ev.type, ev.text); return;
-      case "block_stop": return;
+      case "block_stop": {               // thinking done, the reply goes on: the card stops its clock
+        const x = S.draft.get(ev.index);
+        if (x && x.el.classList.contains("think")) {
+          x.el._stopClock?.();
+          if (ev.seconds != null) x.el.querySelector(".tm").textContent = secs(ev.seconds);
+          x.el.classList.remove("live"); x.el.querySelector(".lbl").textContent = "Thought";
+          const st = x.el.querySelector(".st"); st.className = "st ok"; st.innerHTML = `<svg viewBox="0 0 16 16"><path d="m3.5 8.5 3 3 6-7"/></svg>`;
+          thinkPreview(x.el);
+        }
+        return;
+      }
       case "draft_clear": clearDraft(); S.phase = ""; return;
       case "tool_start": { const c = S.cards.get(ev.id); if (c) setStatus(c, "run"); return; }
       case "tool_output": liveOutput(ev.id, ev.text); return;
@@ -477,11 +487,11 @@ const BAgent = (function () {
       case "assistant": {
         const box = document.createElement("div");
         box.className = "turn";
-        for (const b of e.content || []) {
-          if (b.type === "thinking" && (b.thinking || "").trim()) box.append(thinkEl(b.thinking, false));
+        (e.content || []).forEach((b, j) => {
+          if (b.type === "thinking" && (b.thinking || "").trim()) box.append(thinkEl(b.thinking, false, (e.think_seconds || {})[j]));
           else if (b.type === "text" && b.text) { const m = frag(`<div class="msg md">${mdRender(b.text)}</div>`); decorate(m); box.append(m); }
           else if (b.type === "tool_use") box.append(toolCard(b));
-        }
+        });
         if (e.stop_reason === "end_turn" || e.stop_reason === "max_tokens") {
           const t = e.timings || {}, u = e.usage || {};
           const bits = [e.model, t.predicted_per_second ? `${Math.round(t.predicted_per_second)} tok/s` : "", u.output_tokens ? `${num(u.output_tokens)} out` : ""].filter(Boolean);
@@ -502,18 +512,33 @@ const BAgent = (function () {
       default: return null;
     }
   }
-  function thinkEl(text, live) {
+  const secs = n => n < 60 ? `${Math.max(1, Math.round(n))}s` : `${Math.floor(n / 60)}m ${Math.round(n % 60)}s`;
+  function thinkEl(text, live, seconds) {
     const d = document.createElement("details");
     d.className = "think" + (live ? " live" : "");
     d.innerHTML = `<summary><span class="st ${live ? "run" : "ok"}">${live ? "" : `<svg viewBox="0 0 16 16"><path d="m3.5 8.5 3 3 6-7"/></svg>`}</span>
       <svg class="tic" viewBox="0 0 16 16"><path d="M6 12.5h4M6.5 14.5h3M8 1.8a4.4 4.4 0 0 0-2.6 8c.4.3.6.8.6 1.2v.5h4V11c0-.4.2-.9.6-1.2A4.4 4.4 0 0 0 8 1.8z"/></svg>
-      <span class="tn lbl">${live ? "Thinking" : "Thought"}</span><span class="ts"></span><svg class="chev" viewBox="0 0 16 16"><path d="m6 4 4 4-4 4"/></svg></summary><div class="tb"></div>`;
+      <span class="tn lbl">${live ? "Thinking" : "Thought"}</span><span class="ts"></span><span class="tm">${seconds != null ? secs(seconds) : ""}</span><svg class="chev" viewBox="0 0 16 16"><path d="m6 4 4 4-4 4"/></svg></summary><div class="tb"></div>`;
     d.querySelector(".tb").textContent = text;
     thinkPreview(d);
+    if (live) {                         // a clock while it thinks; it stops when the card leaves (the reply is saved)
+      const t0 = Date.now(), tm = d.querySelector(".tm");
+      const tick = setInterval(() => { if (!d.isConnected && t0 + 2000 < Date.now()) return clearInterval(tick); tm.textContent = secs((Date.now() - t0) / 1000); }, 1000);
+      d._stopClock = () => clearInterval(tick);
+    }
     return d;
   }
   function thinkPreview(d) {          // the first line of the thinking, beside the label, as a tool card shows its input
     d.querySelector(".ts").textContent = (d.querySelector(".tb").textContent.trim().split("\n")[0] || "").slice(0, 200);
+  }
+  function thinkLatest(d) {           // while it thinks: its latest finished sentence, a glimpse of what it is doing now
+    const text = d.querySelector(".tb").textContent;
+    const done = text.match(/[^.!?\n]*[^.!?\n\s][^.!?\n]*[.!?](?=\s)|[^.!?\n]*\S[^.!?\n]*(?=\n)/g);
+    const clean = x => x.trim().replace(/^[-*#>\d.)\s]+/, "");
+    const real = (done || []).map(clean).filter(x => x.length >= 12);          // not a stray "✓" or "= 2401."
+    const line = (real.length ? real[real.length - 1] : clean(text.split("\n")[0])).slice(0, 200);
+    const ts = d.querySelector(".ts");
+    if (line && ts.textContent !== line) { ts.textContent = line; ts.classList.remove("swap"); void ts.offsetWidth; ts.classList.add("swap"); }
   }
 
   // ---------- tool cards ----------
@@ -727,7 +752,7 @@ const BAgent = (function () {
   function setPhase(p) { if (S.phase !== p) { S.phase = p; drawBusy(); } }
   function draftDelta(i, type, text) {
     const x = S.draft.get(i); if (!x) return;
-    if (type === "thinking") { const tb = x.el.querySelector(".tb"); tb.textContent += text; if (tb.textContent.length < 400) thinkPreview(x.el); if (x.el.hidden && tb.textContent.trim()) { x.el.hidden = false; setPhase("thinking"); } if (x.el.open) tb.scrollTop = tb.scrollHeight; }
+    if (type === "thinking") { const tb = x.el.querySelector(".tb"); tb.textContent += text; thinkLatest(x.el); if (x.el.hidden && tb.textContent.trim()) { x.el.hidden = false; setPhase("thinking"); } if (x.el.open) tb.scrollTop = tb.scrollHeight; }
     else if (type === "text") { x.el._text += text; paint(i); }
     else if (type === "input") {
       x.el._json += text;
