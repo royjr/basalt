@@ -802,6 +802,14 @@ const BAgent = (function () {
     $("#ag-send").hidden = S.busy && empty;
     $("#ag-send").classList.toggle("idle", empty);          // orange once there is something to send
   }
+  /* the loader: the Basalt mark from the start screen, its ring of stones lighting one after another around the ember */
+  const LOGO_SPIN = (() => {
+    const ring = [["24.21,10.40 31.22,14.45 31.22,22.55 24.21,26.60 17.19,22.55 17.19,14.45"], ["39.79,10.40 46.81,14.45 46.81,22.55 39.79,26.60 32.78,22.55 32.78,14.45"],
+      ["47.59,23.90 54.60,27.95 54.60,36.05 47.59,40.10 40.57,36.05 40.57,27.95"], ["39.79,37.40 46.81,41.45 46.81,49.55 39.79,53.60 32.78,49.55 32.78,41.45"],
+      ["24.21,37.40 31.22,41.45 31.22,49.55 24.21,53.60 17.19,49.55 17.19,41.45"], ["16.41,23.90 23.43,27.95 23.43,36.05 16.41,40.10 9.40,36.05 9.40,27.95"]];
+    return `<svg class="logo-spin" viewBox="8 9 48 46" aria-hidden="true">${ring.map((p, i) => `<polygon class="ls" style="--i:${i}" points="${p}"/>`).join("")}`
+      + `<polygon class="lc" points="32.00,23.90 39.01,27.95 39.01,36.05 32.00,40.10 24.99,36.05 24.99,27.95"/></svg>`;
+  })();
   function drawBusy() {
     regroup();
     if (!S.busy) $("#ag-log").querySelectorAll(".tool .st.run").forEach(st => setStatus(st.closest(".tool"), "stop"));  // cut off
@@ -813,7 +821,12 @@ const BAgent = (function () {
     if (show && !w) { w = document.createElement("div"); w.className = "working"; $("#ag-log").append(w); }
     if (w) {
       if (!show) w.remove();
-      else { w.innerHTML = `<span class="spin"></span>${esc({ tools: "Running tools…", compacting: "Summarizing the conversation…" }[S.meta.state] || (S.phase === "thinking" ? "Thinking…" : "Working…"))}`; $("#ag-log").append(w); }
+      else {
+        const say = { tools: "Running tools…", compacting: "Summarizing the conversation…" }[S.meta.state] || (S.phase === "thinking" ? "Thinking…" : "Working…");
+        if (!w.firstChild) w.innerHTML = `${LOGO_SPIN}<span class="wt"></span>`;   // drawn once: redrawing would restart the animation
+        if (w.lastChild.textContent !== say) w.lastChild.textContent = say;
+        $("#ag-log").append(w);
+      }
     }
     drawSessions();
   }
