@@ -691,3 +691,4 @@
 .ag .rail.roomy .rl, .ag .rail.roomy .rh { display: block; }
 .ag .rail.roomy .rv { width: 6px; margin-left: -3px; opacity: .8; background: var(--accent); }
 .ag .rail.roomy::before { background: color-mix(in srgb, var(--accent) 40%, transparent); }
+.ag .rail.snap .rv { opacity: 1; }
