@@ -296,13 +296,11 @@ const BAgent = (function () {
   }
   function newDialog(startPath, onPick) {
     let path = startPath || info.home, sandbox = false;
-    dialog(`<h3>${onPick ? "Where should it work?" : "New session"}</h3>
-      <div class="seg"><button data-k="folder" aria-pressed="true">Folder</button><button data-k="sandbox" aria-pressed="false">Sandbox</button></div>
+    dialog(`<h3>${onPick ? "Choose a folder" : "New session"}</h3>
       <div id="ag-nd-folder" style="display:flex;flex-direction:column;gap:10px;min-height:0">
         <div class="recent">${recentFolders().slice(0, 8).map(f => `<button data-go="${esc(f)}" title="${esc(f)}">${esc(base(f))}</button>`).join("")}</div>
         <div class="fs"><div class="fs-path"><button class="ib" data-up title="Up">↑</button><input id="ag-nd-path" spellcheck="false"></div><div class="fs-list" id="ag-nd-list"></div></div>
       </div>
-      <p id="ag-nd-sandbox" class="dim" hidden style="margin:0">An empty folder only this session uses, seen as <code>/work</code>. Commands run isolated from the rest of the machine; the network works.</p>
       <div class="acts"><button class="btn" data-close>Cancel</button><button class="btn primary" id="ag-nd-go">${onPick ? "Choose" : "Start"}</button></div>`);
     const load = async p => {
       try {
@@ -316,9 +314,7 @@ const BAgent = (function () {
     const body = $("#ag-dlg-body");
     body.onclick = e => {
       const t = e.target.closest("button"); if (!t) return;
-      if (t.dataset.k) { sandbox = t.dataset.k === "sandbox"; body.querySelectorAll(".seg button").forEach(b => b.setAttribute("aria-pressed", b === t));
-        $("#ag-nd-folder").hidden = sandbox; $("#ag-nd-sandbox").hidden = !sandbox; }
-      else if (t.dataset.dir) load(path.replace(/\/$/, "") + "/" + t.dataset.dir);
+      if (t.dataset.dir) load(path.replace(/\/$/, "") + "/" + t.dataset.dir);
       else if (t.dataset.go) load(t.dataset.go);
       else if (t.hasAttribute("data-up")) load(path.replace(/\/[^/]+\/?$/, "") || "/");
       else if (t.id === "ag-nd-go") {
@@ -1241,7 +1237,7 @@ const BAgent = (function () {
     popMenu(b, p.sandbox ? "Sandbox" : here, [
       ...(p.sandbox ? [] : [{ icon: I.folder, label: "Copy the path", sub: p.cwd, run: () => copy(p.cwd).then(() => toast("Copied")) }]),
       { icon: p.sandbox ? I.box : I.folder, label: p.sandbox ? "New sandbox session" : "New session in this folder", run: () => { setWhere(p); open(null, true); } },
-      { icon: I.folder, label: "New session elsewhere…", sub: "Pick a folder or a sandbox", run: () => newDialog(p.cwd || info.home, w => { setWhere(w); open(null, true); }) },
+      { icon: I.folder, label: "New session in another folder…", sub: "Pick a folder", run: () => newDialog(p.cwd || info.home, w => { setWhere(w); open(null, true); }) },
     ]);
   };
 
