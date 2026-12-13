@@ -286,8 +286,8 @@ def load_config_file(path: str, ap: argparse.ArgumentParser) -> ConfigFile:
         else:
             shared_engine[name] = engine_words(key, value)
     models: list[ModelEntry] = []
-    for i, entry in enumerate(entries):
-        where = f"models[{i}]"
+    from serve.fork.model_folders import entries_with_folders     # fork hook: a "model" may name a folder (FORK.md)
+    for where, entry in entries_with_folders(entries, here):
         if not isinstance(entry.get("model"), str) or not entry["model"].strip():
             raise ValueError(f'{where}: "model" names the model file')
         entry_model: dict[str, list[str]] = {}

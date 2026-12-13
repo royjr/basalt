@@ -1,0 +1,37 @@
+"""A config entry whose "model" is a folder stands for every .basalt file in it.
+
+Hooked from serve/config.py load_config_file(), where the entries are walked."""
+from __future__ import annotations
+
+import os
+from pathlib import Path
+
+
+def _is_alias(key) -> bool:
+    return str(key).strip().lower().replace("_", "-").removeprefix("--") == "alias"
+
+
+def entries_with_folders(entries: list, here: Path) -> list[tuple[str, dict]]:
+    """Each entry with where it is in the file. An entry whose "model" is a folder becomes one entry per .basalt file in
+    it, in name order, each with the entry's settings and named after its file (one file's built-in name can be
+    another's). A file that another entry names keeps that entry's settings. Anything else, a folder with no model files
+    included, is passed on as it is for the usual checks to name."""
+    def file_of(entry):
+        model = entry.get("model") if isinstance(entry, dict) else None
+        return here / os.path.expanduser(model) if isinstance(model, str) and model.strip() else None
+
+    files_of = {i: f for i, f in enumerate(map(file_of, entries)) if f is not None}
+    named = {os.path.normpath(f) for f in files_of.values() if not f.is_dir()}
+    out: list[tuple[str, dict]] = []
+    for i, entry in enumerate(entries):
+        where, folder = f"models[{i}]", files_of.get(i)
+        models = sorted(p for p in folder.iterdir() if p.suffix == ".basalt" and not p.name.startswith(".") and p.is_file()) \
+            if folder is not None and folder.is_dir() else []
+        if not models:
+            out.append((where, entry))
+            continue
+        if any(_is_alias(k) for k in entry):
+            raise ValueError(f'{where}: a folder names each model after its file; give a model its alias in an entry of its own')
+        out += [(f"{where} ({f.name})", {**entry, "model": str(f), "alias": f.stem})
+                for f in models if os.path.normpath(f) not in named]
+    return out
