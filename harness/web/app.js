@@ -534,7 +534,7 @@ const BAgent = (function () {
   function thinkLatest(d) {           // while it thinks: its latest finished sentence, a glimpse of what it is doing now
     const text = d.querySelector(".tb").textContent;
     const done = text.match(/[^.!?\n]*[^.!?\n\s][^.!?\n]*[.!?](?=\s)|[^.!?\n]*\S[^.!?\n]*(?=\n)/g);
-    const clean = x => x.trim().replace(/^[-*#>\d.)\s]+/, "");
+    const clean = x => x.trim().replace(/^[-*#>:·•\d.)\s]+/, "");
     const real = (done || []).map(clean).filter(x => x.length >= 12);          // not a stray "✓" or "= 2401."
     const line = (real.length ? real[real.length - 1] : clean(text.split("\n")[0])).slice(0, 200);
     const ts = d.querySelector(".ts");
