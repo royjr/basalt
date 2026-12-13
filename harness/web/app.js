@@ -1509,7 +1509,7 @@ const BAgent = (function () {
     const p = placeOf(), b = $("#ag-place");
     b.querySelector(".pi").innerHTML = p.sandbox ? I.box : I.folder;
     b.querySelector(".pv").textContent = p.sandbox ? "Sandbox" : (base(p.cwd) || "/");
-    b.title = p.sandbox ? "Works in a sandbox: an isolated scratch folder, seen as /work" : `Works in ${tilde(p.cwd || "")}`;
+    b.title = p.sandbox ? "Works in a sandbox: an isolated scratch folder, seen as /sandbox" : `Works in ${tilde(p.cwd || "")}`;
   }
   /* ---- background processes: every session's commands still running (servers, watchers), so one left in an old session
      isn't forgotten; each can be stopped from here ---- */
@@ -1600,7 +1600,7 @@ const BAgent = (function () {
       ]);
       return;
     }
-    const here = p.sandbox ? "/work (sandbox)" : tilde(p.cwd);
+    const here = p.sandbox ? "/sandbox" : tilde(p.cwd);
     popMenu(b, p.sandbox ? "Sandbox" : here, [
       ...(p.sandbox ? [] : [{ icon: I.folder, label: "Copy the path", sub: p.cwd, run: () => copy(p.cwd).then(() => toast("Copied")) }]),
       { icon: p.sandbox ? I.box : I.folder, label: p.sandbox ? "New sandbox session" : "New session in this folder", run: () => { setWhere(p); open(null, true); } },

@@ -1,4 +1,4 @@
-"""A sandbox session: a throwaway workspace, ~/.basalt/agent/sandboxes/<id>, which the agent sees as /work. Commands
+"""A sandbox session: a throwaway workspace, ~/.basalt/agent/sandboxes/<id>, which the agent sees as /sandbox. Commands
 run under bubblewrap with only the workspace writable, the system read-only, its own /tmp, and no view of the home
 folder; file tools may not leave the workspace. The network is shared (installing packages works)."""
 from __future__ import annotations
@@ -10,7 +10,8 @@ from pathlib import Path
 from harness.store import HOME
 from harness.tools.base import ToolError
 
-INSIDE = "/work"
+INSIDE = "/sandbox"
+OLD = "/work"          # its name before: older sessions' history and scripts use it, so it still works
 
 
 def available() -> bool:
@@ -24,8 +25,9 @@ class Sandbox:
 
     def host_path(self, p: str, cwd: str) -> Path:
         p = os.path.expanduser(p) if not p.startswith("~") else p.replace("~", INSIDE, 1)
-        if p == INSIDE or p.startswith(INSIDE + "/"):
-            q = self.root / p[len(INSIDE):].lstrip("/")
+        top = next((t for t in (INSIDE, OLD) if p == t or p.startswith(t + "/")), None)
+        if top:
+            q = self.root / p[len(top):].lstrip("/")
         elif os.path.isabs(p):
             q = Path(p)
         else:
@@ -50,7 +52,7 @@ class Sandbox:
         args = ["bwrap", "--die-with-parent", "--unshare-all", "--share-net", "--new-session",
                 "--ro-bind", "/usr", "/usr", "--ro-bind", "/etc", "/etc",
                 "--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp", "--tmpfs", "/run",
-                "--bind", str(self.root), INSIDE, "--chdir", inner,
+                "--bind", str(self.root), INSIDE, "--symlink", INSIDE, OLD, "--chdir", inner,
                 "--setenv", "HOME", INSIDE, "--setenv", "PATH", "/usr/local/bin:/usr/bin:/bin",
                 "--setenv", "TMPDIR", "/tmp"]
         for d in ("/bin", "/lib", "/lib64", "/sbin", "/lib32"):

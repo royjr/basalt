@@ -90,7 +90,7 @@ follows (`serve/web/fork-engine.js`, loaded by `fork.js`).
 ## The agent
 
 `http://HOST:PORT/agent`, a view of the Console's page beside Models: a coding agent on this machine's models, in the
-manner of Claude Code. Each session works in a folder (any folder, or a sandbox: an empty folder seen as `/work`, its
+manner of Claude Code. Each session works in a folder (any folder, or a sandbox: an empty folder seen as `/sandbox`, its
 commands isolated with bubblewrap), with permission modes (ask first, accept edits, auto, plan) and per-project
 "always allow" rules. Its tools: Read, Edit, MultiEdit, ApplyPatch, Write, Glob, Grep, Bash (with background processes,
 BashOutput, KillShell, Wait), TodoWrite, Agent (subagents, also in the background), AskUserQuestion, Skill, WebFetch,

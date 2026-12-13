@@ -261,7 +261,7 @@ Leaving the folder the session started in asks the user first."""
 
     def run(self, ctx: Context, inp: dict) -> Result:
         if ctx.sandbox:
-            raise ToolError("a sandbox session stays in /work; use cd inside Bash commands")
+            raise ToolError("a sandbox session stays in /sandbox; use cd inside Bash commands")
         p = ctx.path(inp["path"])
         if not p.is_dir():
             raise ToolError(f"no folder {ctx.shown(p)}")

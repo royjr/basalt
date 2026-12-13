@@ -42,8 +42,8 @@ present a concrete plan with ExitPlanMode; once the user approves it, carry it o
 
 SANDBOX = """
 # Sandbox
-This session runs in a sandbox: an empty scratch workspace at /work that only you use. Commands run isolated from the
-rest of the machine (the network works, so you can install packages). Files outside /work are out of reach."""
+This session runs in a sandbox: an empty scratch workspace at /sandbox that only you use. Commands run isolated from the
+rest of the machine (the network works, so you can install packages). Files outside /sandbox are out of reach."""
 
 EXPLORE = """
 You are a subagent doing a read-only investigation for another agent: search and read, then report what you found
@@ -106,7 +106,7 @@ def system(cwd: str, *, mode: str, sandbox: bool, model: str, kind: str = "main"
         parts.append(PLAN)
     if sandbox:
         parts.append(SANDBOX)
-    env = [f"- Working folder: {'/work' if sandbox else cwd}",
+    env = [f"- Working folder: {'/sandbox' if sandbox else cwd}",
            f"- Platform: {platform.system()} {platform.release()}; shell: bash",
            f"- Date: {time.strftime('%Y-%m-%d (%A)')}",
            f"- Model: {model}"]
