@@ -40,6 +40,7 @@ def entries_with_folders(entries: list, here: Path) -> list[tuple[str, dict]]:
 
     files_of = {i: f for i, f in enumerate(map(file_of, entries)) if f is not None}
     named = {os.path.normpath(f) for f in files_of.values() if not f.is_dir()}
+    dirs = {os.path.normpath(f) for f in files_of.values() if f.is_dir()}
     out: list[tuple[str, dict]] = []
     for i, entry in enumerate(entries):
         where, folder = f"models[{i}]", files_of.get(i)
@@ -48,6 +49,9 @@ def entries_with_folders(entries: list, here: Path) -> list[tuple[str, dict]]:
         if not models:
             if folder is not None and folder.is_file() and isinstance(entry, dict):
                 entry = _vision_fits(entry, folder)
+                # a file in a folder the config names keeps its file's name with settings of its own, as without
+                if not any(_is_alias(k) for k in entry) and os.path.normpath(folder.parent) in dirs:
+                    entry = {**entry, "alias": folder.stem}
             out.append((where, entry))
             continue
         if any(_is_alias(k) for k in entry):
