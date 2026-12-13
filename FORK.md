@@ -39,20 +39,40 @@ A config that serves every model in the folder, loading each on its first reques
 |---|---|
 | `basalt` | an interactive menu of everything below, with the server's status on top; Esc goes back a step |
 | `basalt start` / `stop` / `restart` | the server in the background |
-| `basalt status` | each model's state, the local and Tailscale addresses, the key and the service, and a warning when the build is older than the files (`basalt build`), the server older than the build or its code (`basalt restart`), or upstream ahead as of the last fetch (`basalt update`) |
+| `basalt status` | each model's state, the downloads under way, the local and Tailscale addresses, the key, the service, how many commits upstream `main` is ahead (fetched at most every 10 minutes), and a warning when the build is older than the files (`basalt build`) or the server runs older code than them (`basalt restart`) |
 | `basalt logs` | follows the log |
 | `basalt serve [flags]` | the server in the foreground |
 | `basalt pull` | browse Basalt models on Hugging Face (the author's own, most downloaded, trending, a search) and pick one file of a repo, after a disk-space check |
-| `basalt pull REPO [FILE]` | a repo's `.basalt` files with their sizes and a rough fit for this machine's GPU and RAM, or one of them downloaded (asking first when it may not fit); an interrupted download resumes |
-| `basalt models` | the models here, their sizes and the space left |
+| `basalt pull REPO [FILE]` | a repo's `.basalt` files with their sizes, a rough fit for this machine's GPU and RAM, and which are here or have a newer upload; or one of them downloaded in the background (asking first when it may not fit) |
+| `basalt downloads [cancel FILE]` | the downloads under way, with progress, speed and time left; or one cancelled |
+| `basalt models` | the models here: what each file's header says (family, shape, context, quantization, drafters, vision, sampling) and its own settings |
+| `basalt set FILE KEY=VALUE...` | a model's own setting: `alias`, `max-context`, `kv`, `max-running`, `spec`, `ple-io`, `vision`, `reasoning-effort`, `temperature`, `top-p`, `top-k`, `min-p`, `idle-unload`; an empty value goes back to the shared one; `basalt restart` applies it |
 | `basalt build [MODEL...]` | builds the engine and the Python environment: every model, or only those named (`qwen4exp`, `deepseek41`, ...) |
 | `basalt update` | fetches upstream, rebases this branch on it, builds (with the models of the last build), runs the fork tests and restarts a running server; any failure rolls back and leaves the server alone |
 | `basalt enable` / `disable` | a systemd user service: starts at boot, restarts after a crash |
 | `basalt key [new\|show\|off]` | the optional API key; clients send `Authorization: Bearer <key>` |
 | `basalt doctor` | the engine's checks against the config |
 
-A download goes to `models/.incoming/` first and moves into `models/` when complete. A file whose name another model
+Downloads run in the background (`curl`, resuming where they stopped, retrying on network errors, with the Hugging Face
+login if there is one) and go on after the menu or the page closes. Each goes to `models/.incoming/` first, is checked
+against the SHA-256 Hugging Face publishes, and moves into `models/` when it matches. A file whose name another model
 already has gets its uploader's name added (`Qwen4-35B-A3B-NVFP4-someone.basalt`), so nothing is overwritten.
+
+`models/.origins` records where each download came from and its hash, so a newer upload of the same file shows as
+**update available**. An update downloads the whole file again (Hugging Face serves whole files to a plain download) and
+replaces the old copy only once the new one has checked out.
+
+## The Models page
+
+`http://HOST:PORT/models` in a browser (an API client asking for `/models` still gets the model list), also linked from the Console's top bar: the models in the folder with what their headers say
+(and the whole header on request), per-model settings saved to the config, the downloads under way with progress and
+cancel or resume, and Basalt files on Hugging Face to download, with their fit for this machine. It drives the same
+downloader as the terminal, so either one shows what the other started. With an API key, its data needs the key, like
+the Console's; its changes are accepted only from the server's own page.
+
+Settings are written as an entry of the model's own in the config (`{"model": "models/X.basalt", "max-context": 65536}`),
+which wins over the folder entry and the `engine` section; the config is checked as the server would read it before it is
+replaced, and the previous one is kept as `basalt_config.before-models-page.json`.
 
 ## Additions and their hooks
 
@@ -63,6 +83,7 @@ Each addition lives in files of its own. Where upstream code has to call it, the
 |---|---|---|
 | A `model` entry may name a folder: every `.basalt` file in it is a model, named after its file | `serve/fork/model_folders.py`, `serve/tests/test_fork_model_folders.py` | `serve/config.py`, `load_config_file()`: the loop over the entries |
 | The model picker widens to the longest name | `serve/web/fork.css` | `serve/web/index.html`: the `fork.css` stylesheet line |
+| The Models page; a Models link in the Console's top bar; a spinner in place of a model row's power button while it loads | `serve/fork/models_page.py`, `serve/fork/modelinfo.py`, `serve/web/fork-models.{html,js}`, `serve/web/fork.js`, `serve/tests/test_fork_models_page.py` | `serve/handler.py`: one line at the top of `do_GET` and one after the key check in `do_POST`; `serve/web/index.html`: the `fork.js` script, on the `fork.css` line |
 | The `basalt` command | `tools/basalt-ctl.sh` | none |
 
 ## Keeping in step with upstream

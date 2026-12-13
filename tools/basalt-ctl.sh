@@ -11,7 +11,8 @@
 #   basalt update                 latest upstream: rebase this branch on it, build, test, restart (rolls back on failure)
 #   basalt enable|disable         start at boot and restart after a crash (a systemd user service), or not
 #   basalt pull [REPO [FILE]]     download a .basalt model from Hugging Face (no repo: browse; no file: list them)
-#   basalt models                 the models here, their sizes and the space left
+#   basalt models                 the models here, what their headers say, and their own settings
+#   basalt set FILE KEY=VALUE...  a model's own setting (max-context, kv, alias...; empty VALUE: back to shared)
 #   basalt downloads [cancel F]   the downloads under way (they run on after basalt closes), or cancel one
 #   basalt key [new|show|off]     the optional API key in ~/.basalt/api_key (clients send it as a Bearer token)
 #   basalt doctor                 the engine's checks against the config
@@ -350,15 +351,57 @@ disable() {
 gb() { awk -v b="$1" 'BEGIN { printf "%.1f GB", b / 1e9 }'; }
 free_bytes() { mkdir -p "$MODELS"; df -B1 --output=avail "$MODELS" | tail -n1 | tr -d ' '; }
 
-models_list() {   # the models here, with sizes, and the space left
+fork_py() { ( cd "$BASALT_HOME" && "$py" -m "serve.fork.$1" "${@:2}" ); }
+
+models_list() {   # the models here, what their headers say, their own settings, and the space left
   mkdir -p "$MODELS"
-  local f any=0
+  local f any=0 own
   for f in "$MODELS"/*.basalt; do
     [[ -f "$f" ]] || continue
-    any=1; printf '  %s●%s %-48s %s%s%s\n' "$C" "$R" "$(basename "$f")" "$D" "$(gb "$(stat -c %s "$f")")" "$R"
+    any=1; printf '%s●%s %s%s%s  %s%s%s\n' "$C" "$R" "$B" "$(basename "$f")" "$R" "$D" "$(gb "$(stat -c %s "$f")")" "$R"
+    fork_py modelinfo "$f" | sed -n '2,$p' | sed "s/^  \([a-z ]*[a-z]\)\( *\)/  $D\1$R\2/"
+    own=$(fork_py models_page --config "$BASALT_CONFIG" settings "$(basename "$f")" | awk -F'\x1f' '$2 != "" { printf "%s%s %s", sep, $1, $2; sep=", " }')
+    [[ -n "$own" ]] && printf '  %ssettings%s   %s\n' "$D" "$R" "$own"
+    echo
   done
   (( any )) || echo "  (none; 'basalt pull' downloads one)"
-  printf '\n  %s%s free in %s%s\n' "$D" "$(gb "$(free_bytes)")" "$MODELS" "$R"
+  printf '  %s%s free in %s%s\n' "$D" "$(gb "$(free_bytes)")" "$MODELS" "$R"
+}
+
+set_model() {     # basalt set FILE KEY=VALUE...: the model's own settings in the config (an empty VALUE drops one)
+  [[ $# -ge 2 ]] || die "usage: basalt set FILE.basalt KEY=VALUE...   (alias max-context kv max-running spec ple-io vision reasoning-effort temperature top-p top-k min-p idle-unload)"
+  local out; out=$(fork_py models_page --config "$BASALT_CONFIG" set "$@" 2>&1) || die "$out"
+  say "$1 runs with $out"; server_pids >/dev/null && say "$(cmd_ basalt restart) applies it"
+  return 0
+}
+
+model_menu() {    # the models here; one opens its header summary and its settings
+  local files f
+  while true; do
+    files=(); for f in "$MODELS"/*.basalt; do [[ -f "$f" ]] && files+=("$(basename "$f")"); done
+    (( ${#files[@]} )) || { say "no models here; 'Download a model' gets one"; pause; return; }
+    local rows=(); for f in "${files[@]}"; do rows+=("$(printf '%-48s %s%s%s' "$f" "$D" "$(gb "$(stat -c %s "$MODELS/$f")")" "$R")"); done
+    pick "${A}${B}Models here${R}  ${D}$(gb "$(free_bytes)") free in $MODELS${R}" "${rows[@]}"
+    (( PICKED < 0 )) && return
+    f=${files[PICKED]}
+    while true; do
+      local keys=() own=() shared=() k o sh items=()
+      while IFS=$'\x1f' read -r k o sh; do keys+=("$k"); own+=("$o"); shared+=("$sh"); done \
+        < <(fork_py models_page --config "$BASALT_CONFIG" settings "$f")
+      for i in "${!keys[@]}"; do
+        if [[ -n "${own[i]}" ]]; then items+=("$(printf '%-18s %s%s%s' "${keys[i]}" "$B" "${own[i]}" "$R")")
+        else items+=("$(printf '%-18s %s%s%s' "${keys[i]}" "$D" "${shared[i]:-default}${shared[i]:+ (shared)}" "$R")"); fi
+      done
+      pick "${A}${B}$f${R}
+$(fork_py modelinfo "$MODELS/$f")
+
+${D}Settings: pick one to change it; bold is this model's own, the rest are shared.${R}" "${items[@]}"
+      (( PICKED < 0 )) && break
+      k=${keys[PICKED]}
+      local v; v=$(ask "$k for $f (empty: back to the shared ${shared[PICKED]:-default}):")
+      ( set_model "$f" "$k=$v" ); pause
+    done
+  done
 }
 
 OFFICIAL=jesdga   # the Basalt author, whose models the downloader lists first
@@ -412,9 +455,32 @@ fit() {           # a rough guide from the file's size: basalt itself splits a m
 
 fit_shown() {    # the fit, or "downloaded", in its color
   case "$1" in
-    downloaded|downloading) printf '%s%s%s' "$C" "$1" "$R" ;; "✓ fits") printf '%s%s%s' "$G" "$1" "$R" ;;
+    downloaded|downloading) printf '%s%s%s' "$C" "$1" "$R" ;; "update available") printf '%s%s%s' "$A$B" "$1" "$R" ;; "✓ fits") printf '%s%s%s' "$G" "$1" "$R" ;;
     slower*) printf '%s%s%s' "$Y" "$1" "$R" ;; *) printf '%s%s%s' "$E" "$1" "$R" ;;
   esac
+}
+
+ORIGINS="$MODELS/.origins"     # file<TAB>repo<TAB>path<TAB>sha256: where each download came from, to spot a newer upload
+origin_of() {     # $1 repo, $2 path: "file<TAB>sha" of the local copy, when one is recorded and still there
+  local f sha
+  IFS=$'\t' read -r f sha < <(awk -F'\t' -v r="$1" -v p="$2" '$2 == r && $3 == p { print $1 "\t" $4 }' "$ORIGINS" 2>/dev/null | tail -n1)
+  [[ -n "$f" && -f "$f" ]] && printf '%s\t%s\n' "$f" "$sha"
+}
+origin_set() {    # $1 file, $2 repo, $3 path, $4 sha
+  local tmp; tmp=$(mktemp "$MODELS/.origins.XXXX")
+  awk -F'\t' -v f="$1" '$1 != f' "$ORIGINS" 2>/dev/null >"$tmp"
+  printf '%s\t%s\t%s\t%s\n' "$1" "$2" "$3" "$4" >>"$tmp"; mv "$tmp" "$ORIGINS"
+}
+local_state() {   # $1 size, $2 path, $3 sha, $4 repo: downloaded, update available, or nothing; records the origin of a match
+  local o f osha got
+  if o=$(origin_of "$4" "$2"); then
+    f=${o%%$'\t'*}; osha=${o#*$'\t'}
+    if [[ -n "$3" && -n "$osha" && "$osha" != "$3" ]]; then echo "update available"; else echo downloaded; fi
+    return 0
+  fi
+  got=$(have_file "$1" "$2") || return 1
+  [[ -n "$3" ]] && origin_set "$got" "$4" "$2" "$3"      # the same name and size: taken to be this upload
+  echo downloaded
 }
 
 have_file() {     # a local model of this name and size: its path
@@ -443,7 +509,12 @@ pull_file() {     # $1 repo, $2 path in the repo, $3 its size (looked up when em
   [[ -n "$size" ]] || size=${sha%%$'\t'*}
   sha=${sha#*$'\t'}
   [[ -n "$size" ]] || die "no file $path in $repo ('basalt pull $repo' lists them)"
-  if got=$(have_file "$size" "$path"); then say "already here: $got"; return 0; fi
+  local upd="" o
+  if o=$(origin_of "$repo" "$path") && [[ -n "$sha" && "${o#*$'\t'}" != "$sha" ]]; then
+    upd=${o%%$'\t'*}; say "a newer $name is on Hugging Face; the old copy stays until the new one is checked"
+  elif [[ "$(local_state "$size" "$path" "$sha" "$repo")" == downloaded ]]; then
+    say "already here: $(origin_of "$repo" "$path" | cut -f1)"; return 0
+  fi
   stage=$(stage_of "$repo" "$path")
   dl_alive "$stage" && { say "$name is already downloading: $(cmd_ basalt downloads)"; return 0; }
   free=$(( $(free_bytes) - $(dl_pending) ))
@@ -459,14 +530,14 @@ pull_file() {     # $1 repo, $2 path in the repo, $3 its size (looked up when em
     else say "downloading anyway (no terminal to ask)"; fi
   fi
   mkdir -p "$stage"
-  setsid nohup "$self" _download "$repo" "$path" "$size" "$sha" >/dev/null 2>&1 </dev/null &
+  setsid nohup "$self" _download "$repo" "$path" "$size" "$sha" "$upd" >/dev/null 2>&1 </dev/null &
   say "downloading $name ($(gb "$size")) in the background; it carries on when basalt closes"
   say "progress: $(cmd_ basalt downloads), or the menu"
   return 0
 }
 
-_download() {     # the background downloader: $1 repo, $2 path, $3 size, $4 sha256 (may be empty)
-  local repo=$1 path=$2 size=$3 sha=${4:-} stage name part dest hdr=() tok
+_download() {     # the background downloader: $1 repo, $2 path, $3 size, $4 sha256 (may be empty), $5 the file it updates
+  local repo=$1 path=$2 size=$3 sha=${4:-} upd=${5:-} stage name part dest hdr=() tok
   stage=$(stage_of "$repo" "$path"); name=$(basename "$path"); part="$stage/$name.part"
   mkdir -p "$stage"
   printf 'repo=%s\npath=%s\nsize=%s\nsha=%s\npid=%s\nstarted=%s\nstart_bytes=%s\nstatus=running\n' \
@@ -486,10 +557,14 @@ _download() {     # the background downloader: $1 repo, $2 path, $3 size, $4 sha
     set_status verifying
     [[ "$(sha256sum "$part" | cut -d' ' -f1)" == "$sha" ]] || { set_status "failed: checksum differs; cancel and download again"; return 1; }
   fi
-  dest="$MODELS/$name"
-  [[ -e "$dest" ]] && dest="$MODELS/$(basename "$name" .basalt)-${repo%%/*}.basalt"
-  [[ -e "$dest" ]] && { set_status "failed: both names taken"; return 1; }
-  mv "$part" "$dest"
+  if [[ -n "$upd" ]]; then dest=$upd
+  else
+    dest="$MODELS/$name"
+    [[ -e "$dest" ]] && dest="$MODELS/$(basename "$name" .basalt)-${repo%%/*}.basalt"
+    [[ -e "$dest" ]] && { set_status "failed: both names taken"; return 1; }
+  fi
+  mv -f "$part" "$dest"
+  origin_set "$dest" "$repo" "$path" "$sha"
   printf '%s\t%s\t%s\n' "$(date +%s)" "$repo" "$dest" >>"$INCOMING/done"
   rm -rf "$stage"
 }
@@ -570,11 +645,11 @@ pull() {          # pull: browse (in a terminal); pull REPO: its files; pull REP
     pull_browse; return
   fi
   if [[ -z "$file" ]]; then
-    local any=0 size path mark
+    local any=0 size path mark sha here
     say ".basalt files in $repo (fit for $(machine), a rough guide):"
     GPU_B=$(gpu_bytes) RAM_B=$(ram_bytes)
-    while IFS=$'\t' read -r size path _; do
-      any=1; mark="$(fit "$size")"; have_file "$size" "$path" >/dev/null && mark="downloaded"
+    while IFS=$'\t' read -r size path sha; do
+      any=1; mark="$(fit "$size")"; here=$(local_state "$size" "$path" "$sha" "$repo") && mark=$here
       printf '  %-48s %s%9s%s   %s\n' "$path" "$D" "$(gb "$size")" "$R" "$(fit_shown "$mark")"
     done < <(repo_files "$repo")
     (( any )) || die "none (or no repo $repo)"
@@ -613,23 +688,26 @@ pull_browse() {   # where to look -> repos -> files; Esc goes back one step
         (( PICKED >= 0 )) || break
         repo=${ids[PICKED]}
       fi
-      local sizes=() paths=() files=() size path mark
+      local sizes=() paths=() files=() size path mark sha here listing
       echo "  listing $repo..."
       GPU_B=$(gpu_bytes) RAM_B=$(ram_bytes)
-      while IFS=$'\t' read -r size path _; do
-        mark="$(fit "$size")"; have_file "$size" "$path" >/dev/null && mark="downloaded"
-    dl_alive "$(stage_of "$repo" "$path")" && mark="downloading"
-        sizes+=("$size"); paths+=("$path"); files+=("$(printf '%-48s %s%9s%s   %s' "$path" "$D" "$(gb "$size")" "$R" "$(fit_shown "$mark")")")
-      done < <(repo_files "$repo")
-      if (( ! ${#paths[@]} )); then
-        say "no .basalt files in $repo"; pause
-        (( typed )) && break; continue
-      fi
-      pick "$repo
+      listing=$(repo_files "$repo")
+      while true; do                  # the files; after a download (or a message) back here, Esc to the repos
+        sizes=(); paths=(); files=()
+        while IFS=$'\t' read -r size path sha; do
+          [[ -n "$path" ]] || continue
+          mark="$(fit "$size")"; here=$(local_state "$size" "$path" "$sha" "$repo") && mark=$here
+          dl_alive "$(stage_of "$repo" "$path")" && mark="downloading"
+          sizes+=("$size"); paths+=("$path"); files+=("$(printf '%-48s %s%9s%s   %s' "$path" "$D" "$(gb "$size")" "$R" "$(fit_shown "$mark")")")
+        done <<<"$listing"
+        if (( ! ${#paths[@]} )); then say "no .basalt files in $repo"; pause; break; fi
+        pick "$repo
 $(machine); $(gb "$(free_bytes)") free on disk. Fit is a rough guide from the size." "${files[@]}"
-      if (( PICKED < 0 )); then (( typed )) && break; continue; fi
-      ( pull_file "$repo" "${paths[PICKED]}" "${sizes[PICKED]}" )
-      pause
+        (( PICKED < 0 )) && break
+        ( pull_file "$repo" "${paths[PICKED]}" "${sizes[PICKED]}" )
+        pause
+      done
+      (( typed )) && break
     done
   done
 }
@@ -717,7 +795,7 @@ $(status 2>&1)"
       quit) break ;;
       pull) ( pull_browse ); continue ;;
       downloads) ( dl_menu ); continue ;;
-      models) ( models_list ) ;;
+      models) ( model_menu ); continue ;;
       build)
         local names; read -ra names <<<"$(builtin_models)"
         pick "Build which models?  (last build: $(built_models | tr ';' ' '))" "All models" "${names[@]}" "Type a list..."
@@ -757,6 +835,7 @@ case "$cmd" in
   disable) disable ;;
   pull)    pull "$@" ;;
   models)  models_list ;;
+  set)     set_model "$@" ;;
   downloads) downloads "$@" ;;
   _download) _download "$@" ;;
   key)     key "$@" ;;

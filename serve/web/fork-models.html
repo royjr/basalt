@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en" translate="no">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Basalt · Models</title>
+<link rel="icon" href="web/favicon.svg" type="image/svg+xml">
+<link rel="preload" href="fonts/geist-latin-wght.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="web/app.css">
+<link rel="stylesheet" href="web/fork.css">
+<!-- the Console's own top bar (model picker, Share, the menu, chat), started by fork-models.js -->
+<script src="web/i18n-en.js"></script>
+<script src="web/i18n-es.js"></script>
+<script src="web/i18n-it.js"></script>
+<script src="web/i18n-ko.js"></script>
+<script src="web/i18n-ru.js"></script>
+<script src="web/i18n-tr.js"></script>
+<script src="web/i18n-zh.js"></script>
+<script src="web/i18n.js"></script>
+<script defer src="web/logs.js"></script>
+<script defer src="web/topbar.js"></script>
+<script defer src="web/share.js"></script>
+<script defer src="web/bench.js"></script>
+<script defer src="web/lock.js"></script>
+<script defer src="web/marked.js"></script>
+<script defer src="web/chat.js"></script>
+<script defer src="web/console-kit.js"></script>
+<script defer src="web/fork.js"></script>
+<script defer src="web/fork-models.js"></script>
+</head>
+<body class="fm-body">
+<header class="top" id="top"></header>
+<div class="lock" id="lock" hidden></div>
+<main class="fm">
+  <div class="fm-banner" id="banner" hidden></div>
+  <section id="downloads-sec" hidden>
+    <h2 class="fm-h">Downloads <span class="dim">· they carry on when this page or the terminal closes</span></h2>
+    <div id="downloads"></div>
+  </section>
+  <section>
+    <h2 class="fm-h">On this machine <span class="dim" id="folder"></span></h2>
+    <div id="installed" class="fm-cards"><p class="dim">Loading…</p></div>
+  </section>
+  <section>
+    <h2 class="fm-h">Get models <span class="dim">· Basalt files on Hugging Face</span></h2>
+    <div class="fm-tabs" id="hub-tabs">
+      <button data-tab="official" aria-pressed="true">Official</button>
+      <button data-tab="all">All Basalt models</button>
+      <form id="hub-search"><input type="search" placeholder="Search, or OWNER/REPO" aria-label="Search Hugging Face"></form>
+    </div>
+    <div id="hub"></div>
+  </section>
+</main>
+<dialog class="fm-dlg" id="dlg"><form method="dialog"><div id="dlg-body"></div></form></dialog>
+</body>
+</html>

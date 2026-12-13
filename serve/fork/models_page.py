@@ -1,0 +1,436 @@
+"""The Models page (FORK.md): the models in the config's folder with what their headers say, their settings, the downloads
+under way, and Basalt models on Hugging Face to download. Downloads run in `basalt-ctl.sh`'s background downloader, the
+same one `basalt pull` and the terminal menu use, so a download started here shows there and goes on after the page closes.
+
+route(handler, path) answers GET /models, GET /api/fork/... and POST /api/fork/...; it returns False for any other path.
+Every /api/fork route needs the API key when the server has one; a POST must also come from the server's own page."""
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import subprocess
+import sys
+import time
+import urllib.parse
+import urllib.request
+from pathlib import Path
+
+from serve.fork import modelinfo
+
+ROOT = Path(__file__).resolve().parents[2]
+CTL = ROOT / "tools" / "basalt-ctl.sh"
+PAGE = ROOT / "serve" / "web" / "fork-models.html"
+OFFICIAL = "jesdga"
+# the settings the page edits, each a key of a model entry in the config (docs/configuration)
+SETTINGS = ("alias", "max-context", "kv", "max-running", "spec", "ple-io", "vision", "reasoning-effort",
+            "temperature", "top-p", "top-k", "min-p", "idle-unload")
+
+
+def config_path() -> Path | None:
+    argv = sys.argv
+    for i, a in enumerate(argv):
+        if a == "--config" and i + 1 < len(argv):
+            return Path(argv[i + 1]).resolve()
+        if a.startswith("--config="):
+            return Path(a.split("=", 1)[1]).resolve()
+    return None
+
+
+def models_dir() -> Path | None:
+    c = config_path()
+    return Path(os.environ.get("BASALT_MODELS") or (c.parent / "models")) if c else None
+
+
+def _ctl(*args, timeout=30) -> tuple[int, str]:
+    env = dict(os.environ, BASALT_CONFIG=str(config_path()), NO_COLOR="1")
+    p = subprocess.run([str(CTL), *args], env=env, capture_output=True, text=True, timeout=timeout, stdin=subprocess.DEVNULL)
+    return p.returncode, (p.stdout + p.stderr).strip()
+
+
+# ---- the machine, for the fit of a download ----
+_machine: dict = {}
+
+
+def machine() -> dict:
+    if not _machine:
+        gpu, gpu_b = "", 0
+        try:
+            out = subprocess.run(["nvidia-smi", "--query-gpu=name,memory.total", "--format=csv,noheader,nounits"],
+                                 capture_output=True, text=True, timeout=5).stdout.strip().splitlines()
+            if out:
+                gpu = out[0].split(",")[0].strip()
+                gpu_b = sum(int(x.split(",")[1]) for x in out) * 1048576
+        except (OSError, ValueError, subprocess.TimeoutExpired):
+            pass
+        ram = 0
+        try:
+            with open("/proc/meminfo") as f:
+                ram = int(next(l for l in f if l.startswith("MemTotal")).split()[1]) * 1024
+        except (OSError, StopIteration, ValueError):
+            pass
+        _machine.update(gpu=gpu, gpu_bytes=gpu_b, ram_bytes=ram)
+    return _machine
+
+
+def fit(size: int) -> str:
+    """The same rough guide as `basalt pull`: fits, slower (part in RAM), or too big."""
+    m = machine()
+    if not m["gpu_bytes"]:
+        return "unknown"
+    if size <= m["gpu_bytes"] + 16e9:
+        return "fits"
+    if size <= m["gpu_bytes"] + m["ram_bytes"] / 2:
+        return "slower"
+    return "too big"
+
+
+# ---- what the config says about each model ----
+def _read_config() -> dict:
+    return json.loads(config_path().read_text())
+
+
+def _entry_for(cfg: dict, file: Path) -> dict | None:
+    here = config_path().parent
+    for e in cfg.get("models", []):
+        m = e.get("model")
+        if isinstance(m, str) and (here / os.path.expanduser(m)).resolve() == file.resolve() and not file.is_dir():
+            return e
+    return None
+
+
+def _inherited(cfg: dict, file: Path) -> dict:
+    """The settings a model gets without an entry of its own: the folder entry's, over the engine section's."""
+    out = dict(cfg.get("engine", {}))
+    here = config_path().parent
+    for e in cfg.get("models", []):
+        m = e.get("model")
+        if isinstance(m, str) and (here / os.path.expanduser(m)).resolve() == file.parent.resolve():
+            out.update({k: v for k, v in e.items() if k != "model"})
+    return out
+
+
+# the engine's settings, which the server passes on unread (the engine refuses a bad one only when the model loads)
+ENGINE_CHOICES = {"kv": ("fp16", "int8", "nvfp4", "k8v4", "k8v5", "fp8"), "ple-io": ("direct", "ram")}
+ENGINE_COUNTS = {"max-context": 1, "spec": 0}           # whole numbers, at least this
+
+
+def _check_engine_value(k: str, v):
+    if k in ENGINE_CHOICES and v not in ENGINE_CHOICES[k]:
+        raise ValueError(f"{k}: one of {', '.join(ENGINE_CHOICES[k])}, not {v!r}")
+    if k in ENGINE_COUNTS and (isinstance(v, bool) or not isinstance(v, int) or v < ENGINE_COUNTS[k]):
+        raise ValueError(f"{k}: a whole number from {ENGINE_COUNTS[k]}, not {v!r}")
+
+
+def save_settings(name: str, settings: dict) -> dict:
+    """Give the model `name` (a file in the models folder) these settings in an entry of its own; an empty value drops a
+    setting, and an entry left with only its file is removed (the folder entry covers it). Checked as the server would
+    read it before it replaces the file."""
+    mdir = models_dir()
+    file = mdir / name
+    if "/" in name or not file.is_file() or not name.endswith(".basalt"):
+        raise ValueError(f"no model {name}")
+    cfg = _read_config()
+    entry = _entry_for(cfg, file)
+    if entry is None:
+        rel = os.path.relpath(file, config_path().parent)
+        entry = {"model": rel}
+        cfg.setdefault("models", []).append(entry)
+    for k, v in settings.items():
+        if k not in SETTINGS:
+            raise ValueError(f"{k} is not a setting this page edits")
+        if v not in ("", None):
+            _check_engine_value(k, v)
+        if v in ("", None):
+            entry.pop(k, None)
+        else:
+            entry[k] = v
+    if set(entry) == {"model"}:
+        cfg["models"].remove(entry)
+    import contextlib
+    import io
+    from serve.config import build_parser, model_settings
+    path = config_path()
+    tmp = path.with_name(f".{path.name}.check")
+    tmp.write_text(json.dumps(cfg, indent=2) + "\n")
+    err = io.StringIO()
+    try:
+        with contextlib.redirect_stderr(err):        # the server's own reading of every value, as at its start
+            model_settings(build_parser(), ["--config", str(tmp)])
+    except (ValueError, SystemExit) as e:
+        tmp.unlink(missing_ok=True)
+        lines = [l for l in err.getvalue().splitlines() if "error:" in l]
+        raise ValueError(lines[-1].split("error:", 1)[1].strip() if lines else str(e)) from None
+    shutil.copy2(path, path.with_name(path.stem + ".before-models-page.json"))
+    os.replace(tmp, path)
+    return {k: v for k, v in entry.items() if k != "model"}
+
+
+# ---- downloads: the state files basalt-ctl.sh's downloader keeps ----
+def _state(stage: Path) -> dict:
+    try:
+        return dict(l.split("=", 1) for l in (stage / "state").read_text().splitlines() if "=" in l)
+    except OSError:
+        return {}
+
+
+def _alive(pid) -> bool:
+    try:
+        os.kill(int(pid), 0)
+        return True
+    except (ValueError, TypeError, ProcessLookupError, PermissionError):
+        return False
+
+
+def _bytes(stage: Path) -> int:
+    return sum(f.stat().st_size for f in stage.rglob("*") if f.is_file())
+
+
+def downloads() -> list[dict]:
+    inc = models_dir() / ".incoming"
+    out, now = [], time.time()
+    if not inc.is_dir():
+        return out
+    for stage in sorted(p for p in inc.iterdir() if p.is_dir()):
+        st = _state(stage)
+        if not st:
+            continue
+        size, got = int(st.get("size") or 0), min(_bytes(stage), int(st.get("size") or 0))
+        alive = _alive(st.get("pid"))
+        started, sb = float(st.get("started") or now), int(st.get("start_bytes") or 0)
+        rate = (got - sb) / max(now - started, 1) if alive else 0
+        status = st.get("status", "")
+        out.append({"id": stage.name, "repo": st.get("repo"), "path": st.get("path"), "size": size, "bytes": got,
+                    "rate": rate, "eta": (size - got) / rate if rate > 1e5 else None,
+                    "state": ("verifying" if status == "verifying" else "running") if alive else
+                             ("interrupted" if status == "running" else "failed"),
+                    "error": status[len("failed: "):] if status.startswith("failed") else None})
+    done = inc / "done"
+    if done.is_file():
+        for line in done.read_text().splitlines():
+            t, repo, dest = (line.split("\t") + ["", "", ""])[:3]
+            if t and now - float(t) < 3600:
+                out.append({"id": "", "repo": repo, "path": os.path.basename(dest), "state": "done", "ago": now - float(t)})
+    return out
+
+
+def _origins() -> dict[str, tuple[str, str, str]]:
+    """file -> (repo, path, sha256), from the record the downloader keeps."""
+    out = {}
+    try:
+        for line in (models_dir() / ".origins").read_text().splitlines():
+            f, repo, path, sha = (line.split("\t") + ["", "", "", ""])[:4]
+            out[os.path.realpath(f)] = (repo, path, sha)
+    except OSError:
+        pass
+    return out
+
+
+def installed() -> list[dict]:
+    mdir = models_dir()
+    cfg = _read_config()
+    origins = _origins()
+    out = []
+    for f in sorted(mdir.glob("*.basalt")):
+        if f.name.startswith("."):
+            continue
+        row = {"file": f.name, "bytes": f.stat().st_size, "fit": fit(f.stat().st_size)}
+        try:
+            row["summary"] = modelinfo.info(str(f))["summary"]
+        except Exception as e:                       # a file that does not open is still listed, with why
+            row["error"] = str(e)
+        entry = _entry_for(cfg, f)
+        row["settings"] = {k: v for k, v in (entry or {}).items() if k != "model"}
+        row["inherited"] = {k: v for k, v in _inherited(cfg, f).items() if k in SETTINGS}
+        o = origins.get(os.path.realpath(f))
+        row["origin"] = {"repo": o[0], "path": o[1]} if o else None
+        out.append(row)
+    return out
+
+
+# ---- Hugging Face ----
+def _hf(url: str):
+    req = urllib.request.Request(url, headers={"User-Agent": "basalt-models-page"})
+    tok = os.environ.get("HF_TOKEN") or _hf_token()
+    if tok:
+        req.add_header("Authorization", f"Bearer {tok}")
+    with urllib.request.urlopen(req, timeout=20) as r:
+        return json.load(r)
+
+
+def _hf_token() -> str:
+    try:
+        return (Path(os.environ.get("HF_HOME", Path.home() / ".cache" / "huggingface")) / "token").read_text().strip()
+    except OSError:
+        return ""
+
+
+def hub_repos(author: str | None, search: str | None) -> list[dict]:
+    q = {"filter": "basalt", "sort": "downloads", "limit": "100"}
+    if author:
+        q["author"] = author
+    if search:
+        q["search"] = search
+    rows = _hf("https://huggingface.co/api/models?" + urllib.parse.urlencode(q))
+    return [{"id": r["id"], "downloads": r.get("downloads", 0), "likes": r.get("likes", 0),
+             "updated": r.get("lastModified")} for r in rows]
+
+
+def hub_files(repo: str) -> list[dict]:
+    if repo.count("/") != 1 or any(c in repo for c in " ?#\\"):
+        raise ValueError("a repo is OWNER/NAME")
+    tree = _hf(f"https://huggingface.co/api/models/{repo}/tree/main?recursive=true")
+    origins = {(r, p): (f, sha) for f, (r, p, sha) in _origins().items() if os.path.isfile(f)}
+    running = {(d["repo"], d["path"]): d for d in downloads() if d["state"] in ("running", "verifying", "interrupted", "failed")}
+    mdir = models_dir()
+    out = []
+    for f in tree:
+        if f.get("type") != "file" or not f["path"].endswith(".basalt"):
+            continue
+        lfs = f.get("lfs") or {}
+        size, sha = lfs.get("size", f.get("size", 0)), lfs.get("oid", "")
+        row = {"path": f["path"], "size": size, "fit": fit(size), "local": None}
+        o = origins.get((repo, f["path"]))
+        same = mdir / os.path.basename(f["path"])
+        if o:
+            row["local"] = "update" if sha and o[1] and o[1] != sha else "here"
+        elif same.is_file() and same.stat().st_size == size:
+            row["local"] = "here"
+        d = running.get((repo, f["path"]))
+        if d:
+            row["download"] = d["state"]
+        out.append(row)
+    return out
+
+
+# ---- the routes ----
+def _send(h, code: int, body: bytes, ctype: str):
+    h.send_response(code)
+    h.send_header("Content-Type", ctype)
+    h.send_header("Cache-Control", "no-cache")
+    h.send_header("Content-Length", str(len(body)))
+    h.end_headers()
+    h.wfile.write(body)
+
+
+def route(h, path: str) -> bool:
+    # the shell, inert without the data like the Console's; /models is also upstream's model list (an alias of
+    # /v1/models), so only a browser asking for a page gets the page and every API client still gets the list
+    if path == "/models" and h.command == "GET" and "text/html" in (h.headers.get("Accept") or ""):
+        _send(h, 200, PAGE.read_bytes(), "text/html; charset=utf-8")
+        return True
+    if not path.startswith("/api/fork/"):
+        return False
+    if config_path() is None:
+        h._json(404, {"error": {"message": "the Models page needs a server started with --config"}})
+        return True
+    if h.command == "GET" and not h._authorized():
+        return True
+    if h.command == "POST" and not h._own_page("models can be changed"):
+        return True
+    q = {k: v[0] for k, v in urllib.parse.parse_qs(urllib.parse.urlsplit(h.path).query).items()}
+    try:
+        if h.command == "GET":
+            if path == "/api/fork/models":
+                m = machine()
+                mdir = models_dir()
+                return h._json(200, {"models": installed(), "downloads": downloads(), "machine": m,
+                                     "free": shutil.disk_usage(mdir if mdir.exists() else mdir.parent).free,
+                                     "folder": str(mdir), "config": str(config_path()), "official": OFFICIAL}) or True
+            if path == "/api/fork/header":
+                f = models_dir() / q.get("file", "")
+                if "/" in q.get("file", "/") or not f.is_file():
+                    return h._json(404, {"error": {"message": "no such model"}}) or True
+                return h._json(200, modelinfo.info(str(f))) or True
+            if path == "/api/fork/hub":
+                return h._json(200, {"repos": hub_repos(q.get("author"), q.get("search"))}) or True
+            if path == "/api/fork/hub/files":
+                return h._json(200, {"files": hub_files(q.get("repo", ""))}) or True
+        else:
+            req = json.loads(h._body(65536) or b"{}")
+            if path == "/api/fork/download":
+                repo, file = str(req.get("repo", "")), str(req.get("path", ""))
+                if repo.count("/") != 1 or not file.endswith(".basalt") or file.startswith("-") or repo.startswith("-"):
+                    return h._json(400, {"error": {"message": "name a repo and one of its .basalt files"}}) or True
+                rc, out = _ctl("pull", repo, file)
+                return h._json(200 if rc == 0 else 400, {"ok": rc == 0, "message": out}) or True
+            if path == "/api/fork/cancel":
+                stage = models_dir() / ".incoming" / str(req.get("id", ""))
+                if not req.get("id") or "/" in str(req["id"]) or not stage.is_dir():
+                    return h._json(404, {"error": {"message": "no such download"}}) or True
+                pid = _state(stage).get("pid")
+                if _alive(pid):
+                    try:
+                        os.killpg(int(pid), 15)
+                    except (ProcessLookupError, PermissionError):
+                        pass
+                    time.sleep(0.5)
+                shutil.rmtree(stage, ignore_errors=True)
+                return h._json(200, {"ok": True}) or True
+            if path == "/api/fork/resume":
+                st = _state(models_dir() / ".incoming" / str(req.get("id", "")))
+                if not st:
+                    return h._json(404, {"error": {"message": "no such download"}}) or True
+                rc, out = _ctl("pull", st["repo"], st["path"])
+                return h._json(200 if rc == 0 else 400, {"ok": rc == 0, "message": out}) or True
+            if path == "/api/fork/settings":
+                saved = save_settings(str(req.get("file", "")), req.get("settings") or {})
+                return h._json(200, {"ok": True, "settings": saved}) or True
+            if path == "/api/fork/restart":
+                env = dict(os.environ, BASALT_CONFIG=str(config_path()))
+                subprocess.Popen([str(CTL), "restart"], env=env, start_new_session=True,
+                                 stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                return h._json(200, {"ok": True}) or True
+    except ValueError as e:
+        return h._json(400, {"error": {"message": str(e)}}) or True
+    except (OSError, urllib.error.URLError) as e:
+        return h._json(502, {"error": {"message": f"{type(e).__name__}: {e}"}}) or True
+    h._json(404, {"error": {"message": "not found"}})
+    return True
+
+
+def main(argv: list[str]) -> int:
+    """The terminal's way in (basalt-ctl.sh): `--config CFG settings FILE`, prints the model's own settings and the shared
+    ones as KEY<US>OWN<US>SHARED lines (the unit separator keeps empty fields apart); `--config CFG set FILE KEY=VALUE...` saves them (an empty VALUE drops one)."""
+    args, skip = [], False
+    for a in argv:                                     # config_path() reads --config from sys.argv itself
+        if skip or a.startswith("--config="):
+            skip = False
+            continue
+        if a == "--config":
+            skip = True
+            continue
+        args.append(a)
+    if len(args) < 2:
+        args = ["help", ""]
+    cmd, file, rest = args[0], args[1], args[2:]
+    if cmd == "settings":
+        m = next((x for x in installed() if x["file"] == file), None)
+        if m is None:
+            print(f"no model {file}", file=sys.stderr)
+            return 1
+        for k in SETTINGS:
+            print(f"{k}\x1f{m['settings'].get(k, '')}\x1f{m['inherited'].get(k, '')}")
+        return 0
+    if cmd == "set":
+        values = {}
+        for kv in rest:
+            k, _, v = kv.partition("=")
+            v = v.strip()
+            try:
+                values[k] = int(v) if v.lstrip("-").isdigit() else float(v) if v.replace(".", "", 1).isdigit() else v
+            except ValueError:
+                values[k] = v
+        try:
+            saved = save_settings(file, values)
+        except ValueError as e:
+            print(e, file=sys.stderr)
+            return 1
+        print(", ".join(f"{k} {v}" for k, v in saved.items()) or "the shared settings")
+        return 0
+    print("usage: settings FILE | set FILE KEY=VALUE...", file=sys.stderr)
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

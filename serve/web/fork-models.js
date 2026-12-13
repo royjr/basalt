@@ -1,0 +1,250 @@
+"use strict";
+/* The Models page (FORK.md): what is in the models folder with what each file's header says, per-model settings, the
+   downloads under way (basalt-ctl.sh's background downloader, shared with the terminal), and Basalt files on Hugging Face.
+   The data comes from serve/fork/models_page.py; the API key, when the server has one, is the Console's (sessionStorage). */
+(function () {
+  const $ = s => document.querySelector(s);
+  const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const gb = n => `${((n || 0) / 1e9).toFixed(1)} GB`;
+  const sz = n => n >= 1e9 ? gb(n) : n >= 1e6 ? `${(n / 1e6).toFixed(0)} MB` : `${Math.ceil((n || 0) / 1e3)} kB`;
+  const num = n => n == null ? "" : Number(n).toLocaleString("en");
+  const ctx = n => !n ? "" : n >= 1048576 && n % 1048576 === 0 ? `${n / 1048576}M` : n >= 1024 && n % 1024 === 0 ? `${n / 1024}k` : num(n);
+  const mins = s => s == null ? "" : s < 90 ? `${Math.max(1, Math.round(s))}s` : s < 5400 ? `${Math.round(s / 60)}m` : `${(s / 3600).toFixed(1)}h`;
+  const key = () => typeof BTLock !== "undefined" ? BTLock.key() : (() => { try { return sessionStorage.getItem("basalt.key") || ""; } catch (_) { return ""; } })();
+  const hdrs = () => ({ "Content-Type": "application/json", ...(key() ? { Authorization: `Bearer ${key()}` } : {}) });
+
+  async function api(path, body) {
+    const r = await fetch(path, body === undefined ? { headers: hdrs() } : { method: "POST", headers: hdrs(), body: JSON.stringify(body) });
+    if (r.status === 401) { if (typeof BTLock !== "undefined") BTLock.show(!!key()); else askKey(); throw new Error("API key required"); }
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error?.message || j.message || `HTTP ${r.status}`);
+    return j;
+  }
+  function askKey() {
+    if ($("#dlg").open) return;
+    dialog(`<h3>API key</h3><p class="dim">This server asks for its key.</p>
+      <input id="k" type="password" autocomplete="off" class="fm-in" style="width:100%">
+      <div class="fm-row-btns"><button class="btn" value="ok" id="k-ok">Connect</button></div>`);
+    $("#k-ok").onclick = () => { try { sessionStorage.setItem("basalt.key", $("#k").value.trim()); } catch (_) {} setTimeout(refresh, 50); };
+  }
+  function dialog(html) { $("#dlg-body").innerHTML = html; $("#dlg").showModal(); }
+  function banner(html, kind = "") { const b = $("#banner"); b.className = `fm-banner ${kind}`; b.innerHTML = html; b.hidden = !html; }
+
+  let data = null, loaded = {}, updates = {}, open = new Set(), timer = null;
+
+  /* ---- downloads ---- */
+  function drawDownloads() {
+    const ds = data.downloads;
+    $("#downloads-sec").hidden = !ds.length;
+    $("#downloads").innerHTML = ds.map(d => {
+      const pct = d.size ? Math.floor(d.bytes * 100 / d.size) : 100;
+      const name = esc(d.path.split("/").pop());
+      if (d.state === "done") return `<div class="fm-dl done"><span class="fm-dot ok"></span><b>${name}</b><span class="dim">saved ${mins(d.ago)} ago · restart to serve it</span></div>`;
+      const what = d.state === "running" ? `${gb(d.bytes)} / ${gb(d.size)} · ${(d.rate / 1e6).toFixed(0)} MB/s${d.eta ? ` · ~${mins(d.eta)} left` : ""}`
+        : d.state === "verifying" ? "checking the SHA-256 against Hugging Face…"
+        : d.state === "interrupted" ? `stopped at ${gb(d.bytes)} of ${gb(d.size)}`
+        : `failed: ${esc(d.error)}`;
+      const btns = d.state === "running" || d.state === "verifying"
+        ? `<button class="btn q sm" data-cancel="${esc(d.id)}">Cancel</button>`
+        : `<button class="btn sm" data-resume="${esc(d.id)}">Resume</button><button class="btn q sm" data-cancel="${esc(d.id)}">Cancel</button>`;
+      return `<div class="fm-dl ${d.state}"><div class="fm-dl-top"><b>${name}</b><span class="dim">${esc(d.repo)}</span><span class="fm-grow"></span>
+        <span class="fm-pct">${pct}%</span>${btns}</div>
+        <div class="fm-bar"><i style="width:${pct}%"></i></div><div class="dim fm-small">${what}</div></div>`;
+    }).join("");
+  }
+
+  /* ---- installed models ---- */
+  const BADGE = { "vision": "Vision", "MTP drafter": "MTP", "DFlash 2 drafter": "DFlash 2", "int8 dense layers": "int8 dense",
+                  "int8 output head": "int8 head", "FP8 hyper-connections": "FP8 HC", "8-bit hyper-connections": "8-bit HC" };
+  function modelId(m) { return m.settings.alias || m.file.replace(/\.basalt$/, ""); }
+  function drawInstalled() {
+    const mc = data.machine, gpu = mc.gpu ? `${mc.gpu.replace(/^NVIDIA\s+(GeForce\s+)?/i, "")} ${gb(mc.gpu_bytes)} · ${gb(mc.ram_bytes)} RAM · ` : "";
+    $("#folder").textContent = `· ${gpu}${data.folder} · ${gb(data.free)} free`;
+    if (!data.models.length) { $("#installed").innerHTML = `<p class="dim">No models yet: get one below.</p>`; return; }
+    $("#installed").innerHTML = data.models.map(m => {
+      const s = m.summary || {}, id = modelId(m), st = loaded[id] || "", up = updates[m.file];
+      const facts = [
+        ["Family", [s.architecture, s.license && `licence ${s.license}`].filter(Boolean).join(" · ")],
+        ["Based on", [s.base_model, s.base_org].filter(Boolean).join(" · ")],
+        ["Shape", [s.layers && `${s.layers} layers`, s.experts && `${s.experts} experts, ${s.experts_used} active`, s.embedding && `width ${num(s.embedding)}`].filter(Boolean).join(" · ")],
+        ["Context", s.context_length && `${ctx(s.context_length)} tokens max`],
+        ["Quant", [s.quant?.experts && `experts ${s.quant.experts}`, s.quant?.dense && `dense ${s.quant.dense}`].filter(Boolean).join(" · ")],
+        ["Sampling", Object.entries(s.sampling || {}).map(([k, v]) => `${k} ${v}`).join(", ")],
+        ["Vocabulary", s.vocab && num(s.vocab)],
+      ].filter(f => f[1]);
+      const set = { ...m.inherited, ...m.settings };
+      const chosen = [set["max-context"] && `context ${ctx(set["max-context"])}`, set.kv && `KV ${set.kv}`, set["max-running"] && `${set["max-running"]} at once`]
+        .filter(Boolean).join(" · ");
+      return `<article class="fm-card" data-file="${esc(m.file)}">
+        <div class="fm-card-top"><span class="fm-dot ${st === "loaded" ? "ok" : st === "loading" ? "warn" : ""}" title="${esc(st || "not running")}"></span>
+          <div class="fm-title"><b>${esc(s.name || m.file)}</b><span class="dim fm-small">${esc(id)}${id !== m.file.replace(/\.basalt$/, "") ? ` · ${esc(m.file)}` : ""}</span></div>
+          <span class="fm-grow"></span><span class="fm-size">${gb(m.bytes)}</span><span class="fm-fit ${m.fit.replace(" ", "")}">${fitText(m.fit)}</span></div>
+        ${m.error ? `<p class="fm-err">${esc(m.error)}</p>` : ""}
+        <div class="fm-badges">${(s.abilities || []).map(a => `<span class="fm-badge" title="${esc(a.note || "")}${a.bytes ? ` · ${gb(a.bytes)}` : ""}">${esc(BADGE[a.name] || a.name)}</span>`).join("")}</div>
+        <dl class="fm-facts">${facts.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join("")}</dl>
+        <div class="fm-card-foot"><span class="dim fm-small">${chosen ? `Runs with ${esc(chosen)}` : ""}${m.origin ? ` · from ${esc(m.origin.repo)}` : ""}</span><span class="fm-grow"></span>
+          ${up ? `<button class="btn sm" data-update="${esc(m.file)}" title="A newer upload of this file is on Hugging Face">Update</button>` : ""}
+          <button class="btn q sm" data-header="${esc(m.file)}">Header</button>
+          <button class="btn q sm" data-settings="${esc(m.file)}" aria-expanded="${open.has(m.file)}">Settings</button></div>
+        ${open.has(m.file) ? settingsForm(m) : ""}
+      </article>`;
+    }).join("");
+  }
+  const fitText = f => ({ fits: "fits your GPU", slower: "part in RAM: slower", "too big": "too big here", unknown: "" }[f] ?? f);
+
+  /* ---- per-model settings: an entry of the model's own in the config, over the folder's and the engine's ---- */
+  const FIELDS = [
+    ["alias", "Name", "text", "the name clients ask for"],
+    ["max-context", "Context", "ctx", "tokens of KV/state each conversation may reach"],
+    ["kv", "KV cache", ["", "fp16", "int8", "nvfp4", "k8v4", "k8v5", "fp8"], "smaller caches fit more context"],
+    ["max-running", "At once", "int", "requests decoded together"],
+    ["spec", "Speculative", "int", "draft window; 0 turns drafting off"],
+    ["ple-io", "N-gram tables", ["", "direct", "ram"], "where the PLE tables are read from"],
+    ["vision", "Vision", ["", "dynamic", "off"], "images in prompts"],
+    ["reasoning-effort", "Reasoning", ["", "none", "low", "medium", "high", "xhigh", "max"], "default effort"],
+    ["temperature", "Temperature", "float", ""], ["top-p", "Top-p", "float", ""], ["top-k", "Top-k", "int", ""], ["min-p", "Min-p", "float", ""],
+    ["idle-unload", "Unload after", "text", "idle time, e.g. 30m"],
+  ];
+  function settingsForm(m) {
+    const max = m.summary?.context_length || 0;
+    const ctxs = [8192, 32768, 65536, 131072, 262144, 524288, 1048576].filter(n => !max || n <= max);
+    return `<form class="fm-set" data-file="${esc(m.file)}"><div class="fm-set-grid">${FIELDS.map(([k, label, type, hint]) => {
+      const v = m.settings[k] ?? "", inh = m.inherited[k];
+      const ph = inh != null ? `${k === "max-context" ? ctx(inh) : inh} (shared)` : k === "alias" ? m.file.replace(/\.basalt$/, "") : k.match(/temperature|top-|min-p/) ? String(m.summary?.sampling?.[k.replace("-", "_")] ?? "model's") : "default";
+      let input;
+      if (Array.isArray(type)) input = `<select name="${k}">${type.map(o => `<option value="${o}"${String(v) === o ? " selected" : ""}>${o || `— ${esc(ph)}`}</option>`).join("")}</select>`;
+      else if (type === "ctx") input = `<input name="${k}" list="ctx-${esc(m.file)}" value="${esc(v)}" placeholder="${esc(ph)}" inputmode="numeric"><datalist id="ctx-${esc(m.file)}">${ctxs.map(n => `<option value="${n}">${ctx(n)}</option>`).join("")}</datalist>`;
+      else input = `<input name="${k}" value="${esc(v)}" placeholder="${esc(ph)}"${type === "int" || type === "float" ? ` inputmode="decimal"` : ""}>`;
+      return `<label><span>${label}</span>${input}<small class="dim">${hint}${k === "max-context" && max ? ` · model max ${ctx(max)}` : ""}</small></label>`;
+    }).join("")}</div>
+    <div class="fm-row-btns"><span class="dim fm-small">Empty fields keep the shared setting. Saved to ${esc(data.config)}; a restart applies it.</span><span class="fm-grow"></span>
+      <button type="button" class="btn q sm" data-settings="${esc(m.file)}">Close</button><button class="btn sm">Save</button></div></form>`;
+  }
+  async function saveSettings(form) {
+    const file = form.dataset.file, settings = {};
+    for (const [k, , type] of FIELDS) {
+      let v = form.elements[k].value.trim();
+      if (v !== "" && (type === "int" || type === "ctx")) v = parseInt(v.replace(/k$/i, "000").replace(/M$/i, "000000"), 10);
+      else if (v !== "" && type === "float") v = parseFloat(v);
+      settings[k] = Number.isNaN(v) ? "" : v;
+    }
+    try {
+      await api("api/fork/settings", { file, settings });
+      open.delete(file);
+      banner(`Saved the settings of <b>${esc(file)}</b>. They apply after a restart. <button class="btn sm" id="restart">Restart now</button>`, "ok");
+      await refresh();
+    } catch (e) { banner(`Not saved: ${esc(e.message)}`, "err"); }
+  }
+
+  /* ---- Hugging Face ---- */
+  let hubView = { tab: "official" };
+  async function drawHub() {
+    const el = $("#hub");
+    if (hubView.repo) return drawFiles(hubView.repo);
+    el.innerHTML = `<p class="dim">Looking on Hugging Face…</p>`;
+    try {
+      const q = hubView.tab === "official" ? `author=${data.official}` : hubView.tab === "search" ? `search=${encodeURIComponent(hubView.search)}` : "";
+      const { repos } = await api(`api/fork/hub?${q}`);
+      el.innerHTML = repos.length ? `<div class="fm-repos">${repos.map(r => `<button class="fm-repo" data-repo="${esc(r.id)}">
+        <b>${esc(r.id.split("/")[1])}</b><span class="dim">${esc(r.id.split("/")[0])}</span><span class="fm-grow"></span>
+        <span class="dim fm-small">↓ ${num(r.downloads)} · ♥ ${num(r.likes)}${r.updated ? ` · ${esc(r.updated.slice(0, 10))}` : ""}</span></button>`).join("")}</div>`
+        : `<p class="dim">Nothing found.</p>`;
+    } catch (e) { el.innerHTML = `<p class="fm-err">${esc(e.message)}</p>`; }
+  }
+  async function drawFiles(repo) {
+    const el = $("#hub");
+    el.innerHTML = `<p class="dim">Listing ${esc(repo)}…</p>`;
+    try {
+      const { files } = await api(`api/fork/hub/files?repo=${encodeURIComponent(repo)}`);
+      const m = data.machine;
+      el.innerHTML = `<div class="fm-files-head"><button class="btn q sm" id="hub-back">← Back</button><b>${esc(repo)}</b>
+        <a class="dim fm-small" href="https://huggingface.co/${esc(repo)}" target="_blank" rel="noopener">on Hugging Face ↗</a><span class="fm-grow"></span>
+        <span class="dim fm-small">${esc(m.gpu || "no GPU found")} ${gb(m.gpu_bytes)} · ${gb(m.ram_bytes)} RAM · ${gb(data.free)} free</span></div>
+        ${files.length ? `<div class="fm-files">${files.map(f => {
+          const act = f.download ? `<span class="fm-state">${f.download === "running" ? "downloading…" : esc(f.download)}</span>`
+            : f.local === "here" ? `<span class="fm-state ok">on this machine</span>`
+            : f.local === "update" ? `<button class="btn sm" data-get="${esc(f.path)}" data-size="${f.size}" data-fit="${f.fit}">Update</button>`
+            : `<button class="btn sm" data-get="${esc(f.path)}" data-size="${f.size}" data-fit="${f.fit}">Download</button>`;
+          return `<div class="fm-file"><b>${esc(f.path)}</b><span class="fm-grow"></span><span class="fm-size">${gb(f.size)}</span>
+            <span class="fm-fit ${f.fit.replace(" ", "")}">${fitText(f.fit)}</span>${act}</div>`;
+        }).join("")}</div>` : `<p class="dim">No .basalt files in this repo.</p>`}`;
+      files.forEach(f => { if (f.local === "update") updates[f.path.split("/").pop()] = repo; });
+    } catch (e) { el.innerHTML = `<button class="btn q sm" id="hub-back">← Back</button> <span class="fm-err">${esc(e.message)}</span>`; }
+  }
+  async function download(repo, path, size, fit) {
+    if (fit !== "fits" && !confirm(`${path} is ${gb(size)}: ${fitText(fit)} (${data.machine.gpu}, ${gb(data.machine.gpu_bytes)}).\nDownload it anyway?`)) return;
+    try {
+      const r = await api("api/fork/download", { repo, path });
+      banner(esc(r.message.split("\n").filter(l => !/^▸ progress/.test(l)).join(" ").replace(/^▸ /gm, "")), "ok");
+    } catch (e) { banner(esc(e.message.replace(/^✗ /, "")), "err"); }
+    await refresh(); setTimeout(refresh, 1500);           // the downloader writes its state a moment after it starts
+    if (hubView.repo) drawFiles(hubView.repo);
+  }
+  async function checkUpdates() {   // each origin repo once: is a newer upload there?
+    const repos = [...new Set(data.models.filter(m => m.origin).map(m => m.origin.repo))];
+    for (const repo of repos) {
+      try {
+        const { files } = await api(`api/fork/hub/files?repo=${encodeURIComponent(repo)}`);
+        for (const f of files) if (f.local === "update") updates[f.path.split("/").pop()] = repo;
+      } catch (_) { /* offline: no update shown */ }
+    }
+    drawInstalled();
+  }
+
+  /* ---- refresh ---- */
+  async function refresh() {
+    clearTimeout(timer);
+    try {
+      data = await api("api/fork/models");
+      try {
+        const r = await fetch("v1/models", { headers: hdrs() });
+        if (r.ok) loaded = Object.fromEntries((await r.json()).data.map(m => [m.id, m.status?.value]));
+      } catch (_) {}
+      drawDownloads();
+      if (!document.querySelector(".fm-set:focus-within")) drawInstalled();
+    } catch (e) { $("#installed").innerHTML = `<p class="fm-err">${esc(e.message)}</p>`; }
+    const busy = data?.downloads.some(d => d.state === "running" || d.state === "verifying");
+    timer = setTimeout(refresh, busy ? 2000 : 10000);
+  }
+
+  document.addEventListener("click", async e => {
+    const t = e.target.closest("button, a"); if (!t) return;
+    const d = t.dataset;
+    if (d.cancel !== undefined) { if (confirm("Cancel this download and delete what it fetched?")) { await api("api/fork/cancel", { id: d.cancel }).catch(x => banner(esc(x.message), "err")); refresh(); } }
+    else if (d.resume) { await api("api/fork/resume", { id: d.resume }).catch(x => banner(esc(x.message), "err")); refresh(); }
+    else if (d.settings) { open.has(d.settings) ? open.delete(d.settings) : open.add(d.settings); drawInstalled(); }
+    else if (d.header) {
+      const h = await api(`api/fork/header?file=${encodeURIComponent(d.header)}`);
+      dialog(`<div class="fm-dlg-head"><h3>${esc(d.header)}</h3><span class="fm-grow"></span><button class="btn q sm" value="close">Close</button></div>
+        <p class="dim fm-small">Everything the file's header says; long tables are cut to their size.</p>
+        <h4>Sections</h4><dl class="fm-facts">${Object.entries(h.summary.sections).map(([k, v]) => `<dt>${esc(k)}</dt><dd>${sz(v)}</dd>`).join("")}</dl>
+        <h4>Tensor types</h4><dl class="fm-facts">${Object.entries(h.summary.quant.tensor_types || {}).map(([k, v]) => `<dt>${esc(k)}</dt><dd>${sz(v)}</dd>`).join("") || "<dd class='dim'>not listed</dd>"}</dl>
+        <h4>Header</h4><pre class="fm-pre">${esc(JSON.stringify(h.header, null, 2))}</pre>`);
+    }
+    else if (d.update) { const repo = updates[d.update]; const m = data.models.find(x => x.file === d.update);
+      if (repo && m?.origin) download(repo, m.origin.path, m.bytes, "fits"); }
+    else if (d.get) download(hubView.repo, d.get, +d.size, d.fit);
+    else if (d.repo) { hubView.repo = d.repo; drawHub(); }
+    else if (t.id === "hub-back") { hubView.repo = null; drawHub(); }
+    else if (d.tab) { document.querySelectorAll("#hub-tabs [data-tab]").forEach(b => b.setAttribute("aria-pressed", b === t)); hubView = { tab: d.tab }; drawHub(); }
+    else if (t.id === "restart") { await api("api/fork/restart", {}); banner("Restarting… the page reconnects by itself.", "ok"); setTimeout(refresh, 4000); }
+  });
+  document.addEventListener("submit", e => {
+    if (e.target.matches(".fm-set")) { e.preventDefault(); saveSettings(e.target); }
+    if (e.target.id === "hub-search") {
+      e.preventDefault(); const v = e.target.querySelector("input").value.trim(); if (!v) return;
+      document.querySelectorAll("#hub-tabs [data-tab]").forEach(b => b.setAttribute("aria-pressed", false));
+      hubView = /^[\w.-]+\/[\w.-]+$/.test(v) ? { tab: "search", search: v, repo: v } : { tab: "search", search: v };
+      drawHub();
+    }
+  });
+
+  // the Console's top bar: the same model picker, Share and menu; its own state stream, the key from the same lock
+  if (typeof BTBar !== "undefined") {
+    BTBar.init(document.getElementById("top"), "models");
+    let connect = null;
+    BTLock.init(() => { connect(); refresh(); });
+    connect = BTBar.follow(() => { if (typeof BTChat !== "undefined" && BTChat) BTChat.sync(); });
+  }
+  refresh().then(() => { drawHub(); checkUpdates(); });
+})();

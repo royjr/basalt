@@ -358,6 +358,8 @@ def make_handler(target: Service | Router, surface=None, web_port=None, api_scri
             path = request_path(self.path)
             if not _serves(path, surface):
                 return self._json(404, {"error": {"message": "not found"}})
+            if __import__("serve.fork.models_page").fork.models_page.route(self, path):   # fork hook: the Models page (FORK.md)
+                return
             if path.startswith("/fonts/"):
                 name = path[len("/fonts/"):]
                 f = ROOT / "serve" / "web" / "fonts" / name
@@ -534,6 +536,8 @@ def make_handler(target: Service | Router, surface=None, web_port=None, api_scri
             if not _serves(path, surface):
                 return self._json(404, {"error": {"message": "not found"}})
             if not self._authorized():
+                return
+            if __import__("serve.fork.models_page").fork.models_page.route(self, path):   # fork hook: the Models page (FORK.md)
                 return
             if (path.startswith("/v1/") or path in ("/tokenize", "/detokenize")) and self._foreign_page():
                 return
