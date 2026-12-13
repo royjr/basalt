@@ -364,6 +364,7 @@ const BAgent = (function () {
     }
   }
   function setMeta(m) {
+    if (S.meta && (m.context_used !== S.meta.context_used || m.compact_at !== S.meta.compact_at)) contextChanged();
     S.meta = m || {};
     const busy = S.meta.state && S.meta.state !== "idle";
     S.busy = busy;
@@ -408,6 +409,7 @@ const BAgent = (function () {
     S.last = Math.max(S.last, e.seq);
     S.events.push(e);
     if (e.kind === "tool_result") filesChanged(e);
+    if (e.kind !== "state") contextChanged();
     const el = render(e);
     if (el) {
       S.els.set(e.seq, el);
@@ -995,20 +997,36 @@ const BAgent = (function () {
   // ---------- what fills the context ----------
   const kfmt = n => n >= 1e6 ? `${(n / 1e6).toFixed(n >= 1e7 ? 0 : 1)}M` : n >= 1000 ? `${(n / 1000).toFixed(n >= 1e5 ? 0 : 1)}K` : String(n);
   const ago = t => { const s = Date.now() / 1000 - t; return s < 60 ? "just now" : s < 3600 ? `${Math.round(s / 60)} min ago` : s < 86400 ? `${Math.round(s / 3600)} h ago` : `${Math.round(s / 86400)} d ago`; };
-  async function contextPanel(anchor) {
+  function contextPanel(anchor) {
     document.querySelector(".pop")?.remove();
     const m = document.createElement("div");
     m.className = "pop ctxp"; m.setAttribute("role", "dialog"); m.setAttribute("aria-label", "Context");
     m.innerHTML = `<div class="cx-h"><b>Context</b></div><p class="dim cx-msg">Counting…</p>`;
+    m._anchor = anchor;
     root.append(m);
-    const place = () => { const r = anchor.getBoundingClientRect(); m.style.top = `${r.bottom + 8}px`; m.style.right = `${Math.max(8, innerWidth - r.right)}px`; };
-    place();
+    placeCtx(m);
     setTimeout(() => document.addEventListener("click", function off(e) { if (!m.contains(e.target) && !anchor.contains(e.target)) { m.remove(); document.removeEventListener("click", off); } }), 0);
+    fillContext(m);
+  }
+  function placeCtx(m) { const r = m._anchor.getBoundingClientRect(); m.style.top = `${r.bottom + 8}px`; m.style.right = `${Math.max(8, innerWidth - r.right)}px`; }
+  // while it is open it follows the session: recounted a moment after each change (one count at a time)
+  let ctxTimer = 0, ctxBusy = false, ctxAgain = false;
+  function contextChanged() {
+    if (!root.querySelector(".ctxp")) return;
+    clearTimeout(ctxTimer);
+    ctxTimer = setTimeout(() => { const m = root.querySelector(".ctxp"); if (m) fillContext(m); }, 700);
+  }
+  async function fillContext(m) {
+    if (ctxBusy) { ctxAgain = true; return; }
+    ctxBusy = true;
     const id = S.id;
     let d;
     try { d = await api(`/agent/api/sessions/${encodeURIComponent(id)}/context`); }
-    catch (x) { m.querySelector(".cx-msg").textContent = x.message; return; }
+    catch (x) { if (m.querySelector(".cx-msg")) m.querySelector(".cx-msg").textContent = x.message; return; }
+    finally { ctxBusy = false; if (ctxAgain) { ctxAgain = false; setTimeout(() => m.isConnected && fillContext(m), 0); } }
     if (!m.isConnected || id !== S.id) return;
+    const opened = new Set([...m.querySelectorAll(".cx-d[open]")].map(x => x.dataset.k)), top = m.scrollTop;
+    if (m.contains(document.activeElement) && document.activeElement.tagName === "SELECT") return;   // not under an open picker
     const max = d.max || 0, at = d.compact_at === "off" ? 0 : (parseFloat(d.compact_at) || d.default_compact_at);
     const buffer = max && at ? Math.round(max * (1 - at)) : 0;
     const free = Math.max(0, max - d.total - buffer);
@@ -1026,7 +1044,7 @@ const BAgent = (function () {
     const mp = d.message_parts || {};
     const mparts = [["Your messages", mp.user], ["Images", mp.images], ["Replies", mp.replies], ["Thinking", mp.thinking],
       ["Tool calls", mp.calls], ["Tool results", mp.results], ["Summary of earlier messages", mp.summary]].filter(x => x[1] > 0);
-    const list = (title, items, note) => items.length ? `<details class="cx-d"><summary><span>${esc(title)}</span><span class="tk">${items.length}</span></summary>
+    const list = (title, items, note) => items.length ? `<details class="cx-d" data-k="${esc(title)}"${opened.has(title) ? " open" : ""}><summary><span>${esc(title)}</span><span class="tk">${items.length}</span></summary>
       ${items.map(([n, t]) => `<div class="cx-s"><span class="nm" title="${esc(n)}">${esc(n)}</span><span class="tk">${note ? "~" : ""}${kfmt(t)}</span></div>`).join("")}</details>` : "";
     const opts = [["", `Auto (${Math.round(d.default_compact_at * 100)}%)`], ["0.5", "50%"], ["0.6", "60%"], ["0.7", "70%"], ["0.9", "90%"], ["off", "Off"]];
     m.innerHTML = `<div class="cx-h"><b>Context</b><span class="dim">${esc(d.model)}</span></div>
@@ -1044,9 +1062,10 @@ const BAgent = (function () {
         ${list("Project instructions", (d.instruction_rows || []).map(t => [t.name, t.tokens]), true)}
       </div>
       ${d.compacted ? `<p class="dim cx-foot">Compacted ${ago(d.compacted)}</p>` : ""}`;
-    place();
-    m.querySelector("#ag-cx-at").onchange = e => api(`/agent/api/sessions/${encodeURIComponent(id)}/settings`, { compact_at: e.target.value || null })
-      .then(() => contextPanel(anchor)).catch(x => toast(x.message));
+    m.scrollTop = top;
+    placeCtx(m);
+    m.querySelector("#ag-cx-at").onchange = e => { e.target.blur(); api(`/agent/api/sessions/${encodeURIComponent(id)}/settings`, { compact_at: e.target.value || null })
+      .then(() => fillContext(m)).catch(x => toast(x.message)); };
   }
   $("#ag-ctx").onclick = e => { const p = root.querySelector(".ctxp"); if (p) p.remove(); else contextPanel(e.currentTarget); };
   $("#ag-ctx").onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.currentTarget.click(); } };
