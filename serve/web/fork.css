@@ -134,3 +134,5 @@ html.fork-in-view .top .nav a[aria-current]:not([data-fork-view]):hover { color:
 .fm-facts { margin: 2px 0; }
 .fm-set { margin-top: 4px; }
 .fm-dl-top .fm-ib, .fm-file .fm-ib { width: 28px; height: 28px; }
+.fm-ib.on { color: var(--warn, #FFC566); border-color: var(--line); }
+.fm-ib.on svg { fill: currentColor; }

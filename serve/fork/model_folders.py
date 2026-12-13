@@ -58,4 +58,20 @@ def entries_with_folders(entries: list, here: Path) -> list[tuple[str, dict]]:
             raise ValueError(f'{where}: a folder names each model after its file; give a model its alias in an entry of its own')
         out += [(f"{where} ({f.name})", _vision_fits({**entry, "model": str(f), "alias": f.stem}, f))
                 for f in models if os.path.normpath(f) not in named]
+    return _default_first(out)
+
+
+def _default_first(out: list[tuple[str, dict]]) -> list[tuple[str, dict]]:
+    """The model marked "default": true (the Models page's star) goes first: the server's first model is the one it
+    shows while none is loaded, the one a request without a model gets, and the agent's pick when none is loaded.
+    The mark is the fork's, not an engine flag, so it is taken out of every entry here."""
+    marked = None
+    for i, (where, entry) in enumerate(out):
+        if isinstance(entry, dict) and "default" in entry:
+            entry = {k: v for k, v in entry.items() if k != "default"}
+            if out[i][1].get("default") is True and marked is None:
+                marked = i
+            out[i] = (where, entry)
+    if marked:
+        out.insert(0, out.pop(marked))
     return out

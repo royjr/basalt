@@ -68,6 +68,7 @@ const FMModels = (function () {
     x: '<path d="m6 6 8 8m0-8-8 8"/>',
     play: '<path d="M7 5.5v9l7-4.5z"/>',
     back: '<path d="m12 5-5 5 5 5"/>',
+    star: '<path d="m10 3 2.1 4.4 4.8.6-3.5 3.3.9 4.7L10 13.7 5.7 16l.9-4.7L3.1 8l4.8-.6z"/>',
   };
   const ib = (icon, label, attrs, cls = "") => `<button class="fm-ib ${cls}" ${attrs} title="${label}" aria-label="${label}"><svg viewBox="0 0 20 20">${BTN_ICON[icon]}</svg></button>`;
 
@@ -118,7 +119,7 @@ const FMModels = (function () {
         <div class="fm-head"><div class="fm-card-top" data-details="${esc(m.file)}" title="Details"><span class="fm-dot ${st === "loaded" ? "ok" : st === "loading" ? "warn" : ""}" title="${esc(st || "not running")}"></span>
           <div class="fm-title"><b>${esc(s.name || m.file)}</b><span class="dim fm-small">${esc(id)}${id !== m.file.replace(/\.basalt$/, "") ? ` · ${esc(m.file)}` : ""}</span></div></div>
           <span class="fm-grow"></span>
-          <div class="fm-acts">${up ? ib("down", "Update: a newer upload of this file is on Hugging Face", `data-update="${esc(m.file)}"`, "hot") : ""}${ib("info", "Details", `data-details="${esc(m.file)}" aria-expanded="${shown.has(m.file)}"`)}${ib("tune", "Settings", `data-settings="${esc(m.file)}" aria-expanded="${open.has(m.file)}"`)}</div></div>
+          <div class="fm-acts">${ib("star", m.default ? "The default model" : "Make this the default model", `data-default="${esc(m.file)}" aria-pressed="${!!m.default}"`, m.default ? "on" : "")}${up ? ib("down", "Update: a newer upload of this file is on Hugging Face", `data-update="${esc(m.file)}"`, "hot") : ""}${ib("info", "Details", `data-details="${esc(m.file)}" aria-expanded="${shown.has(m.file)}"`)}${ib("tune", "Settings", `data-settings="${esc(m.file)}" aria-expanded="${open.has(m.file)}"`)}</div></div>
         <div class="fm-meta"><span class="fm-size">${gb(m.bytes)}</span><span class="fm-fit ${m.fit.replace(" ", "")}">${fitText(m.fit)}</span>${m.speed ? speedChip(m.speed, true) : ""}</div>
         ${m.error ? `<p class="fm-err">${esc(m.error)}</p>` : ""}
         ${s.note ? `<p class="dim fm-small">${esc(s.note)}</p>` : ""}
@@ -171,6 +172,14 @@ const FMModels = (function () {
     }).join("")}</div>
     <div class="fm-row-btns"><span class="dim fm-small">Empty fields keep the shared setting. Saved to ${esc(data.config)}; a restart applies it.</span><span class="fm-grow"></span>
       <button type="button" class="btn q sm" data-settings="${esc(m.file)}">Close</button><button class="btn sm">Save</button></div></form>`;
+  }
+  async function makeDefault(file, on) {      // the star: this model first (see model_folders._default_first)
+    try {
+      await api("api/fork/settings", { file, settings: { default: on } });
+      banner(on ? `<b>${esc(file)}</b> is the default model from the next restart. <button class="btn sm" id="restart">Restart now</button>`
+        : `No default model from the next restart: the first by name. <button class="btn sm" id="restart">Restart now</button>`, "ok");
+      await refresh();
+    } catch (e) { banner(`Not saved: ${esc(e.message)}`, "err"); }
   }
   async function saveSettings(form) {
     const file = form.dataset.file, settings = {};
@@ -272,6 +281,7 @@ const FMModels = (function () {
     const d = t.dataset;
     if (d.cancel !== undefined) { if (confirm("Cancel this download and delete what it fetched?")) { await api("api/fork/cancel", { id: d.cancel }).catch(x => banner(esc(x.message), "err")); refresh(); } }
     else if (d.resume) { await api("api/fork/resume", { id: d.resume }).catch(x => banner(esc(x.message), "err")); refresh(); }
+    else if (d.default) makeDefault(d.default, t.getAttribute("aria-pressed") !== "true");
     else if (d.details) { shown.has(d.details) ? shown.delete(d.details) : shown.add(d.details); drawInstalled(); }
     else if (d.settings) { open.has(d.settings) ? open.delete(d.settings) : open.add(d.settings); drawInstalled(); }
     else if (d.header) {

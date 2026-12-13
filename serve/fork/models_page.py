@@ -137,6 +137,11 @@ def save_settings(name: str, settings: dict) -> dict:
         rel = os.path.relpath(file, config_path().parent)
         entry = {"model": rel}
         cfg.setdefault("models", []).append(entry)
+    if "default" in settings:                  # one model at most: the star moves here from wherever it was
+        for e in cfg.get("models", []):
+            e.pop("default", None)
+        if settings.pop("default") is True:
+            entry["default"] = True
     for k, v in settings.items():
         if k not in SETTINGS:
             raise ValueError(f"{k} is not a setting this page edits")
@@ -146,8 +151,10 @@ def save_settings(name: str, settings: dict) -> dict:
             entry.pop(k, None)
         else:
             entry[k] = v
-    if set(entry) == {"model"}:
-        cfg["models"].remove(entry)
+    for e in list(cfg.get("models", [])):      # entries of the folder's files left with only their file: the folder entry covers them
+        f = (config_path().parent / os.path.expanduser(e.get("model") or "")).resolve()
+        if set(e) == {"model"} and f.is_file() and f.parent == mdir.resolve():
+            cfg["models"].remove(e)
     import contextlib
     import io
     from serve.config import build_parser, model_settings
@@ -164,7 +171,7 @@ def save_settings(name: str, settings: dict) -> dict:
         raise ValueError(lines[-1].split("error:", 1)[1].strip() if lines else str(e)) from None
     shutil.copy2(path, path.with_name(path.stem + ".before-models-page.json"))
     os.replace(tmp, path)
-    return {k: v for k, v in entry.items() if k != "model"}
+    return {k: v for k, v in entry.items() if k not in ("model", "default")}
 
 
 # ---- downloads: the state files basalt-ctl.sh's downloader keeps ----
@@ -253,7 +260,8 @@ def installed() -> list[dict]:
         except Exception as e:                       # a file that does not open is still listed, with why
             row["error"] = str(e)
         entry = _entry_for(cfg, f)
-        row["settings"] = {k: v for k, v in (entry or {}).items() if k != "model"}
+        row["settings"] = {k: v for k, v in (entry or {}).items() if k not in ("model", "default")}
+        row["default"] = bool(entry and entry.get("default") is True)
         row["inherited"] = {k: v for k, v in _inherited(cfg, f).items() if k in SETTINGS}
         o = origins.get(os.path.realpath(f))
         row["origin"] = {"repo": o[0], "path": o[1]} if o else None
