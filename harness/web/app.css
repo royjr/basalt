@@ -88,8 +88,8 @@
 .ag .ch-sub #ag-where { overflow: hidden; text-overflow: ellipsis; }
 .ag .state { color: var(--accent); }
 .ag .state.wait { color: var(--warn); }
-.ag .ctx { display: flex; align-items: center; gap: 8px; font: 400 11px/1 var(--font-mono); color: var(--fg-3); }
-.ag .ctx .bar { width: 54px; height: 4px; border-radius: 2px; background: var(--raised); overflow: hidden; }
+.ag .ctx { display: flex; align-items: center; gap: 5px; font: 400 11px/1 var(--font-mono); color: var(--fg-3); font-variant-numeric: tabular-nums; }
+.ag .ctx .bar { width: 28px; height: 4px; border-radius: 2px; background: var(--raised); overflow: hidden; }
 .ag .ctx .bar i { display: block; height: 100%; width: 0; background: var(--fg-3); border-radius: 2px; }
 .ag .ctx.hi .bar i { background: var(--warn); }
 .ag .log { flex: 1; overflow-y: auto; overscroll-behavior: contain; overflow-anchor: none; padding: 18px 22px 30px; scroll-padding-bottom: 40px; }
@@ -281,7 +281,7 @@
   .ag .slash { left: 10px; right: 10px; }
   .ag .composer textarea { font-size: 16px; }
   .ag .pill { max-width: 120px; padding: 0 8px; }
-  .ag .ctx .bar { width: 36px; }
+  .ag .ctx .bar { width: 22px; }
   .ag .msg.user .bubble { max-width: 92%; }
   .ag .jump { bottom: 130px; }
 }
@@ -338,7 +338,7 @@
 }
 
 /* what fills the context */
-.ag .ctx { cursor: pointer; padding: 4px 6px; border-radius: 6px; }
+.ag .ctx { cursor: pointer; padding: 4px 5px; border-radius: 6px; }
 .ag .ctx:hover { background: var(--raised); color: var(--fg-2); }
 .ag .ctxp { width: 340px; max-width: calc(100vw - 16px); max-height: calc(100vh - 120px); overflow: auto; padding: 14px 16px 12px;
   background: var(--surface); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 16px 40px rgba(0, 0, 0, .5); font-size: 13.5px; }

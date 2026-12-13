@@ -437,7 +437,8 @@ const BAgent = (function () {
     const pct = max ? Math.min(100, used * 100 / max) : 0;
     $("#ag-ctx").hidden = !used;
     $("#ag-ctx .bar i").style.width = pct + "%";
-    $("#ag-ctx .n").textContent = used >= 1000 ? `${Math.round(used / 1000)}k` : used;
+    $("#ag-ctx .n").textContent = max ? (pct < 1 ? "<1%" : `${Math.round(pct)}%`)          // the share; the size is in the tooltip
+      : used >= 1000 ? `${Math.round(used / 1000)}k` : used;
     $("#ag-ctx").classList.toggle("hi", pct > 70);
     $("#ag-ctx").title = max ? `${num(used)} of ${num(max)} tokens of context (${pct.toFixed(0)}%); it is summarized near the limit` : `${num(used)} tokens of context`;
     drawBusy();
