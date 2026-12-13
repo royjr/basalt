@@ -782,12 +782,15 @@ const BAgent = (function () {
   }
   const lastText = evs => { for (let i = evs.length - 1; i >= 0; i--) if (evs[i].kind === "assistant" && (evs[i].content || []).some(b => b.type === "text" && b.text.trim())) return evs[i].seq; return -1; };
   const openCards = new Set();
+  // the name a step shows, where the tool's own name is for the model
+  const TOOL_LABEL = { AskUserQuestion: "Asked", ExitPlanMode: "Plan", BashOutput: "Output", KillShell: "Stop",
+    TodoWrite: "To-dos", SessionSearch: "Past chats", SessionRead: "Past chat", RenameSession: "Rename", ApplyPatch: "Patch" };
   function toolCard(b) {
     if (b.name === "Task") b = { ...b, name: "Agent" };    // its name before it was renamed, in older sessions
     const c = document.createElement("div");
     c.className = "tool"; c.dataset.id = b.id; c.dataset.name = b.name;
     c.innerHTML = `<button class="th" type="button" aria-expanded="false"><span class="st run"></span><span class="tic">${I[TOOL_ICON[b.name] || "gear"]}</span>
-      <span class="tn">${esc(b.name)}</span><span class="ts">${esc(summary(b.name, b.input))}</span><span class="tm"></span></button><div class="tbody" hidden></div>`;
+      <span class="tn">${esc(TOOL_LABEL[b.name] || b.name)}</span><span class="ts">${esc(summary(b.name, b.input))}</span><span class="tm"></span></button><div class="tbody" hidden></div>`;
     c._input = b.input || {};
     S.cards.set(b.id, c);
     const body = c.querySelector(".tbody");
