@@ -150,14 +150,16 @@ html.fork-in-view .top .nav a[aria-current]:not([data-fork-view]):hover { color:
    cards and soft lines, the ember for accents.
    The shell's tokens and the agent view's (.ag sets its own) both turn; the rules after fix the few hard-coded darks. ---- */
 :root[data-theme="light"], :root[data-theme="light"] .ag {
-  --basalt-950: #F6F5F2; --basalt-900: #FFFFFF; --basalt-800: #F1EFEB; --basalt-700: #E7E4DF; --basalt-500: #9AA0A6; --basalt-300: #5A636B;
+  /* contrast against the page (#EEECE7): text 15.9, secondary 9.3, faint 5.7, muted icons 3.7, accent 4.6, lines 1.4,
+     white cards 1.2; the faint text and accent clear 4.5 even on the page, not only on white */
+  --basalt-950: #EEECE7; --basalt-900: #FFFFFF; --basalt-800: #E6E3DD; --basalt-700: #D9D5CD; --basalt-500: #737A81; --basalt-300: #4A525A;
   --ember: #D9561E; --ember-hot: #C77A10; --ember-deep: #A83E14;
   --olivine: #5F7A18; --sulfur: #94700A; --garnet: #B9284A; --glass: #3B6A99;
   --heat: linear-gradient(90deg, #C3C7CB 0%, #DDB3A0 30%, #D9561E 55%, #EE8A2E 75%, #F0B04A 100%);
   --bg: var(--basalt-950); --surface: var(--basalt-900);
-  --line: #E0DCD5; --line-soft: #ECE9E4;
-  --fg: #1A1D21; --fg-2: #474F57; --fg-3: #737A81;
-  --accent: #CF4F17; --accent-line: rgba(207, 79, 23, .45); --accent-soft: rgba(207, 79, 23, .10);
+  --line: #CBC6BD; --line-soft: #DDD9D2;
+  --fg: #0F1215; --fg-2: #363D44; --fg-3: #565D64;
+  --accent: #B8430F; --accent-line: rgba(184, 67, 15, .55); --accent-soft: rgba(184, 67, 15, .12);
   --warn: var(--sulfur); --err: var(--garnet); --ok: var(--olivine);
   --t-vram: #5E6870; --t-peer: #6A55C2; --t-cpu: #A0A7AD;
   color-scheme: light;
@@ -172,12 +174,12 @@ html.fork-in-view .top .nav a[aria-current]:not([data-fork-view]):hover { color:
 [data-theme="light"] .shr .bs .btn { background: var(--bg); }
 [data-theme="light"] .top:has(.ag-hexbg) :is(.nav a, .nav button, .brand, .wordmark) { text-shadow: 0 0 4px var(--bg), 0 0 8px var(--bg), 0 0 12px var(--bg); }
 [data-theme="light"] .top:has(.ag-hexbg) :is(.mdl, .btn) { background-color: rgba(255, 255, 255, .92); }
-[data-theme="light"] .ag-hexbg.on { opacity: .18; }
+[data-theme="light"] .ag-hexbg.on { opacity: .09; }   /* a texture behind the text, not a pattern over it */
 [data-theme="light"] .ag .dlg::backdrop { background: rgba(40, 36, 30, .35); }
 [data-theme="light"] .ag .send, [data-theme="light"] .ag .ask .btn.primary, [data-theme="light"] .ag .queued .qd-steer { color: #FFF6EE; }
 [data-theme="light"] .quote-btn { box-shadow: 0 6px 20px rgba(40, 36, 30, .18); }
-[data-theme="light"] .top { background: rgba(246, 245, 242, .94); }
-[data-theme="light"] .tail { background: rgba(246, 245, 242, .94); }
+[data-theme="light"] .top { background: rgba(238, 236, 231, .94); }
+[data-theme="light"] .tail { background: rgba(238, 236, 231, .94); }
 [data-theme="light"] .pp { background: var(--surface); box-shadow: 0 18px 36px -10px rgba(40, 36, 30, .25); }
 [data-theme="light"] .pp .fld { background: var(--bg); }
 [data-theme="light"] .ag .hb.dots, [data-theme="light"] .ag .hb { background: rgba(255, 255, 255, .92); }
