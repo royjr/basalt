@@ -865,6 +865,7 @@ const BAgent = (function () {
     if (S.busy && !ppTimer) { ppTick(); ppTimer = setInterval(ppTick, 400); } else if (!S.busy && ppTimer) ppStop();
     if (!S.busy) $("#ag-log").querySelectorAll(".tool .st.run").forEach(st => setStatus(st.closest(".tool"), "stop"));  // cut off
     $("#ag-stop").hidden = !S.busy;
+    hum?.sync();
     sendState();
     let w = $("#ag-log .working");
     // not while a tool card already spins for the work under way
@@ -2226,6 +2227,7 @@ const BAgent = (function () {
         return this.voices().then(() => { if (this.waiting === want && (!btn || this.on === btn)) this.say(text, btn, done); });
       }
       this.waiting = null;
+      setTimeout(() => hum.sync());
       // in pieces of a sentence or so: some browsers cut one long utterance off after a few seconds
       const bits = [];                         // a sentence ends at . ! ? followed by a space: never inside 3.8M or a version
       for (const sent of text.split(/(?<=[.!?:;])\s+/)) for (let i = 0; i < sent.length; i += 220) bits.push(sent.slice(i, i + 220));
@@ -2234,7 +2236,7 @@ const BAgent = (function () {
       bits.map(t => t.trim()).filter(Boolean).forEach((t, i, all) => {
         const u = new SpeechSynthesisUtterance(t);
         if (voice) { u.voice = voice; u.lang = voice.lang; } u.rate = rate;
-        if (i === all.length - 1) u.onend = u.onerror = ev => { if (this.on === btn) this.stop(); if (done && ev.type === "end") done(); };
+        if (i === all.length - 1) u.onend = u.onerror = ev => { if (this.on === btn) this.stop(); if (done && ev.type === "end") done(); hum.sync(); };
         speechSynthesis.speak(u);
       });
     },
@@ -2270,6 +2272,7 @@ const BAgent = (function () {
       if (text) tts.say(text, null, () => { if (this.hands() && !this.rec && !input.value.trim()) this.listen(); });
     },
     prime() {                                  // iOS speaks without a tap only once the page has spoken from one
+      if (this.speak()) hum.unlock();
       if (this.speak() && "speechSynthesis" in window && !this.primed) { this.primed = true; speechSynthesis.speak(new SpeechSynthesisUtterance(" ")); }
     },
     listen() {
@@ -2298,6 +2301,32 @@ const BAgent = (function () {
       drawMic();
     },
   };
+  // the thinking sound, in voice mode: a soft swell every couple of seconds while the agent works, so you hear it's on it
+  // without looking; made here by the page (Web Audio), quiet, and silent while a reply is read or a question waits
+  var hum = {
+    ctx: null, timer: null,
+    unlock() {                                 // a tap made it allowed (iOS): the context exists from then on
+      try { this.ctx ||= new (window.AudioContext || window.webkitAudioContext)(); this.ctx.resume?.(); } catch (_) {}
+    },
+    want: () => voice.speak() && S.busy && !S.meta.waiting && !tts.on && !tts.waiting && !speechSynthesis.speaking,
+    sync() {
+      if (this.want() && this.ctx) { if (!this.timer) { this.swell(); this.timer = setInterval(() => this.want() ? this.swell() : this.sync(), 2200); } }
+      else if (this.timer) { clearInterval(this.timer); this.timer = null; }
+    },
+    swell() {
+      const c = this.ctx; if (!c || c.state !== "running") return;
+      const t = c.currentTime, out = c.createGain();
+      out.gain.setValueAtTime(0, t);
+      out.gain.linearRampToValueAtTime(0.045, t + 0.5);       // in slowly, out slower: a breath, not a beep
+      out.gain.exponentialRampToValueAtTime(0.0001, t + 1.9);
+      out.connect(c.destination);
+      for (const [f, g] of [[440, 1], [659.25, 0.55], [880, 0.18]]) {
+        const o = c.createOscillator(), v = c.createGain();
+        o.type = "sine"; o.frequency.setValueAtTime(f, t); o.frequency.linearRampToValueAtTime(f * 1.006, t + 1.9);
+        v.gain.value = g; o.connect(v).connect(out); o.start(t); o.stop(t + 2);
+      }
+    },
+  };
   function drawMic() {
     const m = $("#ag-mic"), on = !!voice.rec;
     m.classList.toggle("listening", on); m.classList.toggle("hands", voice.hands());
@@ -2315,7 +2344,7 @@ const BAgent = (function () {
       const on = !voice.speak();
       localStorage.setItem("ag-speak", on ? "1" : "");
       if (on) voice.prime(); else tts.stop();
-      drawAutoplay();
+      drawAutoplay(); hum.sync();
     };
   } else $("#ag-autoplay").hidden = true;
   if (voice.R) { $("#ag-mic").hidden = false; $("#ag-mic").onclick = () => voice.listen(); drawMic(); }
