@@ -5,8 +5,9 @@ standard library, so nothing to install). One browser per chat, started on first
 Or, when you choose it in the agent's Settings (Browser), your own Chrome, the one open on this machine: each chat gets
 a tab of its own there, signed in as you, closed when its browser closes; your other tabs are never touched. Chrome lets
 a program in only once you turn on chrome://inspect/#remote-debugging ("Allow remote debugging for this browser
-instance"), and asks you to allow the agent when it first connects; the connection is kept, one for every chat, so it
-asks again only after the agent or Chrome restarts.
+instance"), and asks you to allow the agent when it first connects; that one connection is kept in a small process of
+its own (chrome_relay.py), shared by every chat and by the next agent after a restart, so it asks again only after
+Chrome restarts.
 
 The page is read as an outline: its title, address, visible text, and the things you can act on, each with a number the
 model clicks or types into ([12]); a screenshot when it needs to see the page."""
@@ -22,6 +23,7 @@ import shutil
 import socket
 import struct
 import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -81,15 +83,29 @@ class _Chrome:
         if not st["debugging"]:
             raise BrowserError("your Chrome isn't letting the agent in: in Chrome open chrome://inspect/#remote-debugging and "
                                "turn on remote debugging for this browser (or switch to a fresh browser in Settings)")
+        # the connection lives in a relay process of its own, so restarting the agent doesn't make Chrome ask again
+        from harness import chrome_relay as relay
+        if not relay.running():
+            subprocess.Popen([sys.executable, "-m", "harness.chrome_relay"], cwd=str(Path(__file__).resolve().parent.parent),
+                             stdin=subprocess.DEVNULL, stdout=open(relay.LOG, "w"), stderr=subprocess.STDOUT,
+                             start_new_session=True)
+            end = time.time() + 125                          # Chrome asks you, on this machine's screen
+            while not relay.running():
+                if time.time() > end:
+                    raise BrowserError("Chrome didn't let the agent in; it asks on this machine's screen: allow it there, "
+                                       "then try again")
+                time.sleep(0.3)
+                try:
+                    why = relay.LOG.read_text()
+                except OSError:
+                    why = ""
+                if "could not connect" in why:
+                    raise BrowserError(f"Chrome didn't let the agent in ({why.strip().split(': ', 1)[-1]}); allow it on this "
+                                       "machine's screen, then try again")
         try:
-            port, path = (CHROME_DIR / "DevToolsActivePort").read_text().split()[:2]
-        except (OSError, ValueError):
-            raise BrowserError("your Chrome's debugging address isn't readable just now (Chrome restarting?); try again")
-        try:
-            ws = _WS(f"ws://127.0.0.1:{port}{path}", timeout=90)    # Chrome asks you, on this machine's screen
-        except (OSError, BrowserError) as e:
-            raise BrowserError(f"Chrome didn't let the agent in ({e}); it asks on this machine's screen the first time: "
-                               "allow it there, then try again")
+            ws = relay.Client()
+        except OSError as e:
+            raise BrowserError(f"couldn't reach the connection to your Chrome ({e}); try again")
         cls.ws = ws
         for t in list(cls.stale):           # the tabs an earlier connection left open in your window
             cls.stale.discard(t)

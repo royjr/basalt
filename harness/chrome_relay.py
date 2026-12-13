@@ -1,0 +1,156 @@
+"""Holds the agent's one connection to your Chrome, in a process of its own, so a restart of the agent doesn't make
+Chrome ask you to allow it again: Chrome asks for every new debugging connection, and this one lasts until Chrome itself
+closes or restarts.
+
+Run by the agent (python -m harness.chrome_relay), detached. It connects to Chrome (the moment Chrome asks you), then
+listens on a Unix socket only you can open, one agent at a time. Each line is one DevTools message, as JSON. Message
+ids are renumbered both ways, so an answer meant for an agent that went away never reaches the next one."""
+from __future__ import annotations
+
+import json
+import os
+import select
+import socket
+import sys
+import threading
+from pathlib import Path
+
+from harness.store import HOME
+
+SOCK = HOME / "chrome-relay.sock"
+LOG = HOME / "chrome-relay.log"
+
+
+def main():
+    from harness.browser import CHROME_DIR, _WS
+    port, path = (CHROME_DIR / "DevToolsActivePort").read_text().split()[:2]
+    ws = _WS(f"ws://127.0.0.1:{port}{path}", timeout=120)      # Chrome asks you now, on this machine's screen
+    ws.sock.settimeout(None)
+    try:
+        SOCK.unlink()
+    except FileNotFoundError:
+        pass
+    old = os.umask(0o177)
+    srv = socket.socket(socket.AF_UNIX)
+    srv.bind(str(SOCK))
+    os.umask(old)
+    srv.listen(4)
+    lock = threading.Lock()
+    state = {"client": None, "n": 0, "ids": {}}     # ids: our id -> (client socket, its id)
+
+    def from_chrome():
+        try:
+            while True:
+                msg = ws.recv()
+                try:
+                    m = json.loads(msg)
+                except ValueError:
+                    continue
+                with lock:
+                    c = state["client"]
+                    if "id" in m:
+                        to = state["ids"].pop(m["id"], None)
+                        if not to or to[0] is not c:
+                            continue                         # for an agent that has gone
+                        m["id"] = to[1]
+                    if c is None:
+                        continue
+                    try:
+                        c.sendall((json.dumps(m) + "\n").encode())
+                    except OSError:
+                        pass
+        except Exception as e:
+            print(f"Chrome closed the connection ({e})", flush=True)
+        finally:                                             # Chrome went: so does the relay; the agent starts a new one
+            try:
+                SOCK.unlink()
+            except FileNotFoundError:
+                pass
+            os._exit(0)
+
+    threading.Thread(target=from_chrome, daemon=True).start()
+    print("connected", flush=True)
+    while True:
+        c, _ = srv.accept()
+        with lock:
+            if state["client"] is not None:
+                try:
+                    state["client"].close()                  # the newest agent wins: the old one is gone or going
+                except OSError:
+                    pass
+            state["client"] = c
+        buf = b""
+        try:
+            while True:
+                r, _, _ = select.select([c], [], [])
+                chunk = c.recv(65536)
+                if not chunk:
+                    break
+                buf += chunk
+                while b"\n" in buf:
+                    line, buf = buf.split(b"\n", 1)
+                    try:
+                        m = json.loads(line)
+                    except ValueError:
+                        continue
+                    with lock:
+                        state["n"] += 1
+                        if "id" in m:
+                            state["ids"][state["n"]] = (c, m["id"])
+                            m["id"] = state["n"]
+                        ws.send(json.dumps(m))
+        except OSError:
+            pass
+        with lock:
+            if state["client"] is c:
+                state["client"] = None
+            state["ids"] = {k: v for k, v in state["ids"].items() if v[0] is not c}
+        try:
+            c.close()
+        except OSError:
+            pass
+
+
+class Client:
+    """The agent's end: what browser.py's _WS offers (send, recv, close, a sock with timeouts), over the relay."""
+
+    def __init__(self, timeout: float = 10):
+        self.sock = socket.socket(socket.AF_UNIX)
+        self.sock.settimeout(timeout)
+        self.sock.connect(str(SOCK))
+        self.buf = b""
+
+    def send(self, text: str):
+        self.sock.sendall(text.encode() + b"\n")
+
+    def recv(self) -> str:
+        from harness.browser import BrowserError
+        while b"\n" not in self.buf:
+            chunk = self.sock.recv(65536)
+            if not chunk:
+                raise BrowserError("the connection to your Chrome went")
+            self.buf += chunk
+        line, self.buf = self.buf.split(b"\n", 1)
+        return line.decode()
+
+    def close(self):
+        try:
+            self.sock.close()
+        except OSError:
+            pass
+
+
+def running() -> bool:
+    try:
+        Client(2).close()
+        return True
+    except OSError:
+        return False
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except Exception as e:
+        print(f"could not connect: {type(e).__name__}: {e}", flush=True)
+        sys.exit(1)

@@ -1084,3 +1084,8 @@
 .ag .ask .own[aria-pressed="true"] .own-ck::after { content: ""; position: absolute; left: 50%; top: 50%; width: 6px; height: 3px;
   margin: -2.5px 0 0 -3.5px; border: solid #1A0C05; border-width: 0 0 2px 2px; transform: rotate(-45deg); }
 .ag .bgp-ag { font-weight: 600; font-size: 12px; color: var(--accent); margin-right: 4px; }
+/* the docked task list: the input box's own colours, not orange */
+.ag .dock > .todos, .ag .dock > .todos .todo-head,
+.ag .dock > .todos.all-done, .ag .dock > .todos.all-done .todo-head { background: var(--surface); border-color: var(--line); }
+.ag .dock > .todos .todo-head .bar i { background: var(--fg-2); }
+.ag .queued:not([hidden]) ~ .composer .c-box, .ag .todos:not([hidden]) ~ .composer .c-box { border-top-color: var(--line); }

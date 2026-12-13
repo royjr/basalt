@@ -521,7 +521,7 @@ class Agent:
                 st["since"] += 1
         todos = self.session.meta.get("todos") or []
         open_ = [t for t in todos if t.get("status") not in ("completed", "cancelled")]
-        if not open_ and not st["asked"] and st["work"] >= 4 and not any(c["name"] == "TodoWrite" for c in calls):
+        if not open_ and not st["asked"] and st["work"] >= 3 and not any(c["name"] == "TodoWrite" for c in calls):
             st["asked"] = True
             return ["this is turning into multi-step work and the user can't see a plan: write a TodoWrite list now (the "
                     "steps done so far as completed, the one under way in_progress, the rest pending), then keep it current "

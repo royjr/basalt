@@ -22,8 +22,9 @@ class TodoWrite(Tool):
     name = "TodoWrite"
     kind = "meta"
     description = """Keep the task list the user sees while you work. Use it for work of 3 or more steps.
-- First, or when the plan changes: {todos: [...]}, the whole list, each item with a status (pending, in_progress,
-  completed), exactly one in_progress.
+- First, with your FIRST tool call of the work (not after a few steps), or when the plan changes: {todos: [...]}, the
+  whole list, each item with a status (pending, in_progress, completed), exactly one in_progress. A new list for new
+  work replaces the old one: finish or drop the old one's open steps first, and say which.
 - Then, the moment a step is done: {advance: true}: it marks the in_progress step completed and starts the next pending
   one. Send it in the same message as the first tool call of the next step, so it costs nothing extra.
 - Out of order: {done: [2, 3], start: 4} (1-based).
@@ -45,6 +46,11 @@ The user watches the list tick as you work: one step at a time as each finishes,
 
     def run(self, ctx: Context, inp: dict) -> Result:
         todos = inp.get("todos")
+        dropped = []
+        if todos is not None:                    # a new list: the old one's open steps not in it go unseen; said back
+            new = {(t.get("content") or "").strip().lower() for t in todos}
+            dropped = [t["content"] for t in ctx.session.meta.get("todos") or []
+                       if t.get("status") not in ("completed", "cancelled") and t.get("content", "").strip().lower() not in new]
         if todos is None:
             if not (inp.get("advance") or inp.get("done") or inp.get("start")):
                 raise ToolError("send todos (the whole list), or advance: true, or done/start")
@@ -75,8 +81,11 @@ The user watches the list tick as you work: one step at a time as each finishes,
         ctx.session.set(todos=todos)
         open_ = [t for t in todos if t.get("status") not in ("completed", "cancelled")]
         now = next((t["content"] for t in todos if t.get("status") == "in_progress"), "")
-        return Result("the list is updated" + (f"; {len(open_)} open" + (f", now: {now}" if now else "") if open_ else "; all done"),
-                      display={"todos": todos})
+        msg = "the list is updated" + (f"; {len(open_)} open" + (f", now: {now}" if now else "") if open_ else "; all done")
+        if dropped:
+            msg += ("\nThe list it replaced had steps still open, now gone from the user's view: " + "; ".join(dropped) +
+                    ". If they were done, tell the user; if they still matter, add them back.")
+        return Result(msg, display={"todos": todos})
 
 
 class AgentTool(Tool):
@@ -524,17 +533,65 @@ queries as a search engine wants them; include the year for recent things."""
         if not q:
             raise ToolError("an empty query")
         n = min(max(int(inp.get("limit") or 8), 1), 20)
-        errors = []
-        for backend in (_searx, _bing, _ddg):
+        results, errors, used = _search_all(q, n)
+        if results:
+            text = "\n\n".join(f"## [{t}]({u})\n{sn}" for t, u, sn in results[:n])
+            return Result(text, display={"results": len(results[:n]), "engine": "+".join(used)})
+        return Result("No results" + (f" ({'; '.join(errors)})" if errors else "") + "; try other words, or open a "
+                      "search page with the Browser tool.")
+
+
+_STOP = set("a an and are at be best by for from how in is it near of on or the to top what when where which who why with "
+            "2024 2025 2026 2027".split())
+
+
+def _relevance(q: str, r: tuple) -> float:
+    """How much of the query a result is about: the share of the query's words found in its title, address or snippet.
+    Bing, asked by a script, answers some queries on one word of them ("best restaurants" → Best Buy): this tells those
+    apart."""
+    words = [w for w in re.findall(r"\w+", q.lower()) if w not in _STOP and len(w) > 1]
+    if not words:
+        return 1.0
+    hay = " ".join(r).lower()
+    return sum(1 for w in words if w in hay or (len(w) > 4 and w[:-1] in hay)) / len(words)
+
+
+def _search_all(q: str, n: int):
+    """Every engine at once; their results merged, the most on-topic first, the off-topic left out when there's better."""
+    import concurrent.futures as cf
+    engines = [e for e in (_searx, _ddg, _bing) if e is not _searx or os.environ.get("BASALT_SEARXNG")]
+    errors, got = [], {}
+    with cf.ThreadPoolExecutor(len(engines)) as ex:
+        futs = {ex.submit(e, q, max(n, 10)): e.__name__.strip("_") for e in engines}
+        for f in cf.as_completed(futs):
             try:
-                results = backend(q, n)
-            except Exception as e:                     # the next engine
-                errors.append(f"{backend.__name__.strip('_')}: {e}")
+                got[futs[f]] = f.result() or []
+            except Exception as e:
+                errors.append(f"{futs[f]}: {e}")
+    best_now = max((_relevance(q, r) for rs in got.values() for r in rs[:5]), default=0)
+    if best_now < 0.6:                       # the scraped engines missed (Bing on one word, DuckDuckGo limiting us)
+        try:
+            g = _chrome_google(q, max(n, 10))
+            if g:
+                got["google"] = g
+                engines = [_chrome_google] + engines
+        except Exception as e:
+            errors.append(f"google: {e}")
+    seen, scored = set(), []
+    for rank_engine, name in enumerate(x.__name__.strip("_") for x in engines):
+        for i, r in enumerate(got.get(name, [])):
+            key = re.sub(r"^https?://(www\.)?|/$", "", r[1].lower())
+            if not r[1] or key in seen:
                 continue
-            if results:
-                text = "\n\n".join(f"## [{t}]({u})\n{sn}" for t, u, sn in results[:n])
-                return Result(text, display={"results": len(results[:n]), "engine": backend.__name__.strip("_")})
-        return Result("No results" + (f" ({'; '.join(errors)})" if errors else "") + "; try other words.")
+            seen.add(key)
+            scored.append((_relevance(q, r), -i, -rank_engine, name, r))
+    if not scored:
+        return [], errors, []
+    best = max(s[0] for s in scored)
+    keep = [s for s in scored if s[0] >= min(0.5, best * 0.75)] or scored
+    keep.sort(key=lambda s: (round(s[0], 1), s[1], s[2]), reverse=True)
+    out = keep[:n]
+    return [s[4] for s in out], errors, sorted({s[3] for s in out})
 
 
 UA = {"User-Agent": "Mozilla/5.0 (X11; Linux x86_64; rv:128.0) Gecko/20100101 Firefox/128.0",
@@ -551,6 +608,29 @@ def _get(url: str, data: bytes | None = None) -> str:
 
 def _clean(t: str) -> str:
     return html.unescape(re.sub(r"<[^>]+>", "", t or "")).strip()
+
+
+def _chrome_google(q, n):
+    """Google, in a background tab of the user's own Chrome, when they chose it for the browser: a real browser, signed
+    in, gets real results where a script gets junk or a challenge. Never the fresh headless one (Google turns it away)."""
+    from harness import browser
+    if browser.settings().get("use") != "chrome" or not browser.chrome_state()["debugging"]:
+        return []
+    b = browser.Browser("chrome")
+    try:
+        b.call("Page.navigate", {"url": "https://www.google.com/search?hl=en&num=" + str(min(n, 20)) + "&q=" + urllib.parse.quote(q)})
+        found = []
+        for _ in range(20):
+            time.sleep(0.4)
+            found = b.js("""[...document.querySelectorAll('#search a h3')].map(h => { const a = h.closest('a'),
+                box = h.closest('div.MjjYud, div.g, div[data-hveid]'); let sn = '';
+                if (box) { const d = box.querySelector('[data-sncf], .VwiC3b, [style*="-webkit-line-clamp"]'); sn = d ? d.innerText : ''; }
+                return [h.innerText, a.href, sn]; }).filter(r => r[1] && !r[1].startsWith('https://www.google.'))""") or []
+            if found:
+                break
+        return [tuple(r) for r in found][:n]
+    finally:
+        b.close()
 
 
 def _searx(q, n):
