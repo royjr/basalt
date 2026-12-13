@@ -358,9 +358,13 @@ class RenameSession(Tool):
 
 class SessionSearch(Tool):
     name = "SessionSearch"
-    description = """Search past sessions (their titles, messages and summaries) for words or a phrase ("quoted"),
-to find earlier work, decisions or commands. scope: project (sessions in this folder, default) or all."""
+    description = """Search past sessions for words or a "quoted phrase", to find earlier work, decisions, names or
+commands. Use it whenever the user refers to something from before ("last time", "the site we made", "do you remember").
+Sessions are ranked by how many of the words they contain (anywhere in them, not only in one message), best first.
+It reads what the user and you said, titles and summaries; tools: true also searches commands and tool output.
+scope: project (sessions in this folder) or all; by default this folder's first, then all."""
     schema = schema({"query": {"type": "string"}, "scope": {"type": "string", "enum": ["project", "all"]},
+                     "tools": {"type": "boolean", "description": "Also search tool calls and their output"},
                      "limit": {"type": "integer"}}, ["query"])
 
     def summary(self, inp):
@@ -368,41 +372,62 @@ to find earlier work, decisions or commands. scope: project (sessions in this fo
 
     def run(self, ctx: Context, inp: dict) -> Result:
         q = inp["query"].strip()
-        phrases = [p.lower() for p in re.findall(r'"([^"]+)"', q)] + [w.lower() for w in re.sub(r'"[^"]+"', " ", q).split()]
-        if not phrases:
+        terms = [p.lower() for p in re.findall(r'"([^"]+)"', q)] + [w.lower() for w in re.sub(r'"[^"]+"', " ", q).split()]
+        terms = [t for t in dict.fromkeys(terms) if len(t) > 1 or not t.isalnum()]
+        if not terms:
             raise ToolError("an empty query")
-        store, here = ctx.agent.m.store, ctx.agent.cwd
-        hits = []
-        for s in store.sessions.values():
-            if s.id == ctx.session.id or s.meta.get("hidden"):
-                continue
-            if (inp.get("scope") or "project") == "project" and s.meta.get("cwd") != here:
-                continue
-            snippets = []
-            for e in s.events:
-                text = _event_text(e)
-                low = text.lower()
-                if text and all(p in low for p in phrases):
-                    i = low.find(phrases[0])
-                    snippets.append(f"  #{e['seq']} {e['kind']}: …{text[max(0, i - 80):i + 160].strip()}…")
-            title = s.meta.get("title") or ""
-            if snippets or all(p in title.lower() for p in phrases):
-                hits.append((s.meta.get("updated", 0), f"{s.id} · {title} · {time.strftime('%Y-%m-%d', time.localtime(s.meta.get('updated', 0)))}\n" + "\n".join(snippets[:3])))
-        hits.sort(reverse=True)
         n = min(max(int(inp.get("limit") or 5), 1), 20)
+        scope = inp.get("scope")
+        here = None if ctx.sandbox else ctx.agent.cwd        # each sandbox is its own folder: "this folder" means nothing there
+        hits = self._search(ctx, terms, here if scope == "project" or (scope is None and here) else None, inp.get("tools"))
+        note = ""
+        if not hits and scope is None and here:
+            hits, note = self._search(ctx, terms, None, inp.get("tools")), "(nothing in this folder's sessions; these are from all)\n\n"
         if not hits:
-            return Result("No past session matches.")
-        return Result("\n\n".join(h for _, h in hits[:n]) + "\n\nRead one with SessionRead (session_id, around #seq).")
+            return Result("No past session matches." + ("" if inp.get("tools") else " Try fewer or other words, or tools: true."))
+        hits.sort(key=lambda h: (-h[0], -h[1]))
+        return Result(note + "\n\n".join(h[2] for h in hits[:n]) + "\n\nRead one with SessionRead (session_id, around #seq).")
+
+    @staticmethod
+    def _search(ctx, terms, folder, tools) -> list:
+        out = []
+        for s in ctx.agent.m.store.sessions.values():
+            if s.id == ctx.session.id or s.meta.get("hidden") or s.meta.get("parent"):
+                continue
+            if folder is not None and s.meta.get("cwd") != folder:
+                continue
+            title = (s.meta.get("title") or "").lower()
+            found = {t for t in terms if t in title}
+            scored = []
+            for e in s.events:
+                text = _event_text(e, tools)
+                low = text.lower()
+                have = [t for t in terms if t in low]
+                if have:
+                    found.update(have)
+                    i = low.find(have[0])
+                    scored.append((len(have), e["seq"], f"  #{e['seq']} {e['kind']}: …{text[max(0, i - 80):i + 200].strip()}…"))
+            if not found:
+                continue
+            scored.sort(key=lambda x: (-x[0], x[1]))
+            upd = s.meta.get("updated", 0)
+            head = (f"{s.id} · {s.meta.get('title') or 'Untitled'} · {time.strftime('%Y-%m-%d', time.localtime(upd))} · "
+                    f"matches {len(found)} of {len(terms)} words")
+            out.append((len(found), upd, head + ("\n" + "\n".join(x[2] for x in sorted(scored[:3], key=lambda x: x[1])) if scored else "")))
+        return out
 
 
-def _event_text(e: dict) -> str:
+def _event_text(e: dict, tools: bool = True) -> str:
+    """What an event says. Without tools only the conversation: the user's and the assistant's words, and summaries."""
     k = e["kind"]
     if k == "user":
         return e.get("text") or ""
     if k == "assistant":
         return "\n".join(b.get("text", "") if b.get("type") == "text" else
-                         (f"[{b.get('name')}] {json.dumps(b.get('input'))[:400]}" if b.get("type") == "tool_use" else "")
-                         for b in e.get("content", []))
+                         (f"[{b.get('name')}] {json.dumps(b.get('input'))[:400]}" if b.get("type") == "tool_use" and tools else "")
+                         for b in e.get("content", [])).strip()
+    if not tools and k in ("tool_result", "note"):
+        return ""
     if k == "tool_result":
         c = e.get("content")
         return c if isinstance(c, str) else ""

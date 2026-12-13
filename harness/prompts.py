@@ -141,6 +141,9 @@ def system(cwd: str, *, mode: str, sandbox: bool, model: str, kind: str = "main"
     if found:
         parts.append("\n# Skills\nLoad one with the Skill tool when the task matches its description:\n" +
                      "\n".join(f"- {k}: {v['description'][:300]}" for k, v in sorted(found.items())))
+    if kind == "main":
+        from harness.tools.memory import prompt as memory
+        parts.append(memory(cwd, sandbox))
     if not sandbox:
         # a fifth of a small model's context at most (about 3.5 characters a token), the nearest file kept first
         room = int(context * 0.2 * 3.5) if context else 10 ** 9

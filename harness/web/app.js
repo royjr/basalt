@@ -706,6 +706,7 @@ const BAgent = (function () {
       else if (name === "KillShell") add("kill");
       else if (name === "Skill") add("skill");
       else if (name === "SessionSearch" || name === "SessionRead") add("past");
+      else if (name === "Memory") add(el._input?.action === "save" ? "remember" : el._input?.action === "delete" ? "forget" : "recall");
       else if (name === "RenameSession") add("rename");
       else if (name === "Cd") add("cd");
       else if (name === "OpenFile") add("open");
@@ -723,7 +724,7 @@ const BAgent = (function () {
       ask: pl(n.ask, "asked a question", "asked # questions"), plan: "proposed a plan",
       peek: pl(n.peek, "checked a background task", "checked background tasks # times"),
       kill: pl(n.kill, "stopped a background task", "stopped # background tasks"),
-      skill: pl(n.skill, "used a skill", "used # skills"), past: "looked through past chats", rename: "named the chat", cd: "changed folder", open: pl(n.open, "opened a file", "opened # files"), wait: "waited", tree: "used a branch copy",
+      skill: pl(n.skill, "used a skill", "used # skills"), past: "looked through past chats", remember: pl(n.remember, "saved a memory", "saved # memories"), forget: "forgot a memory", recall: "checked memories", rename: "named the chat", cd: "changed folder", open: pl(n.open, "opened a file", "opened # files"), wait: "waited", tree: "used a branch copy",
     }[k] || (k.startsWith("tool:") ? `used ${k.slice(5)}` : k))).map((w, i) => i ? w : w[0].toUpperCase() + w.slice(1))
       .map(w => { const k = w.indexOf(" "); return k < 0 ? `<b>${esc(w)}</b>` : `<b>${esc(w.slice(0, k))}</b>${esc(w.slice(k))}`; }).join(" · ");
   }
@@ -897,6 +898,7 @@ const BAgent = (function () {
     const task = id => { const e = S.events.find(x => x.kind === "proc" && x.id === id); return e?.command || id || ""; };
     switch (name) {
       case "OpenFile": return p(inp.path);
+      case "Memory": return [inp.action === "list" ? "list" : "", inp.name, inp.scope === "project" ? "(this project)" : ""].filter(Boolean).join(" ");
       case "Read": return p(inp.file_path) + (inp.offset ? `, from line ${inp.offset}` : "");
       case "Write": case "Edit": case "MultiEdit": return p(inp.file_path);
       case "ApplyPatch": return ((inp.patch || "").match(/^\*\*\* (?:Add|Delete|Update) File: .+$/gm) || []).map(l => p(l.replace(/^\*\*\* \w+ File: /, ""))).join(", ");
