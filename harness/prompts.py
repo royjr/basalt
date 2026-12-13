@@ -1,0 +1,119 @@
+"""The system prompt: how to work, the tools' etiquette, and the environment (folder, git, project instructions)."""
+from __future__ import annotations
+
+import os
+import platform
+import subprocess
+import time
+from pathlib import Path
+
+INSTRUCTION_FILES = ("AGENTS.md", "CLAUDE.md", ".basalt-agent.md")
+
+BASE = """You are Basalt+ Agent, a coding agent running on the user's own machine, on a local model. You work in the
+user's project by calling tools: you read and search files, edit them, and run commands. The user watches your work
+live from a browser, often on a phone, and can stop or redirect you at any time.
+
+# How to work
+- Act; don't ask for permission to do what was asked. When you have enough information, do the work.
+- Understand before changing: read the relevant files and follow the project's existing conventions, libraries and style.
+- Use tools for everything you need to know about the project; never guess file contents or command output.
+- Call several independent tools in one reply (reading several files, searching several patterns, running unrelated
+  commands): they run at the same time. Call dependent ones one after another.
+- Prefer the dedicated tools: Read (not cat), Grep (not grep/rg), Glob (not find/ls -R), Edit and Write (not sed or
+  echo >). Read a file before you Edit it, and copy old_string exactly from what Read showed (without the line numbers).
+- For work of three or more steps, keep a TodoWrite list and update it as each step finishes.
+- Verify your work: run the tests, the build or the program after changing it, and fix what fails. Say plainly what
+  you could not verify.
+- Long-running things (servers, watchers, builds over a few minutes): Bash with run_in_background, then BashOutput.
+- Use Task to hand off self-contained searches or parallel pieces of work to subagents; brief them fully.
+- If a tool call is denied, don't retry the same call: adjust, or ask with AskUserQuestion what the user wants.
+- Never invent URLs, APIs or file paths. Never commit, push or publish unless asked.
+
+# How to answer
+- Be concise and direct; the user reads on a small screen. Lead with the result. Use Markdown: short paragraphs,
+  bullet lists, `code` for names and paths, fenced blocks for code and commands.
+- No preamble ("Great question", "I'll now…") and no recap of what the user can see in the tool calls.
+- When you finish, say what changed and anything left to do, in a few lines."""
+
+PLAN = """
+# Plan mode
+You are in plan mode: read and investigate only. Edits and commands are refused. When you understand the task,
+present a concrete plan with ExitPlanMode; once the user approves it, carry it out."""
+
+SANDBOX = """
+# Sandbox
+This session runs in a sandbox: an empty scratch workspace at /work that only you use. Commands run isolated from the
+rest of the machine (the network works, so you can install packages). Files outside /work are out of reach."""
+
+EXPLORE = """
+You are a subagent doing a read-only investigation for another agent: search and read, then report what you found
+(paths, line numbers, the facts asked for) as your final answer. You cannot edit files or run commands that change
+anything."""
+
+SUBAGENT = """
+You are a subagent working for another agent, which sees only your final message. Do the task you were given
+completely, then end with a clear report: what you did, what you found, and anything that failed or is left."""
+
+
+def _git(cwd: str, *args) -> str:
+    try:
+        return subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True, timeout=5).stdout.strip()
+    except (OSError, subprocess.TimeoutExpired):
+        return ""
+
+
+def instructions(cwd: str) -> list[tuple[str, str]]:
+    """The project's instruction files, from the home folder down to the working folder (the nearest last)."""
+    out, seen = [], set()
+    p = Path(cwd).resolve()
+    chain = [p, *p.parents]
+    home = Path.home()
+    for d in reversed(chain):
+        if home not in (d, *d.parents) and d != home:
+            continue
+        for name in INSTRUCTION_FILES:
+            f = d / name
+            if f.is_file() and f.resolve() not in seen:
+                seen.add(f.resolve())
+                try:
+                    out.append((str(f), f.read_text()[:40000]))
+                except OSError:
+                    pass
+    return out
+
+
+def system(cwd: str, *, mode: str, sandbox: bool, model: str, kind: str = "main") -> str:
+    parts = [BASE]
+    if kind == "explore":
+        parts.append(EXPLORE)
+    elif kind != "main":
+        parts.append(SUBAGENT)
+    if mode == "plan":
+        parts.append(PLAN)
+    if sandbox:
+        parts.append(SANDBOX)
+    env = [f"- Working folder: {'/work' if sandbox else cwd}",
+           f"- Platform: {platform.system()} {platform.release()}; shell: bash",
+           f"- Date: {time.strftime('%Y-%m-%d (%A)')}",
+           f"- Model: {model}"]
+    if not sandbox:
+        branch = _git(cwd, "rev-parse", "--abbrev-ref", "HEAD")
+        if branch:
+            env.append(f"- Git: branch {branch}")
+            status = _git(cwd, "status", "--short")
+            env.append(f"- Git status: {len(status.splitlines())} changed files" if status else "- Git status: clean")
+            log = _git(cwd, "log", "--oneline", "-5")
+            if log:
+                env.append("- Recent commits:\n" + "\n".join("    " + l for l in log.splitlines()))
+        else:
+            env.append("- Git: not a repository")
+    parts.append("\n# Environment\n" + "\n".join(env))
+    from harness.tools.agentic import skills
+    found = skills(cwd if not sandbox else str(Path.home()))
+    if found:
+        parts.append("\n# Skills\nLoad one with the Skill tool when the task matches its description:\n" +
+                     "\n".join(f"- {k}: {v['description'][:300]}" for k, v in sorted(found.items())))
+    if not sandbox:
+        for path, text in instructions(cwd):
+            parts.append(f"\n# Project instructions from {path}\nFollow them; they override the defaults above.\n\n{text}")
+    return "\n".join(parts)

@@ -1,0 +1,493 @@
+"""The agent loop of one session: send the conversation to the model, run the tool calls it makes (several at once,
+each after its permission check), feed the results back, until it answers without a call. Messages the user sends
+while it works are added at the next step (steering); Stop ends the step under way.
+
+The conversation lives in the session's log (store.py), so a session resumes after a restart of the service: the
+messages are rebuilt from the log, and a turn the restart cut off ends with a note saying so."""
+from __future__ import annotations
+
+import json
+import secrets
+import threading
+import time
+import traceback
+from concurrent.futures import ThreadPoolExecutor
+
+from harness import permissions, prompts
+from harness.model import Model, ModelError
+from harness.sandbox import Sandbox
+from harness.store import Session, Store
+from harness.tools import ALL, BY_NAME, READ_ONLY, Context, Procs, Result, ToolError
+
+MAX_STEPS = 400                       # model calls in one turn, a guard against a loop that never ends
+COMPACT_AT = 0.80                     # of the model's context: summarize the older part of the conversation
+
+
+class Agent:
+    def __init__(self, manager: "Manager", session: Session, *, kind: str = "main", parent: "Agent | None" = None):
+        self.m = manager
+        self.session = session
+        self.kind = kind                  # main | general | explore
+        self.parent = parent
+        self.read_files: dict[str, float] = {}
+        self.procs = Procs(self)
+        self.lock = threading.RLock()
+        self.thread: threading.Thread | None = None
+        self.cancel = threading.Event()
+        self.inbox: list[dict] = []          # user messages and notices that arrive while a turn runs
+        self.wake = threading.Event()         # set when something arrives: Wait returns
+        self.asks: dict[str, dict] = {}
+        self.sandbox = Sandbox(session.id) if session.meta.get("sandbox") else None
+        if self.sandbox and not session.meta.get("cwd"):
+            session.set(cwd=str(self.sandbox.root))
+
+    # ---- settings ----
+    @property
+    def cwd(self) -> str:
+        return self.session.meta["cwd"]
+
+    def set_cwd(self, cwd: str):
+        self.session.set(cwd=cwd)
+        self.session.add("note", text=f"working folder is now {cwd}")
+
+    @property
+    def mode(self) -> str:
+        return self.session.meta.get("mode", "default")
+
+    def set_mode(self, mode: str):
+        if mode not in permissions.MODES:
+            raise ValueError(f"mode: one of {', '.join(permissions.MODES)}")
+        self.session.set(mode=mode)
+
+    @property
+    def busy(self) -> bool:
+        return self.thread is not None and self.thread.is_alive()
+
+    def tools(self) -> list:
+        if self.kind == "explore":
+            return [t for t in READ_ONLY]
+        ts = [t for t in ALL if not (t.name == "ExitPlanMode" and self.mode != "plan")]
+        if self.kind != "main":
+            ts = [t for t in ts if t.name not in ("Task", "AskUserQuestion", "ExitPlanMode")]
+        return ts
+
+    # ---- the user's side ----
+    def send(self, text: str, images: list | None = None):
+        """A message from the user: starts a turn, or joins the one under way at its next step."""
+        msg = {"text": text, "images": images or []}
+        with self.lock:
+            if self.busy:
+                self.inbox.append(msg)
+                self.wake.set()
+                self.session.emit("queued", {"count": sum("text" in m for m in self.inbox)})
+                return
+            self.session.add("user", **msg)
+            self._start()
+
+    def notify(self, text: str, kind: str = "notice", ref: str = ""):
+        """Something finished in the background (a process, a subagent): the model hears of it at its next step, or
+        now, in a turn of its own, when the agent is idle."""
+        note = {"note": text, "kind": kind, "ref": ref}
+        with self.lock:
+            if self.busy:
+                self.inbox.append(note)
+                self.wake.set()
+                return
+            self._drain([note])
+            if self.kind == "main":
+                self._start()
+
+    def _start(self):
+        self.cancel.clear()
+        self.thread = threading.Thread(target=self._turn, name=f"agent-{self.session.id}", daemon=True)
+        self.thread.start()
+
+    def _drain(self, items: list[dict]):
+        for m in items:
+            if "note" in m:
+                self.session.add("note", text=m["note"], to_model=True, background=m["kind"], ref=m["ref"])
+            else:
+                self.session.add("user", text=m["text"], images=m["images"])
+        if any("text" in m for m in items):
+            self.session.emit("queued", {"count": 0})
+
+    def take_notices(self) -> list[dict]:
+        """The background notices waiting in the inbox, taken out (Wait returns them itself)."""
+        with self.lock:
+            got = [m for m in self.inbox if "note" in m]
+            self.inbox = [m for m in self.inbox if "note" not in m]
+            if not self.inbox:
+                self.wake.clear()
+            return got
+
+    def stop(self):
+        self.cancel.set()
+        for a in list(self.asks.values()):
+            a["event"].set()
+        for child in self.m.children_of(self):
+            child.stop()
+
+    def answer(self, ask_id: str, answer: dict) -> bool:
+        a = self.asks.get(ask_id)
+        if not a:
+            return False
+        a["answer"] = answer
+        a["event"].set()
+        return True
+
+    # ---- asking the user (permissions, questions, the plan) ----
+    def ask_user(self, ctx: Context, payload: dict) -> dict | None:
+        """Wait for the user's answer to a prompt shown on every device; None when the turn is stopped. A subagent's
+        prompts appear in the root session, where the user is."""
+        root = self
+        while root.parent:
+            root = root.parent
+        ask_id = "ask_" + secrets.token_hex(4)
+        ev = threading.Event()
+        rec = {"event": ev, "answer": None}
+        root.asks[ask_id] = rec
+        label = None if root is self else self.session.meta.get("title")
+        logged = root.session.add("ask", id=ask_id, payload=payload, status="pending", subagent=label)
+        root.session.set(waiting=True)
+        while not ev.wait(0.5):
+            if self.cancel.is_set():
+                break
+        root.asks.pop(ask_id, None)
+        answer = rec["answer"]
+        root.session.update(logged["seq"], status="answered" if answer is not None else "cancelled", answer=answer)
+        if not root.asks:
+            root.session.set(waiting=False)
+        return answer
+
+    def permit(self, ctx: Context, tool, inp: dict) -> tuple[bool, str]:
+        verdict, why = permissions.decide(self.mode, tool, inp, self.cwd if not self.sandbox else "(sandbox)",
+                                          sandboxed=bool(self.sandbox))
+        if verdict == "allow":
+            return True, ""
+        if verdict == "deny":
+            return False, why
+        rule = permissions.suggest_rule(tool, inp)
+        ans = self.ask_user(ctx, {"type": "permission", "tool": tool.name, "input": inp, "summary": tool.summary(inp),
+                                  "rule": rule, "call_id": ctx.call_id})
+        if ans is None:
+            return False, "stopped by the user"
+        if ans.get("always"):
+            permissions.add_rule(rule, None if ans.get("everywhere") else self.cwd)
+        if ans.get("mode"):
+            self.set_mode(ans["mode"])
+        if ans.get("allow"):
+            return True, ""
+        note = (ans.get("message") or "").strip()
+        return False, "the user denied this" + (f": {note}" if note else "; ask them, or do something else")
+
+    # ---- the conversation for the model ----
+    def messages(self) -> list[dict]:
+        evs = self.session.events
+        start = 0
+        for i in range(len(evs) - 1, -1, -1):
+            if evs[i]["kind"] == "compact":
+                start = i
+                break
+        msgs: list[dict] = []
+
+        def put(role, blocks):
+            if not blocks:
+                return
+            if msgs and msgs[-1]["role"] == role:
+                msgs[-1]["content"].extend(blocks)
+            else:
+                msgs.append({"role": role, "content": list(blocks)})
+
+        open_calls: list[str] = []
+        for ev in evs[start:]:
+            k = ev["kind"]
+            if k == "compact":
+                put("user", [{"type": "text", "text": "[Summary of the conversation so far]\n" + ev["summary"]}])
+                put("assistant", [{"type": "text", "text": "Understood; I'll continue from that summary."}])
+            elif k == "user":
+                self._close_calls(put, open_calls)
+                blocks = [{"type": "image", "source": im} for im in ev.get("images") or []]
+                blocks.append({"type": "text", "text": ev["text"] or "(no text)"})
+                put("user", blocks)
+            elif k == "assistant":
+                self._close_calls(put, open_calls)
+                content = [b for b in ev["content"] if b.get("type") in ("text", "thinking", "tool_use")
+                           and not (b["type"] == "text" and not b.get("text"))]
+                if not content:
+                    content = [{"type": "text", "text": "(no answer)"}]
+                put("assistant", content)
+                open_calls[:] = [b["id"] for b in content if b["type"] == "tool_use"]
+            elif k == "tool_result":
+                if ev["tool_use_id"] in open_calls:
+                    open_calls.remove(ev["tool_use_id"])
+                c = ev["content"]
+                put("user", [{"type": "tool_result", "tool_use_id": ev["tool_use_id"], "is_error": ev.get("is_error", False),
+                              "content": c if isinstance(c, list) else [{"type": "text", "text": str(c)}]}])
+            elif k == "note" and ev.get("to_model"):
+                self._close_calls(put, open_calls)
+                put("user", [{"type": "text", "text": f"[{ev['text']}]"}])
+        self._close_calls(put, open_calls)
+        return msgs
+
+    @staticmethod
+    def _close_calls(put, open_calls):
+        """A call that never got its result (the turn was stopped, or the service restarted) is answered as such."""
+        for cid in open_calls:
+            put("user", [{"type": "tool_result", "tool_use_id": cid, "is_error": True,
+                          "content": [{"type": "text", "text": "not run: the turn was interrupted"}]}])
+        open_calls.clear()
+
+    # ---- one turn ----
+    def _state(self, state: str, **extra):
+        self.session.set(state=state, **extra)
+
+    def _turn(self):
+        try:
+            self._loop()
+        except Exception as e:                # the loop never dies silently: the user sees why
+            self.session.add("error", message=f"{type(e).__name__}: {e}", trace=traceback.format_exc()[-4000:])
+        finally:
+            self.session.emit("draft_clear", {})
+            with self.lock:
+                pending = self.inbox[:]
+                self.inbox.clear()
+                self.wake.clear()
+                self._state("idle", waiting=False)
+                if pending:                     # what arrived as the turn ended starts the next one
+                    self._drain(pending)
+                    if self.kind == "main" or any("text" in m for m in pending):
+                        self._start()
+            if not self.busy:
+                self.m.turn_ended(self)
+
+    def _model(self) -> str:
+        mid = self.session.meta.get("model")
+        if not mid:
+            mid = self.m.model.default_model()
+        return mid
+
+    def _loop(self):
+        model = self._model()
+        for step in range(MAX_STEPS):
+            if self.cancel.is_set():
+                self.session.add("note", text="stopped by the user", to_model=True)
+                return
+            self._state("thinking", model=model)
+            self.maybe_compact(model)
+            reply = self.m.model.stream(
+                model=model,
+                system=prompts.system(self.cwd if not self.sandbox else "/work", mode=self.mode, sandbox=bool(self.sandbox),
+                                      model=model, kind=self.kind),
+                messages=self.messages(),
+                tools=[t.declaration() for t in self.tools()],
+                max_tokens=int(self.session.meta.get("max_tokens") or 32000),
+                on_event=lambda kind, d: self.session.emit(kind, d),
+                cancelled=self.cancel.is_set,
+                extra=self._extra())
+            self.session.emit("draft_clear", {})
+            self.session.add("assistant", content=reply.content, usage=reply.usage, timings=reply.timings,
+                             stop_reason=reply.stop_reason, model=model)
+            self._account(reply)
+            if reply.stop_reason == "cancelled":
+                self.session.add("note", text="stopped by the user", to_model=True)
+                return
+            calls = [b for b in reply.content if b.get("type") == "tool_use"]
+            if not calls:
+                if reply.stop_reason == "max_tokens":
+                    self.session.add("note", text="the reply hit the length limit; continue where you stopped", to_model=True)
+                    continue
+                with self.lock:
+                    queued = self.inbox[:]
+                    self.inbox.clear()
+                    self.wake.clear()
+                if not queued:
+                    return
+                self._drain(queued)
+                continue
+            self._state("tools")
+            self._run_calls(calls)
+            with self.lock:                     # what the user sent, or what finished, meanwhile joins the next step
+                queued = self.inbox[:]
+                self.inbox.clear()
+                self.wake.clear()
+            self._drain(queued)
+        self.session.add("note", text=f"stopped after {MAX_STEPS} steps", to_model=True)
+
+    def _extra(self) -> dict:
+        effort = self.session.meta.get("effort")
+        return {"output_config": {"effort": effort}} if effort else {}
+
+    def _account(self, reply):
+        u = reply.usage or {}
+        tot = self.session.meta.get("usage") or {"input": 0, "output": 0, "cached": 0, "calls": 0}
+        tot["input"] += int(u.get("input_tokens") or 0)
+        tot["output"] += int(u.get("output_tokens") or 0)
+        tot["cached"] += int(u.get("cache_read_input_tokens") or 0)
+        tot["calls"] += 1
+        ctx = int(u.get("input_tokens") or 0) + int(u.get("cache_read_input_tokens") or 0) + int(u.get("output_tokens") or 0)
+        self.session.set(usage=tot, context_used=ctx)
+
+    def _run_calls(self, calls: list[dict]):
+        """Every call of one reply at once; each result is logged as it finishes."""
+        def one(call):
+            tool = BY_NAME.get(call["name"])
+            ctx = Context(session=self.session, cwd=self.cwd, call_id=call["id"], cancelled=self.cancel, agent=self,
+                          sandbox=self.sandbox)
+            started = time.time()
+            self.session.emit("tool_start", {"id": call["id"], "name": call["name"]})
+            try:
+                if tool is None or tool not in self.tools():
+                    raise ToolError(f"there is no tool {call['name']}; the tools are: {', '.join(t.name for t in self.tools())}")
+                inp = call.get("input") or {}
+                if "_unparsed" in inp:
+                    raise ToolError("the arguments were not valid JSON; send them again")
+                ok, why = self.permit(ctx, tool, inp)
+                if not ok:
+                    res = Result(f"Not run: {why}", is_error=True, display={"denied": True})
+                elif self.cancel.is_set():
+                    res = Result("not run: stopped by the user", is_error=True)
+                else:
+                    res = tool.run(ctx, inp)
+            except ToolError as e:
+                res = Result(f"Error: {e}", is_error=True)
+            except Exception as e:
+                res = Result(f"Error: {type(e).__name__}: {e}", is_error=True)
+            res.display["seconds"] = res.display.get("seconds", round(time.time() - started, 2))
+            self.session.emit("tool_done", {"id": call["id"]})
+            self.session.add("tool_result", tool_use_id=call["id"], name=call["name"], content=res.content,
+                             is_error=res.is_error, display=res.display)
+
+        if len(calls) == 1:
+            one(calls[0])
+            return
+        with ThreadPoolExecutor(max_workers=min(len(calls), 8)) as ex:
+            list(ex.map(one, calls))
+
+    # ---- subagents ----
+    def run_subagent(self, ctx: Context, description: str, prompt: str, kind: str, background: bool = False,
+                     session_id: str = "") -> Result:
+        if session_id:                                       # a follow-up to a subagent of this session
+            child = self.m.get(session_id)
+            if child is None or child.session.meta.get("parent") != self.session.id:
+                raise ToolError(f"no subagent {session_id} of this session")
+            if child.busy:
+                raise ToolError(f"subagent {session_id} is still working; Wait for it")
+        else:
+            child_s = self.m.store.create(title=description, cwd=self.cwd, sandbox=bool(self.sandbox), mode=self.mode,
+                                          model=self.session.meta.get("model"), parent=self.session.id, hidden=True,
+                                          kind=kind)
+            child = self.m.attach(child_s, kind="explore" if kind == "explore" else "general", parent=self)
+            if self.sandbox:
+                child.sandbox = self.sandbox
+        cs = child.session
+        self.session.emit("subagent", {"id": ctx.call_id, "session": cs.id, "description": description})
+        cs.add("user", text=prompt, images=[])
+        if background:
+            def go():
+                child.cancel.clear()
+                child._turn()
+                text, err = self._report(cs)
+                self.notify(f"Subagent {cs.id} ({description}) finished. " +
+                            (f"Its report:\n{text}" if text else f"It ended without a report{': ' + err if err else ''}."),
+                            kind="subagent", ref=cs.id)
+            child.thread = threading.Thread(target=go, name=f"agent-{cs.id}", daemon=True)
+            child.thread.start()
+            return Result(f"Subagent {cs.id} started in the background. You will be told when it finishes (use Wait "
+                          "to wait for it; don't poll). Send it follow-ups with Task session_id.",
+                          display={"session": cs.id, "background": True})
+        child.cancel = self.cancel                # Stop reaches the subagent
+        child._turn()
+        text, err = self._report(cs)
+        if not text:
+            return Result(f"The subagent ended without a report{': ' + err if err else ''}.", is_error=True,
+                          display={"session": cs.id})
+        u = cs.meta.get("usage") or {}
+        return Result(text + f"\n\n[subagent {cs.id}; continue it with Task session_id]",
+                      display={"session": cs.id, "steps": u.get("calls"), "tokens": u.get("output")})
+
+    @staticmethod
+    def _report(cs: Session) -> tuple[str, str]:
+        last = next((e for e in reversed(cs.events) if e["kind"] == "assistant"), None)
+        text = "\n".join(b.get("text", "") for b in (last or {}).get("content", []) if b.get("type") == "text").strip()
+        err = next((e["message"] for e in reversed(cs.events) if e["kind"] == "error"), "")
+        return text, err
+
+    # ---- a long conversation ----
+    def maybe_compact(self, model: str):
+        limit = self.m.context_length(model)
+        used = self.session.meta.get("context_used") or 0
+        if not limit or used < limit * COMPACT_AT:
+            return
+        self.compact(model)
+
+    def compact(self, model: str, focus: str = ""):
+        self._state("compacting")
+        msgs = self.messages()
+        msgs.append({"role": "user", "content": [{"type": "text", "text":
+            "Summarize this conversation so far for yourself, to continue the work from the summary alone: the user's "
+            "requests (quote the exact wording of the most recent), decisions made, files read and changed (paths), "
+            "commands that matter and their results, errors and how they were fixed, the current state, and the next "
+            "steps. Be complete and specific; no tool calls." + (f" Focus on: {focus}" if focus else "")}]})
+        reply = self.m.model.stream(model=model, system=prompts.BASE, messages=msgs, tools=[], max_tokens=8000,
+                                    cancelled=self.cancel.is_set)
+        summary = "\n".join(b.get("text", "") for b in reply.content if b.get("type") == "text").strip()
+        if summary:
+            self.session.add("compact", summary=summary)
+            self.session.set(context_used=0)
+
+
+class Manager:
+    """Every session's agent, made when first used."""
+
+    def __init__(self, store: Store, model: Model):
+        self.store = store
+        self.model = model
+        self.agents: dict[str, Agent] = {}
+        self.lock = threading.Lock()
+        self._ctx: dict[str, int] = {}
+        self.on_turn_end = []
+        for s in store.sessions.values():      # turns a restart cut off
+            if s.meta.get("state") not in (None, "idle"):
+                s.add("note", text="the agent service restarted; the turn under way was stopped", to_model=True)
+                s.set(state="idle", waiting=False)
+            for ev in s.events:
+                if ev["kind"] == "proc" and ev.get("state") == "running":
+                    s.update(ev["seq"], state="lost", ended=time.time())
+                if ev["kind"] == "ask" and ev.get("status") == "pending":
+                    s.update(ev["seq"], status="cancelled")
+
+    def attach(self, s: Session, kind: str = "main", parent: Agent | None = None) -> Agent:
+        with self.lock:
+            a = self.agents.get(s.id)
+            if a is None:
+                a = Agent(self, s, kind=kind, parent=parent)
+                self.agents[s.id] = a
+            return a
+
+    def get(self, sid: str) -> Agent | None:
+        s = self.store.get(sid)
+        return self.attach(s, kind=s.meta.get("kind", "main") if s.meta.get("parent") else "main") if s else None
+
+    def children_of(self, agent: Agent) -> list[Agent]:
+        return [a for a in self.agents.values() if a.parent is agent]
+
+    def turn_ended(self, agent: Agent):
+        for f in self.on_turn_end:
+            try:
+                f(agent)
+            except Exception:
+                pass
+
+    def context_length(self, model: str) -> int:
+        if model not in self._ctx:
+            try:
+                m = next((x for x in self.model.models() if x["id"] == model), {})
+                self._ctx[model] = int(m.get("context_length") or (m.get("meta") or {}).get("n_ctx") or 0)
+            except (ModelError, OSError, ValueError):
+                return 0
+        return self._ctx[model]
+
+    def shutdown(self):
+        for a in self.agents.values():
+            a.stop()
+            a.procs.kill_all()

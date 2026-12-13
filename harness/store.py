@@ -1,0 +1,201 @@
+"""Sessions on disk: ~/.basalt/agent/sessions/<id>/meta.json (its settings) and log.jsonl (what happened, one event a
+line). Every device watching a session gets the log so far and then each event live; the stream's pieces (text as it
+is written, a command's output as it runs) go to the watchers only, the finished results go to the log too."""
+from __future__ import annotations
+
+import json
+import os
+import queue
+import secrets
+import threading
+import time
+from pathlib import Path
+
+HOME = Path(os.environ.get("BASALT_AGENT_HOME") or Path.home() / ".basalt" / "agent")
+
+
+def new_id() -> str:
+    return time.strftime("%Y%m%d-%H%M%S-") + secrets.token_hex(3)
+
+
+class Session:
+    def __init__(self, sid: str, meta: dict | None = None):
+        self.id = sid
+        self.dir = HOME / "sessions" / sid
+        self.lock = threading.RLock()
+        self.watchers: list[queue.Queue] = []
+        # what is under way and not yet in the log: the reply being written and the output of running tools, so a
+        # device that connects (or reloads) mid-turn sees it at once
+        self.live = {"draft": {}, "outputs": {}}
+        self.on_change = None               # the store's: a session's settings or state changed (the list shows it)
+        if meta is not None:
+            self.dir.mkdir(parents=True, exist_ok=True)
+            self.meta = meta
+            self.events: list[dict] = []
+            self.save_meta()
+        else:
+            self.meta = json.loads((self.dir / "meta.json").read_text())
+            self.events = []
+            try:
+                with open(self.dir / "log.jsonl") as f:
+                    for line in f:
+                        try:
+                            self.events.append(json.loads(line))
+                        except ValueError:
+                            pass            # a line cut off by a crash
+            except FileNotFoundError:
+                pass
+
+    # ---- settings ----
+    def save_meta(self):
+        with self.lock:
+            self.meta["updated"] = time.time()
+            tmp = self.dir / "meta.json.tmp"
+            tmp.write_text(json.dumps(self.meta, indent=1))
+            os.replace(tmp, self.dir / "meta.json")
+        self.emit("meta", {"meta": self.meta}, persist=False)
+        if self.on_change:
+            self.on_change(self)
+
+    def set(self, **kw):
+        with self.lock:
+            self.meta.update(kw)
+        self.save_meta()
+
+    # ---- events ----
+    def add(self, kind: str, **data) -> dict:
+        """A finished event: kept in the log and sent to the watchers."""
+        with self.lock:
+            ev = {"seq": len(self.events), "t": time.time(), "kind": kind, **data}
+            self.events.append(ev)
+            with open(self.dir / "log.jsonl", "a") as f:
+                f.write(json.dumps(ev) + "\n")
+            self._send(ev)
+        return ev
+
+    def update(self, seq: int, **data):
+        """Change a logged event (a permission answered, a background process ended): the log is rewritten."""
+        with self.lock:
+            data = {**data, "u": time.time()}           # when: a page that reconnects asks for what changed since
+            self.events[seq].update(data)
+            tmp = self.dir / "log.jsonl.tmp"
+            with open(tmp, "w") as f:
+                for ev in self.events:
+                    f.write(json.dumps(ev) + "\n")
+            os.replace(tmp, self.dir / "log.jsonl")
+            self._send({"kind": "update", "seq": seq, "data": data})
+
+    def emit(self, kind: str, data: dict, persist: bool = False):
+        if persist:
+            self.add(kind, **data)
+            return
+        with self.lock:
+            self._track(kind, data)
+            self._send({"kind": kind, **data})
+
+    def _track(self, kind: str, data: dict):
+        lv = self.live
+        if kind == "block_start":
+            lv["draft"][data["index"]] = dict(data["block"])
+        elif kind == "delta":
+            b = lv["draft"].get(data["index"])
+            if b is not None:
+                key = {"text": "text", "thinking": "thinking", "input": "partial_input"}[data["type"]]
+                b[key] = b.get(key, "") + data["text"]
+        elif kind == "draft_clear":
+            lv["draft"] = {}
+        elif kind == "tool_output":
+            o = lv["outputs"].get(data["id"], "") + data["text"]
+            lv["outputs"][data["id"]] = o[-60000:]
+        elif kind == "tool_done":
+            lv["outputs"].pop(data["id"], None)
+
+    def _send(self, ev: dict):
+        for q in list(self.watchers):
+            try:
+                q.put_nowait(ev)
+            except queue.Full:
+                self.watchers.remove(q)      # a stuck watcher reconnects and replays
+
+    def watch(self, after: int = -1, since: float = 0) -> tuple[list[dict], list[dict], dict, queue.Queue, float]:
+        """The logged events after `after`, the earlier ones changed after `since`, a snapshot of what is under way, a
+        queue of what comes next, and the time of all this (the next `since`)."""
+        with self.lock:
+            q: queue.Queue = queue.Queue(maxsize=20000)
+            self.watchers.append(q)
+            snap = {"draft": [{**b, "_index": i} for i, b in sorted(self.live["draft"].items())], "outputs": dict(self.live["outputs"])}
+            changed = [e for e in self.events if e["seq"] <= after and e.get("u", 0) > since] if since else []
+            return ([e for e in self.events if e["seq"] > after], changed, json.loads(json.dumps(snap)), q,
+                    time.time())
+
+    def unwatch(self, q):
+        with self.lock:
+            if q in self.watchers:
+                self.watchers.remove(q)
+
+    def summary(self) -> dict:
+        m = self.meta
+        last = next((e for e in reversed(self.events) if e["kind"] in ("user", "assistant")), None)
+        preview = ""
+        if last:
+            if last["kind"] == "user":
+                preview = last.get("text", "")
+            else:
+                preview = " ".join(b.get("text", "") for b in last.get("content", []) if b.get("type") == "text")
+        return {"id": self.id, "title": m.get("title"), "cwd": m.get("cwd"), "sandbox": m.get("sandbox", False),
+                "mode": m.get("mode"), "model": m.get("model"), "state": m.get("state", "idle"),
+                "created": m.get("created"), "updated": m.get("updated"), "parent": m.get("parent"),
+                "preview": preview[:200], "waiting": m.get("waiting", False), "archived": m.get("archived", False)}
+
+
+class Store:
+    def __init__(self):
+        (HOME / "sessions").mkdir(parents=True, exist_ok=True)
+        self.sessions: dict[str, Session] = {}
+        self.lock = threading.Lock()
+        self.watchers: list[queue.Queue] = []      # the session list's watchers
+        for d in sorted((HOME / "sessions").iterdir()):
+            if (d / "meta.json").is_file():
+                try:
+                    s = Session(d.name)
+                    s.on_change = self._changed
+                    self.sessions[d.name] = s
+                except (ValueError, OSError):
+                    pass
+
+    def _changed(self, s: "Session"):
+        if s.meta.get("hidden"):
+            return
+        self._send({"kind": "session", "session": s.summary()})
+
+    def _send(self, ev: dict):
+        for q in list(self.watchers):
+            try:
+                q.put_nowait(ev)
+            except queue.Full:
+                self.watchers.remove(q)
+
+    def create(self, **meta) -> Session:
+        sid = new_id()
+        now = time.time()
+        s = Session(sid, {"id": sid, "created": now, "updated": now, "state": "idle", **meta})
+        s.on_change = self._changed
+        with self.lock:
+            self.sessions[sid] = s
+        self._changed(s)
+        return s
+
+    def get(self, sid: str) -> Session | None:
+        return self.sessions.get(sid)
+
+    def delete(self, sid: str):
+        import shutil
+        with self.lock:
+            s = self.sessions.pop(sid, None)
+        if s:
+            shutil.rmtree(s.dir, ignore_errors=True)
+            self._send({"kind": "deleted", "id": sid})
+
+    def list(self, hidden: bool = False) -> list[dict]:
+        return sorted((s.summary() for s in self.sessions.values() if hidden or not s.meta.get("hidden")),
+                      key=lambda x: -(x["updated"] or 0))

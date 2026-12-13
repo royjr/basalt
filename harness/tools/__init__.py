@@ -1,0 +1,14 @@
+"""The tools the agent offers the model, by name."""
+from harness.tools.agentic import (AskUserQuestion, Cd, ExitPlanMode, RenameSession, SessionRead, SessionSearch, Skill,
+                                   Task, TodoWrite, Wait, WebFetch, WebSearch, Worktree)
+from harness.tools.base import Context, Result, Tool, ToolError
+from harness.tools.files import Edit, Glob, Grep, MultiEdit, Patch, Read, Write
+from harness.tools.shell import Bash, BashOutput, KillShell, Procs
+
+ALL = [Read(), Edit(), MultiEdit(), Patch(), Write(), Glob(), Grep(), Bash(), BashOutput(), KillShell(), Wait(),
+       TodoWrite(), Task(), AskUserQuestion(), Skill(), WebFetch(), WebSearch(), Cd(), Worktree(), SessionSearch(),
+       SessionRead(), RenameSession(), ExitPlanMode()]
+BY_NAME = {t.name: t for t in ALL}
+READ_ONLY = [t for t in ALL if t.kind == "read" or t.name in ("TodoWrite", "WebFetch", "WebSearch", "Skill")]
+
+__all__ = ["ALL", "BY_NAME", "READ_ONLY", "Context", "Result", "Tool", "ToolError", "Procs"]

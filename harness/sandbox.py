@@ -1,0 +1,67 @@
+"""A sandbox session: a throwaway workspace, ~/.basalt/agent/sandboxes/<id>, which the agent sees as /work. Commands
+run under bubblewrap with only the workspace writable, the system read-only, its own /tmp, and no view of the home
+folder; file tools may not leave the workspace. The network is shared (installing packages works)."""
+from __future__ import annotations
+
+import os
+import shutil
+from pathlib import Path
+
+from harness.store import HOME
+from harness.tools.base import ToolError
+
+INSIDE = "/work"
+
+
+def available() -> bool:
+    return shutil.which("bwrap") is not None
+
+
+class Sandbox:
+    def __init__(self, sid: str):
+        self.root = (HOME / "sandboxes" / sid).resolve()
+        self.root.mkdir(parents=True, exist_ok=True)
+
+    def host_path(self, p: str, cwd: str) -> Path:
+        p = os.path.expanduser(p) if not p.startswith("~") else p.replace("~", INSIDE, 1)
+        if p == INSIDE or p.startswith(INSIDE + "/"):
+            q = self.root / p[len(INSIDE):].lstrip("/")
+        elif os.path.isabs(p):
+            q = Path(p)
+        else:
+            q = Path(cwd) / p
+        q = q.resolve()
+        if q != self.root and self.root not in q.parents:
+            raise ToolError(f"{p} is outside the sandbox; work under {INSIDE}")
+        return q
+
+    def inside_path(self, q: Path) -> str:
+        q = Path(q)
+        try:
+            return INSIDE + "/" + str(q.relative_to(self.root)) if q != self.root else INSIDE
+        except ValueError:
+            return str(q)
+
+    def inside_text(self, text: str) -> str:
+        return text.replace(str(self.root), INSIDE)
+
+    def wrap(self, argv: list[str], cwd: str) -> list[str]:
+        inner = self.inside_path(Path(cwd)) if Path(cwd).is_relative_to(self.root) else INSIDE
+        args = ["bwrap", "--die-with-parent", "--unshare-all", "--share-net", "--new-session",
+                "--ro-bind", "/usr", "/usr", "--ro-bind", "/etc", "/etc",
+                "--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp", "--tmpfs", "/run",
+                "--bind", str(self.root), INSIDE, "--chdir", inner,
+                "--setenv", "HOME", INSIDE, "--setenv", "PATH", "/usr/local/bin:/usr/bin:/bin",
+                "--setenv", "TMPDIR", "/tmp"]
+        for d in ("/bin", "/lib", "/lib64", "/sbin", "/lib32"):
+            if os.path.islink(d):
+                args += ["--symlink", os.readlink(d), d]
+            elif os.path.isdir(d):
+                args += ["--ro-bind", d, d]
+        for d in ("/opt", "/snap"):
+            if os.path.isdir(d):
+                args += ["--ro-bind", d, d]
+        rc = "/run/systemd/resolve"            # DNS through systemd-resolved
+        if os.path.isdir(rc):
+            args += ["--ro-bind", rc, rc]
+        return args + argv
