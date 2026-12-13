@@ -1066,3 +1066,10 @@
   border-right-color: transparent; animation: si-spin .8s linear infinite; left: 2px; top: 11.5px; }
 @keyframes si-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .ag .si .dot.busy { animation: none; border-right-color: var(--accent); } }
+/* a question with several answers: a box to tick on each option, not one choice */
+.ag .ask .opts[data-multi="1"] .opt { padding-left: 38px; }
+.ag .ask .opts[data-multi="1"] .opt::before { content: ""; position: absolute; left: 13px; top: 50%; width: 14px; height: 14px; margin-top: -8px;
+  border: 1.5px solid var(--fg-3); border-radius: 4px; box-sizing: border-box; }
+.ag .ask .opts[data-multi="1"] .opt[aria-pressed="true"]::before { background: var(--accent); border-color: var(--accent); }
+.ag .ask .opts[data-multi="1"] .opt[aria-pressed="true"]::after { right: auto; left: 16.5px; width: 7px; height: 3.5px; margin-top: -4.5px;
+  border-color: #1A0C05; border-width: 0 0 2px 2px; }

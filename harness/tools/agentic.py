@@ -108,12 +108,14 @@ class AskUserQuestion(Tool):
     name = "AskUserQuestion"
     kind = "meta"
     description = """Ask the user to decide something you cannot settle yourself (a choice of approach, a preference).
-Give 2-4 options per question, the one you recommend first. The user may also answer in their own words. Do not use
-it to ask permission to go on with what they asked for."""
+Give 2-4 options per question, the one you recommend first. When the options aren't exclusive (which features, which
+files, which of these to fix), set multiSelect: true and the user ticks any number of them; the answer is then a list.
+The user may also answer in their own words. Do not use it to ask permission to go on with what they asked for."""
     schema = schema({"questions": {"type": "array", "items": schema(
         {"question": {"type": "string"}, "header": {"type": "string", "description": "A 1-3 word label"},
          "options": {"type": "array", "items": schema({"label": {"type": "string"}, "description": {"type": "string"}}, ["label"])},
-         "multiSelect": {"type": "boolean"}}, ["question", "options"])}}, ["questions"])
+         "multiSelect": {"type": "boolean", "description": "true: the user may pick several options (checkboxes); false or "
+                         "absent: exactly one"}}, ["question", "options"])}}, ["questions"])
 
     def summary(self, inp):
         qs = inp.get("questions") or []
@@ -124,7 +126,7 @@ it to ask permission to go on with what they asked for."""
         if answers is None:
             return Result("the user did not answer (stopped)", is_error=True)
         def show(a):
-            return ", ".join(map(str, a)) if isinstance(a, list) else str(a)
+            return (", ".join(map(str, a)) or "(none picked)") if isinstance(a, list) else str(a)
         lines = [f'"{q["question"]}" = "{show(answers.get(str(i), "(no answer)"))}"' for i, q in enumerate(inp["questions"])]
         return Result("The user answered:\n" + "\n".join(lines), display={"answers": answers})
 

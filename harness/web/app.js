@@ -1296,7 +1296,7 @@ const BAgent = (function () {
       const el = frag(`<div class="ask${pending ? "" : " done"}${paged ? " paged" : ""}" data-ask="${esc(e.id)}"${paged ? ` data-page="0"` : ""}>
         <h4>${I.q} ${qs.length > 1 ? `${qs.length} questions for you` : "A question for you"}${who}${paged ? `<span class="qnav-n"></span>` : ""}</h4>
         ${paged ? `<div class="qdots">${qs.map((q, i) => `<button class="qdot" data-go="${i}" title="${esc(q.header || q.question)}">${esc(q.header || `${i + 1}`)}</button>`).join("")}</div>` : ""}
-        ${qs.map((q, i) => `<div class="qpage" data-p="${i}"><div class="q">${esc(q.question)}${q.multiSelect ? ` <span class="dim" style="font-weight:400">(any number)</span>` : ""}</div>
+        ${qs.map((q, i) => `<div class="qpage" data-p="${i}"><div class="q">${esc(q.question)}${q.multiSelect ? ` <span class="dim" style="font-weight:400">(pick any)</span>` : ""}</div>
           ${pending ? `<div class="opts" data-q="${i}" data-multi="${q.multiSelect ? 1 : ""}">${(q.options || []).map(o => `<button class="opt" aria-pressed="false" data-v="${esc(o.label)}"><span><b>${esc(o.label)}</b>${o.description ? `<span>${esc(o.description)}</span>` : ""}</span></button>`).join("")}
             <input class="note" placeholder="Or answer in your own words, then Enter" data-own="${i}" enterkeyhint="send"></div>`
           : done(`→ ${(() => { const a = (e.answer || {})[String(i)]; return Array.isArray(a) ? a.join(", ") : a || "no answer"; })()}`)}</div>`).join("")}
@@ -1341,7 +1341,8 @@ const BAgent = (function () {
       el.querySelectorAll(".opts").forEach(o => {
         const i = o.dataset.q, own = el.querySelector(`[data-own="${i}"]`).value.trim();
         const picked = [...o.querySelectorAll('.opt[aria-pressed="true"]')].map(b => b.dataset.v);
-        answer[i] = own || (o.dataset.multi ? picked : picked[0]) || "";
+        // several picks keep the typed words too, as one more answer; one pick or words: whichever was given
+        answer[i] = o.dataset.multi ? (own ? [...picked, own] : picked) : own || picked[0] || "";
       });
     } else if (a.startsWith("plan-")) {
       answer = a === "plan-no" ? { approve: false, message: note } : { approve: true, mode: { "plan-auto": "auto", "plan-edits": "acceptEdits", "plan-default": "default" }[a] };
