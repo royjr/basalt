@@ -146,16 +146,17 @@ html.fork-in-view .top .nav a[aria-current]:not([data-fork-view]):hover { color:
 .fm-ib.on { color: var(--warn, #FFC566); border-color: var(--line); }
 .fm-ib.on svg { fill: currentColor; }
 
-/* ---- light theme (fork-early.js sets html[data-theme]; the top bar's ... menu picks it): warm stone, not paper white.
+/* ---- light theme (fork-early.js sets html[data-theme]; the top bar's ... menu picks it): a warm off-white page with white
+   cards and soft lines, the ember for accents.
    The shell's tokens and the agent view's (.ag sets its own) both turn; the rules after fix the few hard-coded darks. ---- */
 :root[data-theme="light"], :root[data-theme="light"] .ag {
-  --basalt-950: #CDC9C2; --basalt-900: #D6D2CB; --basalt-800: #C5C1B9; --basalt-700: #BAB5AC; --basalt-500: #8C9399; --basalt-300: #535C64;
+  --basalt-950: #F6F5F2; --basalt-900: #FFFFFF; --basalt-800: #F1EFEB; --basalt-700: #E7E4DF; --basalt-500: #9AA0A6; --basalt-300: #5A636B;
   --ember: #D9561E; --ember-hot: #C77A10; --ember-deep: #A83E14;
   --olivine: #5F7A18; --sulfur: #94700A; --garnet: #B9284A; --glass: #3B6A99;
   --heat: linear-gradient(90deg, #C3C7CB 0%, #DDB3A0 30%, #D9561E 55%, #EE8A2E 75%, #F0B04A 100%);
   --bg: var(--basalt-950); --surface: var(--basalt-900);
-  --line: #B5B0A7; --line-soft: #C0BCB4;
-  --fg: #171B1F; --fg-2: #3A434B; --fg-3: #565F67;
+  --line: #E0DCD5; --line-soft: #ECE9E4;
+  --fg: #1A1D21; --fg-2: #474F57; --fg-3: #737A81;
   --accent: #CF4F17; --accent-line: rgba(207, 79, 23, .45); --accent-soft: rgba(207, 79, 23, .10);
   --warn: var(--sulfur); --err: var(--garnet); --ok: var(--olivine);
   --t-vram: #5E6870; --t-peer: #6A55C2; --t-cpu: #A0A7AD;
@@ -170,15 +171,16 @@ html.fork-in-view .top .nav a[aria-current]:not([data-fork-view]):hover { color:
 [data-theme="light"] .shr .bs::before { background: linear-gradient(to left, var(--surface) 0, var(--surface) calc(100% - 96px), transparent 100%); }
 [data-theme="light"] .shr .bs .btn { background: var(--bg); }
 [data-theme="light"] .top:has(.ag-hexbg) :is(.nav a, .nav button, .brand, .wordmark) { text-shadow: 0 0 4px var(--bg), 0 0 8px var(--bg), 0 0 12px var(--bg); }
-[data-theme="light"] .top:has(.ag-hexbg) :is(.mdl, .btn) { background-color: rgba(214, 210, 203, .9); }
+[data-theme="light"] .top:has(.ag-hexbg) :is(.mdl, .btn) { background-color: rgba(255, 255, 255, .92); }
+[data-theme="light"] .ag-hexbg.on { opacity: .18; }
 [data-theme="light"] .ag .dlg::backdrop { background: rgba(40, 36, 30, .35); }
 [data-theme="light"] .ag .send, [data-theme="light"] .ag .ask .btn.primary, [data-theme="light"] .ag .queued .qd-steer { color: #FFF6EE; }
 [data-theme="light"] .quote-btn { box-shadow: 0 6px 20px rgba(40, 36, 30, .18); }
-[data-theme="light"] .top { background: rgba(205, 201, 194, .96); }
-[data-theme="light"] .tail { background: rgba(205, 201, 194, .94); }
+[data-theme="light"] .top { background: rgba(246, 245, 242, .94); }
+[data-theme="light"] .tail { background: rgba(246, 245, 242, .94); }
 [data-theme="light"] .pp { background: var(--surface); box-shadow: 0 18px 36px -10px rgba(40, 36, 30, .25); }
 [data-theme="light"] .pp .fld { background: var(--bg); }
-[data-theme="light"] .ag .hb.dots, [data-theme="light"] .ag .hb { background: rgba(214, 210, 203, .9); }
+[data-theme="light"] .ag .hb.dots, [data-theme="light"] .ag .hb { background: rgba(255, 255, 255, .92); }
 [data-theme="light"] #chat .tch .ti, [data-theme="light"] #chat .tr { background: var(--basalt-800); }
 /* the home-screen app on a phone: the page runs under the status bar there, so the header starts below it (the page
    below follows: its height is measured from the header, serve/web/fork.js) */
