@@ -18,6 +18,7 @@ It serves the web app and its API:
 from __future__ import annotations
 
 import argparse
+import base64
 import json
 import mimetypes
 import shutil
@@ -389,7 +390,8 @@ class Handler(BaseHTTPRequestHandler):
             text = str(body.get("text") or "")
             images = [im for im in body.get("images") or [] if isinstance(im, dict) and im.get("data")]
             images = [{"type": "base64", "media_type": im.get("media_type", "image/png"), "data": im["data"]} for im in images]
-            if not text.strip() and not images:
+            files = save_uploads(a, body.get("files") or [])
+            if not text.strip() and not images and not files:
                 raise ValueError("an empty message")
             g = a.session.meta.get("goal")
             if g and g.get("status") == "waiting":   # the goal asked the user; their answer puts it back to work
@@ -402,7 +404,7 @@ class Handler(BaseHTTPRequestHandler):
                 said = [e.get("text") or "" for e in a.session.events if e["kind"] == "user" and not e.get("subagent")]
                 threading.Thread(target=rename_session, args=(app.model, a.session, said + [text]), daemon=True).start()
             queued = a.busy
-            a.send(text, images)
+            a.send(text, images, files)
             return self._json(200, {"ok": True, "queued": queued})
         if act == "rewind":                       # edit or retry a message: the chat goes back to just before it
             seq = int(body.get("seq", -1))
@@ -692,6 +694,38 @@ def _host(a, p: str, cwd: str | None = None) -> Path | None:
         return None
 
 
+def save_uploads(a, files: list) -> list[dict]:
+    """Files sent with a message, saved where the agent can read them: its sandbox's uploads/ folder, or, for a chat in
+    a project, a folder of the agent's own (not the project, which they'd clutter). Small text ones are also read into
+    the message, which saves the model a Read."""
+    out = []
+    for f in files[:20]:
+        if not isinstance(f, dict) or not f.get("data"):
+            continue
+        name = re.sub(r"[^\w.\- ()+,@]", "_", os.path.basename(str(f.get("name") or "file")))[:120].strip(" .") or "file"
+        data = base64.b64decode(f["data"])
+        if a.sandbox:
+            folder, shown = a.sandbox.root / "uploads", "/sandbox/uploads"
+        else:
+            folder = HOME / "uploads" / a.session.id
+            shown = str(folder)
+        folder.mkdir(parents=True, exist_ok=True)
+        stem, ext = os.path.splitext(name)
+        n, dest = 1, folder / name
+        while dest.exists():                     # the same name again: kept apart, not overwritten
+            n += 1
+            dest = folder / f"{stem}-{n}{ext}"
+        dest.write_bytes(data)
+        item = {"name": name, "path": f"{shown}/{dest.name}", "size": len(data), "type": str(f.get("type") or "")[:100]}
+        if len(data) <= 20_000 and b"\0" not in data:
+            try:
+                item["text"] = data.decode("utf-8")
+            except UnicodeDecodeError:
+                pass
+        out.append(item)
+    return out
+
+
 def session_file(a, p: str) -> Path | None:
     """A file this session may show: one it touched, or one in its own folder (its sandbox, or its project's root).
     A relative path is read from the working folder, and failing that from the folder the session started in: a reply
@@ -705,6 +739,8 @@ def session_file(a, p: str) -> Path | None:
         if g is not None and g.exists():
             f = g
     if any(f == g for _, g in touched(a)):
+        return f
+    if (HOME / "uploads" / a.session.id).resolve() in f.parents:   # the files sent with its messages
         return f
     root = a.sandbox.root if a.sandbox else Path(a.session.meta.get("root") or a.session.meta.get("cwd") or "/nonexistent").resolve()
     return f if root in f.parents else None

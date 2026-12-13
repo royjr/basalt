@@ -75,6 +75,19 @@ def _not_a_guess(text: str) -> bool:
     return bool(_ECHO.search(text))
 
 
+def _attached(files) -> str:
+    """The files a message came with, for the model: where each was saved, and a small text one's contents."""
+    if not files:
+        return ""
+    out = ["\n\n[The user attached these files; they are saved on this machine. Read them with Read (PDFs too).]"]
+    for f in files:
+        kb = f"{f['size'] / 1024:.0f} KB" if f["size"] >= 1024 else f"{f['size']} bytes"
+        out.append(f"- {f['path']} ({kb}{', ' + f['type'] if f.get('type') else ''})")
+        if f.get("text") is not None:
+            out.append(f"<file path=\"{f['path']}\">\n{f['text']}\n</file>")
+    return "\n".join(out)
+
+
 class Agent:
     def __init__(self, manager: "Manager", session: Session, *, kind: str = "main", parent: "Agent | None" = None):
         self.m = manager
@@ -145,10 +158,12 @@ class Agent:
         return ts
 
     # ---- the user's side ----
-    def send(self, text: str, images: list | None = None):
+    def send(self, text: str, images: list | None = None, files: list | None = None):
         """A message from the user: starts a turn, or joins the one under way at its next step."""
         msg = {"text": text, "images": images or []}
-        if self.busy and not images and self.reply_to_ask(text):   # the agent is waiting on a prompt: this answers it
+        if files:
+            msg["files"] = files
+        if self.busy and not images and not files and self.reply_to_ask(text):   # the agent is waiting on a prompt: this answers it
             return
         with self.lock:
             if self.busy:
@@ -206,7 +221,7 @@ class Agent:
             if "note" in m:
                 self.session.add("note", text=m["note"], to_model=True, background=m["kind"], ref=m["ref"])
             else:
-                self.session.add("user", text=m["text"], images=m["images"])
+                self.session.add("user", text=m["text"], images=m["images"], **({"files": m["files"]} if m.get("files") else {}))
         if any("text" in m for m in items):
             self.steering.clear()
             self.session.emit("queued", {"count": 0})
@@ -365,7 +380,7 @@ class Agent:
             elif k == "user":
                 self._close_calls(put, open_calls)
                 blocks = [{"type": "image", "source": im} for im in ev.get("images") or []]
-                blocks.append({"type": "text", "text": ev["text"] or "(no text)"})
+                blocks.append({"type": "text", "text": ((ev["text"] or ("" if ev.get("files") else "(no text)")) + _attached(ev.get("files"))).lstrip("\n")})
                 put("user", blocks)
             elif k == "assistant":
                 self._close_calls(put, open_calls)

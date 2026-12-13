@@ -54,7 +54,7 @@ const BAgent = (function () {
           <div class="atts" id="ag-atts" hidden></div>
           <div class="c-main">
             <button type="button" class="ib" id="ag-attach" title="Attach an image" aria-label="Attach an image"><svg viewBox="0 0 20 20"><path d="M13.5 6.5 7.8 12.2a1.6 1.6 0 0 0 2.3 2.3l6-6a3.2 3.2 0 0 0-4.5-4.5l-6 6a4.8 4.8 0 0 0 6.8 6.8l5-5"/></svg></button>
-            <input type="file" id="ag-file" accept="image/*" multiple hidden>
+            <input type="file" id="ag-file" multiple hidden>
             <textarea id="ag-input" rows="1" aria-label="Message"></textarea>
             <button type="submit" class="send" id="ag-send" aria-label="Send"><svg viewBox="0 0 20 20"><path d="M10 16V4m0 0-5 5m5-5 5 5"/></svg></button>
             <button type="button" class="send stop" id="ag-stop" aria-label="Stop" hidden><svg viewBox="0 0 20 20"><rect x="5.5" y="5.5" width="9" height="9" rx="1.5"/></svg></button>
@@ -1051,7 +1051,8 @@ const BAgent = (function () {
         // in a subagent's session, what the agent that started it sent: its brief (the first message, in older logs)
         if (e.brief || (S.meta.parent && !S.events.some(x => x.kind === "user" && x.seq < e.seq)))
           return frag(`<div class="brief"><div class="bh">${I.agent}<b>Brief from ${esc(parentTitle())}</b></div><div class="md">${mdRender(e.text || "")}</div></div>`);
-        const imgs = (e.images || []).map(im => `<img src="data:${esc(im.media_type)};base64,${esc(im.data)}" alt="">`).join("");
+        const imgs = (e.images || []).map(im => `<img src="data:${esc(im.media_type)};base64,${esc(im.data)}" alt="">`).join("") +
+          ((e.files || []).length ? `<div class="ufiles">${e.files.map(f => `<a class="ufile" href="/agent/api/sessions/${encodeURIComponent(S.id)}/file?path=${encodeURIComponent(f.path)}" target="_blank" rel="noopener" title="${esc(f.path)}">${I.file || ""}<span class="an">${esc(f.name)}</span><span class="as">${fsize(f.size)}</span></a>`).join("")}</div>` : "");
         const acts = S.meta.parent ? "" : `<button class="ib" data-ma="retry" title="Retry: send it again" aria-label="Retry"><svg viewBox="0 0 16 16"><path d="M3 8a5 5 0 1 0 1.5-3.6M3 2.5v3h3"/></svg></button><button class="ib" data-ma="branch" title="Branch: a new chat from here, to take it another way (this one stays)" aria-label="Branch from here"><svg viewBox="0 0 16 16"><circle cx="4.5" cy="3.5" r="1.5"/><circle cx="4.5" cy="12.5" r="1.5"/><circle cx="11.5" cy="5.5" r="1.5"/><path d="M4.5 5v6M11.5 7c0 2.5-2 3-5 4"/></svg></button>`;
         const um = frag(`<div class="msg user" data-seq="${e.seq}"><div class="bubble">${imgs}<div class="md">${mdUserRender(e.text || "")}</div></div><div class="mact">${e.t ? `<time datetime="${new Date(e.t * 1000).toISOString()}" title="${esc(fullTime(e.t))}">${esc(when(e.t))}</time>` : ""}<button class="ib" data-tts="${e.seq}" title="Read aloud" aria-label="Read aloud">${I_SPEAK}</button>${acts}
           <button class="ib" data-ma="copy" title="Copy" aria-label="Copy"><svg viewBox="0 0 16 16"><rect x="5" y="5" width="8.5" height="8.5" rx="1.5"/><path d="M3 10.5V3.8A1.3 1.3 0 0 1 4.3 2.5H10"/></svg></button></div></div>`);
@@ -2263,14 +2264,14 @@ const BAgent = (function () {
     if (!S.id) {                                 // the start page: the session starts with this message
       const goal = text.match(/^\/goal\s+([\s\S]+)/);
       if (text.startsWith("/") && !goal) { toast("Commands work in a session: send a message first"); return; }
-      const images = atts.map(a => ({ media_type: a.type, data: a.data })), heldAtts = atts;
+      const { images, files } = outgoing(atts), heldAtts = atts;
       const w = where && (where.sandbox || where.cwd) ? where : { sandbox: true };
       input.value = ""; atts = []; drawAtts(); grow();
       try {
         await newSession({ ...w, mode: $("#ag-mode").value, effort: $("#ag-effort").value, style: $("#ag-style").value });
         stick = true;
         if (goal) await api(`/agent/api/sessions/${S.id}/goal`, { text: goal[1].trim() });   // a chat that starts with its goal
-        else await api(`/agent/api/sessions/${S.id}/message`, { text, images });
+        else await api(`/agent/api/sessions/${S.id}/message`, { text, images, files });
       } catch (x) {               // the chat may exist by now (only its message failed): the words and pictures come back either way
         toast(x.message); input.value = typed; atts = heldAtts; drawAtts(); back(); grow();
       }
@@ -2279,11 +2280,11 @@ const BAgent = (function () {
     if (text.startsWith("/") && !atts.length) {
       try { if (await command(text)) { input.value = ""; grow(); return; } } catch (x) { toast(x.message); return; }
     }
-    const images = atts.map(a => ({ media_type: a.type, data: a.data }));
+    const { images, files } = outgoing(atts), heldAtts = atts;
     input.value = ""; atts = []; drawAtts(); grow();
     stick = true;
-    try { await api(`/agent/api/sessions/${S.id}/message`, { text, images }); }
-    catch (x) { toast(x.message); input.value = typed; back(); grow(); }
+    try { await api(`/agent/api/sessions/${S.id}/message`, { text, images, files }); }
+    catch (x) { toast(x.message); input.value = typed; atts = heldAtts; drawAtts(); back(); grow(); }
   }
   function cycleMode() { const i = MODE_ORDER.indexOf(S.meta.mode || "default"); setMode(MODE_ORDER[(i + 1) % MODE_ORDER.length]); }
   /* the permission mode last picked carries to new sessions; plan mode is for one task, so it doesn't */
@@ -2298,24 +2299,43 @@ const BAgent = (function () {
   $("#ag-title").addEventListener("keydown", e => { if (e.key === "Enter") e.target.blur(); });
 
   // images: attach, paste, drop
+  /* Pictures the model can see go as pictures; every other file (PDF, text, code, anything) is saved where the agent can
+     read it and the message says where (harness/server.py save_uploads). One message carries up to 28 MB: the request
+     limit, less its base64. */
+  const SEEN = /^image\/(png|jpeg|gif|webp)$/;
+  function fsize(n) { return n < 1024 ? `${n} B` : n < 1048576 ? `${Math.round(n / 1024)} KB` : `${(n / 1048576).toFixed(1)} MB`; }
   function addFiles(files) {
     for (const f of files) {
-      if (!f.type.startsWith("image/")) continue;
-      if (f.size > 15e6) { toast("Images up to 15 MB"); continue; }
+      const used = atts.reduce((n, a) => n + a.size, 0);
+      if (used + f.size > 28e6) { toast(`${f.name || "That file"} doesn't fit: up to 28 MB a message`); continue; }
       const r = new FileReader();
-      r.onload = () => { atts.push({ type: f.type, data: String(r.result).split(",")[1], url: r.result }); drawAtts(); drawBusy(); };
+      r.onload = () => {
+        const url = String(r.result), image = SEEN.test(f.type);
+        atts.push({ kind: image ? "image" : "file", type: f.type, name: f.name || (image ? "pasted image" : "pasted file"),
+                    size: f.size, data: url.split(",")[1], url: image ? url : "" });
+        drawAtts(); drawBusy();
+      };
       r.readAsDataURL(f);
     }
   }
+  const outgoing = list => ({ images: list.filter(a => a.kind === "image").map(a => ({ media_type: a.type, data: a.data })),
+                              files: list.filter(a => a.kind === "file").map(a => ({ name: a.name, type: a.type, data: a.data })) });
   function drawAtts() {
     $("#ag-atts").hidden = !atts.length;
     queueMicrotask(() => drawBusy());
-    $("#ag-atts").innerHTML = atts.map((a, i) => `<div class="att"><img src="${a.url}" alt=""><button type="button" data-rm="${i}" aria-label="Remove">×</button></div>`).join("");
+    $("#ag-atts").innerHTML = atts.map((a, i) => a.kind === "image"
+      ? `<div class="att"><img src="${a.url}" alt=""><button type="button" data-rm="${i}" aria-label="Remove">×</button></div>`
+      : `<div class="att file" title="${esc(a.name)}">${I.file || ""}<span class="an">${esc(a.name)}</span><span class="as">${fsize(a.size)}</span><button type="button" data-rm="${i}" aria-label="Remove">×</button></div>`).join("");
   }
   $("#ag-atts").onclick = e => { const b = e.target.closest("[data-rm]"); if (b) { atts.splice(+b.dataset.rm, 1); drawAtts(); drawBusy(); } };
   $("#ag-attach").onclick = () => $("#ag-file").click();
   $("#ag-file").onchange = e => { addFiles(e.target.files); e.target.value = ""; };
-  input.addEventListener("paste", e => { const fs = [...(e.clipboardData?.files || [])]; if (fs.length) { e.preventDefault(); addFiles(fs); } });
+  input.addEventListener("paste", e => {      // files, or a picture copied on a phone (offered as an item, not a file)
+    const cd = e.clipboardData; if (!cd) return;
+    let fs = [...(cd.files || [])];
+    if (!fs.length) fs = [...(cd.items || [])].filter(it => it.kind === "file").map(it => it.getAsFile()).filter(Boolean);
+    if (fs.length) { e.preventDefault(); addFiles(fs); }
+  });
   $("#ag-chat").addEventListener("dragover", e => e.preventDefault());
   $("#ag-chat").addEventListener("drop", e => { e.preventDefault(); addFiles(e.dataTransfer.files); });
 
