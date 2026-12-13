@@ -512,7 +512,14 @@ const BAgent = (function () {
       case "note": return frag(`<div class="note-line${e.background ? " bg" : ""}">${esc(e.background ? (e.background === "proc" ? "background process finished" : "subagent finished") : e.text)}</div>`);
       case "error": return frag(`<div class="error"><b>Something went wrong.</b> ${esc(e.message)}${e.trace ? `<details><summary class="dim">Details</summary><pre>${esc(e.trace)}</pre></details>` : ""}</div>`);
       case "compact": { const d = frag(`<details class="compact"><summary>The conversation above was summarized to free context</summary><div class="md"></div></details>`); d.querySelector(".md").innerHTML = mdRender(e.summary); return d; }
-      case "proc": return frag(`<div class="proc"><span class="ps ${esc(e.state)}">${e.state === "running" ? "● running" : e.state === "lost" ? "○ lost" : `○ exited ${e.exit ?? ""}`}</span><code title="${esc(e.command)}">${esc(e.command)}</code><span class="pid">${esc(e.id)}</span></div>`);
+      case "proc": {                // a background command: a step like the others, saying how it stands
+        const st = e.state === "running" ? "run" : e.state === "lost" ? "stop" : e.exit === 0 ? "ok" : e.exit < 0 ? "stop" : "err";
+        const how = e.state === "running" ? "running" : e.state === "lost" ? "ended with the agent" : e.exit === 0 ? "finished" : e.exit < 0 ? "stopped" : `exit ${e.exit ?? "?"}`;
+        const c = frag(`<div class="tool procc"><div class="th"><span class="st"></span><span class="tic">${I[TOOL_ICON.Bash] || I.gear}</span>
+          <span class="tn">Background</span><span class="ts" title="${esc(e.command)}">${esc(e.command)}</span><span class="tm">${esc(how)} · ${esc(e.id)}</span></div></div>`);
+        setStatus(c, st);
+        return c;
+      }
       default: return null;
     }
   }
@@ -622,8 +629,9 @@ const BAgent = (function () {
   }
   function fillCard(c, e) {
     const d = e.display || {}, name = c.dataset.name, body = c.querySelector(".tbody");
-    setStatus(c, d.denied ? "wait" : e.is_error ? "err" : "ok");
+    setStatus(c, e.is_error ? "err" : "ok");
     const meta = [];
+    if (d.denied) meta.push("denied");
     if (d.seconds >= 1) meta.push(`${d.seconds < 10 ? d.seconds.toFixed(1) : Math.round(d.seconds)}s`);
     if (name === "Bash" && d.exit) meta.push(`exit ${d.exit}`);
     if (d.background && name === "Bash") meta.push("background");
@@ -663,13 +671,7 @@ const BAgent = (function () {
       const what = p.tool === "Bash" ? p.input.command : p.tool === "Edit" || p.tool === "Write" || p.tool === "MultiEdit" ? (p.input.file_path || "") : p.summary || JSON.stringify(p.input, null, 1);
       const preview = p.tool === "Edit" ? `--- ${p.input.file_path}\n` + (p.input.old_string || "").split("\n").map(l => "- " + l).join("\n") + "\n" + (p.input.new_string || "").split("\n").map(l => "+ " + l).join("\n")
         : p.tool === "Write" ? (p.input.content || "").slice(0, 3000) : p.tool === "ApplyPatch" ? p.input.patch : "";
-      if (!pending) {       // answered: one line in the stack of steps, as the call it let through sits beside it
-        const ok = e.status === "answered" && e.answer?.allow;
-        const verdict = e.status !== "answered" ? "Not answered" : ok ? (e.answer.always ? "Always allowed" : "Allowed") : "Denied";
-        const sub = ok && e.answer.always ? p.rule : !ok && e.answer?.message ? e.answer.message : what;
-        return frag(`<div class="tool perm ${ok ? "yes" : e.status === "answered" ? "no" : "unanswered"}" data-ask="${esc(e.id)}"><div class="th">
-          <span class="pmi">${I.q}</span><span class="tn">${esc(verdict)}</span><span class="ts">${esc(p.tool)} · ${esc(sub || "")}</span>${who}</div></div>`);
-      }
+      if (!pending) return null;    // answered: the call itself shows it, done as usual, or failed when denied
       const el = frag(`<div class="ask${pending ? "" : " done"}" data-ask="${esc(e.id)}"><h4>${I.q} ${esc(p.tool)} needs your OK${who}</h4>
         <div class="what">${esc(what)}</div>${preview && pending ? `<details><summary class="dim" style="font-size:13px;cursor:pointer">Preview</summary><div class="what">${esc(preview)}</div></details>` : ""}
         ${pending ? `<div class="acts"><button class="btn primary sm" data-a="allow">Allow</button>
@@ -888,8 +890,36 @@ const BAgent = (function () {
       F.list = collectFiles();
       if (F.view && e && F.list.some(f => f.path === F.view.path)) openFile(F.view.path, true);   // it changed: fresh
       drawFiles(before === 0 && F.list.length > 0);
+      const shown = e && freshPage(e);
+      if (shown) showFile(shown);
     });
   }
+  /* a page or picture the agent just wrote (not one replayed from the log) opens in Files by itself, on a screen wide
+     enough to keep the chat beside it; on a phone its name in the reply is a link to it instead */
+  function freshPage(e) {
+    if (e.is_error || !e.t || Math.abs(Date.now() / 1000 - e.t) > 30 || innerWidth < 1000) return null;
+    let call = null;
+    for (const x of S.events) if (x.kind === "assistant") for (const b of x.content || []) if (b.type === "tool_use" && b.id === e.tool_use_id) call = b;
+    const path = call && ["Write", "Edit", "MultiEdit"].includes(call.name) && call.input && call.input.file_path;
+    return path && /\.(html?|svg|png|jpe?g|gif|webp)$/i.test(path) ? path : null;
+  }
+  function showFile(path) {
+    if (!root.classList.contains("files-open")) { root.classList.add("files-open"); try { localStorage.setItem("agent.files", "open"); } catch (_) {} }
+    F.view = { path }; drawFiles();
+    openFile(path);
+  }
+  function linkFiles() {                  // a file's name in a reply (`charts.html`) opens it
+    const by = new Map();
+    for (const f of F.list) if (f.how !== "deleted") { by.set(f.path, f.path); by.set(f.path.split("/").pop(), f.path); }
+    $("#ag-log").querySelectorAll(".md code:not(pre code)").forEach(c => {
+      const path = by.get(c.textContent.trim());
+      if (path) { c.classList.add("flink"); c.dataset.file = path; c.title = "Open in Files"; }
+    });
+  }
+  $("#ag-log").addEventListener("click", e => {
+    const c = e.target.closest("code.flink"); if (!c) return;
+    showFile(c.dataset.file);
+  });
   function common(paths) {
     if (!paths.length) return "";
     const parts = paths.map(p => p.split("/").slice(0, -1));
@@ -898,6 +928,7 @@ const BAgent = (function () {
     return out.join("/");
   }
   function drawFiles(first) {
+    linkFiles();
     const n = F.list.length, panel = $("#ag-files");
     $("#ag-files-btn").hidden = !n;
     $("#ag-files-n").textContent = F.list.filter(f => f.how !== "deleted").length || "";
