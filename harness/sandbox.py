@@ -11,7 +11,14 @@ from harness.store import HOME
 from harness.tools.base import ToolError
 
 INSIDE = "/sandbox"
+SHARED = "/shared"     # one folder every sandbox chat sees, ~/.basalt/agent/shared: for what outlasts a chat (lists, notes)
+SHARED_HOST = HOME / "shared"
 OLD = "/work"          # its name before: older sessions' history and scripts use it, so it still works
+
+
+def _shared() -> Path:
+    SHARED_HOST.mkdir(parents=True, exist_ok=True)
+    return SHARED_HOST.resolve()
 
 
 def available() -> bool:
@@ -25,6 +32,13 @@ class Sandbox:
 
     def host_path(self, p: str, cwd: str) -> Path:
         p = os.path.expanduser(p) if not p.startswith("~") else p.replace("~", INSIDE, 1)
+        if p == SHARED or p.startswith(SHARED + "/"):
+            SHARED_HOST.mkdir(parents=True, exist_ok=True)
+            base = SHARED_HOST.resolve()
+            q = (base / p[len(SHARED):].lstrip("/")).resolve()
+            if q != base and base not in q.parents:
+                raise ToolError(f"{p} is outside {SHARED}")
+            return q
         top = next((t for t in (INSIDE, OLD) if p == t or p.startswith(t + "/")), None)
         if top:
             q = self.root / p[len(top):].lstrip("/")
@@ -39,20 +53,24 @@ class Sandbox:
 
     def inside_path(self, q: Path) -> str:
         q = Path(q)
+        sh = SHARED_HOST.resolve()
+        if q == sh or sh in q.parents:
+            return SHARED + ("/" + str(q.relative_to(sh)) if q != sh else "")
         try:
             return INSIDE + "/" + str(q.relative_to(self.root)) if q != self.root else INSIDE
         except ValueError:
             return str(q)
 
     def inside_text(self, text: str) -> str:
-        return text.replace(str(self.root), INSIDE)
+        return text.replace(str(self.root), INSIDE).replace(str(SHARED_HOST.resolve()), SHARED)
 
     def wrap(self, argv: list[str], cwd: str, binds: list[tuple[str, str]] = ()) -> list[str]:
-        inner = self.inside_path(Path(cwd)) if Path(cwd).is_relative_to(self.root) else INSIDE
+        inner = self.inside_path(Path(cwd)) if Path(cwd).is_relative_to(self.root) or Path(cwd).is_relative_to(_shared()) else INSIDE
         args = ["bwrap", "--die-with-parent", "--unshare-all", "--share-net", "--new-session",
                 "--ro-bind", "/usr", "/usr", "--ro-bind", "/etc", "/etc",
                 "--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp", "--tmpfs", "/run",
-                "--bind", str(self.root), INSIDE, "--symlink", INSIDE, OLD, "--chdir", inner,
+                "--bind", str(self.root), INSIDE, "--symlink", INSIDE, OLD,
+                "--bind", str(_shared()), SHARED, "--chdir", inner,
                 "--setenv", "HOME", INSIDE, "--setenv", "PATH", "/usr/local/bin:/usr/bin:/bin",
                 "--setenv", "TMPDIR", "/tmp"]
         for d in ("/bin", "/lib", "/lib64", "/sbin", "/lib32"):

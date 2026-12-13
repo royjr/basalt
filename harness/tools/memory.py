@@ -137,7 +137,7 @@ learned before, so use them, but they may be out of date: check a remembered fil
   When a note turns out wrong, fix it or delete it.
 - Never save passwords, keys or tokens: save where they are kept instead.
 - Never point a note at a file under /sandbox: each sandbox chat has its own, which no other chat sees and which is
-  deleted with the chat. Keep what must last (a short list, a fact) in the note's own text instead.
+  deleted with the chat. A file meant to last goes in /shared (every sandbox chat sees it); a note may point there.
 - For what happened in earlier chats (work done, decisions, commands), search them with SessionSearch: they are not loaded."""
 
 
@@ -179,7 +179,7 @@ in every chat; the default) or project (about this folder's code, loaded in chat
             return Result(f"Deleted {name}.")
         if re.search(r"(?<![\w/])/(sandbox|work)(/|\b)", f"{inp.get('text') or ''} {inp.get('description') or ''}"):
             raise ToolError("not saved: it points at /sandbox, and a sandbox's files belong to this chat alone and are "
-                            "deleted with it, so a later chat would find nothing there. Put what must last in the note's "
-                            "own text, or don't save it; tell the user the file stays in this chat only.")
+                            "deleted with it, so a later chat would find nothing there. Keep the file in /shared (which "
+                            "every sandbox chat sees and which stays), or put what must last in the note's own text.")
         name, old = save(project, name, inp.get("text") or "", inp.get("description") or "")
         return Result(f"{'Updated' if old else 'Saved'} {'project' if project else 'global'} note {name}.")
