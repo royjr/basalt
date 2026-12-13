@@ -309,7 +309,8 @@ const BAgent = (function () {
   const canNotify = () => "Notification" in window && window.isSecureContext;
   const worker = window.isSecureContext && "serviceWorker" in navigator
     ? navigator.serviceWorker.register("/agent/sw.js", { scope: "/agent" }).then(async reg => {
-        // the scope is the home-screen app's (/agent, as in the manifest); an older worker for /agent/ only goes, and
+        // the worker serves /agent and below (the manifest's scope is wider, "/", only so the Console's tabs open inside the
+        // home-screen app; offline, only the agent opens); an older worker for /agent/ only goes, and
         // with it its notifications: they are turned on again in Settings
         for (const r of await navigator.serviceWorker.getRegistrations()) if (r !== reg && r.scope.endsWith("/agent/")) r.unregister();
         return reg;
@@ -1876,7 +1877,7 @@ const BAgent = (function () {
       if (e.key === "ArrowDown") i = (i + 1) % items.length;
       else if (e.key === "ArrowUp") i = (i - 1 + items.length) % items.length;
       else { e.preventDefault(); (items[i] || items[0])?.click(); return; }
-      e.preventDefault(); items.forEach((b, j) => b.setAttribute("aria-selected", j === i));
+      e.preventDefault(); items.forEach((b, j) => b.setAttribute("aria-selected", j === i)); items[i]?.scrollIntoView({ block: "nearest" });
       return;
     }
     if (e.key === "Enter" && !e.shiftKey && !e.isComposing && !touch) { e.preventDefault(); send(); }
@@ -1910,6 +1911,12 @@ const BAgent = (function () {
     const hits = COMMANDS.filter(c => c[0].startsWith(v));
     m.hidden = !hits.length;
     m.innerHTML = `<div class="menu-list">${hits.map((c, i) => `<button type="button" data-cmd="${c[0]}" aria-selected="${i === 0}"><b>${c[0]}</b><span>${esc(c[1])}</span></button>`).join("")}</div>`;
+    // just above the message box (over the task list, if one shows), and no taller than the room up to the chat's title
+    // bar: on a phone with the keyboard up that is a few lines, and the list scrolls
+    const box = $("#ag-composer").getBoundingClientRect(), dock = m.parentElement.getBoundingClientRect();
+    const ch = document.querySelector(".ag .chat-head"), head = ch && ch.offsetHeight ? ch.getBoundingClientRect().bottom : 0;
+    m.style.bottom = `${Math.round(dock.bottom - box.top + 6)}px`;
+    m.firstElementChild.style.maxHeight = `${Math.max(110, Math.round(box.top - Math.max(head, 0) - 14))}px`;
   }
   $("#ag-slash").addEventListener("click", e => {
     const b = e.target.closest("[data-cmd]"); if (!b) return;

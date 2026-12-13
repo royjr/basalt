@@ -44,7 +44,15 @@ def _has_key(h) -> bool:
 def _allowed(h) -> bool:
     if _has_key(h):
         return h._authorized()             # answers 401 itself
-    if h.client_address[0] in LOCAL or _tailnet(h.client_address[0]):
+    ip = h.client_address[0]
+    if ip in LOCAL:
+        # a proxy on this machine (Tailscale Serve, nginx) makes every request look local: judged by who it passes on.
+        # Serve names the tailnet device; Funnel (the public internet) is marked as such, or names a public address
+        if h.headers.get("Tailscale-Funnel-Request"):
+            ip = ""
+        elif fwd := (h.headers.get("X-Forwarded-For") or "").split(",")[0].strip():
+            ip = fwd
+    if ip and (ip in LOCAL or _tailnet(ip)):
         return True
     h._json(403, {"error": {"message": "the agent is open to this machine and your tailnet only (or start Basalt "
                                        "with an API key to open it to devices that have the key)"}})

@@ -127,8 +127,10 @@ def _vapid(endpoint: str) -> str:
     return f"vapid t={jwt}, k={public_key()}"
 
 
-def _send_one(sub: dict, payload: bytes) -> bool:
-    """False when the device is gone for good (the subscription is dropped)."""
+def _send_one(sub: dict, payload: bytes, retry: bool = True) -> bool:
+    """False when the device is gone for good (the subscription is dropped). A network error or a busy push service
+    (429, 5xx) gets one more try a few seconds later; after that the notification is lost (it is word of a chat, which
+    stays on the server)."""
     req = urllib.request.Request(sub["endpoint"], data=_encrypt(sub, payload), method="POST", headers={
         "Authorization": _vapid(sub["endpoint"]), "Content-Encoding": "aes128gcm", "Content-Type": "application/octet-stream",
         "TTL": "86400", "Urgency": "high"})
@@ -143,8 +145,14 @@ def _send_one(sub: dict, payload: bytes) -> bool:
         except OSError:
             why = ""
         print(f"push: HTTP {e.code} from {urllib.parse.urlsplit(sub['endpoint']).netloc} {why}".rstrip(), flush=True)
+        if retry and (e.code == 429 or e.code >= 500):
+            time.sleep(5)
+            return _send_one(sub, payload, False)
     except (urllib.error.URLError, OSError) as e:
         print(f"push: {e}", flush=True)
+        if retry:
+            time.sleep(5)
+            return _send_one(sub, payload, False)
     return True
 
 

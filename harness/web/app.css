@@ -240,7 +240,8 @@
 .ag .att img { width: 64px; height: 64px; object-fit: cover; border-radius: 8px; border: 1px solid var(--line); display: block; }
 .ag .att button { position: absolute; top: -6px; right: -6px; width: 20px; height: 20px; border-radius: 50%; background: var(--raised); border: 1px solid var(--line); font-size: 12px; line-height: 1; color: var(--fg-2); }
 .ag .slash { position: absolute; bottom: calc(100% - 4px); left: 22px; right: 22px; z-index: 10; }
-.ag .slash .menu-list { max-width: var(--measure); margin: 0 auto; }
+.ag .slash .menu-list { max-width: var(--measure); margin: 0 auto; max-height: min(420px, calc(var(--ag-vh, 100dvh) * .45)); overflow-y: auto;
+  overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
 .ag .menu-list { background: var(--raised); border: 1px solid var(--line); border-radius: 10px; padding: 5px; box-shadow: 0 12px 30px rgba(0,0,0,.55); }
 .ag .menu-list button { display: flex; gap: 10px; width: 100%; text-align: left; padding: 8px 10px; border-radius: 6px; font-size: 14px; }
 .ag .menu-list button:hover, .ag .menu-list button[aria-selected="true"] { background: var(--hover); }

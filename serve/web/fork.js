@@ -46,7 +46,10 @@
       if (b.classList.contains("fork-busy") !== on) b.classList.toggle("fork-busy", on);
     });
   }
-  new MutationObserver(mark).observe(document.documentElement, { childList: true, subtree: true });
+  // the page changes hundreds of times a second while a reply streams: marked at most once a frame
+  let markQ = 0;
+  new MutationObserver(() => { if (!markQ) markQ = requestAnimationFrame(() => { markQ = 0; mark(); }); })
+    .observe(document.documentElement, { childList: true, subtree: true });
   mark();
 
   const shellParts = name => [document.getElementById("view-" + name), document.getElementById("foot-" + name)].filter(Boolean);

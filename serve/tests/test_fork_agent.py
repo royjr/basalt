@@ -289,6 +289,32 @@ class Rules(unittest.TestCase):
             P.add_rule("not a rule!", None, "deny")
 
 
+class Proxy(unittest.TestCase):
+    """Who may use the agent without an API key: this machine and the tailnet, also through a local proxy."""
+
+    def allowed(self, ip, headers):
+        from serve.fork import agent_proxy
+
+        class H:
+            client_address = (ip, 1234)
+            server = object()
+            refused = False
+
+            def _json(self, code, body):
+                H.refused = True
+        h = H()
+        h.headers = headers
+        return agent_proxy._allowed(h)
+
+    def test_a_local_proxy_is_judged_by_who_it_passes_on(self):
+        self.assertTrue(self.allowed("127.0.0.1", {}))
+        self.assertTrue(self.allowed("127.0.0.1", {"X-Forwarded-For": "100.101.102.103"}))      # Tailscale Serve
+        self.assertFalse(self.allowed("127.0.0.1", {"X-Forwarded-For": "203.0.113.9"}))         # a public address
+        self.assertFalse(self.allowed("127.0.0.1", {"Tailscale-Funnel-Request": "?1", "X-Forwarded-For": "100.64.0.1"}))
+        self.assertTrue(self.allowed("100.101.102.104", {"X-Forwarded-For": "203.0.113.9"}))      # only a local proxy is believed
+        self.assertFalse(self.allowed("192.168.1.20", {}))
+
+
 class Checks(unittest.TestCase):
     """The check after an edit: a broken file is reported, a sound one says nothing, nothing in it runs."""
 
