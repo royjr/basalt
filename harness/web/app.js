@@ -793,7 +793,7 @@ const BAgent = (function () {
   const foldOpen = new WeakSet();               // runs opened by a click, known by their first step
   let foldQ = 0;
   // what fold() itself changes (classes, the groups' buttons) is not news to fold again: dropped as it finishes
-  function regroup() { if (!foldQ) foldQ = requestAnimationFrame(() => { foldQ = 0; fold(); foldWatch?.takeRecords(); }); }
+  function regroup() { if (!foldQ) foldQ = requestAnimationFrame(() => { foldQ = 0; fold(); markAgents(); foldWatch?.takeRecords(); }); }
   // an agent it started is never folded away with the reads and searches: its card is the way into that agent's chat
   const isStep = el => el.matches(".think, .tool, .procc") && !el.classList.contains("stepsum") && !el.classList.contains("perm")
     && el.dataset.name !== "Agent";
@@ -1257,7 +1257,7 @@ const BAgent = (function () {
     const was = !body.hidden;
     body.innerHTML = cmd + html;
     decorate(body);
-    if (name === "Agent" && (d.session || c.dataset.session)) agentLink(c, d.session || c.dataset.session);
+    if (name === "Agent" && (d.session || c.dataset.session)) { agentLink(c, d.session || c.dataset.session); if (d.background) setTimeout(loadProcs, 300); }
     if (name === "Schedule" && d.routine && !c._rtCard) routineCard(c, d.routine);
     const open = was;                                    // every step collapsed, to-dos too: opened only by a click (kept open if it was)
     body.hidden = !open;
@@ -2403,6 +2403,13 @@ const BAgent = (function () {
     $("#ag-bg-here b").textContent = here.length;
     const pop = root.querySelector(".pop.bgp");
     if (pop && pop._key !== procKey()) fillProcs(pop);        // only on a change: a redraw under a finger loses the tap
+    markAgents();
+  }
+  // an agent working in the background: its card's name keeps shimmering till it's done (one in the foreground already
+  // does, as a step under way)
+  function markAgents() {
+    const live = new Set(procs.filter(p => p.kind === "agent").map(p => p.session));
+    document.querySelectorAll('#ag-log .tool[data-name="Agent"][data-session]').forEach(c => c.classList.toggle("ag-live", live.has(c.dataset.session)));
   }
   const procKey = () => procs.map(p => p.session + p.id).join();
   function fillProcs(m) {

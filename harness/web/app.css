@@ -666,10 +666,10 @@
 .ag .msg.user .mact .ib svg { width: 14px; height: 14px; }
 /* a step under way: a light sweeps across its name and what it's doing */
 @keyframes shimmer { from { background-position: 150% 0; } to { background-position: -50% 0; } }
-.ag .tool > .th:has(> .st.run) :is(.tn, .ts), .ag .think > summary:has(> .st.run) :is(.tn, .ts) {
+.ag .tool > .th:has(> .st.run) :is(.tn, .ts), .ag .think > summary:has(> .st.run) :is(.tn, .ts), .ag .tool.ag-live > .th :is(.tn, .ts) {
   color: transparent; background: linear-gradient(90deg, var(--fg-3) 0%, var(--fg-3) 40%, var(--fg) 50%, var(--fg-3) 60%, var(--fg-3) 100%);
   background-size: 250% 100%; -webkit-background-clip: text; background-clip: text; animation: shimmer 1.8s linear infinite; }
-@media (prefers-reduced-motion: reduce) { .ag .tool > .th:has(> .st.run) :is(.tn, .ts), .ag .think > summary:has(> .st.run) :is(.tn, .ts) { animation: none; color: var(--fg-2); background: none; } }
+@media (prefers-reduced-motion: reduce) { .ag .tool.ag-live > .th :is(.tn, .ts), .ag .tool > .th:has(> .st.run) :is(.tn, .ts), .ag .think > summary:has(> .st.run) :is(.tn, .ts) { animation: none; color: var(--fg-2); background: none; } }
 /* stronger sweep: dim text with a bright band moving through it, so the bold title visibly moves too */
 .ag .tool > .th:has(> .st.run) :is(.tn, .ts), .ag .think > summary:has(> .st.run) :is(.tn, .ts) {
   background-image: linear-gradient(100deg, var(--fg-3) 0%, var(--fg-3) 35%, #fff 47%, #fff 53%, var(--fg-3) 65%, var(--fg-3) 100%);
