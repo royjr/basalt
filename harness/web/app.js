@@ -2338,7 +2338,12 @@ const BAgent = (function () {
     document.querySelector(".pop")?.remove();
     const m = document.createElement("div");
     m.className = "pop ctxp"; m.setAttribute("role", "dialog"); m.setAttribute("aria-label", "Context");
-    m.innerHTML = `<div class="cx-h"><b>Context</b></div><p class="dim cx-msg">Counting…</p>`;
+    // at once: what the header already knows (the total), and lines that shimmer where the parts will go
+    const used = S.meta.context_used || 0, max = ctxMax(S.meta.model);
+    m.innerHTML = `<div class="cx-h"><b>Context</b><span class="dim">${esc(S.meta.model || "")}</span></div>
+      <div class="cx-top"><b>${max ? Math.round(100 * used / max) : 0}% used</b><span class="dim">${kfmt(used)} / ${max ? kfmt(max) : "?"}</span></div>
+      <div class="cx-bar"><i style="width:${max ? 100 * used / max : 0}%;background:#4c8ef7"></i></div>
+      <div class="cx-skel">${[72, 55, 64, 40, 58, 48].map(w => `<span style="width:${w}%"></span>`).join("")}</div><p class="dim cx-msg" hidden></p>`;
     m._anchor = anchor;
     root.append(m);
     placeCtx(m);
@@ -2359,7 +2364,7 @@ const BAgent = (function () {
     const id = S.id;
     let d;
     try { d = await api(`/agent/api/sessions/${encodeURIComponent(id)}/context`); }
-    catch (x) { if (m.querySelector(".cx-msg")) m.querySelector(".cx-msg").textContent = x.message; return; }
+    catch (x) { const e = m.querySelector(".cx-msg"); if (e) { e.hidden = false; e.textContent = x.message; m.querySelector(".cx-skel")?.remove(); } return; }
     finally { ctxBusy = false; if (ctxAgain) { ctxAgain = false; setTimeout(() => m.isConnected && fillContext(m), 0); } }
     if (!m.isConnected || id !== S.id) return;
     const opened = new Set([...m.querySelectorAll(".cx-d[open]")].map(x => x.dataset.k)), top = m.scrollTop;
@@ -2794,7 +2799,7 @@ const BAgent = (function () {
   function voiceWire() {
     const sel = $("#ag-voice"); if (!sel) return;
     const fill = () => {
-      const vs = speechSynthesis.getVoices().slice().sort((a, b) => a.lang.localeCompare(b.lang) || a.name.localeCompare(b.name));
+      const vs = speechSynthesis.getVoices().slice().sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }) || a.lang.localeCompare(b.lang));
       const want = localStorage.getItem("ag-voice") || "";
       sel.innerHTML = `<option value="">The browser's default</option>` + vs.map(v =>
         `<option value="${esc(v.voiceURI)}"${v.voiceURI === want ? " selected" : ""}>${esc(v.name)} · ${esc(v.lang)}${v.localService ? "" : " (online)"}</option>`).join("");

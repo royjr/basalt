@@ -710,8 +710,13 @@ class Agent:
         """What fills the context, measured by the server's own tokenizer: each part is what the prompt loses
         without it, so a template that drops old thinking shows it as nothing."""
         model = self._model()
+        key = (len(self.session.events), model, self.mode, self.session.meta.get("compact_at"), self.cwd, len(self.tools()))
+        if getattr(self, "_ctx_cache", (None,))[0] == key:
+            return self._ctx_cache[1]                 # nothing changed since the last count: the same answer, at once
         count = lambda system, messages, tools: self.m.model.count(model=model, system=system, messages=messages,
                                                                     tools=tools, extra=self._extra())
+        from concurrent.futures import ThreadPoolExecutor
+        pool = ThreadPoolExecutor(1)                  # one at a time: the server counts them one by one anyway
         system = prompts.system(self.cwd if not self.sandbox else "/sandbox", mode=self.mode, sandbox=bool(self.sandbox),
                                 model=model, kind=self.kind, context=self.m.context_length(model))
         i_sk, i_in = system.find("\n# Skills\n"), system.find("\n# Project instructions from ")
@@ -720,12 +725,16 @@ class Agent:
         with_skills = system[:i_in] if i_in >= 0 else system
         decl = [t.declaration() for t in self.tools()]
         one = [{"role": "user", "content": "."}]
-        c_base = count(base, one, [])
-        c_skills = count(with_skills, one, []) - c_base
-        c_sys = count(system, one, [])
-        c_tools_all = count(system, one, decl)
-        tools = sorted(({"name": d["name"], "tokens": max(0, count(system, one, [d]) - c_sys)} for d in decl),
-                       key=lambda x: -x["tokens"])
+        msgs = self.messages()
+        f_base, f_skills, f_sys, f_all = (pool.submit(count, base, one, []), pool.submit(count, with_skills, one, []),
+                                          pool.submit(count, system, one, []), pool.submit(count, system, one, decl))
+        f_tools = [(d["name"], pool.submit(count, system, one, [d])) for d in decl]
+        f_total = pool.submit(count, system, msgs, decl) if msgs else None
+        c_base = f_base.result()
+        c_skills = f_skills.result() - c_base
+        c_sys = f_sys.result()
+        c_tools_all = f_all.result()
+        tools = sorted(({"name": n, "tokens": max(0, f.result() - c_sys)} for n, f in f_tools), key=lambda x: -x["tokens"])
         skill_rows = []
         if i_sk >= 0:
             for line in with_skills[i_sk:].splitlines():
@@ -736,8 +745,7 @@ class Agent:
             for chunk in system[i_in:].split("\n# Project instructions from ")[1:]:
                 path = chunk.split("\n", 1)[0]
                 instr_rows.append({"name": path, "tokens": max(1, len(chunk) // 4)})
-        msgs = self.messages()
-        total = count(system, msgs, decl) if msgs else c_tools_all
+        total = f_total.result() if msgs else c_tools_all
         c_msgs = max(0, total - c_tools_all)
 
         def without(drop):          # the messages with one kind of content emptied
@@ -762,16 +770,20 @@ class Agent:
         }
         parts = {}
         if msgs:
-            for k, f in kinds.items():
-                parts[k] = max(0, total - count(system, without(f), decl))
+            futs = {k: pool.submit(count, system, without(f), decl) for k, f in kinds.items()}
+            for k, f in futs.items():
+                parts[k] = max(0, total - f.result())
+        pool.shutdown(wait=False)
         last = next((e for e in reversed(self.session.events) if e["kind"] == "compact"), None)
         limit = self.m.context_length(model)
         at = self.session.meta.get("compact_at")
-        return {"model": model, "max": limit, "total": total, "compact_at": at or "", "default_compact_at": COMPACT_AT,
+        report = {"model": model, "max": limit, "total": total, "compact_at": at or "", "default_compact_at": COMPACT_AT,
                 "system": c_base, "skills": c_skills, "instructions": max(0, c_sys - c_base - c_skills),
                 "tools": max(0, c_tools_all - c_sys), "messages": c_msgs, "message_parts": parts,
                 "tool_rows": tools, "skill_rows": skill_rows, "instruction_rows": instr_rows,
                 "compacted": last["t"] if last else None, "max_reply": int(self.session.meta.get("max_tokens") or REPLY_TOKENS)}
+        self._ctx_cache = (key, report)
+        return report
 
     def btw(self, question: str, bid: str):
         """/btw: a side question answered from the conversation so far, with no tools, while a turn may still run. Shown as
