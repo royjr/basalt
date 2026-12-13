@@ -2195,7 +2195,19 @@ const BAgent = (function () {
   // a reply read aloud, by the browser's own speech (its voice and speed from Settings › Voice, kept on this device)
   const tts = {
     on: null,
-    voice() { const v = speechSynthesis.getVoices(), want = localStorage.getItem("ag-voice"); return v.find(x => x.voiceURI === want) || null; },
+    voice() {
+      const v = speechSynthesis.getVoices(), want = localStorage.getItem("ag-voice"), name = localStorage.getItem("ag-voice-name");
+      return v.find(x => x.voiceURI === want) || (name && v.find(x => x.name === name)) || null;
+    },
+    // the browser lists its voices a moment after the page loads: until then the chosen one isn't there, and a reply
+    // read at once came out in the default voice; so speaking waits for the list (a second at most)
+    voices() {
+      if (!localStorage.getItem("ag-voice") || speechSynthesis.getVoices().length) return Promise.resolve();
+      return new Promise(ok => {
+        const done = () => { speechSynthesis.removeEventListener("voiceschanged", done); ok(); };
+        speechSynthesis.addEventListener("voiceschanged", done); setTimeout(done, 1000);
+      });
+    },
     rate() { return +localStorage.getItem("ag-rate") || 1; },
     plain(md) {                                // what a listener needs: words, not code or link addresses
       const d = document.createElement("div"); d.innerHTML = mdRender(md);
@@ -2204,9 +2216,15 @@ const BAgent = (function () {
       d.querySelectorAll("li, p, h1, h2, h3, h4, tr").forEach(x => x.append(/[.!?:;]\s*$/.test(x.textContent) ? " " : ". "));   // a pause at each line
       return d.textContent.replace(/\s+/g, " ").trim();
     },
-    stop() { speechSynthesis.cancel(); if (this.on) { this.on.classList.remove("speaking"); this.on.innerHTML = I_SPEAK; this.on.title = "Read aloud"; } this.on = null; },
+    stop() { this.waiting = null; speechSynthesis.cancel(); if (this.on) { this.on.classList.remove("speaking"); this.on.innerHTML = I_SPEAK; this.on.title = "Read aloud"; } this.on = null; },
     say(text, btn, done) {
       this.stop();
+      if (localStorage.getItem("ag-voice") && !speechSynthesis.getVoices().length) {
+        if (btn) { this.on = btn; btn.classList.add("speaking"); btn.innerHTML = I_STOP; btn.title = "Stop reading"; }
+        const want = this.waiting = {};
+        return this.voices().then(() => { if (this.waiting === want && (!btn || this.on === btn)) this.say(text, btn, done); });
+      }
+      this.waiting = null;
       // in pieces of a sentence or so: some browsers cut one long utterance off after a few seconds
       const bits = [];                         // a sentence ends at . ! ? followed by a space: never inside 3.8M or a version
       for (const sent of text.split(/(?<=[.!?:;])\s+/)) for (let i = 0; i < sent.length; i += 220) bits.push(sent.slice(i, i + 220));
@@ -2220,6 +2238,7 @@ const BAgent = (function () {
       });
     },
   };
+  if ("speechSynthesis" in window) speechSynthesis.getVoices();   // asks the browser to load its voices now, not at the first reply
   $("#ag-log").addEventListener("click", ev => {
     const b = ev.target.closest("[data-tts]"); if (!b) return;
     if (!("speechSynthesis" in window)) return toast("This browser can't read aloud");
@@ -3059,8 +3078,13 @@ const BAgent = (function () {
       sel.innerHTML = `<option value="">The browser's default</option>` + vs.map(v =>
         `<option value="${esc(v.voiceURI)}"${v.voiceURI === want ? " selected" : ""}>${esc(v.name)} · ${esc(v.lang)}${v.localService ? "" : " (online)"}</option>`).join("");
     };
-    fill(); speechSynthesis.onvoiceschanged = fill;          // some browsers list their voices only after a moment
-    sel.onchange = () => { localStorage.setItem("ag-voice", sel.value); tts.say("This is how replies will sound.", null); };
+    fill(); speechSynthesis.addEventListener("voiceschanged", fill);   // some browsers list their voices only after a moment
+    $("#ag-dlg").addEventListener("close", () => speechSynthesis.removeEventListener("voiceschanged", fill), { once: true });
+    sel.onchange = () => {
+      localStorage.setItem("ag-voice", sel.value);
+      localStorage.setItem("ag-voice-name", speechSynthesis.getVoices().find(v => v.voiceURI === sel.value)?.name || "");
+      tts.say("This is how replies will sound.", null);
+    };
     $("#ag-rate").oninput = e => { localStorage.setItem("ag-rate", e.target.value); $("#ag-rate-v").textContent = (+e.target.value).toFixed(1) + "×"; };
     $("#ag-voice-test").onclick = () => tts.say("Hi! This is how your replies will sound when read aloud.", null);
     $("#ag-speak").onchange = e => { localStorage.setItem("ag-speak", e.target.checked ? "1" : ""); voice.prime(); if (!e.target.checked) tts.stop(); };
