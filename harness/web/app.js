@@ -805,7 +805,7 @@ const BAgent = (function () {
   const openCards = new Set();
   // the name a step shows, where the tool's own name is for the model
   const TOOL_LABEL = { AskUserQuestion: "Asked", ExitPlanMode: "Plan", BashOutput: "Output", KillShell: "Stop",
-    TodoWrite: "To-dos", SessionSearch: "Past chats", SessionRead: "Past chat", RenameSession: "Rename", ApplyPatch: "Patch" };
+    TodoWrite: "To-dos", SessionSearch: "Past chats", SessionRead: "Past chat", RenameSession: "Rename", ApplyPatch: "Patch", MultiEdit: "Edit" };
   function toolCard(b) {
     if (b.name === "Task") b = { ...b, name: "Agent" };    // its name before it was renamed, in older sessions
     const c = document.createElement("div");
