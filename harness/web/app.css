@@ -755,3 +755,7 @@
 .ag .queued .qd-clock { width: 13px; height: 13px; flex: none; fill: none; stroke: var(--accent); stroke-width: 1.5; stroke-linecap: round; margin-right: 6px; }
 .ag .queued .qd-r .qd-m { margin: 0; padding: 0; border: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; }
 .ag .queued .qd-pad { width: 28px; flex: none; }
+/* the box keeps its whole border; the queue sits on its top edge, a little inset, with its own top and sides */
+.ag .queued:not([hidden]) ~ .composer .c-box { border-top-left-radius: 14px; border-top-right-radius: 14px; border-top-color: var(--line); }
+.ag .queued:not([hidden]) ~ .composer .c-box:focus-within { border-top-color: var(--basalt-500); }
+.ag .dock > .queued { width: calc(100% - 28px); max-width: calc(var(--measure) - 28px); margin: 0 auto; border-radius: 12px 12px 0 0; }
