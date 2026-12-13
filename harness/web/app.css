@@ -570,5 +570,3 @@
 .ag .fr .fdl svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.5; }
 .ag .fr .fdl:hover { color: var(--fg); background: var(--raised); }
 .ag .hb.dots svg { width: 16px; height: 4px; stroke: none; fill: currentColor; }
-.ag .ctx .n:empty { display: none; }
-.ag .ctx:has(.n:empty) { padding: 0; width: 34px; }

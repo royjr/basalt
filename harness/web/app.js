@@ -438,7 +438,7 @@ const BAgent = (function () {
     const used = S.meta.context_used || 0, max = ctxMax(S.meta.model);
     const pct = max ? Math.min(100, used * 100 / max) : 0;
     $("#ag-ctx").hidden = !used;
-    $("#ag-ctx .n").textContent = max ? (pct < 1 ? "" : `${Math.round(pct)}%`)          // the share; the size is in the tooltip
+    $("#ag-ctx .n").textContent = max ? `${pct > 0 && pct < 1 ? 1 : Math.round(pct)}%`          // the share; the size is in the tooltip
       : used >= 1000 ? `${Math.round(used / 1000)}k` : used;
     $("#ag-ctx").classList.toggle("hi", pct > 70);
     $("#ag-ctx").title = max ? `${num(used)} of ${num(max)} tokens of context (${pct.toFixed(0)}%); it is summarized near the limit` : `${num(used)} tokens of context`;
@@ -1045,8 +1045,10 @@ const BAgent = (function () {
   function drawFiles(first) {
     linkFiles();
     const n = F.list.length, panel = $("#ag-files");
-    $("#ag-files-btn").hidden = !n;
-    $("#ag-files-n").textContent = F.list.filter(f => f.how !== "deleted").length || "";
+    if (F.disk || !S.id) {                 // a chat's count is set once, when the disk says what is there: no flicker as chats switch
+      $("#ag-files-btn").hidden = !n;
+      $("#ag-files-n").textContent = F.list.filter(f => f.how !== "deleted").length || "";
+    }
     const show = n > 0 && (root.classList.contains("files-open") || (first && filesOpen() && innerWidth > 1100));
     if (first && show) root.classList.add("files-open");
     panel.hidden = !(n > 0 && root.classList.contains("files-open"));
