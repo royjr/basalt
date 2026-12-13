@@ -41,6 +41,50 @@ def _parse(text: str) -> tuple[str, str]:
     return body.split("\n", 1)[0][:120], body
 
 
+def every() -> dict:
+    """All notes, for the Settings page: the global ones, and each project's with the folder it belongs to."""
+    row = lambda f, n, desc, body: {"name": n, "description": desc, "text": body,
+                                    "updated": time.strftime("%Y-%m-%d", time.localtime(f.stat().st_mtime))}
+    out = {"global": [row(folder(None) / f"{n}.md", n, d, b) for n, d, b in notes(None)], "projects": []}
+    for d in sorted((ROOT / "projects").glob("*/")) if (ROOT / "projects").is_dir() else []:
+        try:
+            project = (d / ".folder").read_text().strip()
+        except OSError:
+            continue
+        ns = [row(d / f"{n}.md", n, de, b) for n, de, b in notes(project)]
+        if ns:
+            out["projects"].append({"folder": project, "notes": ns})
+    return out
+
+
+def save(project: str | None, name: str, text: str, description: str = "") -> tuple[str, bool]:
+    """Write a note (replacing one of that name); (its name, whether it replaced one)."""
+    name = _name(name)
+    text = (text or "").strip()
+    if not text:
+        raise ToolError("a note needs its text")
+    if re.search(r"(?i)\b(sk|ghp|xox[bp]|hf)[-_][A-Za-z0-9_-]{16,}|-----BEGIN [A-Z ]*PRIVATE KEY", text):
+        raise ToolError("that looks like a key or token: save where it is kept instead")
+    desc = " ".join((description or text.split("\n", 1)[0]).split())[:160]
+    d = folder(project)
+    d.mkdir(parents=True, exist_ok=True)
+    if project:
+        (d / ".folder").write_text(project + "\n")
+    f = d / f"{name}.md"
+    old = f.is_file()
+    tmp = f.with_name(f".{f.name}.tmp")
+    tmp.write_text(f"---\nname: {name}\ndescription: {desc}\nupdated: {time.strftime('%Y-%m-%d')}\n---\n\n{text}\n")
+    tmp.replace(f)
+    return name, old
+
+
+def delete(project: str | None, name: str) -> None:
+    f = folder(project) / f"{_name(name)}.md"
+    if not f.is_file():
+        raise ToolError(f"no note {_name(name)}")
+    f.unlink()
+
+
 def notes(project: str | None) -> list[tuple[str, str, str]]:
     """(name, description, body) of each note, oldest first."""
     d = folder(project)
@@ -123,25 +167,13 @@ in every chat; the default) or project (about this folder's code, loaded in chat
             where = "this project's" if project else "global"
             return Result("\n".join(f"- {n}: {desc}" for n, desc, _ in ns) if ns else f"No {where} notes yet.")
         name = _name(inp.get("name", ""))
-        f = d / f"{name}.md"
         if act == "read":
+            f = d / f"{name}.md"
             if not f.is_file():
                 raise ToolError(f"no note {name}; list them with action list")
             return Result(f.read_text())
         if act == "delete":
-            if not f.is_file():
-                raise ToolError(f"no note {name}")
-            f.unlink()
+            delete(project, name)
             return Result(f"Deleted {name}.")
-        text = (inp.get("text") or "").strip()
-        if not text:
-            raise ToolError("save needs the note's text")
-        if re.search(r"(?i)\b(sk|ghp|xox[bp]|hf)[-_][A-Za-z0-9_-]{16,}|-----BEGIN [A-Z ]*PRIVATE KEY", text):
-            raise ToolError("that looks like a key or token: save where it is kept instead")
-        desc = " ".join((inp.get("description") or text.split("\n", 1)[0]).split())[:160]
-        d.mkdir(parents=True, exist_ok=True)
-        old = f.is_file()
-        tmp = f.with_name(f".{f.name}.tmp")
-        tmp.write_text(f"---\nname: {name}\ndescription: {desc}\nupdated: {time.strftime('%Y-%m-%d')}\n---\n\n{text}\n")
-        tmp.replace(f)
+        name, old = save(project, name, inp.get("text") or "", inp.get("description") or "")
         return Result(f"{'Updated' if old else 'Saved'} {'project' if project else 'global'} note {name}.")

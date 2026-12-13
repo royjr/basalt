@@ -847,3 +847,27 @@
 /* the sidebar button wears the + button's frame: a bordered square */
 .ag .ib.menu { border: 1px solid var(--line); background: var(--surface); width: 36px; height: 36px; }
 .ag .ib.menu:hover { border-color: var(--basalt-500); color: var(--fg); }
+
+/* settings: memory and permission rules */
+.ag .dlg.wide { width: min(720px, calc(100vw - 24px)); }
+.ag .set-head { display: flex; align-items: center; justify-content: space-between; }
+.ag .set-tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line-soft); margin: -4px -22px 0; padding: 0 22px; }
+.ag .set-tab { background: none; border: 0; border-bottom: 2px solid transparent; color: var(--fg-2); padding: 8px 10px; font: inherit; font-size: 14px; cursor: pointer; margin-bottom: -1px; }
+.ag .set-tab:hover { color: var(--fg); }
+.ag .set-tab.on { color: var(--fg); border-bottom-color: var(--fg); }
+.ag .set-body { display: flex; flex-direction: column; gap: 14px; overflow: auto; min-height: 0; }
+.ag .set-intro { margin: 0; font-size: 13px; }
+.ag .mem-group { display: flex; flex-direction: column; gap: 6px; }
+.ag .mem-group h4 { margin: 4px 0 2px; font-size: 13px; font-weight: 600; }
+.ag .mem-group h4 .dim { font-weight: 400; margin-left: 6px; }
+.ag .mem-group p { margin: 0; font-size: 13px; }
+.ag .mem-note { display: grid; grid-template-columns: auto 1fr auto; gap: 10px; align-items: baseline; text-align: left; background: var(--surface, transparent);
+  border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; color: var(--fg); font: inherit; cursor: pointer; }
+.ag .mem-note:hover { border-color: var(--fg-3, var(--fg-2)); }
+.ag .mem-note b { font: 12.5px var(--font-mono); font-weight: 500; }
+.ag .mem-note span { font-size: 13px; color: var(--fg-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ag .mem-note i { font-style: normal; font-size: 12px; color: var(--fg-3, var(--fg-2)); }
+.ag .mem-form { display: flex; flex-direction: column; gap: 10px; border: 1px solid var(--line); border-radius: 10px; padding: 12px; }
+.ag .mem-form textarea { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; color: var(--fg); font: 13px/1.5 var(--font-mono); resize: vertical; }
+.ag .mem-form .acts { align-items: center; }
+@media (max-width: 640px) { .ag .mem-note { grid-template-columns: 1fr; gap: 2px; } .ag .mem-note span { white-space: normal; } }

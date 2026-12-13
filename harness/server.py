@@ -244,6 +244,9 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(200, folders(q.get("path") or str(Path.home())))
         if path == "/api/permissions":
             return self._json(200, permissions._load())
+        if path == "/api/memory":
+            from harness.tools import memory
+            return self._json(200, memory.every())
         if path == "/api/skills":
             from harness.tools.agentic import skills
             found = skills(q.get("cwd") or str(Path.home()))
@@ -272,6 +275,20 @@ class Handler(BaseHTTPRequestHandler):
             a = self._session(str(body.get("session") or ""))
             res = a.procs.kill(str(body.get("id") or ""))
             return self._json(200, {"ok": True, "text": res.content, "procs": running_procs(app.manager)})
+        if method == "POST" and path in ("/api/memory/save", "/api/memory/delete"):   # {project: folder or null, name, ...}
+            from harness.tools import memory
+            from harness.tools.base import ToolError
+            try:
+                if path.endswith("save"):
+                    if body.get("was") and body["was"] != body.get("name"):   # renamed: the old file goes
+                        memory.delete(body.get("project") or None, body["was"])
+                    memory.save(body.get("project") or None, str(body.get("name") or ""), str(body.get("text") or ""),
+                                str(body.get("description") or ""))
+                else:
+                    memory.delete(body.get("project") or None, str(body.get("name") or ""))
+            except ToolError as e:
+                raise ValueError(str(e)) from None
+            return self._json(200, memory.every())
         if method == "POST" and path == "/api/permissions/remove":
             permissions.remove_rule(body["rule"], body.get("project"))
             return self._json(200, permissions._load())

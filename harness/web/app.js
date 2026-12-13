@@ -15,7 +15,7 @@ const BAgent = (function () {
       <button class="new-btn" id="ag-new" title="New session" aria-label="New session"><svg viewBox="0 0 20 20"><path d="M10 4v12M4 10h12"/></svg></button>
     </div>
     <nav class="sessions" id="ag-sessions" aria-label="Sessions"></nav>
-    <div class="side-foot"><button class="btn ghost wide bg-btn" id="ag-bg" hidden aria-haspopup="dialog" title="Tasks still running in the background, in every session"><span class="bg-dot"></span>Background <b id="ag-bg-n"></b></button><button class="btn ghost wide" id="ag-pair"><svg viewBox="0 0 20 20"><rect x="6" y="2.5" width="8" height="15" rx="1.8"/><path d="M9 14.5h2"/></svg>Open on your phone</button><span class="conn" id="ag-conn" hidden></span></div>
+    <div class="side-foot"><button class="btn ghost wide bg-btn" id="ag-bg" hidden aria-haspopup="dialog" title="Tasks still running in the background, in every session"><span class="bg-dot"></span>Background <b id="ag-bg-n"></b></button><button class="btn ghost wide" id="ag-pair"><svg viewBox="0 0 20 20"><rect x="6" y="2.5" width="8" height="15" rx="1.8"/><path d="M9 14.5h2"/></svg>Open on your phone</button><button class="btn ghost wide" id="ag-settings"><svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="2.6"/><path d="M10 2.5v2M10 15.5v2M2.5 10h2M15.5 10h2M4.7 4.7l1.4 1.4M13.9 13.9l1.4 1.4M4.7 15.3l1.4-1.4M13.9 6.1l1.4-1.4"/></svg>Settings</button><span class="conn" id="ag-conn" hidden></span></div>
   </aside>
   <div class="scrim" id="ag-scrim" hidden></div>
 
@@ -2176,18 +2176,69 @@ const BAgent = (function () {
     ["Archive", () => api(`/agent/api/sessions/${S.id}/settings`, { archived: true }).then(() => open(null, true)), "", "M2 3h12v3H2zM3 6v7h10V6M6.5 8.8h3"],
     ["Delete", () => { if (confirm("Delete this session and its log? This cannot be undone.")) api(`/agent/api/sessions/${S.id}/delete`, {}).then(() => { sessions = sessions.filter(s => s.id !== S.id); open(null, true); }).catch(x => toast(x.message)); }, "danger", "M2.5 4h11M6 4V2.5h4V4M4 4l.7 9.5h6.6L12 4M6.8 6.5v4.5M9.2 6.5v4.5"],
   ]);
-  async function permissionsDialog() {
-    let p;
-    try { p = await api("/agent/api/permissions"); } catch (x) { return toast(x.message); }
-    const rows = [...(p.global || []).map(r => [r, null]), ...Object.entries(p.projects || {}).flatMap(([cwd, rs]) => rs.map(r => [r, cwd]))];
-    dialog(`<h3>Permission rules</h3><p class="dim" style="margin:0;font-size:13px">Tools these rules name run without asking. "Always allow" on a prompt adds one.</p>
-      <div class="rules">${rows.map(([r, cwd]) => `<div><span title="${esc(cwd || "every project")}">${esc(r)} <span class="dim">${esc(cwd ? base(cwd) : "all")}</span></span><button class="btn sm" data-rm="${esc(r)}" data-cwd="${esc(cwd || "")}">Remove</button></div>`).join("") || `<p class="dim">No rules yet.</p>`}</div>
-      <div class="acts"><button class="btn" data-close>Close</button></div>`);
-    $("#ag-dlg-body").onclick = async e => {
-      const b = e.target.closest("[data-rm]"); if (!b) return;
-      await api("/agent/api/permissions/remove", { rule: b.dataset.rm, project: b.dataset.cwd || null }); permissionsDialog();
-    };
+  // ---------- settings: memory and permission rules ----------
+  let setTab = "memory", memEdit = null;           // memEdit: "project :: name" of the open note, or "new"
+  async function settingsDialog(tab) {
+    if (tab) setTab = tab;
+    let data;
+    try { data = setTab === "memory" ? await api("/agent/api/memory") : await api("/agent/api/permissions"); } catch (x) { return toast(x.message); }
+    const tabs = [["memory", "Memory"], ["rules", "Permission rules"]].map(([k, t]) =>
+      `<button class="set-tab${k === setTab ? " on" : ""}" data-tab="${k}" role="tab" aria-selected="${k === setTab}">${t}</button>`).join("");
+    dialog(`<div class="set-head"><h3>Settings</h3><button class="ib" data-close aria-label="Close"><svg viewBox="0 0 16 16"><path d="m4 4 8 8M12 4l-8 8"/></svg></button></div>
+      <div class="set-tabs" role="tablist">${tabs}</div><div class="set-body">${setTab === "memory" ? memoryHtml(data) : rulesHtml(data)}</div>`);
+    $("#ag-dlg").classList.add("wide");
+    $("#ag-dlg").addEventListener("close", () => { $("#ag-dlg").classList.remove("wide"); memEdit = null; }, { once: true });
+    $("#ag-dlg-body").onclick = settingsClick;
   }
+  function memNote(n, project) {
+    const key = `${project || ""} :: ${n.name}`;
+    if (memEdit !== key) return `<button class="mem-note" data-edit="${esc(key)}"><b>${esc(n.name)}</b><span>${esc(n.description || n.text.split("\n")[0])}</span><i>${esc(n.updated || "")}</i></button>`;
+    return memForm(n, project);
+  }
+  function memForm(n, project) {
+    return `<form class="mem-form" data-project="${esc(project || "")}" data-was="${esc(n.name || "")}">
+      <label>Name<input type="text" name="name" value="${esc(n.name || "")}" placeholder="prefers-short-answers" required></label>
+      <label>Description<input type="text" name="description" value="${esc(n.description || "")}" placeholder="One line: what it is about"></label>
+      <label>Note<textarea name="text" rows="5" required>${esc(n.text || "")}</textarea></label>
+      <div class="acts">${n.name ? `<button type="button" class="btn sm danger" data-del>Delete</button><span style="flex:1"></span>` : ""}<button type="button" class="btn sm" data-cancel>Cancel</button><button class="btn sm primary">Save</button></div></form>`;
+  }
+  function memoryHtml(d) {
+    const group = (title, sub, ns, project) => `<section class="mem-group"><h4>${esc(title)} <span class="dim">${esc(sub)}</span></h4>
+      ${ns.map(n => memNote(n, project)).join("") || `<p class="dim">Nothing saved yet.</p>`}</section>`;
+    return `<p class="dim set-intro">Notes the agent keeps across chats. It saves them itself when you correct it or say how you like things; you can change or delete any of them here.</p>
+      ${memEdit === "new" ? memForm({}, null) : `<div><button class="btn sm" data-new>Add a note</button></div>`}
+      ${group("About you", "loaded in every chat", d.global, null)}
+      ${d.projects.map(p => group(base(p.folder), `${p.folder} · loaded in chats there`, p.notes, p.folder)).join("")}`;
+  }
+  function rulesHtml(p) {
+    const rows = [...(p.global || []).map(r => [r, null]), ...Object.entries(p.projects || {}).flatMap(([cwd, rs]) => rs.map(r => [r, cwd]))];
+    return `<p class="dim set-intro">Tools these rules name run without asking. "Always allow" on a prompt adds one.</p>
+      <div class="rules">${rows.map(([r, cwd]) => `<div><span title="${esc(cwd || "every project")}">${esc(r)} <span class="dim">${esc(cwd ? base(cwd) : "all")}</span></span><button class="btn sm" data-rm="${esc(r)}" data-cwd="${esc(cwd || "")}">Remove</button></div>`).join("") || `<p class="dim">No rules yet.</p>`}</div>`;
+  }
+  async function settingsClick(e) {
+    const b = e.target.closest("button"); if (!b) return;
+    const f = b.closest(".mem-form");
+    if (b.dataset.tab) { memEdit = null; return settingsDialog(b.dataset.tab); }
+    if (b.dataset.edit) { memEdit = b.dataset.edit; return settingsDialog(); }
+    if (b.dataset.new !== undefined) { memEdit = "new"; await settingsDialog(); return $(".mem-form input")?.focus(); }
+    if (b.dataset.cancel !== undefined) { memEdit = null; return settingsDialog(); }
+    if (b.dataset.rm) { await api("/agent/api/permissions/remove", { rule: b.dataset.rm, project: b.dataset.cwd || null }).catch(x => toast(x.message)); return settingsDialog(); }
+    if (b.dataset.del !== undefined && f) {
+      if (!confirm(`Delete the note ${f.dataset.was}? The agent forgets it.`)) return;
+      try { await api("/agent/api/memory/delete", { project: f.dataset.project || null, name: f.dataset.was }); memEdit = null; settingsDialog(); } catch (x) { toast(x.message); }
+    }
+  }
+  $("#ag-dlg").addEventListener("submit", async e => {
+    const f = e.target.closest(".mem-form"); if (!f) return;
+    e.preventDefault();
+    try {
+      await api("/agent/api/memory/save", { project: f.dataset.project || null, was: f.dataset.was || null,
+        name: f.elements.name.value, description: f.elements.description.value, text: f.elements.text.value });
+      memEdit = null; settingsDialog();
+    } catch (x) { toast(x.message); }
+  });
+  $("#ag-settings").onclick = () => settingsDialog();
+  async function permissionsDialog() { return settingsDialog("rules"); }
   function helpDialog() {
     dialog(`<h3>Basalt+ Agent</h3><div class="md" style="font-size:14px">${mdRender(`The agent reads, searches and edits files, runs commands (also in the background), searches and fetches the web, plans, keeps a todo list and hands work to subagents. It works in the session's folder, or in a sandbox.
 
