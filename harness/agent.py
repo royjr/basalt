@@ -7,6 +7,7 @@ messages are rebuilt from the log, and a turn the restart cut off ends with a no
 from __future__ import annotations
 
 import json
+import re
 import secrets
 import threading
 import time
@@ -402,6 +403,8 @@ class Agent:
                     self.inbox.clear()
                     self.wake.clear()
                 if not queued:
+                    if not last and self.goal_check(reply):   # a /goal not met yet: it carries on by itself
+                        continue
                     return
                 self._drain(queued)
                 continue
@@ -420,6 +423,36 @@ class Agent:
                 self.wake.clear()
             self._drain(queued)
         self.session.add("note", text=f"stopped after {MAX_STEPS} steps", to_model=False)
+
+    GOAL_MET, GOAL_ASK = re.compile(r"\bGOAL MET\b"), re.compile(r"\bNEED USER\b")
+
+    def goal_check(self, reply) -> bool:
+        """At the end of a turn with a /goal on: done if the reply says GOAL MET, paused if NEED USER, stopped after the
+        goal's rounds; else the model is asked to check the goal and carry on. True when the turn goes on."""
+        g = self.session.meta.get("goal")
+        if self.kind != "main" or not g or g.get("status") != "active":
+            return False
+        said = "\n".join(b.get("text", "") for b in reply.content if b.get("type") == "text")
+        if g.get("round") and self.GOAL_MET.search(said):
+            self.session.set(goal={**g, "status": "met", "done": time.time()})
+            return False
+        if g.get("round") and self.GOAL_ASK.search(said):
+            self.session.set(goal={**g, "status": "waiting"})
+            return False
+        n = int(g.get("round") or 0) + 1
+        if n > int(g.get("max") or 10):
+            self.session.set(goal={**g, "status": "capped"})
+            self.session.add("note", text=f"the goal ran {n - 1} rounds without being met; it stopped to let you look",
+                             to_model=False)
+            return False
+        self.session.set(goal={**g, "round": n})
+        self.session.add("note", to_model=True, text=(
+            f"goal check {n} of {g.get('max') or 10}. The goal: {g['text']}\n"
+            "Is it fully met? Check it for real (run the tests, the build or the program, read the result) rather than "
+            "assume. If it is met and checked, end your reply with a last line GOAL MET and what shows it. If you cannot "
+            "go on without the user (a decision, access, something only they know), end with NEED USER and your "
+            "question. Otherwise keep working on what is left now."))
+        return True
 
     def _extra(self) -> dict:
         effort = self.session.meta.get("effort")

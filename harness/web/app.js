@@ -46,6 +46,7 @@ const BAgent = (function () {
         <div class="todos" id="ag-todos" hidden></div>
         <div class="queued" id="ag-queued" hidden></div>
         <div class="sub-note" id="ag-subnote" hidden></div>
+        <div class="goal-bar" id="ag-goal" hidden></div>
         <form class="composer" id="ag-composer">
           <div class="c-box">
           <div class="quotes" id="ag-quotes" hidden></div>
@@ -624,6 +625,21 @@ const BAgent = (function () {
         if (typeof ev.seq === "number") addEvent(ev);
     }
   }
+  // the /goal banner: the goal, its round, and a stop; after it ends, how it ended, until the next message
+  function drawGoal() {
+    const g = S.meta.goal, bar = $("#ag-goal");
+    const show = g && (g.status === "active" || g.status === "waiting" || ((g.status === "met" || g.status === "capped") && Date.now() / 1000 - (g.done || g.t || 0) < 3600 && !S.meta.parent));
+    bar.hidden = !show;
+    if (!show) return;
+    const word = { active: g.round ? `round ${g.round} of ${g.max}` : "starting", waiting: "waiting for you", met: "met", capped: `stopped after ${g.max} rounds`, stopped: "stopped" }[g.status] || g.status;
+    bar.className = `goal-bar ${g.status}`;
+    bar.innerHTML = `<svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="6"/><circle cx="8" cy="8" r="3"/><circle cx="8" cy="8" r=".6" fill="currentColor"/></svg>`
+      + `<span class="gt" title="${esc(g.text)}"><b>Goal</b> ${esc(g.text)}</span><span class="gs">${esc(word)}</span>`
+      + (g.status === "active" || g.status === "waiting" ? `<button type="button" class="btn sm" id="ag-goal-stop">Stop goal</button>` : `<button type="button" class="ib" id="ag-goal-x" aria-label="Hide"><svg viewBox="0 0 16 16"><path d="m4.5 4.5 7 7M11.5 4.5l-7 7"/></svg></button>`);
+    const stop = $("#ag-goal-stop"), x = $("#ag-goal-x");
+    if (stop) stop.onclick = () => api(`/agent/api/sessions/${S.id}/goal`, { stop: true }).catch(e => toast(e.message));
+    if (x) x.onclick = () => { bar.hidden = true; };
+  }
   function setMeta(m) {
     if (S.meta && (m.context_used !== S.meta.context_used || m.compact_at !== S.meta.compact_at)) contextChanged();
     S.meta = m || {};
@@ -635,6 +651,7 @@ const BAgent = (function () {
     $("#ag-where").textContent = S.meta.sandbox || S.meta.parent ? "" : (S.meta.cwd || "").replace(info.home, "~");
     drawCrumb();
     drawPlace();
+    drawGoal();
     $("#ag-state").textContent = S.meta.waiting ? "waiting for you" : busy ? ({ thinking: S.phase || "working", tools: "running tools", compacting: "compacting" }[S.meta.state] || S.meta.state) : "";
     $("#ag-state").className = "state" + (S.meta.waiting ? " wait" : "");
     const mode = S.meta.mode || "default";
@@ -1093,6 +1110,7 @@ const BAgent = (function () {
     body.innerHTML = cmd + html;
     decorate(body);
     if (name === "Agent" && (d.session || c.dataset.session)) agentLink(c, d.session || c.dataset.session);
+    if (name === "Schedule" && d.routine && !c._rtCard) routineCard(c, d.routine);
     const open = name === "TodoWrite" || was;            // collapsed, edits too: opened only by a click (kept open if it was)
     body.hidden = !open;
     c.querySelector(".th").setAttribute("aria-expanded", String(open));
@@ -1690,6 +1708,7 @@ const BAgent = (function () {
   async function stopTurn() { if (S.id) { try { await api(`/agent/api/sessions/${S.id}/stop`, {}); toast("Stopping…"); } catch (x) { toast(x.message); } } }
 
   const COMMANDS = [
+    ["/goal", "Keep working until a goal is met (checked after every turn)", "GOAL"],
     ["/compact", "Summarize the conversation to free context", "[focus]"],
     ["/clear", "A new session in the same folder"],
     ["/new", "A new session (pick a folder)"],
@@ -1724,6 +1743,9 @@ const BAgent = (function () {
       case "/new": newDialog(); return true;
       case "/plan": await setMode("plan"); return true;
       case "/mode": if (MODES[arg]) await setMode(arg); else toast("Modes: " + MODE_ORDER.join(", ")); return true;
+      case "/goal":
+        if (!arg || arg === "stop") { await api(`/agent/api/sessions/${S.id}/goal`, { stop: true }); return true; }
+        stick = true; await api(`/agent/api/sessions/${S.id}/goal`, { text: arg }); return true;
       case "/rename": if (arg) await api(`/agent/api/sessions/${S.id}/settings`, { title: arg }); return true;
       case "/stop": await stopTurn(); return true;
       case "/permissions": permissionsDialog(); return true;
@@ -1785,14 +1807,16 @@ const BAgent = (function () {
     const back = () => { if (!quotes.length) { quotes = held; drawQuotes(); } };   // a failed send puts the quotes back
     askNotify();                                 // the first send asks once whether it may notify
     if (!S.id) {                                 // the start page: the session starts with this message
-      if (text.startsWith("/")) { toast("Commands work in a session: send a message first"); return; }
+      const goal = text.match(/^\/goal\s+([\s\S]+)/);
+      if (text.startsWith("/") && !goal) { toast("Commands work in a session: send a message first"); return; }
       const images = atts.map(a => ({ media_type: a.type, data: a.data }));
       const w = where && (where.sandbox || where.cwd) ? where : { sandbox: true };
       input.value = ""; atts = []; drawAtts(); grow();
       try {
         await newSession({ ...w, mode: $("#ag-mode").value, effort: $("#ag-effort").value });
         stick = true;
-        await api(`/agent/api/sessions/${S.id}/message`, { text, images });
+        if (goal) await api(`/agent/api/sessions/${S.id}/goal`, { text: goal[1].trim() });   // a chat that starts with its goal
+        else await api(`/agent/api/sessions/${S.id}/message`, { text, images });
       } catch (x) { toast(x.message); if (!S.id) { input.value = typed; back(); grow(); } }
       return;
     }
@@ -2248,18 +2272,19 @@ const BAgent = (function () {
   async function settingsDialog(tab) {
     if (tab) setTab = tab;
     let data;
-    try { data = setTab === "memory" ? await api("/agent/api/memory") : setTab === "rules" ? await api("/agent/api/permissions") : null; } catch (x) { return toast(x.message); }
-    const tabs = [["memory", "Memory"], ["rules", "Permission rules"], ["phone", "Phone"]].map(([k, t]) =>
+    try { data = setTab === "memory" ? await api("/agent/api/memory") : setTab === "rules" ? await api("/agent/api/permissions")
+      : setTab === "routines" ? await api("/agent/api/routines") : null; } catch (x) { return toast(x.message); }
+    const tabs = [["memory", "Memory"], ["routines", "Routines"], ["rules", "Permission rules"], ["phone", "Phone"]].map(([k, t]) =>
       `<button class="set-tab${k === setTab ? " on" : ""}" data-tab="${k}" role="tab" aria-selected="${k === setTab}">${t}</button>`).join("");
     dialog(`<div class="set-head"><h3>Settings</h3><button class="ib" data-close aria-label="Close"><svg viewBox="0 0 16 16"><path d="m4 4 8 8M12 4l-8 8"/></svg></button></div>
-      <div class="set-tabs" role="tablist">${tabs}</div><div class="set-body">${setTab === "memory" ? memoryHtml(data) : setTab === "rules" ? rulesHtml(data) : phoneHtml()}</div>`);
+      <div class="set-tabs" role="tablist">${tabs}</div><div class="set-body">${setTab === "memory" ? memoryHtml(data) : setTab === "rules" ? rulesHtml(data) : setTab === "routines" ? routinesHtml(data.routines) : phoneHtml()}</div>`);
     if (setTab === "phone" && $("#ag-qr")) {
       const link = (info.addresses || [])[0];
       $("#ag-qr").innerHTML = typeof QR !== "undefined" ? QR.svg(link) : "";
       $("#ag-pair-copy").onclick = () => copy(link).then(() => copied($("#ag-pair-copy"), "Copied"));
     }
     $("#ag-dlg").classList.add("wide");
-    $("#ag-dlg").addEventListener("close", () => { $("#ag-dlg").classList.remove("wide"); memEdit = null; }, { once: true });
+    $("#ag-dlg").addEventListener("close", () => { $("#ag-dlg").classList.remove("wide"); memEdit = null; rtEdit = null; }, { once: true });
     $("#ag-dlg-body").onclick = settingsClick;
   }
   function memNote(n, project) {
@@ -2287,8 +2312,77 @@ const BAgent = (function () {
     return `<p class="dim set-intro">Tools these rules name run without asking. "Always allow" on a prompt adds one.</p>
       <div class="rules">${rows.map(([r, cwd]) => `<div><span title="${esc(cwd || "every project")}">${esc(r)} <span class="dim">${esc(cwd ? base(cwd) : "all")}</span></span><button class="btn sm" data-rm="${esc(r)}" data-cwd="${esc(cwd || "")}">Remove</button></div>`).join("") || `<p class="dim">No rules yet.</p>`}</div>`;
   }
+  // ---- routines: a prompt that starts a new chat on a schedule (harness/routines.py) ----
+  let rtEdit = null;                               // the id of the routine being edited, or "new"
+  const rtWhen = ts => { if (!ts) return ""; const d = new Date(ts * 1000), today = new Date().toDateString() === d.toDateString();
+    return (today ? "" : d.toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" }) + " ") + d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }); };
+  function routinesHtml(rs) {
+    const row = r => rtEdit === r.id ? routineForm(r) : `<div class="rt-row${r.enabled ? "" : " off"}">
+      <label class="rt-sw" title="${r.enabled ? "On" : "Off"}"><input type="checkbox" data-rt-on="${esc(r.id)}"${r.enabled ? " checked" : ""}><span></span></label>
+      <div class="rt-main"><b>${esc(r.name)}</b><span>${esc(r.when)} · ${r.sandbox ? "sandbox" : esc(base(r.cwd))} · ${esc(MODES[r.mode] || r.mode)}</span>
+      <span class="dim">${r.proposed ? "Proposed by the agent: turn it on to run it" : r.enabled && r.next ? `Next ${esc(rtWhen(r.next))}` : r.enabled ? "" : "Off"}${r.last_run ? ` · last ran ${esc(rtWhen(r.last_run))}` : ""}${r.last_session ? ` · <a href="/agent/${esc(r.last_session)}" data-rt-open="${esc(r.last_session)}">open its chat</a>` : ""}</span></div>
+      <div class="rt-acts"><button class="btn sm" data-rt-run="${esc(r.id)}">Run now</button><button class="ib" data-rt-edit="${esc(r.id)}" aria-label="Edit" title="Edit"><svg viewBox="0 0 16 16"><path d="M3 12.5h3l7-7-3-3-7 7zM9 4.5l3 3"/></svg></button></div></div>`;
+    return `<p class="dim set-intro">A routine starts a new chat with its prompt on a schedule, on this machine's clock, while Basalt+ runs. Ask the agent to "check X every morning", or add one here.</p>
+      ${rtEdit === "new" ? routineForm({ repeat: "daily", time: "09:00", sandbox: true, mode: "auto", enabled: true }) : `<div><button class="btn sm" data-rt-new>Add a routine</button></div>`}
+      <div class="rt-list">${rs.map(row).join("") || `<p class="dim">No routines yet.</p>`}</div>`;
+  }
+  function routineForm(r) {
+    const opt = (v, t, cur) => `<option value="${v}"${v === cur ? " selected" : ""}>${t}</option>`;
+    return `<form class="mem-form rt-form" data-rt-id="${esc(r.id || "")}">
+      <label>Name<input type="text" name="name" value="${esc(r.name || "")}" placeholder="Morning news check"></label>
+      <label>Prompt<textarea name="prompt" rows="4" required placeholder="The whole task: a run sees nothing else">${esc(r.prompt || "")}</textarea></label>
+      <div class="rt-grid">
+        <label>Repeat<select name="repeat">${[["every", "Every N minutes"], ["daily", "Daily"], ["weekdays", "Weekdays"], ["weekly", "Weekly"], ["once", "Once"]].map(([v, t]) => opt(v, t, r.repeat)).join("")}</select></label>
+        <label data-for="every">Minutes<input type="number" name="minutes" min="10" value="${esc(r.minutes || 60)}"></label>
+        <label data-for="daily weekdays weekly once">Time<input type="time" name="time" value="${esc(r.time || "09:00")}"></label>
+        <label data-for="weekly">Day<select name="day">${["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"].map(d => opt(d, d[0].toUpperCase() + d.slice(1), r.day || "monday")).join("")}</select></label>
+        <label data-for="once">Date<input type="date" name="date" value="${esc(r.date || new Date().toISOString().slice(0, 10))}"></label>
+        <label>Where<select name="where">${opt("sandbox", "A sandbox", r.sandbox ? "sandbox" : "folder")}${opt("folder", "A folder", r.sandbox ? "sandbox" : "folder")}</select></label>
+        <label data-for-where="folder">Folder<input type="text" name="cwd" value="${esc(r.cwd || "")}" placeholder="${esc(info.home || "/home")}/project"></label>
+        <label>Permissions<select name="mode">${["default", "acceptEdits", "auto", "plan"].map(m => opt(m, MODES[m] || m, r.mode)).join("")}</select></label>
+      </div>
+      <div class="acts">${r.id ? `<button type="button" class="btn sm danger" data-rt-del>Delete</button><span style="flex:1"></span>` : ""}<button type="button" class="btn sm" data-cancel>Cancel</button><button class="btn sm primary">Save</button></div></form>`;
+  }
+  function rtFormSync(f) {          // show only the fields the chosen repeat and place use
+    const rep = f.elements.repeat.value, where = f.elements.where.value;
+    f.querySelectorAll("[data-for]").forEach(l => { l.hidden = !l.dataset.for.split(" ").includes(rep); });
+    f.querySelectorAll("[data-for-where]").forEach(l => { l.hidden = l.dataset.forWhere !== where; });
+  }
+  async function routineCard(c, id) {     // the Schedule tool's card: the proposal and a button to turn it on
+    const el = document.createElement("div"); el.className = "rt-card"; c._rtCard = el; c.after(el);   // beside the step, not in it: steps fold away
+    const draw = r => {
+      if (!r) { el.innerHTML = `<span class="dim">This routine was deleted.</span>`; return; }
+      el.innerHTML = `<svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="6"/><path d="M8 4.5V8l2.4 1.6"/></svg><span class="rt-t"><b>${esc(r.name)}</b> ${esc(r.when)}</span>`
+        + (r.enabled ? `<span class="rt-ok">On</span>` : `<button type="button" class="btn sm primary">Turn on</button>`)
+        + `<button type="button" class="btn sm rt-set">Routines</button>`;
+      el.querySelector(".primary")?.addEventListener("click", async () => {
+        try { const x = await api("/agent/api/routines/save", { id, enabled: true }); draw(x.routines.find(y => y.id === id)); } catch (e) { toast(e.message); }
+      });
+      el.querySelector(".rt-set").onclick = () => settingsDialog("routines");
+    };
+    try { draw((await api("/agent/api/routines")).routines.find(r => r.id === id)); } catch (_) { el.remove(); }
+  }
   async function settingsClick(e) {
+    if (e.target.matches("[data-rt-on]")) {
+      try { await api("/agent/api/routines/save", { id: e.target.dataset.rtOn, enabled: e.target.checked }); settingsDialog(); } catch (x) { toast(x.message); }
+      return;
+    }
+    const a = e.target.closest("[data-rt-open]");
+    if (a) { e.preventDefault(); $("#ag-dlg").close(); open(a.dataset.rtOpen, true); return; }
     const b = e.target.closest("button"); if (!b) return;
+    if (b.dataset.rtNew !== undefined) { rtEdit = "new"; await settingsDialog(); const f = $(".rt-form"); rtFormSync(f); return f.elements.name.focus(); }
+    if (b.dataset.rtEdit) { rtEdit = b.dataset.rtEdit; await settingsDialog(); return rtFormSync($(".rt-form")); }
+    if (b.dataset.rtRun) {
+      try { const x = await api("/agent/api/routines/run", { id: b.dataset.rtRun }); $("#ag-dlg").close(); open(x.session, true); } catch (y) { toast(y.message); }
+      return;
+    }
+    if (b.dataset.rtDel !== undefined) {
+      const f = b.closest(".rt-form");
+      if (!confirm("Delete this routine? Its past chats stay.")) return;
+      try { await api("/agent/api/routines/delete", { id: f.dataset.rtId }); rtEdit = null; settingsDialog(); } catch (x) { toast(x.message); }
+      return;
+    }
+    if (b.dataset.cancel !== undefined && b.closest(".rt-form")) { rtEdit = null; return settingsDialog(); }
     const f = b.closest(".mem-form");
     if (b.dataset.tab) { memEdit = null; return settingsDialog(b.dataset.tab); }
     if (b.dataset.edit) { memEdit = b.dataset.edit; return settingsDialog(); }
@@ -2300,7 +2394,20 @@ const BAgent = (function () {
       try { await api("/agent/api/memory/delete", { project: f.dataset.project || null, name: f.dataset.was }); memEdit = null; settingsDialog(); } catch (x) { toast(x.message); }
     }
   }
+  $("#ag-dlg").addEventListener("change", e => { const f = e.target.closest(".rt-form"); if (f) rtFormSync(f); });
   $("#ag-dlg").addEventListener("submit", async e => {
+    const rf = e.target.closest(".rt-form");
+    if (rf) {
+      e.preventDefault();
+      const v = n => rf.elements[n].value;
+      try {
+        await api("/agent/api/routines/save", { id: rf.dataset.rtId || undefined, name: v("name"), prompt: v("prompt"), repeat: v("repeat"),
+          minutes: +v("minutes"), time: v("time"), day: v("day"), date: v("date"), sandbox: v("where") === "sandbox", cwd: v("cwd"), mode: v("mode"),
+          ...(rf.dataset.rtId ? {} : { enabled: true }) });
+        rtEdit = null; settingsDialog();
+      } catch (x) { toast(x.message); }
+      return;
+    }
     const f = e.target.closest(".mem-form"); if (!f) return;
     e.preventDefault();
     try {

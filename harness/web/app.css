@@ -933,3 +933,43 @@
 .ag .md li::marker { color: var(--fg-3); }
 .ag .md ol > li::marker { font-variant-numeric: tabular-nums; }
 .ag .md input[type=checkbox] { accent-color: var(--accent); margin-right: 6px; }
+
+/* the /goal banner above the composer */
+.ag .goal-bar { display: flex; align-items: center; gap: 10px; max-width: var(--measure); margin: 0 auto 8px; width: calc(100% - 32px);
+  padding: 7px 8px 7px 12px; border: 1px solid var(--accent-line); background: var(--accent-soft); border-radius: 10px; font-size: 13.5px; }
+.ag .goal-bar[hidden] { display: none; }
+.ag .goal-bar > svg { width: 16px; height: 16px; flex: none; fill: none; stroke: var(--accent); stroke-width: 1.4; }
+.ag .goal-bar .gt { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--fg); }
+.ag .goal-bar .gt b { color: var(--accent); font-weight: 600; margin-right: 4px; }
+.ag .goal-bar .gs { flex: none; font: 12px var(--font-mono); color: var(--fg-3); }
+.ag .goal-bar.met { border-color: color-mix(in srgb, var(--ok) 50%, transparent); background: color-mix(in srgb, var(--ok) 10%, transparent); }
+.ag .goal-bar.met > svg, .ag .goal-bar.met .gt b { color: var(--ok); stroke: var(--ok); }
+.ag .goal-bar.waiting .gs { color: var(--warn); }
+.ag .goal-bar .ib { width: 26px; height: 26px; }
+
+/* routines: the Settings list, the form, and the Schedule tool's card */
+.ag .rt-list { display: flex; flex-direction: column; gap: 6px; }
+.ag .rt-row { display: flex; align-items: center; gap: 12px; border: 1px solid var(--line); border-radius: 8px; padding: 9px 10px; }
+.ag .rt-row.off .rt-main b { color: var(--fg-2); }
+.ag .rt-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; font-size: 13px; }
+.ag .rt-main b { font-size: 14px; font-weight: 600; }
+.ag .rt-main > span:not(.dim) { color: var(--fg-2); }
+.ag .rt-main .dim { font-size: 12px; }
+.ag .rt-main a { color: var(--accent); }
+.ag .rt-acts { display: flex; gap: 4px; align-items: center; flex: none; }
+.ag .rt-sw { position: relative; width: 34px; height: 20px; flex: none; cursor: pointer; }
+.ag .rt-sw input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
+.ag .rt-sw span { position: absolute; inset: 0; border-radius: 999px; background: var(--raised); border: 1px solid var(--line); transition: background .15s; }
+.ag .rt-sw span::after { content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: var(--fg-3); transition: transform .15s, background .15s; }
+.ag .rt-sw input:checked + span { background: var(--accent-soft); border-color: var(--accent-line); }
+.ag .rt-sw input:checked + span::after { transform: translateX(14px); background: var(--accent); }
+.ag .rt-sw input:focus-visible + span { outline: 2px solid var(--accent-line); outline-offset: 2px; }
+.ag .rt-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+.ag .rt-grid label[hidden] { display: none; }
+.ag .rt-form input[type=number], .ag .rt-form input[type=time], .ag .rt-form input[type=date], .ag .rt-form select { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 7px 9px; color: var(--fg); font: inherit; font-size: 13px; }
+.ag .rt-card { display: flex; align-items: center; gap: 8px; margin: 8px 0 2px; padding: 8px 10px; border: 1px solid var(--accent-line); background: var(--accent-soft); border-radius: 8px; font-size: 13.5px; }
+.ag .rt-card > svg { width: 16px; height: 16px; flex: none; fill: none; stroke: var(--accent); stroke-width: 1.4; stroke-linecap: round; }
+.ag .rt-card .rt-t { flex: 1; min-width: 0; color: var(--fg-2); }
+.ag .rt-card .rt-t b { color: var(--fg); font-weight: 600; margin-right: 4px; }
+.ag .rt-card .rt-ok { font: 12px var(--font-mono); color: var(--ok); padding: 0 6px; }
+@media (max-width: 640px) { .ag .rt-row { flex-wrap: wrap; } .ag .rt-acts { width: 100%; justify-content: flex-end; } }

@@ -34,6 +34,7 @@ from harness.agent import Manager
 from harness.model import Model, ModelError
 from harness.store import HOME, Store
 
+GOAL_ROUNDS = 10                      # turns a /goal may run on its own before it stops to ask
 WEB = Path(__file__).resolve().parent / "web"
 BASALT_WEB = Path(__file__).resolve().parent.parent / "serve" / "web"
 SHARED = {"/fonts/geist-latin-wght.woff2": "fonts/geist-latin-wght.woff2",
@@ -244,6 +245,9 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(200, folders(q.get("path") or str(Path.home())))
         if path == "/api/permissions":
             return self._json(200, permissions._load())
+        if path == "/api/routines":
+            from harness import routines
+            return self._json(200, {"routines": routines.listing()})
         if path == "/api/memory":
             from harness.tools import memory
             return self._json(200, memory.every())
@@ -275,6 +279,19 @@ class Handler(BaseHTTPRequestHandler):
             a = self._session(str(body.get("session") or ""))
             res = a.procs.kill(str(body.get("id") or ""))
             return self._json(200, {"ok": True, "text": res.content, "procs": running_procs(app.manager)})
+        if method == "POST" and path in ("/api/routines/save", "/api/routines/delete", "/api/routines/run"):
+            from harness import routines
+            if path.endswith("save"):
+                routines.upsert({k: body[k] for k in ("id", "name", "prompt", "repeat", "time", "day", "date", "minutes",
+                                                      "sandbox", "cwd", "mode", "enabled") if k in body})
+            elif path.endswith("delete"):
+                routines.remove(str(body.get("id") or ""))
+            else:                                  # run now, as a new chat; its id comes back to open it
+                r = next((x for x in routines.load() if x["id"] == body.get("id")), None)
+                if not r:
+                    raise ValueError("no such routine")
+                return self._json(200, {"session": app.scheduler.start(r), "routines": routines.listing()})
+            return self._json(200, {"routines": routines.listing()})
         if method == "POST" and path in ("/api/memory/save", "/api/memory/delete"):   # {project: folder or null, name, ...}
             from harness.tools import memory
             from harness.tools.base import ToolError
@@ -314,6 +331,9 @@ class Handler(BaseHTTPRequestHandler):
             images = [{"type": "base64", "media_type": im.get("media_type", "image/png"), "data": im["data"]} for im in images]
             if not text.strip() and not images:
                 raise ValueError("an empty message")
+            g = a.session.meta.get("goal")
+            if g and g.get("status") == "waiting":   # the goal asked the user; their answer puts it back to work
+                a.session.set(goal={**g, "status": "active"})
             if not a.session.meta.get("title"):
                 a.session.set(title=_title(text))      # for now: the model names it in a moment
                 if text.strip():
@@ -361,6 +381,21 @@ class Handler(BaseHTTPRequestHandler):
                 raise ValueError("compact_at: one of 0.5, 0.6, 0.7, 0.9 or off")
             if upd:
                 a.session.set(**upd)
+            return self._json(200, {"meta": a.session.meta})
+        if act == "goal":                         # {text}: work until it's met (agent.goal_check); {stop: true} drops it
+            if body.get("stop"):
+                g = a.session.meta.get("goal")
+                if g and g.get("status") == "active":
+                    a.session.set(goal={**g, "status": "stopped"})
+                return self._json(200, {"meta": a.session.meta})
+            text = str(body.get("text") or "").strip()
+            if not text:
+                raise ValueError("a goal needs its text: /goal make the tests pass")
+            a.session.set(goal={"text": text, "status": "active", "round": 0, "max": GOAL_ROUNDS, "t": time.time()})
+            if not a.session.meta.get("title"):
+                a.session.set(title=_title(text))
+            a.send(f"Goal: {text}\n\nWork on this until it is fully done and checked. After each turn you'll be asked whether "
+                   "it is met; keep going until it is.")
             return self._json(200, {"meta": a.session.meta})
         if act == "compact":
             if a.busy:
@@ -703,6 +738,8 @@ def main(argv=None):
                     help="the Basalt server the agent's models run on")
     a = ap.parse_args(argv)
     app = App(a.basalt, a.port)
+    from harness.routines import Scheduler
+    app.scheduler = Scheduler(app)                # routines start their chats from here
     Handler.app = app
     srv = Server((a.host, a.port), Handler)
     print(f"Basalt+ Agent on http://{a.host}:{a.port}; open it at /agent on the Basalt server", flush=True)
