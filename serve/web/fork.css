@@ -1,0 +1,4 @@
+/* Fork styles, loaded after app.css (one line in index.html, listed in FORK.md). */
+
+/* the model picker widens to the longest model name instead of cutting it off */
+.pp.mdl { width: max-content; min-width: 290px; max-width: calc(calc(100 * var(--vw)) - 24px); }
