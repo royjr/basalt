@@ -25,6 +25,7 @@ const BAgent = (function () {
     <section class="chat" id="ag-chat">
       <div class="chat-head">
         <div class="ch-title">
+          <a class="crumb" id="ag-crumb" hidden></a>
           <input id="ag-title" class="title-in" aria-label="Session title" spellcheck="false">
           <div class="ch-sub"><span id="ag-where"></span><span id="ag-state" class="state"></span></div>
         </div>
@@ -109,7 +110,7 @@ const BAgent = (function () {
     gear: `<svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="2.2"/><path d="M8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2M3.4 3.4l1.4 1.4M11.2 11.2l1.4 1.4M3.4 12.6l1.4-1.4M11.2 4.8l1.4-1.4"/></svg>`,
   };
   const TOOL_ICON = { Read: "file", Write: "edit", Edit: "edit", MultiEdit: "edit", ApplyPatch: "edit", Glob: "search", Grep: "search",
-    Bash: "term", BashOutput: "term", KillShell: "term", Wait: "pause", WebFetch: "globe", WebSearch: "globe", Task: "agent",
+    Bash: "term", BashOutput: "term", KillShell: "term", Wait: "pause", WebFetch: "globe", WebSearch: "globe", Agent: "agent",
     TodoWrite: "list", AskUserQuestion: "q", ExitPlanMode: "list", Skill: "gear", Cd: "folder", Worktree: "folder",
     SessionSearch: "search", SessionRead: "file", RenameSession: "edit" };
   const MODES = { default: "Ask first", acceptEdits: "Accept edits", auto: "Auto", plan: "Plan" };
@@ -232,7 +233,7 @@ const BAgent = (function () {
     }
     const dot = s => s.state !== "idle" ? (s.waiting ? "wait" : "busy") : "";
     $("#ag-sessions").innerHTML = [...groups].map(([g, ss]) => `<div class="grp" title="${esc(g)}">${g === "Sandbox" ? "Sandbox" : `<span>${esc(base(g))}</span>`}</div>` +
-      ss.map(s => `<button class="si${s.id === picked ? " kb" : ""}" data-sid="${esc(s.id)}" aria-current="${s.id === S.id}">
+      ss.map(s => `<button class="si${s.id === picked ? " kb" : ""}" data-sid="${esc(s.id)}" aria-current="${s.id === S.id || s.id === S.meta.parent}">
         <span class="dot ${dot(s)}"></span><span class="b"><span class="t">${esc(s.title || "New session")}</span>
         <span class="p">${esc(s.waiting ? "Waiting for you" : s.state !== "idle" ? "Working…" : s.preview || "")}</span></span></button>`).join("")).join("")
       || `<p class="dim" style="padding:10px;font-size:13px">${f ? "No session matches." : "No sessions yet."}</p>`;
@@ -411,7 +412,7 @@ const BAgent = (function () {
       case "tool_done": return;
       case "queued": $("#ag-queued").hidden = !ev.count; $("#ag-queued").innerHTML = ev.count ? `<span>${ev.count} message${ev.count > 1 ? "s" : ""} queued: the agent reads ${ev.count > 1 ? "them" : "it"} at its next step</span>
           <button class="btn sm" data-steer title="Stop the reply being written and go on from your message now">Steer now</button>` : ""; return;
-      case "subagent": { const c = S.cards.get(ev.id); if (c) c.dataset.session = ev.session; return; }
+      case "subagent": { const c = S.cards.get(ev.id); if (c) { c.dataset.session = ev.session; agentLink(c, ev.session); } return; }
       default:
         if (typeof ev.seq === "number") addEvent(ev);
     }
@@ -424,6 +425,7 @@ const BAgent = (function () {
     if (document.activeElement !== $("#ag-title")) $("#ag-title").value = S.meta.title || "New session";
     document.title = `${S.meta.title || "Session"} · Basalt+`;
     $("#ag-where").textContent = S.meta.sandbox ? "sandbox · /work" : (S.meta.cwd || "").replace(info.home, "~");
+    drawCrumb();
     drawPlace();
     $("#ag-state").textContent = S.meta.waiting ? "waiting for you" : busy ? ({ thinking: S.phase || "working", tools: "running tools", compacting: "compacting" }[S.meta.state] || S.meta.state) : "";
     $("#ag-state").className = "state" + (S.meta.waiting ? " wait" : "");
@@ -486,6 +488,9 @@ const BAgent = (function () {
   function render(e) {
     switch (e.kind) {
       case "user": {
+        // in a subagent's session, what the agent that started it sent: its brief (the first message, in older logs)
+        if (e.brief || (S.meta.parent && !S.events.some(x => x.kind === "user" && x.seq < e.seq)))
+          return frag(`<div class="brief"><div class="bh">${I.agent}<b>Brief from ${esc(parentTitle())}</b></div><div class="md">${mdRender(e.text || "")}</div></div>`);
         const imgs = (e.images || []).map(im => `<img src="data:${esc(im.media_type)};base64,${im.data}" alt="">`).join("");
         return frag(`<div class="msg user"><div class="bubble">${imgs}${esc(e.text)}</div></div>`);
       }
@@ -575,7 +580,7 @@ const BAgent = (function () {
       case "Grep": return inp.pattern + (inp.path ? ` in ${p(inp.path)}` : "") + (inp.glob ? ` (${inp.glob})` : "");
       case "WebFetch": return inp.url || "";
       case "WebSearch": return inp.query || "";
-      case "Task": return inp.description || "";
+      case "Agent": return inp.description || "";
       case "BashOutput": return inp.bash_id || "";
       case "KillShell": return inp.shell_id || "";
       case "TodoWrite": { const t = inp.todos || []; return `${t.filter(x => x.status === "completed").length}/${t.length} done`; }
@@ -585,7 +590,34 @@ const BAgent = (function () {
       default: return Object.values(inp).filter(v => typeof v === "string").join(" ").slice(0, 200);
     }
   }
+  /* an Agent card's way into the subagent's own session, on its header line (the card stays collapsed): what it read,
+     ran and wrote, step by step */
+  function agentLink(c, id) {
+    if (c.querySelector(".ag-open")) return;
+    const a = document.createElement("a");
+    a.className = "ag-open"; a.href = `/agent/${id}`; a.dataset.sub = id; a.title = "Open this agent's own session: every step it took";
+    a.innerHTML = `View work <svg viewBox="0 0 16 16"><path d="M6 3.5 10.5 8 6 12.5"/></svg>`;
+    c.classList.add("has-open"); c.querySelector(".th").after(a);      // beside the header button, not in it
+  }
+  /* a subagent's session says so: the chat it belongs to above its title (a way back), the parent's place in the
+     list stays lit, and its first message reads as the brief it was given */
+  function parentTitle() {
+    const p = sessions.find(x => x.id === S.meta.parent);
+    return p ? (p.title || "New session") : "the main agent";
+  }
+  function drawCrumb() {
+    const c = $("#ag-crumb"), p = S.meta.parent;
+    root.classList.toggle("is-sub", !!p);
+    c.hidden = !p;
+    if (!p) return;
+    c.href = `/agent/${p}`;
+    c.dataset.sub = p;
+    c.innerHTML = `<svg viewBox="0 0 16 16"><path d="M10 3.5 5.5 8l4.5 4.5"/></svg><span>${esc(parentTitle())}</span><i>›</i><span class="tag">${I.agent}Agent</span>`;
+    c.title = "Back to the chat that started this agent";
+  }
+  $("#ag-crumb").onclick = e => { e.preventDefault(); open($("#ag-crumb").dataset.sub, true); };
   function toolCard(b) {
+    if (b.name === "Task") b = { ...b, name: "Agent" };    // its name before it was renamed, in older sessions
     const c = document.createElement("div");
     c.className = "tool"; c.dataset.id = b.id; c.dataset.name = b.name;
     c.innerHTML = `<button class="th" type="button" aria-expanded="false"><span class="st run"></span><span class="tic">${I[TOOL_ICON[b.name] || "gear"]}</span>
@@ -649,7 +681,8 @@ const BAgent = (function () {
     let html = "";
     if (d.diff) html = diffHtml(d.diff);
     else if (name === "TodoWrite") html = todoList(c._input.todos);
-    else if (name === "Task" && !e.is_error) html = `<div class="sub md">${mdRender(text.replace(/\n\n\[subagent [\w-]+;[^\]]*\]$/, ""))}</div>${d.session ? `<div class="sub"><a data-sub="${esc(d.session)}">Open the subagent's session</a></div>` : ""}`;
+    else if (name === "Agent" && !e.is_error) html = `<div class="sub md">${mdRender(text.replace(/\n\n\[subagent [\w-]+;[^\]]*\]$/, ""))}</div>`;
+    if (name === "Agent" && (d.session || c.dataset.session)) agentLink(c, d.session || c.dataset.session);
     else if (Array.isArray(e.content) && e.content.some(b => b.type === "image")) html = `<div class="img">${e.content.filter(b => b.type === "image").map(b => `<img src="data:${esc(b.source.media_type)};base64,${b.source.data}" alt="">`).join("")}</div>`;
     else if (name === "AskUserQuestion" && d.answers) html = `<div class="qa">${(c._input.questions || []).map((q, i) => {
         const a = d.answers[String(i)], shown = Array.isArray(a) ? a.join(", ") : a;
@@ -659,7 +692,7 @@ const BAgent = (function () {
     const cmd = name === "Bash" && c._input.command ? `<div class="cmd">${esc(c._input.command)}</div>` : "";
     body.innerHTML = cmd + html;
     decorate(body);
-    const open = name === "TodoWrite" || (name === "Task" && !e.is_error) || (d.diff && !touch && d.diff.split("\n").length < 40);
+    const open = name === "TodoWrite" || (d.diff && !touch && d.diff.split("\n").length < 40);
     body.hidden = !open;
     c.querySelector(".th").setAttribute("aria-expanded", String(open));
   }
@@ -1195,6 +1228,8 @@ const BAgent = (function () {
 
   // ---------- clicks in the conversation ----------
   $("#ag-log").addEventListener("click", e => {
+    const link = e.target.closest(".ag-open");
+    if (link) { e.preventDefault(); open(link.dataset.sub, true); return; }
     const th = e.target.closest(".tool:not(.perm) > .th");
     if (th) { const body = th.nextElementSibling; body.hidden = !body.hidden; th.setAttribute("aria-expanded", String(!body.hidden)); return; }
     const sub = e.target.closest("[data-sub]");

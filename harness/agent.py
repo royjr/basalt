@@ -81,7 +81,7 @@ class Agent:
             return [t for t in READ_ONLY]
         ts = [t for t in ALL if not (t.name == "ExitPlanMode" and self.mode != "plan")]
         if self.kind != "main":
-            ts = [t for t in ts if t.name not in ("Task", "AskUserQuestion", "ExitPlanMode")]
+            ts = [t for t in ts if t.name not in ("Agent", "AskUserQuestion", "ExitPlanMode")]
         return ts
 
     # ---- the user's side ----
@@ -422,7 +422,7 @@ class Agent:
                 child.sandbox = self.sandbox
         cs = child.session
         self.session.emit("subagent", {"id": ctx.call_id, "session": cs.id, "description": description})
-        cs.add("user", text=prompt, images=[])
+        cs.add("user", text=prompt, images=[], brief=True)      # from the agent that started it, not the user
         if background:
             def go():
                 child.cancel.clear()
@@ -434,7 +434,7 @@ class Agent:
             child.thread = threading.Thread(target=go, name=f"agent-{cs.id}", daemon=True)
             child.thread.start()
             return Result(f"Subagent {cs.id} started in the background. You will be told when it finishes (use Wait "
-                          "to wait for it; don't poll). Send it follow-ups with Task session_id.",
+                          "to wait for it; don't poll). Send it follow-ups with Agent session_id.",
                           display={"session": cs.id, "background": True})
         child.cancel = self.cancel                # Stop reaches the subagent
         child._turn()
@@ -443,7 +443,7 @@ class Agent:
             return Result(f"The subagent ended without a report{': ' + err if err else ''}.", is_error=True,
                           display={"session": cs.id})
         u = cs.meta.get("usage") or {}
-        return Result(text + f"\n\n[subagent {cs.id}; continue it with Task session_id]",
+        return Result(text + f"\n\n[subagent {cs.id}; continue it with Agent session_id]",
                       display={"session": cs.id, "steps": u.get("calls"), "tokens": u.get("output")})
 
     @staticmethod

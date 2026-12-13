@@ -41,12 +41,12 @@ work. Mark an item completed as soon as it is done, not in batches."""
         return Result("the list is updated" + (f"; {len(open_)} open" if open_ else "; all done"), display={"todos": todos})
 
 
-class Task(Tool):
-    name = "Task"
+class AgentTool(Tool):
+    name = "Agent"
     kind = "meta"
     description = """Hand a self-contained piece of work to a subagent: it gets its own fresh context and the same tools,
 works until done, and returns its final report to you (you see only that report). Use it to search or read widely
-without filling your own context, or to do independent parts of the work in parallel: several Task calls in one reply
+without filling your own context, or to do independent parts of the work in parallel: several Agent calls in one reply
 run at the same time. Brief it fully: it knows nothing of this conversation. Say what to return.
 run_in_background: it returns at once and you are told when the subagent finishes (Wait waits for it); meanwhile you
 keep working. session_id: send a follow-up to a subagent you started before; it keeps its context."""
@@ -164,7 +164,7 @@ def html_text(h: str) -> str:
 class Wait(Tool):
     name = "Wait"
     kind = "meta"
-    description = """Wait until background work you started (a Bash run_in_background process, a background Task)
+    description = """Wait until background work you started (a Bash run_in_background process, a background Agent)
 finishes, or the user sends a message, or timeout seconds pass (default 270, at most 600). Returns what finished.
 Use it instead of sleeping or polling when there is nothing else to do meanwhile."""
     schema = schema({"timeout": {"type": "integer"}}, [])

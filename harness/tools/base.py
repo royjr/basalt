@@ -28,7 +28,7 @@ class Context:
     cwd: str                           # where the session works (the sandbox's folder for a sandbox)
     call_id: str = ""
     cancelled: threading.Event = field(default_factory=threading.Event)
-    agent: Any = None                  # the Agent, for Task and the background processes
+    agent: Any = None                  # the Agent, for subagents and the background processes
     sandbox: Any = None                # sandbox.Sandbox, or None
 
     def path(self, p: str) -> Path:
