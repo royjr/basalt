@@ -177,7 +177,7 @@ const BAgent = (function () {
   }
 
   // ---------- state ----------
-  let info = { models: [] }, sessions = [], current = null, listStream = null;
+  let info = { models: [] }, sessions = [], current = null, listStream = null, infoTimer = null;
   // the session on screen
   const S = { id: null, meta: {}, events: [], last: -1, els: new Map(), cards: new Map(), draft: new Map(), live: {}, stream: null, busy: false };
 
@@ -1392,6 +1392,10 @@ Messages sent while it works join at its next step. Reloading the page, or openi
       if (S.id) setMeta(S.meta); else drawStarts();       // the parts that needed it: model names, the home folder
     }, x => toast(x.message));
     if (!listStream) followList();                         // all at once: the list, the session and the info
+    if (!infoTimer) infoTimer = setInterval(() => {       // a model reloaded with another context shows it
+      if (!active || document.hidden) return;
+      api("/agent/api/info").then(x => { info = x; if (S.id) setMeta(S.meta); }, () => {});
+    }, 30000);
     routeFromPath();
   }
   function stop() {               // the view hides: no streams while nobody looks; the agent keeps working

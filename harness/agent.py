@@ -592,13 +592,15 @@ class Manager:
                 pass
 
     def context_length(self, model: str) -> int:
-        if model not in self._ctx:
+        """The model's context, asked again after 30 seconds: a model reloaded with another size shows it."""
+        got = self._ctx.get(model)
+        if not got or time.time() - got[1] > 30:
             try:
                 m = next((x for x in self.model.models() if x["id"] == model), {})
-                self._ctx[model] = int(m.get("context_length") or (m.get("meta") or {}).get("n_ctx") or 0)
+                got = self._ctx[model] = (int(m.get("context_length") or (m.get("meta") or {}).get("n_ctx") or 0), time.time())
             except (ModelError, OSError, ValueError):
-                return 0
-        return self._ctx[model]
+                return got[0] if got else 0
+        return got[0]
 
     def shutdown(self):
         for a in self.agents.values():
