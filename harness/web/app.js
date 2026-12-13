@@ -514,11 +514,11 @@ const BAgent = (function () {
     const add = (k, v = 1) => { if (!(k in n)) { order.push(k); n[k] = 0; } n[k] += v; };
     for (const el of run) {
       if (el.classList.contains("think")) { add("think"); thought += +el.dataset.secs || 0; continue; }
-      if (el.classList.contains("procc")) { add("bg"); continue; }
+      if (el.classList.contains("procc")) continue;
       const name = el.dataset.name || "", what = el.querySelector(".ts")?.textContent || "";
       if (/^(Edit|Write|MultiEdit|NotebookEdit|ApplyPatch)$/.test(name)) { files.edit.add(what); add("edit", 0); }
       else if (name === "Read") { files.read.add(what); add("read", 0); }
-      else if (name === "Bash") add("bash");
+      else if (name === "Bash") add(el._input?.run_in_background ? "bg" : "bash");
       else if (name === "Grep" || name === "Glob") add("search");
       else if (name === "WebSearch") add("web");
       else if (name === "WebFetch") add("fetch");
@@ -535,14 +535,14 @@ const BAgent = (function () {
     }
     const pl = (k, one, many) => k === 1 ? one : many.replace("#", k);
     return order.map(k => ({
-      think: thought > 0 ? `thought for ${secs(thought)}` : "thought", bg: pl(n.bg, "ran a background command", "ran # background commands"),
+      think: thought > 0 ? `thought for ${secs(thought)}` : "thought", bg: pl(n.bg, "started a background task", "started # background tasks"),
       edit: pl(files.edit.size, "edited 1 file", "edited # files"), read: pl(files.read.size, "read 1 file", "read # files"),
       bash: pl(n.bash, "ran a command", "ran # commands"), search: pl(n.search, "searched once", "searched # times"),
       web: pl(n.web, "searched the web", "searched the web # times"), fetch: pl(n.fetch, "read a web page", "read # web pages"),
       agent: pl(n.agent, "ran an agent", "ran # agents"), todo: "updated the to-dos",
       ask: pl(n.ask, "asked a question", "asked # questions"), plan: "proposed a plan",
-      peek: pl(n.peek, "checked a background command", "checked background commands # times"),
-      kill: pl(n.kill, "stopped a background command", "stopped # background commands"),
+      peek: pl(n.peek, "checked a background task", "checked background tasks # times"),
+      kill: pl(n.kill, "stopped a background task", "stopped # background tasks"),
       skill: pl(n.skill, "used a skill", "used # skills"), past: "looked through past chats", rename: "named the chat",
     }[k] || (k.startsWith("tool:") ? `used ${k.slice(5)}` : k))).map((w, i) => i ? w : w[0].toUpperCase() + w.slice(1)).join(" · ");
   }
