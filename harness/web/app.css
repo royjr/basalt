@@ -931,7 +931,7 @@
 .ag .md strong { font-weight: 650; color: var(--fg); }
 .ag .md blockquote { border-left: 3px solid var(--accent-line); background: var(--surface); padding: 8px 14px; border-radius: 0 8px 8px 0; }
 .ag .md blockquote > :last-child { margin-bottom: 0; }
-.ag .md table { border-collapse: separate; border-spacing: 0; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.ag .md table { border-collapse: separate; border-spacing: 0; border: 1px solid var(--line); border-radius: 8px; overflow: auto; max-width: 100%; }
 .ag .md th, .ag .md td { border: 0; border-bottom: 1px solid var(--line-soft); padding: 7px 12px; }
 .ag .md tr:last-child td { border-bottom: 0; }
 .ag .md tbody tr:nth-child(even) td { background: color-mix(in srgb, var(--surface) 55%, transparent); }
