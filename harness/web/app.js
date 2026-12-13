@@ -341,7 +341,7 @@ const BAgent = (function () {
     stick = true; $("#ag-jump").hidden = true;      // a new log starts at its end
     F.list = []; F.view = null; F.disk = null; drawFiles();
     $("#ag-welcome").hidden = !!id; root.classList.toggle("no-session", !id);
-    if (push !== false) history.pushState(null, "", id ? `/agent?s=${encodeURIComponent(id)}` : "/agent");
+    if (push !== false) history.pushState(null, "", id ? `/agent/${encodeURIComponent(id)}` : "/agent");
     root.classList.remove("side-open"); $("#ag-scrim").hidden = true;
     drawSessions();
     if (!id) {
@@ -359,7 +359,9 @@ const BAgent = (function () {
       () => { if (S.id !== id) return; toast("That session no longer exists"); sessions = sessions.filter(x => x.id !== id); open(null, false); history.replaceState(null, "", "/agent"); });
   }
   function routeFromPath() {
-    const id = new URLSearchParams(location.search).get("s");
+    const m = location.pathname.match(/^\/agent\/([\w-]+)\/?$/), old = new URLSearchParams(location.search).get("s");
+    const id = (m && m[1]) || old;
+    if (old) history.replaceState(null, "", `/agent/${encodeURIComponent(old)}`);   // an older ?s= link, tidied
     if (id && id === S.id && S.stream) return;
     open(id || null, false);
   }

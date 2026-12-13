@@ -51,6 +51,9 @@ def _allowed(h) -> bool:
     return False
 
 
+SESSION = re.compile(r"\d{8}-\d{6}-[0-9a-f]{6}")            # a session's id: /agent/ID is its page
+
+
 def route(h, path: str) -> bool:
     if path != "/agent" and not path.startswith("/agent/"):
         return False
@@ -58,7 +61,7 @@ def route(h, path: str) -> bool:
         m = re.fullmatch(r"/agent/s/([\w-]+)", path)              # the address an older version of the app used
         if m:
             h.send_response(308)
-            h.send_header("Location", f"/agent?s={m.group(1)}")
+            h.send_header("Location", f"/agent/{m.group(1)}")
             h.send_header("Content-Length", "0")
             h.end_headers()
             return True
@@ -69,9 +72,11 @@ def route(h, path: str) -> bool:
             h.send_header("Content-Length", "0")
             h.end_headers()
             return True
-        if path == "/agent":                                       # a view of the Console's page, as /models is
+        if path == "/agent" or SESSION.fullmatch(path[len("/agent/"):]):   # a view of the Console's page, as /models is
             from serve.fork.models_page import PAGE
             body = PAGE.read_bytes()
+            if path != "/agent":                                   # /agent/ID: the page's relative links still from /
+                body = body.replace(b"<head>", b'<head><base href="/">', 1)
             h.send_response(200)
             h.send_header("Content-Type", "text/html; charset=utf-8")
             h.send_header("Cache-Control", "no-cache")
