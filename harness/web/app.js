@@ -10,9 +10,10 @@ const BAgent = (function () {
 <div class="app">
   <aside class="side" id="ag-side">
     <div class="side-head">
-      <button class="btn primary wide" id="ag-new"><svg viewBox="0 0 20 20"><path d="M10 4v12M4 10h12"/></svg>New session</button>
+      <label class="side-find"><svg viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.5"/><path d="m10.5 10.5 3 3"/></svg>
+        <input id="ag-filter" type="search" placeholder="Find a session" aria-label="Find a session"><kbd>Ctrl K</kbd></label>
+      <button class="new-btn" id="ag-new" title="New session" aria-label="New session"><svg viewBox="0 0 20 20"><path d="M10 4v12M4 10h12"/></svg></button>
     </div>
-    <div class="side-search"><input id="ag-filter" type="search" placeholder="Find a session" aria-label="Find a session"></div>
     <nav class="sessions" id="ag-sessions" aria-label="Sessions"></nav>
     <div class="side-foot"><button class="btn ghost wide" id="ag-pair"><svg viewBox="0 0 20 20"><rect x="6" y="2.5" width="8" height="15" rx="1.8"/><path d="M9 14.5h2"/></svg>Open on your phone</button><span class="conn" id="ag-conn" hidden></span></div>
   </aside>
@@ -34,7 +35,7 @@ const BAgent = (function () {
           <div class="ch-sub"><span id="ag-where"></span><span id="ag-state" class="state"></span></div>
         </div>
         <span class="grow"></span>
-        <div class="ctx" id="ag-ctx" title="Context used"><span class="bar"><i></i></span><span class="n"></span></div>
+        <div class="ctx" id="ag-ctx" title="Context used" role="button" tabindex="0" aria-haspopup="dialog"><span class="bar"><i></i></span><span class="n"></span></div>
         <button class="pill files-btn" id="ag-files-btn" hidden title="The files this session made"><svg viewBox="0 0 16 16"><path d="M4 1.8h5l3.5 3.5v8.9H4z M9 1.8v3.5h3.5"/></svg>Files <b id="ag-files-n"></b></button>
         <button class="ib" id="ag-more" aria-label="Session menu" title="Session menu"><svg viewBox="0 0 20 20"><circle cx="5" cy="10" r="1.3"/><circle cx="10" cy="10" r="1.3"/><circle cx="15" cy="10" r="1.3"/></svg></button>
       </div>
@@ -49,13 +50,19 @@ const BAgent = (function () {
           <div class="c-row">
             <button type="button" class="ib" id="ag-attach" title="Attach an image" aria-label="Attach an image"><svg viewBox="0 0 20 20"><path d="M13.5 6.5 7.8 12.2a1.6 1.6 0 0 0 2.3 2.3l6-6a3.2 3.2 0 0 0-4.5-4.5l-6 6a4.8 4.8 0 0 0 6.8 6.8l5-5"/></svg></button>
             <input type="file" id="ag-file" accept="image/*" multiple hidden>
-            <select class="pill sel" id="ag-mode" title="Permission mode (Shift+Tab cycles)" aria-label="Permission mode">
-              <option value="default">Ask first</option><option value="acceptEdits">Accept edits</option><option value="auto">Auto</option><option value="plan">Plan</option>
-            </select>
-            <select class="pill sel" id="ag-effort" title="Thinking: how much the model reasons before it answers" aria-label="Thinking">
-              <option value="">thinking: auto</option><option value="none">thinking: off</option><option value="low">thinking: low</option>
-              <option value="medium">thinking: medium</option><option value="high">thinking: high</option><option value="max">thinking: max</option>
-            </select>
+            <label class="pick" id="ag-mode-pick" title="Permissions: what the agent may do without asking (Shift+Tab cycles)">
+              <svg viewBox="0 0 16 16"><path d="M8 1.8 13 3.6v4c0 3.2-2.2 5.6-5 6.6-2.8-1-5-3.4-5-6.6v-4z"/></svg>
+              <select id="ag-mode" aria-label="Permissions">
+                <option value="default">Ask first</option><option value="acceptEdits">Accept edits</option><option value="auto">Auto</option><option value="plan">Plan</option>
+              </select>
+            </label>
+            <label class="pick" id="ag-effort-pick" title="Thinking: how much the model reasons before it answers">
+              <svg viewBox="0 0 16 16"><path d="M6 12.5h4M6.5 14.5h3M8 1.8a4.4 4.4 0 0 0-2.6 8c.4.3.6.8.6 1.2v.5h4V11c0-.4.2-.9.6-1.2A4.4 4.4 0 0 0 8 1.8z"/></svg>
+              <select id="ag-effort" aria-label="Thinking">
+                <option value="">Auto</option><option value="none">Off</option><option value="low">Low</option>
+                <option value="medium">Medium</option><option value="high">High</option><option value="max">Max</option>
+              </select>
+            </label>
             <span class="grow"></span>
             <button type="submit" class="send" id="ag-send" aria-label="Send"><svg viewBox="0 0 20 20"><path d="M10 16V4m0 0-5 5m5-5 5 5"/></svg></button>
             <button type="button" class="send stop" id="ag-stop" aria-label="Stop" hidden><svg viewBox="0 0 20 20"><rect x="5.5" y="5.5" width="9" height="9" rx="1.5"/></svg></button>
@@ -365,8 +372,8 @@ const BAgent = (function () {
     $("#ag-state").textContent = S.meta.waiting ? "waiting for you" : busy ? ({ thinking: "thinking", tools: "running tools", compacting: "compacting" }[S.meta.state] || S.meta.state) : "";
     $("#ag-state").className = "state" + (S.meta.waiting ? " wait" : "");
     const mode = S.meta.mode || "default";
-    $("#ag-mode").value = mode; $("#ag-mode").dataset.m = mode;
-    $("#ag-effort").value = S.meta.effort || "";
+    $("#ag-mode").value = mode; $("#ag-mode-pick").dataset.v = mode;
+    $("#ag-effort").value = S.meta.effort || ""; $("#ag-effort-pick").dataset.v = S.meta.effort || "";
     drawTodos(S.meta.todos);
     const used = S.meta.context_used || 0, max = ctxMax(S.meta.model);
     const pct = max ? Math.min(100, used * 100 / max) : 0;
@@ -923,8 +930,8 @@ const BAgent = (function () {
   }
   function cycleMode() { const i = MODE_ORDER.indexOf(S.meta.mode || "default"); setMode(MODE_ORDER[(i + 1) % MODE_ORDER.length]); }
   async function setMode(m) { try { await api(`/agent/api/sessions/${S.id}/settings`, { mode: m }); localStorage.setItem("agent.mode", m); } catch (x) { toast(x.message); } }
-  $("#ag-mode").onchange = e => { e.target.dataset.m = e.target.value; setMode(e.target.value); };
-  $("#ag-effort").onchange = e => api(`/agent/api/sessions/${S.id}/settings`, { effort: e.target.value || null }).catch(x => toast(x.message));
+  $("#ag-mode").onchange = e => { $("#ag-mode-pick").dataset.v = e.target.value; setMode(e.target.value); };
+  $("#ag-effort").onchange = e => (($("#ag-effort-pick").dataset.v = e.target.value), api(`/agent/api/sessions/${S.id}/settings`, { effort: e.target.value || null }).catch(x => toast(x.message)));
   $("#ag-title").addEventListener("change", e => api(`/agent/api/sessions/${S.id}/settings`, { title: e.target.value.trim() || null }).catch(x => toast(x.message)));
   $("#ag-title").addEventListener("keydown", e => { if (e.key === "Enter") e.target.blur(); });
 
@@ -971,6 +978,65 @@ const BAgent = (function () {
       answerAsk(box, box.querySelector('[data-a="plan-no"]') ? "plan-no" : "deny");
     }
   });
+
+  // ---------- what fills the context ----------
+  const kfmt = n => n >= 1e6 ? `${(n / 1e6).toFixed(n >= 1e7 ? 0 : 1)}M` : n >= 1000 ? `${(n / 1000).toFixed(n >= 1e5 ? 0 : 1)}K` : String(n);
+  const ago = t => { const s = Date.now() / 1000 - t; return s < 60 ? "just now" : s < 3600 ? `${Math.round(s / 60)} min ago` : s < 86400 ? `${Math.round(s / 3600)} h ago` : `${Math.round(s / 86400)} d ago`; };
+  async function contextPanel(anchor) {
+    document.querySelector(".pop")?.remove();
+    const m = document.createElement("div");
+    m.className = "pop ctxp"; m.setAttribute("role", "dialog"); m.setAttribute("aria-label", "Context");
+    m.innerHTML = `<div class="cx-h"><b>Context</b></div><p class="dim cx-msg">Counting…</p>`;
+    root.append(m);
+    const place = () => { const r = anchor.getBoundingClientRect(); m.style.top = `${r.bottom + 8}px`; m.style.right = `${Math.max(8, innerWidth - r.right)}px`; };
+    place();
+    setTimeout(() => document.addEventListener("click", function off(e) { if (!m.contains(e.target) && !anchor.contains(e.target)) { m.remove(); document.removeEventListener("click", off); } }), 0);
+    const id = S.id;
+    let d;
+    try { d = await api(`/agent/api/sessions/${encodeURIComponent(id)}/context`); }
+    catch (x) { m.querySelector(".cx-msg").textContent = x.message; return; }
+    if (!m.isConnected || id !== S.id) return;
+    const max = d.max || 0, at = d.compact_at === "off" ? 0 : (parseFloat(d.compact_at) || d.default_compact_at);
+    const buffer = max && at ? Math.round(max * (1 - at)) : 0;
+    const free = Math.max(0, max - d.total - buffer);
+    const pct = n => max ? `${(100 * n / max).toFixed(1)}%` : "";
+    const rows = [
+      ["Messages", d.messages, "#4c8ef7"],
+      ["Project instructions", d.instructions, "#e0773a"],
+      ["Tools", d.tools, "#3fae8f"],
+      ["System prompt", d.system, "#9a9aa2"],
+      ["Skills", d.skills, "#b9b9c0"],
+    ].filter(r => r[1] > 0);
+    const bar = rows.map(([, n, c]) => `<i style="width:${max ? 100 * n / max : 0}%;background:${c}"></i>`).join("") +
+      (buffer ? `<i style="width:${100 * buffer / max}%;background:repeating-linear-gradient(45deg,#4a4a52 0 3px,#3a3a40 3px 6px);margin-left:auto"></i>` : "");
+    const line = (name, n, color, cls = "") => `<div class="cx-r ${cls}"><span class="sw" style="background:${color}"></span><span class="nm">${esc(name)}</span><span class="tk">${kfmt(n)}</span><span class="pc">${pct(n)}</span></div>`;
+    const mp = d.message_parts || {};
+    const mparts = [["Your messages", mp.user], ["Images", mp.images], ["Replies", mp.replies], ["Thinking", mp.thinking],
+      ["Tool calls", mp.calls], ["Tool results", mp.results], ["Summary of earlier messages", mp.summary]].filter(x => x[1] > 0);
+    const list = (title, items, note) => items.length ? `<details class="cx-d"><summary><span>${esc(title)}</span><span class="tk">${items.length}</span></summary>
+      ${items.map(([n, t]) => `<div class="cx-s"><span class="nm" title="${esc(n)}">${esc(n)}</span><span class="tk">${note ? "~" : ""}${kfmt(t)}</span></div>`).join("")}</details>` : "";
+    const opts = [["", `Auto (${Math.round(d.default_compact_at * 100)}%)`], ["0.5", "50%"], ["0.6", "60%"], ["0.7", "70%"], ["0.9", "90%"], ["off", "Off"]];
+    m.innerHTML = `<div class="cx-h"><b>Context</b><span class="dim">${esc(d.model)}</span></div>
+      <div class="cx-top"><b>${max ? Math.round(100 * d.total / max) : 0}% used</b><span class="dim">${kfmt(d.total)} / ${max ? kfmt(max) : "?"}</span></div>
+      <div class="cx-bar">${bar}</div>
+      <label class="cx-at"><span>Auto-compact at</span><select class="pill sel" id="ag-cx-at">${opts.map(([v, l]) => `<option value="${v}"${String(d.compact_at || "") === v ? " selected" : ""}>${l}</option>`).join("")}</select></label>
+      <p class="dim cx-help">Lower summarizes older messages sooner, which keeps replies fast; Off never does, until the model runs out of room.</p>
+      ${rows.map(([n, t, c]) => line(n, t, c)).join("")}
+      ${buffer ? line("Auto-compact buffer", buffer, "#4a4a52", "soft") : ""}
+      ${line("Free space", free, "#26262b", "soft")}
+      <div class="cx-lists">
+        ${list("Messages", mparts.map(([n, t]) => [n, t]))}
+        ${list("Tools", (d.tool_rows || []).map(t => [t.name, t.tokens]))}
+        ${list("Skills", (d.skill_rows || []).map(t => [t.name, t.tokens]), true)}
+        ${list("Project instructions", (d.instruction_rows || []).map(t => [t.name, t.tokens]), true)}
+      </div>
+      ${d.compacted ? `<p class="dim cx-foot">Compacted ${ago(d.compacted)}</p>` : ""}`;
+    place();
+    m.querySelector("#ag-cx-at").onchange = e => api(`/agent/api/sessions/${encodeURIComponent(id)}/settings`, { compact_at: e.target.value || null })
+      .then(() => contextPanel(anchor)).catch(x => toast(x.message));
+  }
+  $("#ag-ctx").onclick = e => { const p = root.querySelector(".ctxp"); if (p) p.remove(); else contextPanel(e.currentTarget); };
+  $("#ag-ctx").onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.currentTarget.click(); } };
 
   // ---------- menus and dialogs ----------
   function menu(anchor, items) {

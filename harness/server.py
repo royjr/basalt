@@ -279,6 +279,8 @@ class Handler(BaseHTTPRequestHandler):
             if "mode" in body:
                 a.set_mode(body["mode"])
             upd = {k: body[k] for k in ("model", "title", "effort", "archived", "pinned", "compact_at") if k in body}
+            if upd.get("compact_at") not in (None, "off", "0.5", "0.6", "0.7", "0.9"):
+                raise ValueError("compact_at: one of 0.5, 0.6, 0.7, 0.9 or off")
             if upd:
                 a.session.set(**upd)
             return self._json(200, {"meta": a.session.meta})
