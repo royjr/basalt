@@ -519,7 +519,8 @@ const BAgent = (function () {
       if (/^(Edit|Write|MultiEdit|NotebookEdit|ApplyPatch)$/.test(name)) { files.edit.add(what); add("edit", 0); }
       else if (name === "Read") { files.read.add(what); add("read", 0); }
       else if (name === "Bash") add(el._input?.run_in_background ? "bg" : "bash");
-      else if (name === "Grep" || name === "Glob") add("search");
+      else if (name === "Grep") add("search");
+      else if (name === "Glob") add("list");
       else if (name === "WebSearch") add("web");
       else if (name === "WebFetch") add("fetch");
       else if (name === "Agent") add("agent");
@@ -531,19 +532,22 @@ const BAgent = (function () {
       else if (name === "Skill") add("skill");
       else if (name === "SessionSearch" || name === "SessionRead") add("past");
       else if (name === "RenameSession") add("rename");
+      else if (name === "Cd") add("cd");
+      else if (name === "Wait") add("wait");
+      else if (name === "Worktree") add("tree");
       else add("tool:" + name);
     }
     const pl = (k, one, many) => k === 1 ? one : many.replace("#", k);
     return order.map(k => ({
       think: thought > 0 ? `thought for ${secs(thought)}` : "thought", bg: pl(n.bg, "started a background task", "started # background tasks"),
       edit: pl(files.edit.size, "edited 1 file", "edited # files"), read: pl(files.read.size, "read 1 file", "read # files"),
-      bash: pl(n.bash, "ran a command", "ran # commands"), search: pl(n.search, "searched once", "searched # times"),
-      web: pl(n.web, "searched the web", "searched the web # times"), fetch: pl(n.fetch, "read a web page", "read # web pages"),
+      bash: pl(n.bash, "ran a command", "ran # commands"), search: pl(n.search, "searched files", "searched files # times"), list: pl(n.list, "listed files", "listed files # times"),
+      web: pl(n.web, "searched the web", "searched the web # times"), fetch: pl(n.fetch, "opened a web page", "opened # web pages"),
       agent: pl(n.agent, "ran an agent", "ran # agents"), todo: "updated the to-dos",
       ask: pl(n.ask, "asked a question", "asked # questions"), plan: "proposed a plan",
       peek: pl(n.peek, "checked a background task", "checked background tasks # times"),
       kill: pl(n.kill, "stopped a background task", "stopped # background tasks"),
-      skill: pl(n.skill, "used a skill", "used # skills"), past: "looked through past chats", rename: "named the chat",
+      skill: pl(n.skill, "used a skill", "used # skills"), past: "looked through past chats", rename: "named the chat", cd: "changed folder", wait: "waited", tree: "used a branch copy",
     }[k] || (k.startsWith("tool:") ? `used ${k.slice(5)}` : k))).map((w, i) => i ? w : w[0].toUpperCase() + w.slice(1))
       .map(w => { const k = w.indexOf(" "); return k < 0 ? `<b>${esc(w)}</b>` : `<b>${esc(w.slice(0, k))}</b>${esc(w.slice(k))}`; }).join(" · ");
   }
@@ -569,8 +573,10 @@ const BAgent = (function () {
       }
       sum._seen = true; sum._run = run;
       const open = foldOpen.has(first), failed = run.filter(el => el.querySelector(":scope > .th > .st.err")).length;
-      sum.querySelector(".ts").innerHTML = stepWords(run);
-      sum.querySelector(".tm").textContent = failed ? `${failed} failed` : "";
+      // only on a change: rewriting it under a click would swallow the click
+      const words = stepWords(run), ts = sum.querySelector(".ts"), tm = sum.querySelector(".tm"), ft = failed ? `${failed} failed` : "";
+      if (sum._words !== words) { sum._words = words; ts.innerHTML = words; }
+      if (tm.textContent !== ft) tm.textContent = ft;
       sum.classList.toggle("has-err", !!failed);
       sum.querySelector(".th").setAttribute("aria-expanded", String(open));
       run.forEach(el => el.classList.toggle("folded", !open));
@@ -701,23 +707,31 @@ const BAgent = (function () {
   // ---------- tool cards ----------
   function summary(name, inp) {
     inp = inp || {};
-    const p = s => String(s || "").replace(S.meta.cwd ? S.meta.cwd + "/" : "\u0000", "");
+    const p = s => {
+      s = String(s || "");
+      if (S.meta.sandbox) s = s.replace(/^\/(sandbox|work)(\/|$)/, "");     // a sandbox chat's own folder goes without saying
+      else s = s.replace(S.meta.cwd ? S.meta.cwd + "/" : "\u0000", "");
+      return s === "" || s === "." || s === "./" ? "this folder" : s;
+    };
+    const task = id => { const e = S.events.find(x => x.kind === "proc" && x.id === id); return e?.command || id || ""; };
     switch (name) {
-      case "Read": return p(inp.file_path) + (inp.offset ? ` :${inp.offset}` : "");
+      case "Read": return p(inp.file_path) + (inp.offset ? `, from line ${inp.offset}` : "");
       case "Write": case "Edit": case "MultiEdit": return p(inp.file_path);
       case "ApplyPatch": return ((inp.patch || "").match(/^\*\*\* (?:Add|Delete|Update) File: .+$/gm) || []).map(l => p(l.replace(/^\*\*\* \w+ File: /, ""))).join(", ");
       case "Bash": return inp.description || inp.command || "";
-      case "Glob": return inp.pattern + (inp.path ? ` in ${p(inp.path)}` : "");
+      case "Glob": return (/^(\*\*\/)?\*$/.test(inp.pattern || "") ? "all files" : inp.pattern) + (inp.path ? ` in ${p(inp.path)}` : "");
       case "Grep": return inp.pattern + (inp.path ? ` in ${p(inp.path)}` : "") + (inp.glob ? ` (${inp.glob})` : "");
       case "WebFetch": return inp.url || "";
       case "WebSearch": return inp.query || "";
       case "Agent": return inp.description || "";
-      case "BashOutput": return inp.bash_id || "";
-      case "KillShell": return inp.shell_id || "";
+      case "BashOutput": return task(inp.bash_id);
+      case "KillShell": return task(inp.shell_id);
       case "TodoWrite": { const t = inp.todos || []; return `${t.filter(x => x.status === "completed").length}/${t.length} done`; }
       case "AskUserQuestion": return (inp.questions || [])[0]?.question || "";
       case "Skill": return inp.name || "";
       case "Cd": return inp.path || "";
+      case "Worktree": return [inp.action, inp.branch || inp.path].filter(Boolean).join(" ");
+      case "Wait": return "for background work to finish";
       default: return Object.values(inp).filter(v => typeof v === "string").join(" ").slice(0, 200);
     }
   }
@@ -805,7 +819,9 @@ const BAgent = (function () {
   const openCards = new Set();
   // the name a step shows, where the tool's own name is for the model
   const TOOL_LABEL = { AskUserQuestion: "Asked", ExitPlanMode: "Plan", BashOutput: "Output", KillShell: "Stop",
-    TodoWrite: "To-dos", SessionSearch: "Past chats", SessionRead: "Past chat", RenameSession: "Rename", ApplyPatch: "Edit", MultiEdit: "Edit" };
+    TodoWrite: "To-dos", SessionSearch: "Past chats", SessionRead: "Past chat", RenameSession: "Rename", ApplyPatch: "Edit", MultiEdit: "Edit",
+    Bash: "Run", Glob: "List files", Grep: "Search files", WebFetch: "Open page", WebSearch: "Web search", Cd: "Change folder",
+    Worktree: "Branch copy", Agent: "Agent", Skill: "Skill", Wait: "Wait" };
   function toolCard(b) {
     if (b.name === "Task") b = { ...b, name: "Agent" };    // its name before it was renamed, in older sessions
     const c = document.createElement("div");

@@ -681,3 +681,5 @@
 .ag .stepsum > .th .ts b { font: 600 12.5px/1 var(--font-mono); color: var(--fg); }
 /* the action words: bold mono still, but grey like the rest */
 .ag .stepsum > .th .ts b { color: inherit; }
+/* a step's header line is a button: clicking it doesn't select its text */
+.ag .tool > .th, .ag .think > summary { user-select: none; -webkit-user-select: none; }
