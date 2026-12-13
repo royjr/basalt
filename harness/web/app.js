@@ -263,10 +263,41 @@ const BAgent = (function () {
     m[s.id] = s.updated;
     try { localStorage.setItem("agent.seen", JSON.stringify(m)); } catch (_) {}
   }
+  /* word when a chat finishes its reply or stops to ask, if you are not looking at it: a system notification where the
+     browser allows one (a secure page: localhost or https, and permission, asked with your first message), and a count
+     in the tab's title until you come back. Subagents' own sessions say nothing: their chat's card does */
+  const notes = { was: new Map(), unseen: 0, base: "" };
+  const canNotify = () => "Notification" in window && window.isSecureContext;
+  function askNotify() { if (canNotify() && Notification.permission === "default") Notification.requestPermission().catch(() => {}); }
+  function badge() {
+    const t = document.title.replace(/^\(\d+\) /, "");
+    const want = notes.unseen ? `(${notes.unseen}) ${t}` : t;
+    if (document.title !== want) document.title = want;
+  }
+  new MutationObserver(badge).observe(document.querySelector("title") || document.head, { childList: true, subtree: true, characterData: true });
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) { notes.unseen = 0; badge(); } });
+  function watchTurn(x) {
+    const old = notes.was.get(x.id); notes.was.set(x.id, { state: x.state, waiting: x.waiting });
+    if (!old || x.parent) return;
+    const done = old.state !== "idle" && x.state === "idle", asks = !old.waiting && x.waiting;
+    if (!done && !asks) return;
+    const looking = !document.hidden && S.id === x.id && active;
+    if (looking) return;
+    const title = x.title || "Session", body = asks ? "Needs your answer to go on" : (x.preview || "Finished").slice(0, 140);
+    if (document.hidden) { notes.unseen++; badge(); }
+    else toast(asks ? `${title} needs your answer` : `${title} is done`);
+    if (canNotify() && Notification.permission === "granted" && document.hidden) {
+      try {
+        const n = new Notification(asks ? `${title} needs you` : `${title} is done`, { body, tag: "agent-" + x.id, icon: "/agent/icon.png" });
+        n.onclick = () => { window.focus(); if (S.id !== x.id) open(x.id); n.close(); };
+      } catch (_) {}   // phones want a service worker for this: the title count still says it
+    }
+  }
   function followList() {
     listStream = stream(() => "/agent/api/stream", ev => {
-      if (ev.kind === "hello") { sessions = ev.sessions; if (!S.id) setTimeout(drawn); }
+      if (ev.kind === "hello") { sessions = ev.sessions; for (const x of sessions) watchTurn(x); if (!S.id) setTimeout(drawn); }
       else if (ev.kind === "session") {
+        watchTurn(ev.session);
         const i = sessions.findIndex(s => s.id === ev.session.id);
         if (i >= 0) sessions[i] = ev.session; else sessions.unshift(ev.session);
         sessions.sort((a, b) => (b.updated || 0) - (a.updated || 0));
@@ -1669,6 +1700,7 @@ const BAgent = (function () {
   async function send() {
     const text = input.value;
     if (!text.trim() && !atts.length) return;
+    askNotify();                                 // the first send asks once whether it may notify
     if (!S.id) {                                 // the start page: the session starts with this message
       if (text.startsWith("/")) { toast("Commands work in a session: send a message first"); return; }
       const images = atts.map(a => ({ media_type: a.type, data: a.data }));
