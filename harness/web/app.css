@@ -674,5 +674,3 @@
 .ag .tool.stepsum > .th:hover .ts { color: var(--fg); }
 /* a failed step: no ✗ badge on its icon */
 .ag .tool > .th > .st.err, .ag .think > summary > .st.err { display: none; }
-/* the folded line: no icon */
-.ag .tool.stepsum > .th .tic { display: none; }
