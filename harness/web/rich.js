@@ -156,5 +156,30 @@ window.BRich = (() => {
     diagrams(root).catch(() => {});
     charts(root).catch(() => {});
   }
-  return { protect, enhance, maths };
+  // a reply still streaming in: drawn again every frame, so what can be drawn at once is (maths, code colours, from the
+  // libraries once loaded; the first use loads them, and the next frame has them). Diagrams and charts wait for the end:
+  // half a diagram doesn't parse.
+  function live(root) {
+    if (!root) return;
+    const spans = root.querySelectorAll("span.math:not(.done)");
+    if (spans.length) {
+      if (typeof katex === "undefined") { style("katex/katex.min.css"); script("katex/katex.min.js").catch(() => {}); }
+      else for (const s of spans) {
+        s.classList.add("done");
+        try { katex.render(s.dataset.tex, s, { displayMode: s.classList.contains("display"), throwOnError: false, output: "html" }); } catch (_) {}
+      }
+    }
+    const blocks = [...root.querySelectorAll("pre > code:not(.hljs)")].filter(c => !/language-(mermaid|chart)\b/.test(c.className));
+    if (blocks.length) {
+      if (typeof hljs === "undefined") script("hljs/highlight.min.js").catch(() => {});
+      else for (const c of blocks) {
+        const lang = (c.className.match(/language-([\w+#-]+)/) || [])[1];
+        if (lang && hljs.getLanguage(lang) && c.textContent.length < 40000) {
+          try { c.innerHTML = hljs.highlight(c.textContent, { language: lang, ignoreIllegals: true }).value; } catch (_) {}
+          c.classList.add("hljs"); c.closest("pre").dataset.lang = lang;
+        }
+      }
+    }
+  }
+  return { protect, enhance, maths, live };
 })();

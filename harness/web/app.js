@@ -1396,7 +1396,7 @@ const BAgent = (function () {
     paintQueued = true;
     requestAnimationFrame(() => {
       paintQueued = false;
-      for (const j of painting) { const x = S.draft.get(j); if (x && x.b.type === "text") { x.el.innerHTML = mdRender(x.el._text); fresh(x.el); } }   // only text: the slot may hold a newer step by now
+      for (const j of painting) { const x = S.draft.get(j); if (x && x.b.type === "text") { x.el.innerHTML = mdRender(x.el._text); window.BRich?.live?.(x.el); fresh(x.el); } }   // only text: the slot may hold a newer step by now
       painting.clear();
       scrollEnd();
     });
