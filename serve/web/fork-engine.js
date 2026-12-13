@@ -131,6 +131,19 @@ function hexFrame(dt) {
   g.globalAlpha = 1; g.globalCompositeOperation = "source-over";
   return busy || HX.rip.length > 0 || (rate != null && HX.spr > 0);
 }
+// back on the tab: the browser paused the frames while it was hidden, so the map would carry on from the moment it left.
+// Jump to now instead: take the latest state, set each cell to its heat for it, and drop the sparks and ripples in flight
+function engResume() {
+  if (document.hidden || !ENG.timer) return;
+  ENG.seen = null; engTick();
+  if (HX.heat) {
+    for (let i = 0; i < HX.heat.length; i++) HX.heat[i] = HX.rate ? Math.min(1, Math.max(0, HX.rate[i] - HX.base) / HX.scale) : 0;
+    HX.spark.fill(0);
+  }
+  HX.rip = []; HX.last = performance.now();
+  hexKick();
+}
+document.addEventListener("visibilitychange", engResume);
 function engStart() {
   if (!ENG.el) {
     const t = document.createElement("template"); t.innerHTML = ENG_HTML; ENG.el = t.content.firstElementChild;
