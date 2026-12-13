@@ -86,5 +86,5 @@ html.fork-in-models .top .nav a[aria-current]:not([data-fork-models]):hover { co
 .fm-stats > span:last-child { min-width: 82px; }
 .fm-stats > .fm-params { min-width: 0; }
 .fm-ic { width: 13px; height: 13px; flex: none; color: var(--fg-3); }
-.fm-ic.heart { color: #f0607a; }
+.fm-ic.fm-like { color: #f0607a; }
 .fm-params { padding: 1px 6px; border-radius: 4px; background: var(--surface); color: var(--fg-2); }
