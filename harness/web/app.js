@@ -15,7 +15,7 @@ const BAgent = (function () {
       <button class="new-btn" id="ag-new" title="New session" aria-label="New session"><svg viewBox="0 0 20 20"><path d="M10 4v12M4 10h12"/></svg></button>
     </div>
     <nav class="sessions" id="ag-sessions" aria-label="Sessions"></nav>
-    <div class="side-foot"><button class="btn ghost wide bg-btn" id="ag-bg" hidden aria-haspopup="dialog" title="Tasks still running in the background, in every session"><span class="bg-dot"></span>Background <b id="ag-bg-n"></b></button><div class="foot-row"><button class="btn ghost" id="ag-pair"><svg viewBox="0 0 20 20"><rect x="6" y="2.5" width="8" height="15" rx="1.8"/><path d="M9 14.5h2"/></svg>Open on your phone</button><button class="btn ghost" id="ag-settings"><svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="2.6"/><path d="M10 2.5v2M10 15.5v2M2.5 10h2M15.5 10h2M4.7 4.7l1.4 1.4M13.9 13.9l1.4 1.4M4.7 15.3l1.4-1.4M13.9 6.1l1.4-1.4"/></svg>Settings</button></div><span class="conn" id="ag-conn" hidden></span></div>
+    <div class="side-foot"><button class="btn ghost wide bg-btn" id="ag-bg" hidden aria-haspopup="dialog" title="Tasks still running in the background, in every session"><span class="bg-dot"></span>Background <b id="ag-bg-n"></b></button><button class="btn ghost wide" id="ag-settings"><svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="2.6"/><path d="M10 2.5v2M10 15.5v2M2.5 10h2M15.5 10h2M4.7 4.7l1.4 1.4M13.9 13.9l1.4 1.4M4.7 15.3l1.4-1.4M13.9 6.1l1.4-1.4"/></svg>Settings</button><span class="conn" id="ag-conn" hidden></span></div>
   </aside>
   <div class="scrim" id="ag-scrim" hidden></div>
 
@@ -2181,11 +2181,16 @@ const BAgent = (function () {
   async function settingsDialog(tab) {
     if (tab) setTab = tab;
     let data;
-    try { data = setTab === "memory" ? await api("/agent/api/memory") : await api("/agent/api/permissions"); } catch (x) { return toast(x.message); }
-    const tabs = [["memory", "Memory"], ["rules", "Permission rules"]].map(([k, t]) =>
+    try { data = setTab === "memory" ? await api("/agent/api/memory") : setTab === "rules" ? await api("/agent/api/permissions") : null; } catch (x) { return toast(x.message); }
+    const tabs = [["memory", "Memory"], ["rules", "Permission rules"], ["phone", "Phone"]].map(([k, t]) =>
       `<button class="set-tab${k === setTab ? " on" : ""}" data-tab="${k}" role="tab" aria-selected="${k === setTab}">${t}</button>`).join("");
     dialog(`<div class="set-head"><h3>Settings</h3><button class="ib" data-close aria-label="Close"><svg viewBox="0 0 16 16"><path d="m4 4 8 8M12 4l-8 8"/></svg></button></div>
-      <div class="set-tabs" role="tablist">${tabs}</div><div class="set-body">${setTab === "memory" ? memoryHtml(data) : rulesHtml(data)}</div>`);
+      <div class="set-tabs" role="tablist">${tabs}</div><div class="set-body">${setTab === "memory" ? memoryHtml(data) : setTab === "rules" ? rulesHtml(data) : phoneHtml()}</div>`);
+    if (setTab === "phone" && $("#ag-qr")) {
+      const link = (info.addresses || [])[0];
+      $("#ag-qr").innerHTML = typeof QR !== "undefined" ? QR.svg(link) : "";
+      $("#ag-pair-copy").onclick = () => copy(link).then(() => copied($("#ag-pair-copy"), "Copied"));
+    }
     $("#ag-dlg").classList.add("wide");
     $("#ag-dlg").addEventListener("close", () => { $("#ag-dlg").classList.remove("wide"); memEdit = null; }, { once: true });
     $("#ag-dlg-body").onclick = settingsClick;
@@ -2261,17 +2266,12 @@ Messages sent while it works join at its next step. Reloading the page, or openi
     }
     return out.join("\n");
   }
-  $("#ag-pair").onclick = () => {
+  function phoneHtml() {
     const links = info.addresses || [];
-    dialog(`<h3>Open on another device</h3>
-      <p class="dim" style="margin:0">Scan with your phone, or open the link on any device in your tailnet.${info.key_required ? " It asks for the Basalt API key." : ""}</p>
+    return `<p class="dim set-intro">Scan with your phone, or open the link on any device in your tailnet.${info.key_required ? " It asks for the Basalt API key." : ""}</p>
       ${links[0] ? `<div class="qr" id="ag-qr"></div>` : ""}${links.map(l => `<div class="pair-link">${esc(l)}</div>`).join("") || `<p class="dim">This machine has no Tailscale address.</p>`}
-      <div class="acts">${links[0] ? `<button class="btn" id="ag-pair-copy">Copy link</button>` : ""}<button class="btn" data-close>Close</button></div>`);
-    if (links[0]) {
-      $("#ag-qr").innerHTML = typeof QR !== "undefined" ? QR.svg(links[0]) : "";
-      $("#ag-pair-copy").onclick = () => copy(links[0]).then(() => copied($("#ag-pair-copy"), "Copied"));
-    }
-  };
+      ${links[0] ? `<div><button class="btn" id="ag-pair-copy">Copy link</button></div>` : ""}`;
+  }
 
   // ---------- the sidebar ----------
   $("#ag-sessions").addEventListener("click", e => { const b = e.target.closest("[data-sid]"); if (b) open(b.dataset.sid, true); });
