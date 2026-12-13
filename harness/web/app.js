@@ -597,7 +597,7 @@ const BAgent = (function () {
     if (c.querySelector(".ag-open")) return;
     const a = document.createElement("a");
     a.className = "ag-open"; a.href = `/agent/${id}`; a.dataset.sub = id; a.title = "Open this agent's own session: every step it took";
-    a.innerHTML = `View work <svg viewBox="0 0 16 16"><path d="M6 3.5 10.5 8 6 12.5"/></svg>`;
+    a.innerHTML = `Open <svg viewBox="0 0 16 16"><path d="M6 3.5 10.5 8 6 12.5"/></svg>`;
     c.classList.add("has-open"); c.querySelector(".th").after(a);      // beside the header button, not in it
   }
   /* a subagent's session says so: the chat it belongs to above its title (a way back), the parent's place in the
