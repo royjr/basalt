@@ -273,8 +273,15 @@ const BAgent = (function () {
     do pick = lines[Math.floor(Math.random() * lines.length)]; while (pick === lastGreet && lines.length > 1);
     return (lastGreet = pick);
   }
+  // a new line every 10 seconds while the start page shows, faded across (not while the tab is hidden)
+  setInterval(() => {
+    const q = $("#ag-where-q");
+    if (S.id || document.hidden || !q.offsetParent) return;
+    q.classList.add("fade");
+    setTimeout(() => { q.textContent = greeting(); q.classList.remove("fade"); }, 350);
+  }, 10000);
   function drawStarts() {
-    $("#ag-where-q").textContent = greeting();
+    if (!lastGreet) $("#ag-where-q").textContent = greeting();
     if (!where || (!where.sandbox && !where.cwd)) where = { sandbox: true };
     const folder = !where.sandbox;
     const chip = (attr, on, ic, label, sub) => `<button class="wh" ${attr} role="radio" aria-checked="${on}"><span class="ic">${ic}</span><span><b>${esc(label)}</b><span>${esc(sub)}</span></span></button>`;

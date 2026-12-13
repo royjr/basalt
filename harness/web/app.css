@@ -437,3 +437,5 @@
 .ag :is(.think, .tool):has(+ :is(.think, .tool)),
 .ag .turn:has(+ .turn > :is(.think, .tool):first-child) > :is(.think, .tool):last-child {
   margin-bottom: 0; border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
+.ag .where-q { transition: opacity .35s ease; }
+.ag .where-q.fade { opacity: 0; }
