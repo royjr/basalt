@@ -841,3 +841,5 @@
 .ag .scrim:not([hidden]) { animation: lava-in .2s ease-out; }
 /* the Files button, open: no orange, just the raised look of a pressed button */
 .ag .files-btn[aria-pressed="true"] { color: var(--fg); border-color: var(--line); background: var(--surface-2, rgba(255,255,255,.06)); }
+/* the sidebar's top row lines up with the chat's title row: same height, same centre line */
+@media (min-width: 861px) { .ag .side-head { box-sizing: border-box; height: 58px; padding: 0 14px; align-items: center; } }
