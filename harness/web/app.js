@@ -74,6 +74,7 @@ const BAgent = (function () {
       </div>
     </section>
     <aside class="files" id="ag-files" hidden aria-label="Files">
+      <div class="fp-grip" id="ag-fp-grip" role="separator" aria-orientation="vertical" aria-label="Resize the Files panel" title="Drag to resize · double-click to reset" tabindex="0"></div>
       <div class="fp-head" id="ag-fp-head"></div>
       <div class="fp-body" id="ag-fp-body"></div>
     </aside>
@@ -972,6 +973,7 @@ const BAgent = (function () {
     F.view = { path };
     $("#ag-fp-head").innerHTML = `<button class="ib" data-f="back" title="All files" aria-label="All files"><svg viewBox="0 0 16 16"><path d="M10 3 5 8l5 5"/></svg></button>
       <b class="vn" title="${esc(path)}">${esc(name)}</b><span class="grow"></span>
+      ${html ? `<button class="ib" data-f="reload" title="Reload the page" aria-label="Reload the page"><svg viewBox="0 0 16 16"><path d="M13 8a5 5 0 1 1-1.5-3.6M13 2.5v3h-3"/></svg></button>` : ""}
       ${md || html ? `<button class="pill" data-f="raw" aria-pressed="${F.raw}">${F.raw ? "Preview" : "Source"}</button>` : ""}
       ${img ? "" : `<button class="ib" data-f="copy" title="Copy" aria-label="Copy"><svg viewBox="0 0 16 16"><rect x="5" y="5" width="8.5" height="8.5" rx="1.5"/><path d="M3 10.5V3.8A1.3 1.3 0 0 1 4.3 2.5H10"/></svg></button>`}
       <button class="ib" data-f="dl" title="Download" aria-label="Download"><svg viewBox="0 0 16 16"><path d="M8 2v8m0 0-3-3m3 3 3-3M3 13h10"/></svg></button>`;
@@ -998,6 +1000,35 @@ const BAgent = (function () {
       if (quiet) body.scrollTop = top; else body.scrollTop = 0;
     } catch (x) { if (F.view && F.view.path === path) $("#ag-fp-body").innerHTML = `<p class="dim fp-msg">${esc(x.message)}</p>`; }
   }
+  /* the Files panel's width: dragged from its left edge, kept for next time; double-click goes back to the default */
+  const FW = { min: 280, chat: 360 };
+  function setFilesWidth(w) {
+    const panel = $("#ag-files");
+    if (w == null) { panel.style.width = ""; try { localStorage.removeItem("agent.filesWidth"); } catch (_) {} return; }
+    const room = panel.parentElement.getBoundingClientRect().width - FW.chat;
+    w = Math.round(Math.max(FW.min, Math.min(w, room)));
+    panel.style.width = `${w}px`;
+    try { localStorage.setItem("agent.filesWidth", w); } catch (_) {}
+  }
+  try { const w = +localStorage.getItem("agent.filesWidth"); if (w) $("#ag-files").style.width = `${w}px`; } catch (_) {}
+  {
+    const g = $("#ag-fp-grip");
+    g.addEventListener("pointerdown", e => {
+      if (innerWidth <= 860) return;
+      e.preventDefault(); g.setPointerCapture(e.pointerId);
+      const right = $("#ag-files").getBoundingClientRect().right;
+      root.classList.add("resizing");
+      const move = ev => setFilesWidth(right - ev.clientX);
+      const up = () => { root.classList.remove("resizing"); g.removeEventListener("pointermove", move); g.removeEventListener("pointerup", up); g.removeEventListener("pointercancel", up); };
+      g.addEventListener("pointermove", move); g.addEventListener("pointerup", up); g.addEventListener("pointercancel", up);
+    });
+    g.addEventListener("dblclick", () => setFilesWidth(null));
+    g.addEventListener("keydown", e => {
+      const step = e.shiftKey ? 80 : 20, w = $("#ag-files").getBoundingClientRect().width;
+      if (e.key === "ArrowLeft") { e.preventDefault(); setFilesWidth(w + step); }
+      else if (e.key === "ArrowRight") { e.preventDefault(); setFilesWidth(w - step); }
+    });
+  }
   $("#ag-files-btn").onclick = () => {
     const open = !root.classList.contains("files-open");
     root.classList.toggle("files-open", open);
@@ -1011,6 +1042,7 @@ const BAgent = (function () {
     switch (b.dataset.f) {
       case "close": $("#ag-files-btn").click(); break;
       case "back": F.view = null; drawFiles(); break;
+      case "reload": if (F.view) openFile(F.view.path); break;
       case "zip": save(`/agent/api/sessions/${encodeURIComponent(S.id)}/files.zip`, `${(S.meta.title || "files").replace(/[^\w.-]+/g, "-").slice(0, 60)}.zip`); break;
       case "dl": save(fileUrl(F.view.path, true), F.view.path.split("/").pop()); break;
       case "copy": if (F.view.text != null) copy(F.view.text).then(() => toast("Copied")); break;
