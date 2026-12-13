@@ -55,6 +55,15 @@ class Repeats:
                     "read. Anything you are waiting on arrives as a message.")
         return ""
 
+    @property
+    def stuck(self) -> str:
+        """The brake: past warning, the turn stops (12 identical calls, or 12 reads of one file, in a row)."""
+        if self.n >= 12:
+            return f"the same {self.key.split(chr(0))[0]} call {self.n} times in a row"
+        if self.reads >= 12:
+            return f"{self.reads} reads of {self.path} in a row"
+        return ""
+
 class Agent:
     def __init__(self, manager: "Manager", session: Session, *, kind: str = "main", parent: "Agent | None" = None):
         self.m = manager
@@ -402,6 +411,7 @@ class Agent:
     def _loop(self):
         model = self._model()
         guard = Repeats()
+        hollow = 0                                # replies in a row that brought nothing: no words, no calls, nothing new
         for step in range(MAX_STEPS):
             if self.cancel.is_set():
                 self.session.add("note", text="stopped by the user", to_model=True)
@@ -440,6 +450,11 @@ class Agent:
                     self.inbox.clear()
                     self.wake.clear()
                     self.steering.clear()       # always: a flag left on would cut every later reply at once
+                hollow = 0 if any("text" in m for m in queued) else hollow + 1
+                if hollow >= 3:                 # the brake: cut again and again with nothing new to act on
+                    self.session.add("note", text="stopped: this turn kept getting cut off with nothing new to act on, so "
+                                     "it stopped rather than spin. Send a message to carry on.", to_model=False)
+                    return
                 self.session.add("note", text="the user interrupted your reply with a new message; act on it", to_model=True)
                 self._drain(queued)
                 continue
@@ -467,6 +482,10 @@ class Agent:
             self._run_calls(calls)
             for warn in filter(None, map(guard.see, calls)):   # the same call again and again: say so
                 self.session.add("note", text=warn, to_model=True)
+            if guard.stuck:                      # the brake: warned and still at it, the turn stops for the user
+                self.session.add("note", to_model=True, text=f"stopped: {guard.stuck}, after warnings. The turn stopped so "
+                                 "you can look; send a message to carry on or change course.")
+                return
             for nudge in self._todo_nudge(calls, step):
                 self.session.add("note", text=nudge, to_model=True, background="nudge")
             with self.lock:                     # what the user sent, or what finished, meanwhile joins the next step
