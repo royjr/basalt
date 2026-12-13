@@ -330,6 +330,9 @@ class Handler(BaseHTTPRequestHandler):
         if act == "answer":
             ok = a.answer(str(body["ask_id"]), body.get("answer") or {})
             return self._json(200 if ok else 404, {"ok": ok})
+        if act == "seen":
+            a.session.mark_seen(float(body.get("t") or 0))
+            return self._json(200, {"ok": True})
         if act == "retitle":
             t = regen_title(app.model, a.session)
             return self._json(200, {"ok": bool(t), "title": t})

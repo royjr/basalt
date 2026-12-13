@@ -11,7 +11,7 @@ const BAgent = (function () {
   <aside class="side" id="ag-side">
     <div class="side-head">
       <label class="side-find"><svg viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.5"/><path d="m10.5 10.5 3 3"/></svg>
-        <input id="ag-filter" type="search" placeholder="Find a session" aria-label="Find a session (Ctrl K)" title="Ctrl K"></label>
+        <input id="ag-filter" type="search" aria-label="Find a session (Ctrl K)" title="Ctrl K"></label>
       <button class="new-btn" id="ag-new" title="New session" aria-label="New session"><svg viewBox="0 0 20 20"><path d="M10 4v12M4 10h12"/></svg></button>
     </div>
     <nav class="sessions" id="ag-sessions" aria-label="Sessions"></nav>
@@ -247,7 +247,9 @@ const BAgent = (function () {
     const dot = s => {
       if (s.id === S.id || s.id === S.meta.parent) { seen(s); return ""; }
       if (s.state !== "idle" && !s.waiting) return "";
-      return s.updated > (readSeen()[s.id] ?? seenFrom) ? (s.waiting ? "wait" : "new") : "";
+      const local = readSeen()[s.id];
+      if (local >= s.updated && (s.seen || 0) < s.updated) postSeen(s.id, s.updated);   // read here before the server kept it: tell it
+      return s.updated > Math.max(s.seen || 0, local ?? seenFrom) ? (s.waiting ? "wait" : "new") : "";
     };
     $("#ag-sessions").innerHTML = [...groups].map(([g, ss]) => (g === "Sandbox" ? "" : `<div class="grp" title="${esc(g)}"><span>${esc(base(g))}</span></div>`) +
       ss.map(s => `<button class="si${s.id === picked ? " kb" : ""}" data-sid="${esc(s.id)}" aria-current="${s.id === S.id || s.id === S.meta.parent}">
@@ -258,10 +260,18 @@ const BAgent = (function () {
   const seenFrom = (() => { try { let t = +localStorage.getItem("agent.seen0"); if (!t) { t = Date.now() / 1000; localStorage.setItem("agent.seen0", t); } return t; } catch (_) { return 0; } })();
   let seenMap = null;
   function readSeen() { if (!seenMap) { try { seenMap = JSON.parse(localStorage.getItem("agent.seen") || "{}"); } catch (_) { seenMap = {}; } } return seenMap; }
+  /* what you have read is kept on the server, so every device and address agrees (each address has its own browser
+     storage); the copy here only saves a round trip */
+  const seenPosted = new Map();
+  function postSeen(id, t) {
+    if ((seenPosted.get(id) || 0) >= t) return;
+    seenPosted.set(id, t);
+    api(`/agent/api/sessions/${id}/seen`, { t }).catch(() => seenPosted.delete(id));
+  }
   function seen(s) {
-    const m = readSeen(); if ((m[s.id] || 0) >= s.updated) return;
-    m[s.id] = s.updated;
-    try { localStorage.setItem("agent.seen", JSON.stringify(m)); } catch (_) {}
+    const m = readSeen();
+    if ((m[s.id] || 0) < s.updated) { m[s.id] = s.updated; try { localStorage.setItem("agent.seen", JSON.stringify(m)); } catch (_) {} }
+    if ((s.seen || 0) < s.updated) postSeen(s.id, s.updated);
   }
   /* word when a chat finishes its reply or stops to ask, if you are not looking at it: a system notification where the
      browser allows one (a secure page: localhost or https, and permission, asked with your first message), and a count

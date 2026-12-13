@@ -19,6 +19,7 @@ def new_id() -> str:
 
 
 class Session:
+    seen_from = 0.0                         # the store's: read marks are kept from then on (see _seen_from)
     def __init__(self, sid: str, meta: dict | None = None):
         self.id = sid
         self.dir = HOME / "sessions" / sid
@@ -57,6 +58,19 @@ class Session:
             tmp.write_text(json.dumps(self.meta, indent=1))
             os.replace(tmp, self.dir / "meta.json")
         self.emit("meta", {"meta": self.meta}, persist=False)
+        if self.on_change:
+            self.on_change(self)
+
+    def mark_seen(self, t: float):
+        """Read up to t, on whichever device: kept in meta without touching "updated" (that would make it news again),
+        then told to every open page so their dots agree."""
+        with self.lock:
+            if t <= self.meta.get("seen", 0) or self.gone:
+                return
+            self.meta["seen"] = t
+            tmp = self.dir / "meta.json.tmp"
+            tmp.write_text(json.dumps(self.meta, indent=1))
+            os.replace(tmp, self.dir / "meta.json")
         if self.on_change:
             self.on_change(self)
 
@@ -170,12 +184,29 @@ class Session:
         return {"id": self.id, "title": m.get("title"), "cwd": m.get("cwd"), "sandbox": m.get("sandbox", False),
                 "mode": m.get("mode"), "model": m.get("model"), "state": m.get("state", "idle"),
                 "created": m.get("created"), "updated": m.get("updated"), "parent": m.get("parent"),
-                "preview": preview[:200], "waiting": m.get("waiting", False), "archived": m.get("archived", False)}
+                "preview": preview[:200], "waiting": m.get("waiting", False), "archived": m.get("archived", False),
+                "seen": m.get("seen") or (m.get("updated") or 0 if (m.get("updated") or 0) < self.seen_from else 0)}
+
+
+def _seen_from() -> float:
+    """When read marks began to be kept here: a chat last changed before then counts as read (each browser counted it so
+    before, from when it first opened the page). Written once, so it stays the same across restarts."""
+    f = HOME / "seen-from"
+    try:
+        return float(f.read_text())
+    except (OSError, ValueError):
+        t = time.time()
+        try:
+            f.write_text(str(t))
+        except OSError:
+            pass
+        return t
 
 
 class Store:
     def __init__(self):
         (HOME / "sessions").mkdir(parents=True, exist_ok=True)
+        Session.seen_from = _seen_from()
         self.sessions: dict[str, Session] = {}
         self.lock = threading.Lock()
         self.watchers: list[queue.Queue] = []      # the session list's watchers
