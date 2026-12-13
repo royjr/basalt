@@ -116,8 +116,30 @@ def tailnet_ip() -> str:
     return _TAILNET[0]
 
 
-def system(cwd: str, *, mode: str, sandbox: bool, model: str, kind: str = "main", context: int = 0) -> str:
+# Styles the user picks per chat, to spend fewer tokens: the ideas of Caveman (github.com/JuliusBrussee/caveman,
+# terse replies) and Ponytail (github.com/DietrichGebert/ponytail, the least code that does the job), in our words.
+STYLES = {
+    "caveman": """
+# Reply style: terse
+Write replies like a terse engineer's notes. Drop pleasantries, hedges, restating the question, recaps of what you just
+did and offers of more help. Fragments are fine; use the fewest words that keep every fact. One-line answers when one
+line does it. This applies only to your prose: code, commands, paths, error messages and tool calls stay exact and
+complete, and anything the user must act on or decide stays clear.""",
+    "ponytail": """
+# Code style: the least code
+Write the least code that does what was asked. Before writing any, try in this order, stopping at the first that
+works: don't build it (is it needed now?); reuse what the project already has; the standard library; what the
+platform or language does natively; a dependency the project already uses; a one-liner. Only then write new code, and
+keep it minimal: no speculative options, abstractions, layers or configuration nobody asked for, no rewrite of code
+that works. Never cut correctness, error handling the task needs, security or tests to save lines.""",
+}
+
+
+def system(cwd: str, *, mode: str, sandbox: bool, model: str, kind: str = "main", context: int = 0, style: str = "") -> str:
     parts = [BASE]
+    for k in ("caveman", "ponytail"):           # "both" turns on the two
+        if style in (k, "both") and (k == "ponytail" or kind == "main"):   # a subagent's report keeps its words
+            parts.append(STYLES[k])
     if kind == "explore":
         parts.append(EXPLORE)
     elif kind != "main":

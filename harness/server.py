@@ -6,7 +6,7 @@ It serves the web app and its API:
   GET  /api/sessions                     the sessions;  POST: a new one {cwd | sandbox, mode, model, title}
   GET  /api/sessions/ID                  one session: its settings and whole log
   POST /api/sessions/ID/message          {text, images}: starts a turn, or joins the one under way
-  POST /api/sessions/ID/stop | answer {ask_id, answer} | settings {mode, model, title, effort, archived} | compact
+  POST /api/sessions/ID/stop | answer {ask_id, answer} | settings {mode, model, title, effort, style, archived} | compact
   POST /api/sessions/ID/delete
   GET  /api/sessions/ID/stream?after=N   server-sent events: the log after event N, what is under way right now, then
                                          everything as it happens; a reload or a dropped phone reconnects with its last N
@@ -303,7 +303,8 @@ class Handler(BaseHTTPRequestHandler):
                 raise ValueError("mode: " + ", ".join(permissions.MODES))
             s = app.store.create(title=(body.get("title") or "").strip() or None, cwd=cwd if not sandbox else "",
                                  root=cwd if not sandbox else "", sandbox=sandbox, mode=mode,
-                                 model=body.get("model") or None, effort=body.get("effort") or None)
+                                 model=body.get("model") or None, effort=body.get("effort") or None,
+                                 style=body.get("style") or None)
             app.manager.attach(s)
             return self._json(200, {"session": s.summary()})
         if method == "POST" and path == "/api/procs/kill":     # {session, id}: one background process, from any page
@@ -423,7 +424,7 @@ class Handler(BaseHTTPRequestHandler):
             evs = list(src.events)
             if not (0 <= seq < len(evs)) or evs[seq]["kind"] != "user":
                 raise ValueError("seq: one of your messages")
-            keep = {k: src.meta[k] for k in ("cwd", "root", "sandbox", "mode", "model", "effort", "compact_at") if k in src.meta}
+            keep = {k: src.meta[k] for k in ("cwd", "root", "sandbox", "mode", "model", "effort", "style", "compact_at") if k in src.meta}
             s2 = app.store.create(title=f"{src.meta.get('title') or 'Chat'} (branch)", branched_from=src.id, **keep)
             with s2.lock:                          # the history so far, as it was (seq is each event's place)
                 s2.events = [dict(e) for e in evs[:seq]]
@@ -461,7 +462,7 @@ class Handler(BaseHTTPRequestHandler):
         if act == "settings":
             if "mode" in body:
                 a.set_mode(body["mode"])
-            upd = {k: body[k] for k in ("model", "title", "effort", "archived", "pinned", "compact_at") if k in body}
+            upd = {k: body[k] for k in ("model", "title", "effort", "style", "archived", "pinned", "compact_at") if k in body}
             if upd.get("compact_at") not in (None, "off", "0.5", "0.6", "0.7", "0.9"):
                 raise ValueError("compact_at: one of 0.5, 0.6, 0.7, 0.9 or off")
             if upd:

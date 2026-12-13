@@ -74,6 +74,12 @@ const BAgent = (function () {
                 <option value="medium">Medium</option><option value="high">High</option><option value="max">Max</option>
               </select>
             </div>
+            <div class="pick" id="ag-style-pick" title="Style: shorter replies and less code, for speed">
+              <svg viewBox="0 0 16 16"><path d="M9 1.8 3.5 9h4l-.8 5.2L12.5 7h-4z"/></svg>
+              <select id="ag-style" aria-label="Style">
+                <option value="">Normal</option><option value="caveman">Caveman</option><option value="ponytail">Ponytail</option><option value="both">Both</option>
+              </select>
+            </div>
             <button type="button" class="pick place" id="ag-place" aria-haspopup="menu"><span class="pi"></span><span class="pv"></span></button>
           </div>
         </form>
@@ -605,7 +611,7 @@ const BAgent = (function () {
   function setWhere(w) { where = w; try { localStorage.setItem("agent.where", JSON.stringify(w)); } catch (_) {} drawStarts(); drawPlace(); if (matchMedia("(hover: hover)").matches) input.focus(); }
   async function newSession(opts) {
     const { session } = await api("/agent/api/sessions", { cwd: opts.cwd, sandbox: !!opts.sandbox, mode: opts.mode || lastMode(),
-                                                          effort: opts.effort || null });
+                                                          effort: opts.effort || null, style: opts.style || null });
     if (!sessions.some(s => s.id === session.id)) sessions.unshift(session);
     open(session.id, true);
     setTimeout(() => $("#ag-input").focus(), 50);
@@ -671,10 +677,10 @@ const BAgent = (function () {
     drawSessions();
     if (!id) {
       document.title = "Basalt+ · Agent"; drawStarts(); drawPlace();
-      S.meta = { mode: lastMode(), effort: localStorage.getItem("agent.effort") || "" };   // a new session starts as the last one was set
+      S.meta = { mode: lastMode(), effort: localStorage.getItem("agent.effort") || "", style: localStorage.getItem("agent.style") || "" };   // a new session starts as the last one was set
       drawCrumb();                                       // no parent: the message box back, no agent note or breadcrumb
       $("#ag-mode").value = S.meta.mode; $("#ag-mode-pick").dataset.v = S.meta.mode;
-      showEffort(S.meta.effort); loadLevels();
+      showEffort(S.meta.effort); showStyle(S.meta.style); loadLevels();
       S.busy = false; drawBusy?.();
       setTimeout(() => { if (!S.id && matchMedia("(hover: hover)").matches) input.focus(); }, 30);
       return;
@@ -789,7 +795,7 @@ const BAgent = (function () {
     $("#ag-state").className = "state" + (S.meta.waiting ? " wait" : "");
     const mode = S.meta.mode || "default";
     $("#ag-mode").value = mode; $("#ag-mode-pick").dataset.v = mode;
-    showEffort(S.meta.effort || "");
+    showEffort(S.meta.effort || ""); showStyle(S.meta.style);
     $("#ag-input").placeholder = !S.busy && S.meta.suggest ? S.meta.suggest : "";   // the guessed next message, greyed: → takes it
     drawTodos(S.meta.todos);
     const used = S.meta.context_used || 0, max = ctxMax(S.meta.model);
@@ -2252,7 +2258,7 @@ const BAgent = (function () {
       const w = where && (where.sandbox || where.cwd) ? where : { sandbox: true };
       input.value = ""; atts = []; drawAtts(); grow();
       try {
-        await newSession({ ...w, mode: $("#ag-mode").value, effort: $("#ag-effort").value });
+        await newSession({ ...w, mode: $("#ag-mode").value, effort: $("#ag-effort").value, style: $("#ag-style").value });
         stick = true;
         if (goal) await api(`/agent/api/sessions/${S.id}/goal`, { text: goal[1].trim() });   // a chat that starts with its goal
         else await api(`/agent/api/sessions/${S.id}/message`, { text, images });
@@ -2276,6 +2282,8 @@ const BAgent = (function () {
   async function setMode(m) { if (m !== "plan") try { localStorage.setItem("agent.mode", m); } catch (_) {}
     if (!S.id) { S.meta.mode = m; return; } try { await api(`/agent/api/sessions/${S.id}/settings`, { mode: m }); } catch (x) { toast(x.message); } }
   $("#ag-mode").onchange = e => { $("#ag-mode-pick").dataset.v = e.target.value; setMode(e.target.value); };
+  function showStyle(v) { v = ["caveman", "ponytail", "both"].includes(v) ? v : ""; $("#ag-style").value = v; $("#ag-style-pick").dataset.v = v; }
+  $("#ag-style").onchange = e => (($("#ag-style-pick").dataset.v = e.target.value), localStorage.setItem("agent.style", e.target.value), !S.id || api(`/agent/api/sessions/${S.id}/settings`, { style: e.target.value || null }).catch(x => toast(x.message)));
   $("#ag-effort").onchange = e => (($("#ag-effort-pick").dataset.v = e.target.value), localStorage.setItem("agent.effort", e.target.value), !S.id || api(`/agent/api/sessions/${S.id}/settings`, { effort: e.target.value || null }).catch(x => toast(x.message)));
   $("#ag-title").addEventListener("change", e => api(`/agent/api/sessions/${S.id}/settings`, { title: e.target.value.trim() || null }).catch(x => toast(x.message)));
   $("#ag-title").addEventListener("keydown", e => { if (e.key === "Enter") e.target.blur(); });
@@ -2518,6 +2526,8 @@ const BAgent = (function () {
       auto: "Runs freely; asks before risky steps", bypass: "Everything runs, never asks", plan: "Reads only, then proposes a plan" } },
     "ag-effort": { title: "Thinking", d: { "": "The model's default", none: "Answers straight away; fastest", minimal: "Barely thinks",
       low: "A quick think first", medium: "Thinks it through", high: "Thinks hard", max: "Thinks longest; slowest" } },
+    "ag-style": { title: "Style", d: { "": "Replies and code as usual", caveman: "Terse replies, no filler; code stays whole",
+      ponytail: "Writes the least code that works", both: "Terse replies and the least code" } },
   };
   const nativeValue = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value");
   function picker(sel) {
@@ -2566,7 +2576,7 @@ const BAgent = (function () {
       if (e.key === "Enter" || e.key === " " || e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); openMenu(); }
     });
   }
-  picker($("#ag-mode")); picker($("#ag-effort"));
+  picker($("#ag-mode")); picker($("#ag-effort")); picker($("#ag-style"));
 
   /* Where the session works, beside the other two: in a session its folder (or the sandbox), with a menu to copy
      the path or start again there or elsewhere; on the start page the same choice as the cards above. */

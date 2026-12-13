@@ -447,7 +447,7 @@ class Agent:
             self.maybe_compact(model)
             reply = self.m.model.stream(
                 model=model,
-                system=prompts.system(self.cwd if not self.sandbox else "/sandbox", mode=self.mode, sandbox=bool(self.sandbox),
+                system=prompts.system(self.cwd if not self.sandbox else "/sandbox", mode=self.mode, sandbox=bool(self.sandbox), style=self.session.meta.get("style") or "",
                                       model=model, kind=self.kind, context=self.m.context_length(model)),
                 messages=self.messages(),
                 tools=[] if last else [t.declaration() for t in self.tools()],
@@ -682,7 +682,7 @@ class Agent:
         else:
             child_s = self.m.store.create(title=description, cwd=self.cwd, sandbox=bool(self.sandbox), mode=self.mode,
                                           model=self.session.meta.get("model"), parent=self.session.id, hidden=True,
-                                          kind=kind)
+                                          kind=kind, style=self.session.meta.get("style"))   # Ponytail carries to its code
             child = self.m.attach(child_s, kind="explore" if kind == "explore" else "general", parent=self)
             if self.sandbox:
                 child.sandbox = self.sandbox
@@ -731,7 +731,7 @@ class Agent:
                                                                     tools=tools, extra=self._extra())
         from concurrent.futures import ThreadPoolExecutor
         pool = ThreadPoolExecutor(1)                  # one at a time: the server counts them one by one anyway
-        system = prompts.system(self.cwd if not self.sandbox else "/sandbox", mode=self.mode, sandbox=bool(self.sandbox),
+        system = prompts.system(self.cwd if not self.sandbox else "/sandbox", mode=self.mode, sandbox=bool(self.sandbox), style=self.session.meta.get("style") or "",
                                 model=model, kind=self.kind, context=self.m.context_length(model))
         i_sk, i_in = system.find("\n# Skills\n"), system.find("\n# Project instructions from ")
         cut = [x for x in (i_sk, i_in) if x >= 0]
@@ -835,7 +835,7 @@ class Agent:
                 "[Not from the user: guess what the user will type to you next. Reply with ONLY that message, written as "
                 "they would type it, under 12 words, no quotes or labels. If the conversation is over or nothing natural "
                 "follows, reply with exactly NONE.]"}]})
-            system = prompts.system(self.cwd if not self.sandbox else "/sandbox", mode=self.mode, sandbox=bool(self.sandbox),
+            system = prompts.system(self.cwd if not self.sandbox else "/sandbox", mode=self.mode, sandbox=bool(self.sandbox), style=self.session.meta.get("style") or "",
                                     model=self._model(), kind=self.kind, context=self.m.context_length(self._model()))
             reply = self.m.model.stream(model=self._model(), system=system, messages=msgs,
                                         tools=[t.declaration() for t in self.tools()], max_tokens=60,
