@@ -802,7 +802,7 @@ const BAgent = (function () {
           return frag(`<div class="brief"><div class="bh">${I.agent}<b>Brief from ${esc(parentTitle())}</b></div><div class="md">${mdRender(e.text || "")}</div></div>`);
         const imgs = (e.images || []).map(im => `<img src="data:${esc(im.media_type)};base64,${im.data}" alt="">`).join("");
         const acts = S.meta.parent ? "" : `<button class="ib" data-ma="retry" title="Retry: send it again" aria-label="Retry"><svg viewBox="0 0 16 16"><path d="M3 8a5 5 0 1 0 1.5-3.6M3 2.5v3h3"/></svg></button>`;
-        return frag(`<div class="msg user" data-seq="${e.seq}"><div class="bubble">${imgs}${esc(e.text)}</div><div class="mact">${e.t ? `<time datetime="${new Date(e.t * 1000).toISOString()}" title="${esc(fullTime(e.t))}">${esc(when(e.t))}</time>` : ""}${acts}
+        return frag(`<div class="msg user" data-seq="${e.seq}"><div class="bubble">${imgs}${quoted(e.text)}</div><div class="mact">${e.t ? `<time datetime="${new Date(e.t * 1000).toISOString()}" title="${esc(fullTime(e.t))}">${esc(when(e.t))}</time>` : ""}${acts}
           <button class="ib" data-ma="copy" title="Copy" aria-label="Copy"><svg viewBox="0 0 16 16"><rect x="5" y="5" width="8.5" height="8.5" rx="1.5"/><path d="M3 10.5V3.8A1.3 1.3 0 0 1 4.3 2.5H10"/></svg></button></div></div>`);
       }
       case "assistant": {
@@ -1602,6 +1602,52 @@ const BAgent = (function () {
   // ---------- the composer ----------
   let atts = [];
   const input = $("#ag-input");
+
+  // ---------- quote: select text in the chat, Quote puts it in your message as a "> " quote ----------
+  function quoted(text) {             // a sent message with its "> " lines shown as a quote block
+    const out = []; let q = [];
+    const flush = () => { if (q.length) out.push(`<span class="uq">${q.map(esc).join("\n")}</span>`); q = []; };
+    for (const l of String(text || "").split("\n")) {
+      if (/^> ?/.test(l)) q.push(l.replace(/^> ?/, ""));
+      else { flush(); out.push(esc(l)); }
+    }
+    flush();
+    return out.join("\n").replace(/<\/span>\n/g, "</span>");
+  }
+  const qBtn = document.createElement("button");
+  qBtn.type = "button"; qBtn.className = "quote-btn"; qBtn.hidden = true;
+  qBtn.innerHTML = `<svg viewBox="0 0 16 16"><path d="M3 4h4v4H5c0 1.5.6 2.5 2 3M9 4h4v4h-2c0 1.5.6 2.5 2 3"/></svg>Quote`;
+  document.body.append(qBtn);
+  let qText = "", qTimer = 0;
+  function quoteSpot() {
+    const sel = getSelection();
+    const log = $("#ag-log");
+    if (!sel || sel.isCollapsed || !sel.rangeCount || !log.contains(sel.anchorNode) || !log.contains(sel.focusNode)) { qBtn.hidden = true; return; }
+    qText = sel.toString().replace(/\n{3,}/g, "\n\n").trim();
+    if (!qText) { qBtn.hidden = true; return; }
+    const r = sel.getRangeAt(0).getBoundingClientRect();
+    if (!r.width && !r.height) { qBtn.hidden = true; return; }
+    qBtn.hidden = false;
+    const touch = matchMedia("(pointer: coarse)").matches;   // a phone's own copy menu sits above the selection: go below it
+    const w = qBtn.offsetWidth, h = qBtn.offsetHeight;
+    let top = touch ? r.bottom + 10 : r.top - h - 8;
+    if (top < 8) top = r.bottom + 8;
+    if (top + h > innerHeight - 8) top = Math.max(8, r.top - h - 8);
+    qBtn.style.top = `${top}px`;
+    qBtn.style.left = `${Math.min(Math.max(8, r.left + r.width / 2 - w / 2), innerWidth - w - 8)}px`;
+  }
+  document.addEventListener("selectionchange", () => { clearTimeout(qTimer); qTimer = setTimeout(quoteSpot, 120); });
+  $("#ag-log").addEventListener("scroll", () => { qBtn.hidden = true; }, { passive: true });
+  qBtn.addEventListener("pointerdown", e => e.preventDefault());   // keep the selection while clicking
+  qBtn.addEventListener("click", () => {
+    const block = qText.split("\n").map(l => l.trim() ? `> ${l}` : ">").join("\n");
+    const v = input.value.replace(/\s+$/, "");
+    input.value = (v ? v + "\n\n" : "") + block + "\n\n";
+    qBtn.hidden = true;
+    getSelection().removeAllRanges();
+    input.focus(); input.setSelectionRange(input.value.length, input.value.length);
+    grow();
+  });
   function grow() { input.style.height = "auto"; input.style.height = Math.min(input.scrollHeight, innerHeight * .4) + "px"; drawBusy(); slashMenu(); }
   input.addEventListener("input", grow);
   input.addEventListener("keydown", e => {
