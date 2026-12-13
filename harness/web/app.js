@@ -268,6 +268,8 @@ const BAgent = (function () {
      in the tab's title until you come back. Subagents' own sessions say nothing: their chat's card does */
   const notes = { was: new Map(), unseen: 0, base: "" };
   const canNotify = () => "Notification" in window && window.isSecureContext;
+  const worker = window.isSecureContext && "serviceWorker" in navigator
+    ? navigator.serviceWorker.register("/agent/sw.js", { scope: "/agent/" }).catch(() => null) : Promise.resolve(null);
   function askNotify() { if (canNotify() && Notification.permission === "default") Notification.requestPermission().catch(() => {}); }
   function badge() {
     const t = document.title.replace(/^\(\d+\) /, "");
@@ -287,10 +289,12 @@ const BAgent = (function () {
     if (document.hidden) { notes.unseen++; badge(); }
     else toast(asks ? `${title} needs your answer` : `${title} is done`);
     if (canNotify() && Notification.permission === "granted" && document.hidden) {
-      try {
-        const n = new Notification(asks ? `${title} needs you` : `${title} is done`, { body, tag: "agent-" + x.id, icon: "/agent/icon.png" });
+      const head = asks ? `${title} needs you` : `${title} is done`, opts = { body, tag: "agent-" + x.id, icon: "/agent/icon.png", data: { url: `/agent/${x.id}` } };
+      worker.then(reg => {                              // through the worker where there is one (phones need it)
+        if (reg) return reg.showNotification(head, opts);
+        const n = new Notification(head, opts);
         n.onclick = () => { window.focus(); if (S.id !== x.id) open(x.id); n.close(); };
-      } catch (_) {}   // phones want a service worker for this: the title count still says it
+      }).catch(() => {});
     }
   }
   function followList() {
