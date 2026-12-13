@@ -61,8 +61,9 @@ class Settings(unittest.TestCase):
 
     def test_a_model_inherits_the_folder_entry_over_the_engine_section(self):
         root = setup([{"model": "models", "max-context": 32768}])
-        with self.run_in(root):
+        with self.run_in(root), mock.patch("serve.fork.community.runs", return_value=[]):   # no basaltllm.com here
             rows = {m["file"]: m for m in mp.installed()}
+        self.assertIsNone(rows["a.basalt"]["speed"])
         self.assertEqual(rows["a.basalt"]["inherited"], {"kv": "nvfp4", "max-context": 32768})
         self.assertEqual(rows["a.basalt"]["settings"], {})
 

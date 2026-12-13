@@ -77,6 +77,12 @@ Settings are written as an entry of the model's own in the config (`{"model": "m
 which wins over the folder entry and the `engine` section; the config is checked as the server would read it before it is
 replaced, and the previous one is kept as `basalt_config.before-models-page.json`.
 
+Community speeds: each model, Hugging Face repo and file shows the median decode (and 16K prefill) speed of the runs
+people submitted to basaltllm.com (`basalt-bench --community`) on the same single GPU, and of the file's quant when its
+name gives one; with none on this GPU the runs on others stand in, marked "elsewhere". "Fastest on your GPU" sorts the
+repos by it. The public list (`https://basaltllm.com/api/runs`) is fetched by the server and kept an hour; nothing about
+the machine is sent, and offline the page goes without the numbers (`serve/fork/community.py`).
+
 ## The agent
 
 `http://HOST:PORT/agent`, a view of the Console's page beside Models: a coding agent on this machine's models, in the
@@ -101,7 +107,7 @@ Each addition lives in files of its own. Where upstream code has to call it, the
 |---|---|---|
 | A `model` entry may name a folder: every `.basalt` file in it is a model, named after its file | `serve/fork/model_folders.py`, `serve/tests/test_fork_model_folders.py` | `serve/config.py`, `load_config_file()`: the loop over the entries |
 | The model picker widens to the longest name | `serve/web/fork.css` | `serve/web/index.html`: the `fork.css` stylesheet line |
-| The Models page; a Models link in the Console's top bar; a spinner in place of a model row's power button while it loads | `serve/fork/models_page.py`, `serve/fork/modelinfo.py`, `serve/web/fork-models.js`, `serve/web/fork.js`, `serve/tests/test_fork_models_page.py` | `serve/handler.py`: one line at the top of `do_GET` and one after the key check in `do_POST`; `serve/web/index.html`: the `fork-early.js` and `fork.js` scripts, on the `fork.css` line |
+| The Models page; a Models link in the Console's top bar; a spinner in place of a model row's power button while it loads | `serve/fork/models_page.py`, `serve/fork/modelinfo.py`, `serve/fork/community.py`, `serve/web/fork-models.js`, `serve/web/fork.js`, `serve/tests/test_fork_models_page.py`, `serve/tests/test_fork_community.py` | `serve/handler.py`: one line at the top of `do_GET` and one after the key check in `do_POST`; `serve/web/index.html`: the `fork-early.js` and `fork.js` scripts, on the `fork.css` line |
 | `basalt doctor` passes the port when the running Basalt server holds it, naming the process | `serve/fork/doctor_port.py` | `serve/doctor.py`: one line before `settings_problems` returns |
 | The agent: the `/agent` view, its service and the pass-through | `harness/`, `serve/fork/agent_proxy.py`, `serve/web/fork.js` (the view) | none of its own: `serve/fork/models_page.py` routes `/agent` to `agent_proxy.py` behind the Models page's hooks |
 | The `basalt` command | `tools/basalt-ctl.sh` | none |

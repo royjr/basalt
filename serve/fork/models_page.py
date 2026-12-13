@@ -17,7 +17,7 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
-from serve.fork import modelinfo
+from serve.fork import community, modelinfo
 
 ROOT = Path(__file__).resolve().parents[2]
 CTL = ROOT / "tools" / "basalt-ctl.sh"
@@ -242,6 +242,7 @@ def installed() -> list[dict]:
     mdir = models_dir()
     cfg = _read_config()
     origins = _origins()
+    speeds = community.Speeds(machine()["gpu"])
     out = []
     for f in sorted(mdir.glob("*.basalt")):
         if f.name.startswith("."):
@@ -256,6 +257,7 @@ def installed() -> list[dict]:
         row["inherited"] = {k: v for k, v in _inherited(cfg, f).items() if k in SETTINGS}
         o = origins.get(os.path.realpath(f))
         row["origin"] = {"repo": o[0], "path": o[1]} if o else None
+        row["speed"] = speeds.for_file(f.name)
         out.append(row)
     return out
 
@@ -278,7 +280,8 @@ def _hf_token() -> str:
 
 
 SORTS = {"trending": "trendingScore", "likes": "likes", "downloads": "downloads", "created": "createdAt",
-         "updated": "lastModified", "params_desc": None, "params_asc": None}      # the Hugging Face page's sorts
+         "updated": "lastModified", "params_desc": None, "params_asc": None,     # the Hugging Face page's sorts
+         "fastest": "downloads"}                                                 # ...and the community's runs on this GPU
 
 
 def params_of(row: dict) -> float | None:
@@ -301,9 +304,14 @@ def hub_repos(author: str | None, search: str | None, sort: str = "trending") ->
     if search:
         q.append(("search", search))
     rows = _hf("https://huggingface.co/api/models?" + urllib.parse.urlencode(q))
+    speeds = community.Speeds(machine()["gpu"])
     out = [{"id": r["id"], "downloads": r.get("downloads", 0), "likes": r.get("likes", 0),
             "updated": r.get("lastModified"), "created": r.get("createdAt"), "trending": r.get("trendingScore"),
-            "params": params_of(r)} for r in rows]
+            "params": params_of(r), "speed": speeds.for_repo(r["id"])} for r in rows]
+    if sort == "fastest":                 # measured on this GPU first, then elsewhere, then not measured
+        rank = lambda r: (0, -r["speed"]["decode"]) if r["speed"] and r["speed"]["same_gpu"] else \
+            (1, -r["speed"]["decode"]) if r["speed"] else (2, 0)
+        out.sort(key=rank)
     if key is None:                       # by parameters: those without a count go last either way
         known = sorted((r for r in out if r["params"]), key=lambda r: r["params"], reverse=sort == "params_desc")
         out = known + [r for r in out if not r["params"]]
@@ -317,13 +325,14 @@ def hub_files(repo: str) -> list[dict]:
     origins = {(r, p): (f, sha) for f, (r, p, sha) in _origins().items() if os.path.isfile(f)}
     running = {(d["repo"], d["path"]): d for d in downloads() if d["state"] in ("running", "verifying", "interrupted", "failed")}
     mdir = models_dir()
+    speeds = community.Speeds(machine()["gpu"])
     out = []
     for f in tree:
         if f.get("type") != "file" or not f["path"].endswith(".basalt"):
             continue
         lfs = f.get("lfs") or {}
         size, sha = lfs.get("size", f.get("size", 0)), lfs.get("oid", "")
-        row = {"path": f["path"], "size": size, "fit": fit(size), "local": None}
+        row = {"path": f["path"], "size": size, "fit": fit(size), "local": None, "speed": speeds.for_file(f["path"], repo)}
         o = origins.get((repo, f["path"]))
         same = mdir / os.path.basename(f["path"])
         if o:

@@ -26,7 +26,7 @@ const FMModels = (function () {
         <option value="trending">Trending</option><option value="likes">Most likes</option>
         <option value="downloads">Most downloads</option><option value="created">Recently created</option>
         <option value="updated">Recently updated</option><option value="params_desc">Most parameters</option>
-        <option value="params_asc">Least parameters</option></select></label>
+        <option value="params_asc">Least parameters</option><option value="fastest">Fastest on your GPU</option></select></label>
     </div>
     <div id="hub"></div>
   </section>
@@ -112,6 +112,7 @@ const FMModels = (function () {
         <div class="fm-badges">${(s.abilities || []).map(a => `<span class="fm-badge" title="${esc(a.note || "")}${a.bytes ? ` · ${gb(a.bytes)}` : ""}">${esc(BADGE[a.name] || a.name)}</span>`).join("")}</div>
         ${shown.has(m.file) ? `<dl class="fm-facts">${facts.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join("")}</dl>
         <p class="fm-small"><button class="fm-link" data-header="${esc(m.file)}">The whole header…</button></p>` : ""}
+        ${m.speed ? `<div class="fm-small fm-speed-row">${speedChip(m.speed, true)}</div>` : ""}
         <div class="fm-card-foot"><span class="dim fm-small">${chosen ? `Runs with ${esc(chosen)}` : ""}${m.origin ? ` · from ${esc(m.origin.repo)}` : ""}</span><span class="fm-grow"></span>
           ${up ? `<button class="btn sm" data-update="${esc(m.file)}" title="A newer upload of this file is on Hugging Face">Update</button>` : ""}
           <button class="btn q sm" data-details="${esc(m.file)}" aria-expanded="${shown.has(m.file)}">Details</button>
@@ -119,6 +120,18 @@ const FMModels = (function () {
         ${open.has(m.file) ? settingsForm(m) : ""}
       </article>`;
     }).join("");
+  }
+  /* community speeds (serve/fork/community.py): the median of the runs people submitted to basaltllm.com */
+  const kfmt = n => n >= 10000 ? `${Math.round(n / 1000)}K` : n >= 1000 ? `${(n / 1000).toFixed(1)}K` : num(n);
+  function speedTip(sp) {
+    return `${sp.model}${sp.quant ? ` ${sp.quant}` : ""}: median of ${sp.runs} community run${sp.runs > 1 ? "s" : ""} ${sp.same_gpu ? `on ${sp.gpu}` : "on other GPUs (none on yours yet)"}`
+      + ` · decode ${num(sp.decode)} tok/s${sp.prefill ? ` · prefill ${num(sp.prefill)} tok/s at 16K` : ""} · from basaltllm.com`;
+  }
+  function speedChip(sp, long) {
+    if (!sp) return "";
+    return `<span class="fm-speed${sp.same_gpu ? "" : " other"}" title="${esc(speedTip(sp))}"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M9 1.5 3.5 9H8l-1 5.5L12.5 7H8l1-5.5Z"/></svg>`
+      + `${num(sp.decode)} tok/s${long && sp.prefill ? `<span class="dim"> · ${kfmt(sp.prefill)} prefill</span>` : ""}`
+      + `${long ? `<span class="dim"> · ${sp.runs} run${sp.runs > 1 ? "s" : ""} ${sp.same_gpu ? `on ${esc(sp.gpu)}` : "elsewhere"}</span>` : sp.same_gpu ? "" : `<span class="dim"> elsewhere</span>`}</span>`;
   }
   const fitText = f => ({ fits: "fits your GPU", slower: "part in RAM: slower", "too big": "too big here", unknown: "" }[f] ?? f);
 
@@ -184,7 +197,7 @@ const FMModels = (function () {
       const { repos } = await api(`api/fork/hub?${q}&sort=${hubSort}`);
       el.innerHTML = repos.length ? `<div class="fm-repos">${repos.map(r => `<button class="fm-repo" data-repo="${esc(r.id)}">
         <b>${esc(r.id.split("/")[1])}</b><span class="dim">${esc(r.id.split("/")[0])}</span><span class="fm-grow"></span>
-        <span class="fm-stats fm-small">${r.params ? `<span class="fm-params">${params(r.params)}</span>` : ""}
+        <span class="fm-stats fm-small">${speedChip(r.speed)}${r.params ? `<span class="fm-params">${params(r.params)}</span>` : ""}
           <span title="Downloads">${ICON.down}${num(r.downloads)}</span><span title="Likes">${ICON.heart}${num(r.likes)}</span>
           <span class="dim" title="${hubSort === "created" ? "Created" : "Updated"}">${esc(ago(hubSort === "created" ? r.created : r.updated))}</span></span></button>`).join("")}</div>`
         : `<p class="dim">Nothing found.</p>`;
@@ -204,7 +217,7 @@ const FMModels = (function () {
             : f.local === "here" ? `<span class="fm-state ok">on this machine</span>`
             : f.local === "update" ? `<button class="btn sm" data-get="${esc(f.path)}" data-size="${f.size}" data-fit="${f.fit}">Update</button>`
             : `<button class="btn sm" data-get="${esc(f.path)}" data-size="${f.size}" data-fit="${f.fit}">Download</button>`;
-          return `<div class="fm-file"><b>${esc(f.path)}</b><span class="fm-grow"></span><span class="fm-size">${gb(f.size)}</span>
+          return `<div class="fm-file"><b>${esc(f.path)}</b><span class="fm-grow"></span>${speedChip(f.speed)}<span class="fm-size">${gb(f.size)}</span>
             <span class="fm-fit ${f.fit.replace(" ", "")}">${fitText(f.fit)}</span>${act}</div>`;
         }).join("")}</div>` : `<p class="dim">No .basalt files in this repo.</p>`}`;
       files.forEach(f => { if (f.local === "update") updates[f.path.split("/").pop()] = repo; });

@@ -88,3 +88,11 @@ html.fork-in-view .top .nav a[aria-current]:not([data-fork-view]):hover { color:
 .fm-ic { width: 13px; height: 13px; flex: none; color: var(--fg-3); }
 .fm-ic.fm-like { color: #f0607a; }
 .fm-params { padding: 1px 6px; border-radius: 4px; background: var(--surface); color: var(--fg-2); }
+
+/* community speeds on the Models page (serve/fork/community.py) */
+.fm-speed { display: inline-flex; align-items: center; gap: 4px; color: var(--fg-2, #c9c9cf); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.fm-speed svg { width: 12px; height: 12px; fill: var(--accent, #ff7a3d); flex: none; }
+.fm-speed.other svg { fill: var(--fg-3, #8a8a93); }
+.fm-speed.other { color: var(--fg-3, #8a8a93); }
+.fm-speed-row { margin: 8px 0 2px; }
+.fm-file .fm-speed { font-size: 12px; margin-right: 10px; }
