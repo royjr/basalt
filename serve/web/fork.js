@@ -13,7 +13,7 @@
   const VIEWS = {
     models: { path: "models", test: p => /(^|\/)models\/?$/.test(p), title: "Basalt+ · Models", label: "Models",
               files: ["web/fork-models.js"], api: () => (typeof FMModels !== "undefined" ? FMModels : null) },
-    agent: { path: "agent", test: p => /(^|\/)agent(\/.*)?$/.test(p), title: "Basalt+ · Agent", label: "Agent",
+    agent: { path: "agent", test: p => /(^|\/)agent(\/.*)?$/.test(p), title: "Basalt+ Harness", label: "Agent",
              files: ["agent/app.css", "agent/qr.js", "agent/app.js"], api: () => (typeof BAgent !== "undefined" ? BAgent : null) },
   };
   const which = () => Object.keys(VIEWS).find(k => VIEWS[k].test(location.pathname)) || null;

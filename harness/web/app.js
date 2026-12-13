@@ -368,7 +368,7 @@ const BAgent = (function () {
     root.classList.remove("side-open"); $("#ag-scrim").hidden = true;
     drawSessions();
     if (!id) {
-      document.title = "Basalt+ · Agent"; drawStarts(); drawPlace();
+      document.title = "Basalt+ Harness"; drawStarts(); drawPlace();
       S.meta = { mode: lastMode(), effort: localStorage.getItem("agent.effort") || "" };   // a new session starts as the last one was set
       drawCrumb();                                       // no parent: the message box back, no agent note or breadcrumb
       $("#ag-mode").value = S.meta.mode; $("#ag-mode-pick").dataset.v = S.meta.mode;
@@ -450,7 +450,7 @@ const BAgent = (function () {
     const busy = S.meta.state && S.meta.state !== "idle";
     S.busy = busy;
     if (document.activeElement !== $("#ag-title")) $("#ag-title").value = S.meta.title || "New session";
-    document.title = `${S.meta.title || "Session"} · Basalt+`;
+    document.title = `${S.meta.title || "Session"} · Basalt+ Harness`;
     // the folder, under the title; not for a sandbox (the place button below says so) or a subagent (its chat's place)
     $("#ag-where").textContent = S.meta.sandbox || S.meta.parent ? "" : (S.meta.cwd || "").replace(info.home, "~");
     drawCrumb();
@@ -2004,7 +2004,7 @@ const BAgent = (function () {
     };
   }
   function helpDialog() {
-    dialog(`<h3>Basalt+ Agent</h3><div class="md" style="font-size:14px">${mdRender(`The agent reads, searches and edits files, runs commands (also in the background), searches and fetches the web, plans, keeps a todo list and hands work to subagents. It works in the session's folder, or in a sandbox.
+    dialog(`<h3>Basalt+ Harness</h3><div class="md" style="font-size:14px">${mdRender(`The agent reads, searches and edits files, runs commands (also in the background), searches and fetches the web, plans, keeps a todo list and hands work to subagents. It works in the session's folder, or in a sandbox.
 
 **Modes** (Shift+Tab): *Ask first* asks before edits and commands; *Accept edits* edits freely and asks before commands; *Auto* asks nothing; *Plan* only investigates, then proposes a plan.
 
