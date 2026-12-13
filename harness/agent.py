@@ -150,6 +150,28 @@ class Agent:
             if self.kind == "main":
                 self._start()
 
+    REACT_MEANS = {"👍": "approval", "👎": "that something in it is wrong or unhelpful", "❤️": "appreciation",
+                   "😂": "amusement", "🤔": "doubt or confusion", "🎉": "celebration", "👀": "interest: they're looking at it closely",
+                   "🙏": "thanks"}
+
+    def react(self, seq: int, emoji: str | None):
+        """The user's reaction to one of the agent's replies: shown on it (a "react" event, which the model never sees),
+        and, unless it was taken back, told to the model as a note that starts a turn of its own to answer it."""
+        target = next((e for e in self.session.events if e.get("seq") == seq and e["kind"] == "assistant"), None)
+        if target is None:
+            raise ValueError("no such reply")
+        self.session.add("react", target=seq, emoji=emoji or None)
+        if not emoji:
+            return
+        said = " ".join(b.get("text", "") for b in target.get("content", []) if b.get("type") == "text").strip()
+        quote = (said[:300] + "…") if len(said) > 300 else said
+        means = self.REACT_MEANS.get(emoji, "a feeling about it; read the emoji")
+        self.notify(f"the user reacted {emoji} to your reply \"{quote}\". It shows {means}. Answer the reaction "
+                    "briefly and in kind, as a person would: a thumbs down means find what was wrong (ask if it isn't clear) "
+                    "and put it right; doubt means explain more plainly or double-check; approval or thanks needs a short "
+                    "reply at most, or carry on with the next step if there is one. No tools unless fixing something.",
+                    kind="reaction", ref=str(seq))
+
     def _start(self):
         self.cancel.clear()
         self.thread = threading.Thread(target=self._turn, name=f"agent-{self.session.id}", daemon=True)
@@ -417,6 +439,8 @@ class Agent:
             self._run_calls(calls)
             for warn in filter(None, map(guard.see, calls)):   # the same call again and again: say so
                 self.session.add("note", text=warn, to_model=True)
+            for nudge in self._todo_nudge(calls, step):
+                self.session.add("note", text=nudge, to_model=True, background="nudge")
             with self.lock:                     # what the user sent, or what finished, meanwhile joins the next step
                 queued = self.inbox[:]
                 self.inbox.clear()
@@ -425,6 +449,34 @@ class Agent:
         self.session.add("note", text=f"stopped after {MAX_STEPS} steps", to_model=False)
 
     GOAL_MET, GOAL_ASK = re.compile(r"\bGOAL MET\b"), re.compile(r"\bNEED USER\b")
+
+    def _todo_nudge(self, calls, step) -> list[str]:
+        """Models skip the to-do list the user watches; past a few calls without one, or long without an update, say so.
+        Counted per turn (a new turn has a new thread)."""
+        st = getattr(self, "_nudge", None)
+        if st is None or st.get("turn") is not self.thread:
+            st = self._nudge = {"turn": self.thread, "work": 0, "since": 0, "asked": False}
+        if self.kind != "main":
+            return []
+        for c in calls:
+            if c["name"] == "TodoWrite":
+                st["since"] = 0
+            elif c["name"] not in Repeats.UNTRACKED:
+                st["work"] += 1
+                st["since"] += 1
+        todos = self.session.meta.get("todos") or []
+        open_ = [t for t in todos if t.get("status") not in ("completed", "cancelled")]
+        if not open_ and not st["asked"] and st["work"] >= 4 and not any(c["name"] == "TodoWrite" for c in calls):
+            st["asked"] = True
+            return ["this is turning into multi-step work and the user can't see a plan: write a TodoWrite list now (the "
+                    "steps done so far as completed, the one under way in_progress, the rest pending), then keep it current "
+                    "as you go. Skip this only if you are about to finish."]
+        if open_ and st["since"] >= 5:
+            st["since"] = 0
+            now = next((t["content"] for t in open_ if t.get("status") == "in_progress"), open_[0]["content"])
+            return [f"your to-do list hasn't changed in a while; it still shows \"{now}\" under way. Update it with "
+                    "TodoWrite: mark finished steps completed and the current one in_progress."]
+        return []
 
     def goal_check(self, reply) -> bool:
         """At the end of a turn with a /goal on: done if the reply says GOAL MET, paused if NEED USER, stopped after the

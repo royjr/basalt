@@ -973,3 +973,14 @@
 .ag .rt-card .rt-t b { color: var(--fg); font-weight: 600; margin-right: 4px; }
 .ag .rt-card .rt-ok { font: 12px var(--font-mono); color: var(--ok); padding: 0 6px; }
 @media (max-width: 640px) { .ag .rt-row { flex-wrap: wrap; } .ag .rt-acts { width: 100%; justify-content: flex-end; } }
+
+/* reactions on a reply */
+.ag .react-slot { display: inline-flex; }
+.ag .react-chip { border: 1px solid var(--accent-line); background: var(--accent-soft); border-radius: 999px; padding: 1px 8px; font-size: 14px; line-height: 20px; cursor: pointer; }
+.ag .react-add svg { stroke-linecap: round; }
+.react-pop { position: fixed; z-index: 200; display: flex; gap: 2px; padding: 4px; background: var(--basalt-800, #1b1f23); border: 1px solid var(--basalt-700, #333); border-radius: 999px; box-shadow: 0 10px 28px rgba(0,0,0,.45); }
+.react-pop button:hover, .react-pop button:focus-visible { background: var(--basalt-700, #2a2f35) !important; }
+.react-pop button { border: 0; background: none; font-size: 20px; width: 36px; height: 36px; border-radius: 50%; cursor: pointer; transition: transform .1s, background .1s; color: var(--fg-3, #999); }
+.react-pop button:hover, .react-pop button:focus-visible { background: var(--raised, #2a2f35); transform: scale(1.15); }
+.react-pop button.on { background: var(--accent-soft, rgba(255,120,40,.15)); }
+.react-pop button.rm { font-size: 14px; }

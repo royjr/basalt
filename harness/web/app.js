@@ -189,7 +189,7 @@ const BAgent = (function () {
   // ---------- state ----------
   let info = { models: [] }, sessions = [], current = null, listStream = null, infoTimer = null, procTimer = null;
   // the session on screen
-  const S = { id: null, meta: {}, events: [], last: -1, els: new Map(), cards: new Map(), draft: new Map(), live: {}, stream: null, busy: false };
+  const S = { id: null, meta: {}, events: [], last: -1, els: new Map(), cards: new Map(), draft: new Map(), reacts: {}, live: {}, stream: null, busy: false };
 
   // ---------- markdown ----------
   let md = null;
@@ -528,7 +528,7 @@ const BAgent = (function () {
   function open(id, push) {
     if (S.stream) S.stream.stop();
     Object.assign(S, { id, meta: {}, events: [], last: -1, since: 0, busy: false, live: {} });
-    S.els = new Map(); S.cards = new Map(); S.draft = new Map();
+    S.els = new Map(); S.cards = new Map(); S.draft = new Map(); S.reacts = {};
     $("#ag-log").innerHTML = "";
     $("#ag-log").classList.remove("arrive"); $("#ag-log").classList.toggle("waiting", !!id); S.arrive = !!id;   // held back until its log comes
     if (id) setTimeout(() => { if (S.id === id && S.arrive) { S.arrive = false; $("#ag-log").classList.remove("waiting"); } }, 1500);   // never hidden for long
@@ -807,6 +807,35 @@ const BAgent = (function () {
     const el = render(e);
     if (el) { old.replaceWith(el); S.els.set(e.seq, el); } else old.remove();
   }
+  // ---------- reactions: an emoji on a reply; the agent answers it (agent.react) ----------
+  const REACTS = ["👍", "👎", "❤️", "😂", "🤔", "🎉", "👀", "🙏"];
+  const reactHtml = seq => {
+    const r = (S.reacts || {})[seq];
+    return r ? `<button class="react-chip" data-react-pick="${seq}" title="Your reaction: click to change or remove">${r}</button>`
+      : `<button class="ib react-add" data-react-pick="${seq}" title="React" aria-label="React"><svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="6"/><path d="M5.6 9.6c.6.9 1.4 1.3 2.4 1.3s1.8-.4 2.4-1.3"/><circle cx="6" cy="6.6" r=".5" fill="currentColor"/><circle cx="10" cy="6.6" r=".5" fill="currentColor"/></svg></button>`;
+  };
+  function reactPicker(btn) {
+    document.querySelector(".react-pop")?.remove();
+    const seq = +btn.dataset.reactPick, cur = (S.reacts || {})[seq];
+    const pop = frag(`<div class="react-pop" role="menu">${REACTS.map(r => `<button type="button" role="menuitem" class="${r === cur ? "on" : ""}" data-r="${r}">${r}</button>`).join("")}${cur ? `<button type="button" class="rm" data-r="" title="Remove">✕</button>` : ""}</div>`);
+    document.body.append(pop);
+    const b = btn.getBoundingClientRect(), w = pop.offsetWidth;
+    pop.style.left = Math.max(8, Math.min(innerWidth - w - 8, b.left - 6)) + "px";
+    pop.style.top = (b.top - pop.offsetHeight - 6 < 8 ? b.bottom + 6 : b.top - pop.offsetHeight - 6) + "px";
+    const close = ev => { if (!pop.contains(ev.target) && ev.target !== btn) { pop.remove(); document.removeEventListener("pointerdown", close, true); } };
+    document.addEventListener("pointerdown", close, true);
+    const esc_ = ev => { if (ev.key === "Escape") { pop.remove(); document.removeEventListener("keydown", esc_, true); } };
+    document.addEventListener("keydown", esc_, true);
+    pop.querySelector("button").focus();
+    pop.onclick = async ev => {
+      const x = ev.target.closest("[data-r]"); if (!x) return;
+      pop.remove(); document.removeEventListener("pointerdown", close, true);
+      const emoji = x.dataset.r && x.dataset.r !== cur ? x.dataset.r : null;
+      S.reacts[seq] = emoji; $(`#ag-log [data-react="${seq}"]`).innerHTML = reactHtml(seq);
+      stick = true;
+      try { await api(`/agent/api/sessions/${S.id}/react`, { seq, emoji }); } catch (y) { S.reacts[seq] = cur || null; $(`#ag-log [data-react="${seq}"]`).innerHTML = reactHtml(seq); toast(y.message); }
+    };
+  }
   function frag(html) { const d = document.createElement("div"); d.innerHTML = html.trim(); return d.firstElementChild; }
 
   // when a message was sent: the time today; the date too before that
@@ -842,9 +871,15 @@ const BAgent = (function () {
           const t = e.timings || {}, u = e.usage || {};
           const bits = [e.model, t.predicted_per_second ? `${Math.round(t.predicted_per_second)} tok/s` : "", u.output_tokens ? `${num(u.output_tokens)} out` : ""].filter(Boolean);
           if (e.t) bits.unshift(when(e.t));
-          box.append(frag(`<div class="meta-line"><button class="ib" data-rc="${e.seq}" title="Copy the reply" aria-label="Copy the reply"><svg viewBox="0 0 16 16"><rect x="5" y="5" width="8.5" height="8.5" rx="1.5"/><path d="M3 10.5V3.8A1.3 1.3 0 0 1 4.3 2.5H10"/></svg></button><span${e.t ? ` title="${esc(fullTime(e.t))}"` : ""}>${esc(bits.join(" · "))}</span></div>`));
+          box.append(frag(`<div class="meta-line"><span class="react-slot" data-react="${e.seq}">${reactHtml(e.seq)}</span><button class="ib" data-rc="${e.seq}" title="Copy the reply" aria-label="Copy the reply"><svg viewBox="0 0 16 16"><rect x="5" y="5" width="8.5" height="8.5" rx="1.5"/><path d="M3 10.5V3.8A1.3 1.3 0 0 1 4.3 2.5H10"/></svg></button><span${e.t ? ` title="${esc(fullTime(e.t))}"` : ""}>${esc(bits.join(" · "))}</span></div>`));
         }
         return box;
+      }
+      case "react": {
+        S.reacts[e.target] = e.emoji || null;
+        const slot = $(`#ag-log [data-react="${e.target}"]`);
+        if (slot) slot.innerHTML = reactHtml(e.target);
+        return null;
       }
       case "tool_result": {
         const c = S.cards.get(e.tool_use_id);
@@ -856,6 +891,7 @@ const BAgent = (function () {
         // a permission-mode change: said plainly; a run of them shows only the last (older chats kept every one)
         const m = e.mode || ({ "plan mode": "plan", "ask first": "default", "accept edits": "acceptEdits", "auto": "auto", "bypass": "bypass" })[(/^The user changed the permission mode to ([a-z ]+):/.exec(e.text || "") || [])[1]];
         if (m) return frag(`<div class="note-line modenote" title="${esc(e.text)}">Mode changed to ${esc(MODES[m] || m)}</div>`);
+        if (e.background === "reaction" || e.background === "nudge") return null;      // the chip says it; nudges are for the model
         return frag(`<div class="note-line${e.background ? " bg" : ""}">${esc(e.background ? (e.background === "proc" ? "background process finished" : "subagent finished") : e.text)}</div>`);
       }
       case "error": return frag(`<div class="error"><b>Something went wrong.</b> ${esc(e.message)}${e.trace ? `<details><summary class="dim">Details</summary><pre>${esc(e.trace)}</pre></details>` : ""}</div>`);
@@ -1765,6 +1801,7 @@ const BAgent = (function () {
       return true;
     } catch (x) { toast(x.message); return false; }
   }
+  $("#ag-log").addEventListener("click", ev => { const b = ev.target.closest("[data-react-pick]"); if (b) reactPicker(b); });
   // a reply's copy: the text of every message the agent wrote since your message, steps left out
   $("#ag-log").addEventListener("click", async ev => {
     const b = ev.target.closest("[data-rc]"); if (!b) return;

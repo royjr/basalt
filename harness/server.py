@@ -382,6 +382,12 @@ class Handler(BaseHTTPRequestHandler):
             if upd:
                 a.session.set(**upd)
             return self._json(200, {"meta": a.session.meta})
+        if act == "react":                        # {seq, emoji}: a reaction to a reply; emoji null takes it back
+            emoji = body.get("emoji")
+            if emoji is not None and (not isinstance(emoji, str) or not 0 < len(emoji) <= 8):
+                raise ValueError("emoji: one emoji, or null")
+            a.react(int(body.get("seq")), emoji)
+            return self._json(200, {"ok": True})
         if act == "goal":                         # {text}: work until it's met (agent.goal_check); {stop: true} drops it
             if body.get("stop"):
                 g = a.session.meta.get("goal")
