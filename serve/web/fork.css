@@ -73,3 +73,6 @@ html.fork-in-models .top .nav a[aria-current]:not([data-fork-models]):hover { co
 
 /* the fork's name: Basalt+ (FORK.md) */
 .wordmark::after { content: "+"; color: var(--accent); margin-left: 1px; }
+.fm-card-top[data-details] { cursor: pointer; }
+.fm-link { background: none; border: 0; padding: 0; color: var(--accent); font: inherit; cursor: pointer; }
+.fm-link:hover { text-decoration: underline; }

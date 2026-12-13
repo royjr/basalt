@@ -52,7 +52,7 @@ const FMModels = (function () {
   function dialog(html) { $("#dlg-body").innerHTML = html; $("#dlg").showModal(); }
   function banner(html, kind = "") { const b = $("#banner"); b.className = `fm-banner ${kind}`; b.innerHTML = html; b.hidden = !html; }
 
-  let data = null, loaded = {}, updates = {}, open = new Set(), timer = null, running = false, host = null, first = true;
+  let data = null, loaded = {}, updates = {}, open = new Set(), shown = new Set(), timer = null, running = false, host = null, first = true;
 
   /* ---- downloads ---- */
   function drawDownloads() {
@@ -98,15 +98,16 @@ const FMModels = (function () {
       const chosen = [set["max-context"] && `context ${ctx(set["max-context"])}`, set.kv && `KV ${set.kv}`, set["max-running"] && `${set["max-running"]} at once`]
         .filter(Boolean).join(" · ");
       return `<article class="fm-card" data-file="${esc(m.file)}">
-        <div class="fm-card-top"><span class="fm-dot ${st === "loaded" ? "ok" : st === "loading" ? "warn" : ""}" title="${esc(st || "not running")}"></span>
+        <div class="fm-card-top" data-details="${esc(m.file)}" title="Details"><span class="fm-dot ${st === "loaded" ? "ok" : st === "loading" ? "warn" : ""}" title="${esc(st || "not running")}"></span>
           <div class="fm-title"><b>${esc(s.name || m.file)}</b><span class="dim fm-small">${esc(id)}${id !== m.file.replace(/\.basalt$/, "") ? ` · ${esc(m.file)}` : ""}</span></div>
           <span class="fm-grow"></span><span class="fm-size">${gb(m.bytes)}</span><span class="fm-fit ${m.fit.replace(" ", "")}">${fitText(m.fit)}</span></div>
         ${m.error ? `<p class="fm-err">${esc(m.error)}</p>` : ""}
         <div class="fm-badges">${(s.abilities || []).map(a => `<span class="fm-badge" title="${esc(a.note || "")}${a.bytes ? ` · ${gb(a.bytes)}` : ""}">${esc(BADGE[a.name] || a.name)}</span>`).join("")}</div>
-        <dl class="fm-facts">${facts.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join("")}</dl>
+        ${shown.has(m.file) ? `<dl class="fm-facts">${facts.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join("")}</dl>
+        <p class="fm-small"><button class="fm-link" data-header="${esc(m.file)}">The whole header…</button></p>` : ""}
         <div class="fm-card-foot"><span class="dim fm-small">${chosen ? `Runs with ${esc(chosen)}` : ""}${m.origin ? ` · from ${esc(m.origin.repo)}` : ""}</span><span class="fm-grow"></span>
           ${up ? `<button class="btn sm" data-update="${esc(m.file)}" title="A newer upload of this file is on Hugging Face">Update</button>` : ""}
-          <button class="btn q sm" data-header="${esc(m.file)}">Header</button>
+          <button class="btn q sm" data-details="${esc(m.file)}" aria-expanded="${shown.has(m.file)}">Details</button>
           <button class="btn q sm" data-settings="${esc(m.file)}" aria-expanded="${open.has(m.file)}">Settings</button></div>
         ${open.has(m.file) ? settingsForm(m) : ""}
       </article>`;
@@ -230,10 +231,11 @@ const FMModels = (function () {
   }
 
   const onClick = async e => {
-    const t = e.target.closest("button, a"); if (!t) return;
+    const t = e.target.closest("button, a, [data-details]"); if (!t) return;
     const d = t.dataset;
     if (d.cancel !== undefined) { if (confirm("Cancel this download and delete what it fetched?")) { await api("api/fork/cancel", { id: d.cancel }).catch(x => banner(esc(x.message), "err")); refresh(); } }
     else if (d.resume) { await api("api/fork/resume", { id: d.resume }).catch(x => banner(esc(x.message), "err")); refresh(); }
+    else if (d.details) { shown.has(d.details) ? shown.delete(d.details) : shown.add(d.details); drawInstalled(); }
     else if (d.settings) { open.has(d.settings) ? open.delete(d.settings) : open.add(d.settings); drawInstalled(); }
     else if (d.header) {
       const h = await api(`api/fork/header?file=${encodeURIComponent(d.header)}`);
