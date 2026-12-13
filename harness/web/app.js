@@ -395,8 +395,8 @@ const BAgent = (function () {
     document.addEventListener("visibilitychange", () => { if (running && !document.hidden && !raf && !still) raf = requestAnimationFrame(frame); });
     let seeded = false;
     return {
-      // the new-session screen: a new ground, flowing
-      on() { if (running) return; running = true; reseed(); seeded = true; clock = 0; size(); paint(); if (!still && !raf) { last = performance.now(); raf = requestAnimationFrame(frame); } },
+      // the new-session screen: the ground flowing (a new one only with each page load: chats and new keep the same)
+      on() { if (running) return; running = true; if (!seeded) { reseed(); seeded = true; } size(); paint(); if (!still && !raf) { last = performance.now(); raf = requestAnimationFrame(frame); } },
       // in a chat: the same ground, dim and still, so it costs nothing while you work
       dim() { running = false; if (raf) cancelAnimationFrame(raf); raf = 0; if (!seeded) { reseed(); seeded = true; } size(); paint(); },
       off() { running = false; if (raf) cancelAnimationFrame(raf); raf = 0; },
