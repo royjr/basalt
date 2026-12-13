@@ -681,3 +681,13 @@
 .ag .rail.drag { cursor: grabbing; }
 .ag .rail .rm { width: 24px; }
 .ag .rail .rt { right: 26px; }
+/* the timeline, like a forum's: when it began on top, how long ago it last moved below, and beside the handle
+   which of your messages you're at and its day. The labels show where there's room beside the conversation */
+.ag .rail .rl, .ag .rail .rh { position: absolute; white-space: nowrap; pointer-events: none; font-size: 12px; color: var(--fg-3); display: none; }
+.ag .rail .rl.top { top: -26px; left: 4px; }
+.ag .rail .rl.bot { bottom: -26px; left: 4px; }
+.ag .rail .rh { left: 24px; transform: translateY(-50%); line-height: 1.35; }
+.ag .rail .rh b { display: block; font-size: 13px; font-weight: 650; color: var(--fg); }
+.ag .rail.roomy .rl, .ag .rail.roomy .rh { display: block; }
+.ag .rail.roomy .rv { width: 6px; margin-left: -3px; opacity: .8; background: var(--accent); }
+.ag .rail.roomy::before { background: color-mix(in srgb, var(--accent) 40%, transparent); }

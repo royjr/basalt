@@ -610,6 +610,19 @@ const BAgent = (function () {
     if (d.toDateString() === y.toDateString()) return `Yesterday ${hm}`;
     return d.toLocaleDateString([], { month: "short", day: "numeric", ...(d.getFullYear() !== now.getFullYear() ? { year: "numeric" } : {}) }) + `, ${hm}`;
   }
+  function shortDay(t) {
+    const d = new Date(t * 1000), now = new Date();
+    if (d.toDateString() === now.toDateString()) return d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+    return d.toLocaleDateString([], { month: "short", day: "numeric", ...(d.getFullYear() !== now.getFullYear() ? { year: "numeric" } : {}) });
+  }
+  function lately(t) {
+    const s = Date.now() / 1000 - t;
+    if (s < 60) return "now";
+    if (s < 3600) return `${Math.floor(s / 60)}m ago`;
+    if (s < 86400) return `${Math.floor(s / 3600)}h ago`;
+    if (s < 30 * 86400) return `${Math.floor(s / 86400)}d ago`;
+    return shortDay(t);
+  }
   const fullTime = t => new Date(t * 1000).toLocaleString([], { dateStyle: "full", timeStyle: "short" });
   function render(e) {
     switch (e.kind) {
@@ -1052,7 +1065,14 @@ const BAgent = (function () {
     const h = log.scrollHeight;
     if (msgs.length < 2 || h <= log.clientHeight + 40 || !S.id) { rail.hidden = true; return; }
     rail.hidden = false;
-    rail.style.top = log.offsetTop + 12 + "px"; rail.style.height = log.clientHeight - 24 + "px";
+    // room beside the conversation for the labels? then the line sits in it, the labels to its right
+    const col = log.firstElementChild?.offsetWidth || log.clientWidth, free = (log.clientWidth - col) / 2;
+    const roomy = free >= 130;
+    rail.classList.toggle("roomy", roomy);
+    rail.style.right = roomy ? Math.max(6, free - 120) + 92 + "px" : "";
+    const pad = roomy ? 40 : 12;
+    rail.style.top = log.offsetTop + pad + "px"; rail.style.height = log.clientHeight - pad * 2 + "px";
+    if (!rail.querySelector(".rl")) rail.insertAdjacentHTML("afterbegin", `<span class="rl top"></span><span class="rl bot"></span><span class="rh"><b></b><span></span></span>`);
     const marks = () => rail.querySelectorAll(".rm");
     while (marks().length > msgs.length) rail.lastChild.remove();
     while (marks().length < msgs.length) {
@@ -1065,6 +1085,16 @@ const BAgent = (function () {
     let view = rail.querySelector(".rv");
     if (!view) { view = document.createElement("span"); view.className = "rv"; rail.prepend(view); }
     view.style.top = (top / h * 100).toFixed(2) + "%"; view.style.height = (log.clientHeight / h * 100).toFixed(2) + "%";
+    const tOf = m => S.events.find(x => x.seq === +m.dataset.seq)?.t;
+    const first = tOf(msgs[0]), last = S.events.length ? S.events[S.events.length - 1].t : null;
+    rail.querySelector(".rl.top").textContent = first ? shortDay(first) : "";
+    rail.querySelector(".rl.bot").textContent = last ? lately(last) : "";
+    let cur = 0;
+    msgs.forEach((m, i) => { if (m.offsetTop - log.offsetTop <= top + log.clientHeight * 0.4) cur = i; });
+    const hl = rail.querySelector(".rh"), ct = tOf(msgs[cur]);
+    hl.querySelector("b").textContent = `${cur + 1} / ${msgs.length}`;
+    hl.querySelector("span").textContent = ct ? shortDay(ct) : "";
+    hl.style.top = ((top + log.clientHeight / 2) / h * 100).toFixed(2) + "%";
     msgs.forEach((m, i) => {
       const b = marks()[i]; b._m = m;
       const y = m.offsetTop - log.offsetTop;
