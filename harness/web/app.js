@@ -763,7 +763,7 @@ const BAgent = (function () {
       case "queued": drawQueued(ev); return;
       case "subagent": { const c = S.cards.get(ev.id); if (c) { agentLink(c, ev.session); if (!c.querySelector(":scope > .tbody").hidden) agentSteps(c); } return; }
       default:
-        if (typeof ev.seq === "number") addEvent(ev);
+        if (typeof ev.seq === "number") { if (ev.kind === "error") sfx.play("error"); addEvent(ev); }
     }
   }
   // the /goal banner: the goal, its round, and a stop; after it ends, how it ended, until the next message
@@ -783,8 +783,13 @@ const BAgent = (function () {
   }
   function setMeta(m) {
     if (S.meta && (m.context_used !== S.meta.context_used || m.compact_at !== S.meta.compact_at)) contextChanged();
+    const was = S.meta || {};
     S.meta = m || {};
     const busy = S.meta.state && S.meta.state !== "idle";
+    if (S.metaId === S.id && m && m !== was) {
+      if (!was.waiting && m.waiting) sfx.play("ask");
+      else if (S.busy && !busy && !m.waiting) sfx.play("done");
+    }
     if (S.busy && !busy && S.metaId === S.id) voice.turnEnded();
     S.metaId = S.id;
     S.busy = busy;
@@ -2093,7 +2098,11 @@ const BAgent = (function () {
     else if (e.key === "Tab" && e.shiftKey) { e.preventDefault(); cycleMode(); }
     else if (e.key === "Escape" && S.busy) { stopTurn(); }
   });
-  $("#ag-composer").addEventListener("submit", e => { e.preventDefault(); voice.rec?.abort(); voice.prime(); send(); });
+  $("#ag-composer").addEventListener("submit", e => {
+    e.preventDefault(); voice.rec?.abort(); voice.prime(); sfx.unlock();
+    if (input.value.trim() || atts.length) sfx.play("send");
+    send();
+  });
   $("#ag-stop").onclick = () => stopTurn();
   // not "stop": that is the view's own (below), which shuts this page's streams when it hides, and a second function of the
   // same name would replace this one
@@ -2269,7 +2278,11 @@ const BAgent = (function () {
     turnEnded() {                              // the chat on screen finished a turn
       if (!this.speak() || !("speechSynthesis" in window) || S.meta.waiting) return;
       const text = tts.plain(replyText(S.events.length - 1));
-      if (text) tts.say(text, null, () => { if (this.hands() && !this.rec && !input.value.trim()) this.listen(); });
+      // the speaker under this reply turns into its stop button while it reads, as when you tap it
+      const lastA = [...S.events].reverse().find(x => x.kind === "assistant");
+      const btn = lastA ? [...$("#ag-log").querySelectorAll(".meta-line [data-tts]")].find(b => +b.dataset.tts >= lastA.seq)
+        || [...$("#ag-log").querySelectorAll(".meta-line [data-tts]")].pop() : null;
+      if (text) tts.say(text, btn || null, () => { if (this.hands() && !this.rec && !input.value.trim()) this.listen(); });
     },
     prime() {                                  // iOS speaks without a tap only once the page has spoken from one
       if (this.speak()) hum.unlock();
@@ -2294,10 +2307,11 @@ const BAgent = (function () {
         else if (ev.error !== "no-speech" && ev.error !== "aborted") toast("Dictation stopped: " + ev.error);
       };
       r.onend = () => {
-        this.rec = null; drawMic();
+        this.rec = null; drawMic(); sfx.play("unlisten");
         if (this.hands() && this.heard && input.value.trim()) $("#ag-composer").requestSubmit();
       };
       try { r.start(); } catch (x) { this.rec = null; return toast(x.message); }
+      sfx.unlock(); sfx.play("listen");
       drawMic();
     },
   };
@@ -2308,23 +2322,124 @@ const BAgent = (function () {
     unlock() {                                 // a tap made it allowed (iOS): the context exists from then on
       try { this.ctx ||= new (window.AudioContext || window.webkitAudioContext)(); this.ctx.resume?.(); } catch (_) {}
     },
-    want: () => voice.speak() && S.busy && !S.meta.waiting && !tts.on && !tts.waiting && !speechSynthesis.speaking,
-    sync() {
-      if (this.want() && this.ctx) { if (!this.timer) { this.swell(); this.timer = setInterval(() => this.want() ? this.swell() : this.sync(), 2200); } }
-      else if (this.timer) { clearInterval(this.timer); this.timer = null; }
+    want: () => sfx.on() && S.busy && !S.meta.waiting && !tts.on && !tts.waiting && !speechSynthesis.speaking,
+    // the thinking sounds to choose from (Settings › Voice): each a short phrase, repeated every `every` seconds
+    styles: {
+      breath:  { name: "Breath",  every: 2.2 },
+      pulse:   { name: "Pulse",   every: 1.6 },
+      shimmer: { name: "Shimmer", every: 2.6 },
+      drift:   { name: "Drift",   every: 3.2 },
+      tick:    { name: "Tick",    every: 1.0 },
+      pop:     { name: "Pop",     every: 1.1 },
+      bubbles: { name: "Bubbles", every: 1.9 },
+      off:     { name: "None",    every: 0 },
     },
-    swell() {
+    style() { const k = localStorage.getItem("ag-hum"); return this.styles[k] ? k : "breath"; },
+    sync() {
+      const every = this.styles[this.style()].every;
+      if (every && this.want() && this.ctx) {
+        if (!this.timer || this.every !== every) {
+          clearInterval(this.timer); this.every = every;
+          this.swell(); this.timer = setInterval(() => this.want() ? this.swell() : this.sync(), every * 1000);
+        }
+      } else if (this.timer) { clearInterval(this.timer); this.timer = null; }
+    },
+    pop(at, f, vol = 1) {                      // a bubble: a sine that leaps up an octave in a few ms and dies at once
+      const c = this.ctx, t = c.currentTime + at, o = c.createOscillator(), g = c.createGain();
+      o.type = "sine"; o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(f * 2.2, t + .045);
+      g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(.11 * vol, t + .006); g.gain.exponentialRampToValueAtTime(.0001, t + .09);
+      o.connect(g).connect(c.destination); o.start(t); o.stop(t + .12);
+    },
+    tone(f, at, len, vol, wave = "sine", glide = 1.006, attack = .5) {   // one note: in over `attack`, out by `len`
+      const c = this.ctx, t = c.currentTime + at, o = c.createOscillator(), g = c.createGain();
+      o.type = wave; o.frequency.setValueAtTime(f, t); o.frequency.linearRampToValueAtTime(f * glide, t + len);
+      g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + attack); g.gain.exponentialRampToValueAtTime(.0001, t + len);
+      o.connect(g).connect(c.destination); o.start(t); o.stop(t + len + .05);
+    },
+    swell(style) {
       const c = this.ctx; if (!c || c.state !== "running") return;
-      const t = c.currentTime, out = c.createGain();
-      out.gain.setValueAtTime(0, t);
-      out.gain.linearRampToValueAtTime(0.045, t + 0.5);       // in slowly, out slower: a breath, not a beep
-      out.gain.exponentialRampToValueAtTime(0.0001, t + 1.9);
-      out.connect(c.destination);
-      for (const [f, g] of [[440, 1], [659.25, 0.55], [880, 0.18]]) {
-        const o = c.createOscillator(), v = c.createGain();
-        o.type = "sine"; o.frequency.setValueAtTime(f, t); o.frequency.linearRampToValueAtTime(f * 1.006, t + 1.9);
-        v.gain.value = g; o.connect(v).connect(out); o.start(t); o.stop(t + 2);
+      window.__sfx?.push("hum");
+      switch (style || this.style()) {
+        case "breath":                         // a soft chord, in slowly and out slower: a breath, not a beep
+          for (const [f, g] of [[440, 1], [659.25, .55], [880, .18]]) this.tone(f, 0, 1.9, .045 * g);
+          break;
+        case "pulse":                          // a low heartbeat: two soft thumps
+          this.tone(110, 0, .35, .09, "sine", .8, .02); this.tone(110, .22, .4, .06, "sine", .8, .02);
+          break;
+        case "shimmer":                        // a little high sparkle, rising
+          [1318.51, 1567.98, 1975.53, 2349.32].forEach((f, i) => this.tone(f, i * .11, .9, .018, "sine", 1.003, .03));
+          break;
+        case "drift":                          // a low, slow wash that leans up and back
+          this.tone(196, 0, 3, .05, "sine", 1.02, 1.2); this.tone(293.66, .3, 2.8, .03, "triangle", .99, 1.2);
+          break;
+        case "pop":                            // a soft bubble pop, now and then a pair, never quite on the beat
+          this.pop(0, 520 + Math.random() * 140);
+          if (Math.random() < .35) this.pop(.14 + Math.random() * .08, 640 + Math.random() * 160, .7);
+          break;
+        case "bubbles":                        // a little cluster of pops, rising like bubbles
+          [0, .12, .21, .36].forEach((at, i) => Math.random() < .85 && this.pop(at + Math.random() * .04, 420 + i * 120 + Math.random() * 60, .55 + i * .1));
+          break;
+        case "tick":                           // a quiet clock
+          this.tone(1800, 0, .05, .03, "square", 1, .002);
+          break;
       }
+    },
+  };
+  // sound effects for the moments that matter when you aren't looking: sent, mic on and off, done, needs you, error.
+  // Played with Voice on, or always if Settings › Voice says so; every one made here (Web Audio), short and quiet
+  var sfx = {
+    on: () => localStorage.getItem("ag-sfx") === "always" || (localStorage.getItem("ag-sfx") !== "off" && voice.speak()),
+    unlock() { if (this.on()) hum.unlock(); },
+    // each: [frequency Hz, start s, length s, loudness] notes, and a wave shape
+    // sets to choose from in Settings › Voice: each the same moments, a different character
+    sets: {
+      soft: { name: "Soft", wave: "sine", sounds: {
+        send: [[523.25, 0, .09, .5], [783.99, .06, .16, .4]],
+        listen: [[659.25, 0, .08, .45], [987.77, .07, .14, .4]],
+        unlisten: [[987.77, 0, .08, .35], [659.25, .07, .14, .3]],
+        done: [[783.99, 0, .35, .4], [1046.5, .12, .6, .35]],
+        ask: [[880, 0, .14, .45], [1108.73, .12, .14, .45], [1318.51, .24, .45, .4]],
+        error: [[311.13, 0, .2, .5], [233.08, .16, .4, .45]] } },
+      glass: { name: "Glass", wave: "sine", shimmer: true, sounds: {
+        send: [[1318.51, 0, .25, .35]],
+        listen: [[1567.98, 0, .18, .3], [2093, .08, .3, .25]],
+        unlisten: [[2093, 0, .18, .25], [1567.98, .08, .3, .25]],
+        done: [[1046.5, 0, .8, .35], [1567.98, .15, .9, .3], [2093, .3, 1.1, .2]],
+        ask: [[1760, 0, .5, .35], [1760, .25, .7, .3]],
+        error: [[880, 0, .3, .35], [830.61, .02, .5, .35]] } },
+      retro: { name: "Retro", wave: "square", sounds: {
+        send: [[660, 0, .05, .3], [990, .05, .07, .3]],
+        listen: [[440, 0, .05, .3], [880, .06, .08, .3]],
+        unlisten: [[880, 0, .05, .25], [440, .06, .08, .25]],
+        done: [[523.25, 0, .07, .3], [659.25, .08, .07, .3], [783.99, .16, .07, .3], [1046.5, .24, .18, .3]],
+        ask: [[987.77, 0, .08, .3], [0, .1, 0, 0], [987.77, .16, .08, .3]],
+        error: [[196, 0, .12, .35], [146.83, .13, .25, .35]] } },
+      wood: { name: "Wood", wave: "triangle", pluck: true, sounds: {
+        send: [[392, 0, .12, .7]],
+        listen: [[523.25, 0, .1, .6], [698.46, .07, .14, .6]],
+        unlisten: [[698.46, 0, .1, .5], [523.25, .07, .14, .5]],
+        done: [[440, 0, .2, .6], [659.25, .1, .35, .55]],
+        ask: [[587.33, 0, .12, .65], [587.33, .14, .12, .65], [880, .28, .3, .6]],
+        error: [[220, 0, .25, .7], [164.81, .18, .4, .65]] } },
+    },
+    labels: { send: "Sent", listen: "Mic on", unlisten: "Mic off", done: "Reply done", ask: "Needs you", error: "Error" },
+    set() { return this.sets[localStorage.getItem("ag-sfx-set")] || this.sets.soft; },
+    play(name, force, set) {
+      if (!force && !this.on()) return;
+      const c = hum.ctx, kit = set || this.set(), notes = kit.sounds[name]; if (!c || c.state !== "running" || !notes) return;
+      const t0 = c.currentTime + .01;
+      for (const [f, at, len, vol] of notes) {
+        if (!f) continue;
+        const o = c.createOscillator(), g = c.createGain(), t = t0 + at;
+        o.type = kit.wave; o.frequency.setValueAtTime(f, t);
+        if (kit.shimmer) o.detune.setValueAtTime(6, t);
+        if (kit.pluck) o.frequency.exponentialRampToValueAtTime(f * .985, t + len);
+        g.gain.setValueAtTime(0, t);
+        g.gain.linearRampToValueAtTime(.09 * vol * (kit.wave === "square" ? .45 : 1), t + (kit.pluck ? .004 : .012));
+        g.gain.exponentialRampToValueAtTime(.0001, t + len);
+        o.connect(g).connect(c.destination); o.start(t); o.stop(t + len + .05);
+      }
+      window.__sfx?.push(name);
     },
   };
   function drawMic() {
@@ -3109,6 +3224,15 @@ const BAgent = (function () {
     const chk = (id, on, t, sub) => `<label class="br-opt"><input type="checkbox" id="${id}"${on ? " checked" : ""}><span><b>${t}</b><span class="dim">${sub}</span></span></label>`;
     return `<div class="br-opts vc-mode">${chk("ag-speak", voice.speak(), "Speak replies", "Each reply is read aloud when the agent finishes")}
       ${voice.R ? chk("ag-hands", voice.hands(), "Hands-free", "The mic sends when you pause, and listens again after a reply is read") : ""}</div>
+      <label class="vc-row">Sound effects<select id="ag-sfx"><option value="">With Voice on</option><option value="always">Always</option><option value="off">Off</option></select></label>
+      <div class="vc-row">Sound set<div class="sfx-sets" role="radiogroup">${Object.entries(sfx.sets).map(([k, v]) =>
+        `<button type="button" class="sfx-set${sfx.set() === v ? " on" : ""}" data-sfx-set="${k}" role="radio" aria-checked="${sfx.set() === v}">${v.name}</button>`).join("")}</div>
+        <div class="sfx-list">${Object.entries(sfx.labels).map(([k, t]) =>
+          `<button type="button" class="sfx-try" data-sfx-try="${k}" title="Play"><svg viewBox="0 0 16 16"><path d="M5 3.5v9l7-4.5z"/></svg>${t}</button>`).join("")}
+          </div></div>
+      <div class="vc-row">Thinking sound<div class="sfx-sets" id="ag-hum-sets" role="radiogroup">${Object.entries(hum.styles).map(([k, v]) =>
+        `<button type="button" class="sfx-set${hum.style() === k ? " on" : ""}" data-hum="${k}" role="radio" aria-checked="${hum.style() === k}">${k === "off" ? v.name : `<svg viewBox="0 0 16 16"><path d="M5 3.5v9l7-4.5z"/></svg>${v.name}`}</button>`).join("")}</div>
+        <span class="dim">While the agent works. Tap one to hear it.</span></div>
       ${voice.R ? `<p class="dim set-intro">The mic button by the message box writes what you say. This browser's speech recognition does the listening${/iPhone|iPad|Mac/.test(navigator.userAgent) && !/Chrome/.test(navigator.userAgent) ? " (Apple's)" : " (Google's, in Chrome)"}, so what you say may go to its servers.</p>` : `<p class="dim set-intro">This browser can't take dictation; replies can still be read aloud.</p>`}
       <p class="dim set-intro">The voice replies are read in: these are the voices this browser and device offer. All of this is kept on this device.</p>
       <label class="vc-row">Voice<select id="ag-voice"></select></label>
@@ -3132,6 +3256,25 @@ const BAgent = (function () {
     };
     $("#ag-rate").oninput = e => { localStorage.setItem("ag-rate", e.target.value); $("#ag-rate-v").textContent = (+e.target.value).toFixed(1) + "×"; };
     $("#ag-voice-test").onclick = () => tts.say("Hi! This is how your replies will sound when read aloud.", null);
+    const fx = $("#ag-sfx"); fx.value = localStorage.getItem("ag-sfx") || "";
+    fx.onchange = () => { localStorage.setItem("ag-sfx", fx.value); hum.unlock(); if (fx.value !== "off") sfx.play("done", true); };
+    $(".sfx-sets").onclick = e => {
+      const b = e.target.closest("[data-sfx-set]"); if (!b) return;
+      localStorage.setItem("ag-sfx-set", b.dataset.sfxSet);
+      document.querySelectorAll(".sfx-set").forEach(x => { x.classList.toggle("on", x === b); x.setAttribute("aria-checked", x === b); });
+      hum.unlock(); setTimeout(() => sfx.play("done", true), 30);
+    };
+    $(".sfx-list").onclick = e => {
+      const b = e.target.closest("[data-sfx-try]"); if (!b) return;
+      hum.unlock();
+      setTimeout(() => sfx.play(b.dataset.sfxTry, true), 30);
+    };
+    $("#ag-hum-sets").onclick = e => {
+      const b = e.target.closest("[data-hum]"); if (!b) return;
+      localStorage.setItem("ag-hum", b.dataset.hum);
+      document.querySelectorAll("[data-hum]").forEach(x => { x.classList.toggle("on", x === b); x.setAttribute("aria-checked", x === b); });
+      hum.unlock(); setTimeout(() => { hum.swell(b.dataset.hum); hum.sync(); }, 30);
+    };
     $("#ag-speak").onchange = e => { localStorage.setItem("ag-speak", e.target.checked ? "1" : ""); voice.prime(); if (!e.target.checked) tts.stop(); drawAutoplay(); };
     const h = $("#ag-hands"); if (h) h.onchange = e => {
       localStorage.setItem("ag-hands", e.target.checked ? "1" : "");

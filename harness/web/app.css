@@ -1254,3 +1254,15 @@
 .ag .pick.voice.on .vw { display: inline; }
 .ag .pick.voice.on .vx { display: none; }
 @media (max-width: 520px) { .ag .pick.voice .pv { display: none; } .ag .pick.voice { padding: 0 8px; } }
+
+/* Settings › Voice: the sound sets, and a play button for each sound */
+.ag .sfx-sets { display: flex; flex-wrap: wrap; gap: 6px; }
+.ag .sfx-set { padding: 6px 12px; border-radius: 99px; border: 1px solid var(--line); background: var(--surface); color: var(--fg-2); font: 500 12.5px/1 var(--font-sans); cursor: pointer; }
+.ag .sfx-set:hover { color: var(--fg); }
+.ag .sfx-set.on { border-color: var(--accent); color: var(--fg); background: color-mix(in srgb, var(--accent) 14%, var(--surface)); }
+.ag .sfx-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 6px; margin-top: 4px; }
+.ag .sfx-try { display: flex; align-items: center; gap: 7px; padding: 7px 10px; border-radius: 8px; border: 1px solid var(--line); background: transparent; color: var(--fg-2); font: 12.5px/1 var(--font-sans); cursor: pointer; text-align: left; }
+.ag .sfx-try:hover { color: var(--fg); background: var(--raised); }
+.ag .sfx-try svg { width: 12px; height: 12px; fill: currentColor; stroke: none; flex: none; }
+.ag .sfx-set { display: inline-flex; align-items: center; gap: 6px; }
+.ag .sfx-set svg { width: 10px; height: 10px; fill: currentColor; stroke: none; }
