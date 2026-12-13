@@ -844,3 +844,6 @@
 /* the sidebar's top row lines up with the chat's title row: same height, same centre line */
 @media (min-width: 861px) { .ag .side-head { box-sizing: border-box; height: 58px; padding: 0 14px; align-items: center; } }
 @media (min-width: 861px) { .ag .side-head { border-bottom: 1px solid var(--line-soft); } }
+/* the sidebar button wears the + button's frame: a bordered square */
+.ag .ib.menu { border: 1px solid var(--line); background: var(--surface); width: 36px; height: 36px; }
+.ag .ib.menu:hover { border-color: var(--basalt-500); color: var(--fg); }
