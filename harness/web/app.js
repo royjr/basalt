@@ -307,7 +307,7 @@ const BAgent = (function () {
     const q = $("#ag-where-q");
     if (S.id || document.hidden || !q.offsetParent) return;
     q.classList.add("fade");
-    setTimeout(() => { q.textContent = greeting(); q.classList.remove("fade"); }, 350);
+    setTimeout(() => { q.textContent = greeting(); requestAnimationFrame(() => q.classList.remove("fade")); }, 380);
   }, 10000);
   /* the new-session screen's ground, drawn as basaltllm.com draws its own: a height field of layered noise and a few
      hills low on the right, traced into contour lines (marching squares) and coloured by height, slate low down, then
