@@ -4,6 +4,7 @@ being killed. Background processes are read with BashOutput, stopped with KillSh
 agent is told (and woken if idle). The working folder a `cd` leaves carries over to the next command."""
 from __future__ import annotations
 
+import concurrent.futures
 import os
 import secrets
 import signal
@@ -26,6 +27,16 @@ def _argv(ctx: Context, command: str, cwd_file: str, cwd: str) -> list[str]:
         return ctx.sandbox.wrap(["bash", "-c", script], cwd, binds=[(os.path.dirname(cwd_file), "/run/agent")])
     script = f"{command}\n__basalt_rc=$?\n{{ pwd > {cwd_file}; }} 2>/dev/null\nexit $__basalt_rc\n"
     return ["bash", "-c", script]
+
+
+# Every command starts from this one thread, which lives as long as the agent. bwrap's --die-with-parent asks the kernel to
+# kill the sandbox when the THREAD that started it ends (PR_SET_PDEATHSIG follows the thread, not the process), and a
+# turn's own thread ends with the turn: a background server died a second after the reply that started it.
+_SPAWN = concurrent.futures.ThreadPoolExecutor(max_workers=1, thread_name_prefix="agent-spawn")
+
+
+def _popen(*args, **kw) -> subprocess.Popen:
+    return _SPAWN.submit(subprocess.Popen, *args, **kw).result()
 
 
 def _kill(p: subprocess.Popen):
@@ -149,7 +160,7 @@ class Procs:
         log = out / f"{pid_}.log"
         f = open(log, "wb")
         cwd_file = str(out / f".cwd-{pid_}")
-        p = subprocess.Popen(_argv(ctx, command, cwd_file, cwd), cwd=cwd if not ctx.sandbox else None, stdout=f,
+        p = _popen(_argv(ctx, command, cwd_file, cwd), cwd=cwd if not ctx.sandbox else None, stdout=f,
                              stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, start_new_session=True,
                              env={**os.environ, **ENV})
         f.close()

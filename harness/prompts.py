@@ -82,6 +82,20 @@ def instructions(cwd: str) -> list[tuple[str, str]]:
     return out
 
 
+_TAILNET: list = []
+
+
+def tailnet_ip() -> str:
+    """This machine's Tailscale address, asked once (empty without Tailscale): the user opens pages from other devices."""
+    if not _TAILNET:
+        try:
+            out = subprocess.run(["tailscale", "ip", "-4"], capture_output=True, text=True, timeout=3).stdout.split()
+        except (OSError, subprocess.SubprocessError):
+            out = []
+        _TAILNET.append(out[0] if out else "")
+    return _TAILNET[0]
+
+
 def system(cwd: str, *, mode: str, sandbox: bool, model: str, kind: str = "main", context: int = 0) -> str:
     parts = [BASE]
     if kind == "explore":
@@ -96,6 +110,13 @@ def system(cwd: str, *, mode: str, sandbox: bool, model: str, kind: str = "main"
            f"- Platform: {platform.system()} {platform.release()}; shell: bash",
            f"- Date: {time.strftime('%Y-%m-%d (%A)')}",
            f"- Model: {model}"]
+    ip = tailnet_ip()
+    if ip:
+        env.append(f"- Tailnet address: {ip}. The user reaches this machine over Tailscale, often from a phone, so for a "
+                   f"server or page they should open, bind it to {ip} (for example `python3 -m http.server 8000 --bind "
+                   f"{ip}`), start it with run_in_background, and give them http://{ip}:PORT/... at once, never "
+                   "localhost. Binding to that address keeps it on the tailnet: not 0.0.0.0, which opens it to the local "
+                   "network too.")
     if not sandbox:
         branch = _git(cwd, "rev-parse", "--abbrev-ref", "HEAD")
         if branch:

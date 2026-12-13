@@ -447,7 +447,8 @@ const BAgent = (function () {
     $("#ag-stop").hidden = !S.busy;
     $("#ag-send").hidden = S.busy && !$("#ag-input").value.trim() && !atts.length;
     let w = $("#ag-log .working");
-    const show = S.busy && !S.draft.size && !S.meta.waiting;
+    // not while a tool card already spins for the work under way
+    const show = S.busy && !S.draft.size && !S.meta.waiting && !(S.meta.state === "tools" && $("#ag-log .tool .st.run"));
     if (show && !w) { w = document.createElement("div"); w.className = "working"; $("#ag-log").append(w); }
     if (w) {
       if (!show) w.remove();
@@ -1007,11 +1008,13 @@ const BAgent = (function () {
     }
     if (e.key === "Enter" && !e.shiftKey && !e.isComposing && !touch) { e.preventDefault(); send(); }
     else if (e.key === "Tab" && e.shiftKey) { e.preventDefault(); cycleMode(); }
-    else if (e.key === "Escape" && S.busy) { stop(); }
+    else if (e.key === "Escape" && S.busy) { stopTurn(); }
   });
   $("#ag-composer").addEventListener("submit", e => { e.preventDefault(); send(); });
-  $("#ag-stop").onclick = () => stop();
-  async function stop() { if (S.id) { try { await api(`/agent/api/sessions/${S.id}/stop`, {}); toast("Stopping…"); } catch (x) { toast(x.message); } } }
+  $("#ag-stop").onclick = () => stopTurn();
+  // not "stop": that is the view's own (below), which shuts this page's streams when it hides, and a second function of the
+  // same name would replace this one
+  async function stopTurn() { if (S.id) { try { await api(`/agent/api/sessions/${S.id}/stop`, {}); toast("Stopping…"); } catch (x) { toast(x.message); } } }
 
   const COMMANDS = [
     ["/compact", "Summarize the conversation to free context", "[focus]"],
@@ -1049,7 +1052,7 @@ const BAgent = (function () {
       case "/plan": await setMode("plan"); return true;
       case "/mode": if (MODES[arg]) await setMode(arg); else toast("Modes: " + MODE_ORDER.join(", ")); return true;
       case "/rename": if (arg) await api(`/agent/api/sessions/${S.id}/settings`, { title: arg }); return true;
-      case "/stop": await stop(); return true;
+      case "/stop": await stopTurn(); return true;
       case "/permissions": permissionsDialog(); return true;
       case "/export": await copy(exportMd()); toast("Copied the conversation as Markdown"); return true;
       case "/help": helpDialog(); return true;
