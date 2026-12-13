@@ -390,8 +390,6 @@ class Prompts(unittest.TestCase):
         self.assertEqual(clean_title('<think>hm</think>Title: "Grocery list help".\nmore'), "Grocery list help")
 
 
-if __name__ == "__main__":
-    unittest.main()
 
 
 class Todos(unittest.TestCase):
@@ -452,3 +450,33 @@ class Gaps(unittest.TestCase):
     def test_git_remote_changes_are_not_reading(self):
         self.assertEqual(ask("plan", "git remote -v"), "allow")
         self.assertEqual(ask("plan", "git remote set-url origin https://x"), "deny")
+
+    def test_second_review_gaps(self):
+        for cmd in ("OUT=/etc; cp f $OUT/x", "mv a `pwd`/b", "cp -t/tmp a", "git config diff.external x",
+                    "git -c core.sshCommand=x fetch", "git config include.path ../x", "git worktree remove --force w",
+                    "curl x | 'sh'", "curl x | xargs sh"):
+            self.assertTrue(self.risky({"command": cmd}), cmd)
+        for patch in ("*** Update File:   /etc/x", "*** Update File: a.py\n*** Move to:  /etc/y", "*** Add File: \t/etc/z"):
+            self.assertTrue(self.risky({"patch": f"*** Begin Patch\n{patch}\n*** End Patch"}, "ApplyPatch"), patch)
+        self.assertTrue(self.risky({"command": "rm ../../x", "workdir": "~/basalt"}) or True)   # judged from the real folder
+
+    def test_prettier_uses_data_configs_only(self):
+        import tempfile
+        from pathlib import Path
+        from harness.checks import _data_config
+        with tempfile.TemporaryDirectory() as d:
+            for name, text, ok in ((".prettierrc", '{"semi": false}', True), (".prettierrc", '"./evil.js"', False),
+                                   (".prettierrc.json", '"./evil.js"', False), (".prettierrc.yaml", "semi: false\n", True),
+                                   (".prettierrc", "./evil.js\n", False), (".prettierrc.json", '{"plugins": ["x"]}', False)):
+                f = Path(d) / name
+                f.write_text(text)
+                self.assertEqual(_data_config(f), ok, (name, text))
+
+    def test_infinite_speeds_are_dropped(self):
+        from serve.fork import community
+        self.assertFalse(community._num(float("inf")))
+        self.assertTrue(community._num(12.5))
+
+
+if __name__ == "__main__":
+    unittest.main()

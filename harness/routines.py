@@ -164,6 +164,9 @@ class Scheduler:
                     self.start(r)
                 except Exception as e:                  # said, and the other routines still run
                     print(f"routine {r.get('name') or r['id']}: could not start: {type(e).__name__}: {e}", flush=True)
+                    if r.get("repeat") == "every":      # its due time only moves on a run: tried again in 10 minutes
+                        rid = r["id"]
+                        threading.Timer(600, lambda: self.seen.pop(rid, None)).start()
 
     @staticmethod
     def _due(r: dict, now: float) -> float | None:

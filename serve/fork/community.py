@@ -8,6 +8,7 @@ after that, and the page goes without these numbers when the site cannot be reac
 from __future__ import annotations
 
 import json
+import math
 import re
 import statistics
 import threading
@@ -22,7 +23,7 @@ _fetching = threading.Event()
 
 
 def _num(v) -> bool:
-    return isinstance(v, (int, float)) and not isinstance(v, bool) and v > 0
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v) and v > 0   # json reads Infinity
 
 
 def _clean(runs) -> list[dict]:

@@ -244,7 +244,8 @@ def _glob(pat: str) -> re.Pattern:
 def _paths(name: str, inp: dict) -> list[str]:
     """The files a call touches, as given."""
     if name == "ApplyPatch":
-        return re.findall(r"^\*\*\* (?:(?:Update|Add|Delete) File|Move to): (.+?)\s*$", inp.get("patch") or inp.get("input") or "", re.M)
+        # stripped as the patch tool strips them: a path padded with spaces must not read as a relative one
+        return [m.strip() for m in re.findall(r"^\*\*\* (?:(?:Update|Add|Delete) File|Move to):(.+)$", inp.get("patch") or inp.get("input") or "", re.M) if m.strip()]
     return [p for k in ("file_path", "notebook_path", "path") if isinstance(p := inp.get(k), str) and p]
 
 
@@ -392,13 +393,13 @@ def risky(tool, inp: dict, cwd: str, sandboxed: bool = False, _depth: int = 0) -
         if inp.get("workdir") and _depth == 0:
             if _outside(inp["workdir"], cwd, sandboxed):
                 return "runs in a folder outside the project"
-            cwd = os.path.join(cwd, inp["workdir"])     # its relative paths are read from there
+            cwd = os.path.join(cwd, os.path.expanduser(inp["workdir"]))     # its relative paths are read from there
         if _depth < 4:
             for inner in _substitutions(cmd):
                 why = risky(tool, {"command": inner}, cwd, sandboxed, _depth + 1)
                 if why:
                     return why
-        if re.search(r"\b(curl|wget)\b[^|]*\|\s*(sudo\s+)?((ba|z|da|k)?sh|python[\d.]*|node|perl|ruby|php|deno|bun)\b", cmd):
+        if re.search(r"\b(curl|wget)\b[^|]*\|\s*(sudo\s+|xargs\s+(-\S+\s+)*)?['\"]?((ba|z|da|k)?sh|python[\d.]*|node|perl|ruby|php|deno|bun)\b", cmd):
             return "runs a script straight from the internet"
         ps = parts(cmd) or [_words(p) for p in re.split(r"\|\||&&|[;|&\n]", cmd)]
         for p in ps:
@@ -409,6 +410,10 @@ def risky(tool, inp: dict, cwd: str, sandboxed: bool = False, _depth: int = 0) -
             for pat, why in _RISKY_CMD:
                 if pat.match(name):
                     return f"`{name}` {why}"
+            _GITCFG = r"(remote|url|branch|include|includeif|credential)\.|core\.(sshcommand|hookspath|fsmonitor|pager|editor|gitproxy|worktree)|diff\.(external|.*\.textconv|.*\.command)|filter\.|alias\."
+            if name == "git" and any(a == "-c" and i + 1 < len(p) and re.match(_GITCFG, p[i + 1], re.I) or a.startswith("--config-env")
+                                     for i, a in enumerate(p)):          # the raw words: -c is cut from w as a global option
+                return "`git -c` sets something that sends data or runs a program"
             if name == "git" and len(w) > 1:
                 sub = w[1]
                 if _GIT_RISKY.get(sub):
@@ -423,8 +428,10 @@ def risky(tool, inp: dict, cwd: str, sandboxed: bool = False, _depth: int = 0) -
                     return "`git tag -d` deletes a tag"
                 if sub == "remote" and len(w) > 2 and w[2] in ("add", "set-url", "rename", "remove", "rm", "set-head", "set-branches"):
                     return "`git remote` changes where git pushes and pulls"
-                if sub == "config" and any(re.match(r"(remote|url|branch)\.|core\.(sshcommand|hookspath|fsmonitor|pager|editor)|alias\.", a, re.I) for a in w[2:]):
+                if sub == "config" and any(re.match(_GITCFG, a, re.I) for a in w[2:]):
                     return "`git config` changes where git sends things, or what it runs"
+                if sub == "worktree" and "remove" in w and any(a in ("-f", "--force") for a in w):
+                    return "`git worktree remove --force` throws away a worktree's uncommitted changes"
                 if sub == "stash" and any(a in ("drop", "clear") for a in w[2:]):
                     return "`git stash drop` deletes saved work"
             if name in ("rm", "rmdir", "shred", "unlink"):
@@ -436,11 +443,15 @@ def risky(tool, inp: dict, cwd: str, sandboxed: bool = False, _depth: int = 0) -
                         and any(a in ("*", ".", "./") for a in w[1:]):
                     return "`rm -r` deletes everything here"
             args = [a for a in w[1:] if not a.startswith("-")]
+            if name in ("mv", "cp", "ln", "install", "rsync", "chmod", "chown", "chgrp") and not sandboxed \
+                    and any("$" in a or "`" in a for a in w[1:]):
+                return f"`{name}` works on a path only known when it runs"
             if name in ("chmod", "chown", "chgrp") and any(_outside(a, cwd, sandboxed) for a in args[1:]) \
                     or name == "mv" and any(_outside(a, cwd, sandboxed) for a in args):      # a source moved out is gone from there
                 return f"`{name}` changes something outside the project"
             if name in ("cp", "ln", "install", "rsync") and args:
                 dest = [w[i + 1] for i, a in enumerate(w[:-1]) if a in ("-t", "--target-directory")] or \
+                       [a[2:] for a in w if re.fullmatch(r"-t.+", a)] or \
                        [a.split("=", 1)[1] for a in w if a.startswith("--target-directory=")] or args[-1:]
                 if any(_outside(d, cwd, sandboxed) for d in dest):
                     return f"`{name}` writes outside the project"

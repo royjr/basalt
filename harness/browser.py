@@ -61,26 +61,54 @@ def chrome_state() -> dict:
 class _Chrome:
     """The one connection to your Chrome (each connection asks you to allow it, so all chats share this one)."""
     ws = None
-    lock = threading.Lock()
+    lock = threading.Lock()            # one call at a time on the connection
+    connecting = threading.Lock()      # one connect at a time: Chrome asks you once, not once per chat
     n = 0
+    stale: set[str] = set()            # tabs of ours left when a connection went: closed on the next one
 
     @classmethod
     def get(cls) -> "_WS":
-        if cls.ws is not None:
+        with cls.connecting:
+            if cls.ws is None:
+                cls._connect()
             return cls.ws
+
+    @classmethod
+    def _connect(cls):
         st = chrome_state()
         if not st["running"]:
             raise BrowserError("your Chrome isn't open on this machine; open it, or switch the agent to a fresh browser in Settings")
         if not st["debugging"]:
             raise BrowserError("your Chrome isn't letting the agent in: in Chrome open chrome://inspect/#remote-debugging and "
                                "turn on remote debugging for this browser (or switch to a fresh browser in Settings)")
-        port, path = (CHROME_DIR / "DevToolsActivePort").read_text().split()[:2]
         try:
-            cls.ws = _WS(f"ws://127.0.0.1:{port}{path}", timeout=90)    # Chrome asks you, on this machine's screen
+            port, path = (CHROME_DIR / "DevToolsActivePort").read_text().split()[:2]
+        except (OSError, ValueError):
+            raise BrowserError("your Chrome's debugging address isn't readable just now (Chrome restarting?); try again")
+        try:
+            ws = _WS(f"ws://127.0.0.1:{port}{path}", timeout=90)    # Chrome asks you, on this machine's screen
         except (OSError, BrowserError) as e:
             raise BrowserError(f"Chrome didn't let the agent in ({e}); it asks on this machine's screen the first time: "
                                "allow it there, then try again")
-        return cls.ws
+        cls.ws = ws
+        for t in list(cls.stale):           # the tabs an earlier connection left open in your window
+            cls.stale.discard(t)
+            try:
+                cls._call_raw("Target.closeTarget", {"targetId": t})
+            except Exception:
+                pass
+
+    @classmethod
+    def _call_raw(cls, method: str, params: dict, timeout: float = 5):
+        with cls.lock:
+            cls.n += 1
+            mid = cls.n
+            cls.ws.sock.settimeout(timeout)
+            cls.ws.send(json.dumps({"id": mid, "method": method, "params": params}))
+            end = time.monotonic() + timeout
+            while time.monotonic() < end:
+                if json.loads(cls.ws.recv()).get("id") == mid:
+                    return
 
     @classmethod
     def drop(cls):
@@ -255,10 +283,10 @@ class Browser:
         try:
             self.target = self.call("Target.createTarget", {"url": "about:blank", "background": True})["targetId"]
             self.session = self.call("Target.attachToTarget", {"targetId": self.target, "flatten": True})["sessionId"]
+            self.call("Page.enable")
         except BrowserError:
-            _Chrome.drop()                                  # the connection went (Chrome restarted): next time, a new one
+            self.close()                                    # a tab made but not usable: not left in your window
             raise
-        self.call("Page.enable")
         for m, p in (("Page.setDownloadBehavior", {"behavior": "deny"}),   # nothing saved to this machine from a page
                      ("Emulation.setFocusEmulationEnabled", {"enabled": True})):   # a background tab still draws
             try:
@@ -296,7 +324,10 @@ class Browser:
                 if self.mine:
                     _Chrome.drop()
                 raise BrowserError("the connection to the browser went")
+            end = time.monotonic() + timeout   # other tabs' events keep the shared socket busy: a deadline of its own
             while True:
+                if time.monotonic() > end:
+                    raise BrowserError(f"the page did not answer in {timeout:.0f}s")
                 try:
                     msg = json.loads(self.ws.recv())
                 except socket.timeout:
@@ -387,11 +418,14 @@ class Browser:
 
     def close(self):
         if self.mine:                                       # only its own tab; the connection stays for the others
-            if self.target and _Chrome.ws is self.ws:
+            if self.target and _Chrome.ws is self.ws and self.ws is not None:
                 try:
                     self.call("Target.closeTarget", {"targetId": self.target}, 10)
+                    return
                 except BrowserError:
                     pass
+            if self.target:
+                _Chrome.stale.add(self.target)              # its connection went: closed when the next one comes
             return
         try:
             self.ws.close()
@@ -417,13 +451,28 @@ def get(sid: str) -> Browser:
     with _lock:
         b = _open.get(sid)
         if b is not None and not b.alive():
-            b.close()
-            b = None
+            _open.pop(sid, None)
+            dead, b = b, None
+        else:
+            dead = None
+        if b is not None:
+            b.used = time.time()
+            _reaper()
+            return b
+    if dead:
+        dead.close()
+    # started outside the lock: a first connect waits for you to allow it in Chrome, and the other chats needn't wait too
+    nb = Browser(settings()["use"])
+    with _lock:
+        b = _open.get(sid)
         if b is None:
-            b = _open[sid] = Browser(settings()["use"])
+            b = _open[sid] = nb
+            nb = None
         b.used = time.time()
         _reaper()
-        return b
+    if nb:
+        nb.close()                                          # the same chat started one meanwhile: that one is kept
+    return b
 
 
 def close(sid: str):

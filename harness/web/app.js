@@ -10,8 +10,8 @@ const BAgent = (function () {
 <div class="app">
   <aside class="side" id="ag-side">
     <div class="side-head">
-      <label class="side-find">
-        <input id="ag-filter" type="search" aria-label="Find a session (Ctrl K)" title="Ctrl K"></label>
+      <label class="side-find"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="m10.5 10.5 3 3"/></svg>
+        <input id="ag-filter" type="search" placeholder="Search" aria-label="Find a session (Ctrl K)" title="Ctrl K"></label>
       <button class="new-btn" id="ag-new" title="New session" aria-label="New session"><svg viewBox="0 0 20 20"><path d="M10 4v12M4 10h12"/></svg></button>
     </div>
     <nav class="sessions" id="ag-sessions" aria-label="Sessions"></nav>
@@ -1469,8 +1469,8 @@ const BAgent = (function () {
     lastTop = log.scrollTop;
     if (userBusy()) {
       touched();                               // a glide after the finger lifts is still the user's
-      if (up) stick = false;                   // any pull upward lets go of the end, however near it
-      else if (atEnd) stick = true;            // scrolled back down to the end: follow again
+      // the user's scroll follows the end only if it lands there: up, or down short of the end, is reading
+      stick = !up && atEnd;
     }
     else if (atEnd) stick = true;
     else if (stick) scrollEnd();               // pushed off the end by the page itself: back down
@@ -1491,7 +1491,7 @@ const BAgent = (function () {
   // opening or closing a step is reading, not following: the line clicked stays where it is and the step opens downward
   log.addEventListener("click", e => {
     const h = e.target.closest(".tool > .th, summary");
-    if (!h || !log.contains(h)) return;
+    if (!h || !log.contains(h) || e.target.closest("button, a") !== h && e.target.closest("button, a")) return;   // a copy button inside isn't opening it
     const top = h.getBoundingClientRect().top;
     stick = false; touched();
     requestAnimationFrame(() => { log.scrollTop += h.getBoundingClientRect().top - top; });
@@ -1832,7 +1832,7 @@ const BAgent = (function () {
   // ---------- todos ----------
   function drawTodos(todos) {
     const open = (todos || []).some(t => t.status !== "completed" && t.status !== "cancelled");
-    $("#ag-todos").hidden = !todos || !todos.length;          // a finished list stays, shown as done, until a new one
+    $("#ag-todos").hidden = !todos || !todos.length || !open;  // a finished list goes away; the step cards in the chat keep it
     $("#ag-todos").classList.toggle("all-done", !open);
     if ($("#ag-todos").hidden) return;
     // a header that folds the list to one line (the step under way); the choice is kept for every chat

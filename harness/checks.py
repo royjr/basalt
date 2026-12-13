@@ -130,10 +130,26 @@ def _formatter(p: Path, root: Path) -> list[str] | None:
         cfg = _up(p, root, (".prettierrc", ".prettierrc.json", ".prettierrc.yaml", ".prettierrc.yml", ".prettierrc.toml",
                             ".prettierrc.js", ".prettierrc.cjs", ".prettierrc.mjs", ".prettierrc.ts", "prettier.config.js",
                             "prettier.config.cjs", "prettier.config.mjs", "prettier.config.ts"))
-        if cfg and cfg.suffix not in (".js", ".cjs", ".mjs", ".ts") and "plugin" not in cfg.read_text(errors="replace") \
-                and (exe := _tool("prettier")):
+        if cfg and cfg.suffix not in (".js", ".cjs", ".mjs", ".ts") and _data_config(cfg) and (exe := _tool("prettier")):
             return [exe, "--write", "--log-level", "warn", "--config", str(cfg)]
     return None
+
+
+def _data_config(cfg: Path) -> bool:
+    """A prettier config that is settings only: a mapping of options, no plugins. A config that is just a string names
+    another config to load, which prettier may run as code, so it doesn't count."""
+    text = cfg.read_text(errors="replace")
+    if "plugin" in text:
+        return False
+    if cfg.suffix in ("", ".json"):
+        try:
+            return isinstance(__import__("json").loads(text), dict)
+        except ValueError:
+            if cfg.suffix == ".json":
+                return False                      # not JSON: below, read as YAML
+    lines = [ln for ln in text.splitlines() if ln.strip() and not ln.lstrip().startswith("#")]
+    sep = "=" if cfg.suffix == ".toml" else ":"
+    return bool(lines) and all(sep in ln or ln[:1].isspace() or ln.lstrip().startswith("-") for ln in lines) and sep in lines[0]
 
 
 def after_edit(p: Path, root: str) -> tuple[str, int]:
