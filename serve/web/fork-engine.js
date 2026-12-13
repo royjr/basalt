@@ -42,6 +42,8 @@ function engTick() {
     : lastRead ? ((lastRead.prompt_tokens || 0) - (lastRead.reused || 0)) / (lastRead.prompt_ms / 1000) : null;
   q(".dec .v").textContent = dec ? kf(dec) : "–";
   q(".pre .v").textContent = pre ? kf(pre) : "–";
+  // the map shows only while the engine works: it fades out once a request ends (after its cells have cooled)
+  ENG.cv.classList.toggle("idle", !(gen || read || live.state === "generating" || live.state === "reading"));
   q(".dec").classList.toggle("live", gen);
   q(".pre").classList.toggle("live", read);
   q(".dec").title = gen ? `${Math.round(dec)} tok/s now` : dec ? `${Math.round(dec)} tok/s, the last request` : "";
@@ -101,8 +103,7 @@ function hexFrame(dt) {
   const up = 1 - Math.exp(-dt / .25), down = 1 - Math.exp(-dt / 1.4), fade = Math.exp(-dt / .28);
   const k = rate && HX.spr > 0 ? Math.min(1, 40 / HX.spr) : 0;
   let busy = false;
-  g.globalAlpha = 1; g.fillStyle = ember(0);
-  for (let i = 0; i < n; i++) { hexPath(g, HX.xs[i], HX.ys[i], R * .96); g.fill(); }
+  // no grid: only the cells at work show, on the bar's own black
   for (let i = 0; i < n; i++) {
     const t = rate ? Math.min(1, Math.max(0, rate[i] - HX.base) / HX.scale) : 0;
     let h = HX.heat[i]; h += (t - h) * (t > h ? up : down); HX.heat[i] = h;
