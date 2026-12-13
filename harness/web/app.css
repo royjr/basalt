@@ -600,3 +600,6 @@
 .ag .msg.user.editing textarea { width: 100%; resize: none; background: none; border: 0; outline: 0; color: inherit; font: inherit; padding: 0; }
 .ag .msg.user .eb { display: flex; justify-content: flex-end; gap: 6px; margin-top: 8px; }
 @media (hover: none) { .ag .msg.user .mact { opacity: 1; } }
+.ag .tool .tm i { font-style: normal; }
+.ag .tool .tm .a { color: #4fc38a; }
+.ag .tool .tm .d { color: var(--err); }

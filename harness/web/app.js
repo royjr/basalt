@@ -728,7 +728,7 @@ const BAgent = (function () {
   function diffHtml(d) {
     return `<div class="diff">${d.split("\n").map(l => `<div class="${l.startsWith("+++") || l.startsWith("---") ? "f" : l[0] === "+" ? "a" : l[0] === "-" ? "d" : l.startsWith("@@") ? "h" : ""}">${esc(l) || " "}</div>`).join("")}</div>`;
   }
-  function diffCount(d) { let a = 0, r = 0; for (const l of d.split("\n")) { if (l[0] === "+" && !l.startsWith("+++")) a++; else if (l[0] === "-" && !l.startsWith("---")) r++; } return `+${a} −${r}`; }
+  function diffCount(d) { let a = 0, r = 0; for (const l of d.split("\n")) { if (l[0] === "+" && !l.startsWith("+++")) a++; else if (l[0] === "-" && !l.startsWith("---")) r++; } return [a ? `<i class="a">+${a}</i>` : "", r ? `<i class="d">−${r}</i>` : ""].filter(Boolean).join(" ") || "no change"; }
   function todoList(todos) {
     return `<ul class="todo-list">${(todos || []).map(t => `<li class="${t.status === "completed" ? "done" : t.status === "in_progress" ? "now" : ""}">
       <span class="ck">${t.status === "completed" ? "✓" : t.status === "in_progress" ? "▸" : t.status === "cancelled" ? "×" : "○"}</span><span>${esc(t.status === "in_progress" && t.activeForm ? t.activeForm : t.content)}</span></li>`).join("")}</ul>`;
@@ -749,10 +749,10 @@ const BAgent = (function () {
     if (d.lines != null && name === "Read") meta.push(`${num(d.lines)} lines`);
     if (d.count != null) meta.push(`${num(d.count)}`);
     if (d.matches != null) meta.push(`${num(d.matches)} matches`);
-    if (d.diff) meta.push(diffCount(d.diff));
+    const dc = d.diff ? diffCount(d.diff) : "";
     if (d.results != null) meta.push(`${d.results} results`);
     if (name === "AskUserQuestion" && d.answers) meta.push(Object.keys(d.answers).length > 1 ? `${Object.keys(d.answers).length} answers` : "answered");
-    c.querySelector(".tm").textContent = meta.join(" · ");
+    c.querySelector(".tm").innerHTML = [...meta.map(esc), dc].filter(Boolean).join(" · ");   // the diff's lines in git's colors
     body.querySelector("pre.live")?.remove();
     const text = textOf(e.content);
     let html = "";
