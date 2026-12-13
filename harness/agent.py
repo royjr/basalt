@@ -110,6 +110,7 @@ class Agent:
         self.inbox: list[dict] = []          # user messages and notices that arrive while a turn runs
         self.wake = threading.Event()         # set when something arrives: Wait returns
         self.asks: dict[str, dict] = {}
+        self.preanswered: dict[str, dict] = {}   # answers to questions asked before a restart, for the call that asks again
         # a subagent works in its parent chat's sandbox: one folder per chat, whatever ran in it
         self.sandbox = Sandbox(session.meta.get("parent") or session.id) if session.meta.get("sandbox") else None
         if self.sandbox and not session.meta.get("cwd"):
@@ -170,7 +171,7 @@ class Agent:
         msg = {"text": text, "images": images or []}
         if files:
             msg["files"] = files
-        if self.busy and not images and not files and self.reply_to_ask(text):   # the agent is waiting on a prompt: this answers it
+        if not images and not files and (self.busy and self.reply_to_ask(text) or not self.busy and self.reply_to_stale(text)):   # the agent is waiting on a prompt: this answers it
             return
         with self.lock:
             if self.busy:
@@ -218,9 +219,9 @@ class Agent:
                     "reply at most, or carry on with the next step if there is one. No tools unless fixing something.",
                     kind="reaction", ref=str(seq))
 
-    def _start(self):
+    def _start(self, resume: list | None = None):
         self.cancel.clear()
-        self.thread = threading.Thread(target=self._turn, name=f"agent-{self.session.id}", daemon=True)
+        self.thread = threading.Thread(target=self._turn, args=(resume,), name=f"agent-{self.session.id}", daemon=True)
         self.thread.start()
 
     def _drain(self, items: list[dict]):
@@ -293,12 +294,49 @@ class Agent:
             self.answer(k, ans)
         return True
 
+    @staticmethod
+    def _typed_answer(payload: dict, text: str) -> dict:
+        said = f"(the user replied in chat instead of choosing) {text.strip()}"
+        kind = (payload or {}).get("type")
+        if kind == "question":
+            return {str(i): said for i in range(len(payload.get("questions") or [1]))}
+        if kind == "plan":
+            return {"approve": False, "message": said}
+        return {"allow": False, "message": said}
+
+    def reply_to_stale(self, text: str) -> bool:
+        """A message typed while a question from before a restart waits: it answers that question and the turn goes on."""
+        if not text.strip():
+            return False
+        ev = next((e for e in self.session.events if e["kind"] == "ask" and e.get("status") == "pending" and e.get("resumable")), None)
+        return bool(ev) and self.resume(ev["id"], self._typed_answer(ev["payload"], text))
+
     def answer(self, ask_id: str, answer: dict) -> bool:
         a = self.asks.get(ask_id)
         if not a:
-            return False
+            return self.resume(ask_id, answer)
         a["answer"] = answer
         a["event"].set()
+        return True
+
+    def resume(self, ask_id: str, answer: dict) -> bool:
+        """A question asked before the agent restarted, answered now: the reply that asked runs its unfinished calls
+        again, the one that asked gets this answer at once (no second prompt), and the turn carries on from there."""
+        ev = next((e for e in self.session.events if e["kind"] == "ask" and e.get("id") == ask_id
+                   and e.get("status") == "pending" and e.get("resumable")), None)
+        if ev is None or self.busy:
+            return False
+        last = next((e for e in reversed(self.session.events) if e["kind"] == "assistant"), None)
+        done = {e.get("tool_use_id") for e in self.session.events if e["kind"] == "tool_result"}
+        calls = [b for b in (last or {}).get("content", []) if b.get("type") == "tool_use" and b["id"] not in done]
+        if not calls:
+            return False
+        self.preanswered[json.dumps(ev["payload"], sort_keys=True, default=str)] = answer
+        self.session.update(ev["seq"], status="answered", answer=answer)
+        if not any(e["kind"] == "ask" and e.get("status") == "pending" for e in self.session.events):
+            self.session.set(waiting=False)
+        with self.lock:
+            self._start(resume=calls)
         return True
 
     # ---- asking the user (permissions, questions, the plan) ----
@@ -313,7 +351,11 @@ class Agent:
         rec = {"event": ev, "answer": None, "payload": payload}
         root.asks[ask_id] = rec
         label = None if root is self else self.session.meta.get("title")
-        logged = root.session.add("ask", id=ask_id, payload=payload, status="pending", subagent=label)
+        key = json.dumps(payload, sort_keys=True, default=str)
+        if root is self and key in self.preanswered:   # answered after a restart: the call that asked runs again, answered
+            return self.preanswered.pop(key)
+        logged = root.session.add("ask", id=ask_id, payload=payload, status="pending", subagent=label,
+                                  call=getattr(ctx, "call_id", None) if root is self else None)
         try:
             from harness import push
             push.asking(root.session, payload, ask_id)        # the phone hears of it (harness/push.py)
@@ -423,9 +465,12 @@ class Agent:
     def _state(self, state: str, **extra):
         self.session.set(state=state, **extra)
 
-    def _turn(self):
+    def _turn(self, resume: list | None = None):
         try:
             self._ended = False
+            if resume:                            # the calls a restart cut off while they waited on the user
+                self._state("tools")
+                self._run_calls(resume)
             self._loop()
             if self._ended:                       # not on a brake (stuck, hollow, out of steps): it ended by answering
                 self._finish_todos()
@@ -916,15 +961,34 @@ class Manager:
         self.lock = threading.Lock()
         self._ctx: dict[str, int] = {}
         self.on_turn_end = []
+        from harness.tools import shell
+        self._adoptable = {}                   # background commands the last run left running: taken over below
+        for pid_, r in shell.registry_load().items():
+            if shell._start_time(r["pid"]) == r.get("start") and store.get(r.get("session", "")):
+                self._adoptable[pid_] = r
+            else:
+                shell._registry_put(None, drop=pid_)
         for s in store.sessions.values():      # turns a restart cut off
-            if s.meta.get("state") not in (None, "idle"):
+            # a turn that was only waiting on the user's answer keeps its question: answering it carries on (Agent.resume)
+            asks = [e for e in s.events if e["kind"] == "ask" and e.get("status") == "pending"]
+            keep = bool(asks) and all(e.get("call") for e in asks) and not s.meta.get("parent")
+            if keep:
+                for e in asks:
+                    s.update(e["seq"], resumable=True)
+                s.set(state="idle", waiting=True)
+            elif s.meta.get("state") not in (None, "idle"):
                 s.add("note", text="the agent service restarted; the turn under way was stopped", to_model=True)
                 s.set(state="idle", waiting=False)
             for ev in s.events:
-                if ev["kind"] == "proc" and ev.get("state") == "running":
+                if ev["kind"] == "proc" and ev.get("state") == "running" and ev.get("id") not in self._adoptable:
                     s.update(ev["seq"], state="lost", ended=time.time())
-                if ev["kind"] == "ask" and ev.get("status") == "pending":
+                if ev["kind"] == "ask" and ev.get("status") == "pending" and not keep:
                     s.update(ev["seq"], status="cancelled")
+        for pid_, r in self._adoptable.items():   # each to the chat the user sees (a subagent's, to the chat that started it)
+            s = root = store.get(r["session"])
+            while root.meta.get("parent") and store.get(root.meta["parent"]):
+                root = store.get(root.meta["parent"])
+            self.attach(root).procs.adopt(pid_, r, s)
 
     def attach(self, s: Session, kind: str = "main", parent: Agent | None = None) -> Agent:
         with self.lock:
@@ -961,5 +1025,6 @@ class Manager:
 
     def shutdown(self):
         for a in self.agents.values():
-            a.stop()
-            a.procs.kill_all()
+            if not a.asks:                     # a turn waiting on the user's answer isn't stopped: its question stays,
+                a.stop()                       # and answering it after the restart carries on (Agent.resume)
+            a.procs.kill_foreground()          # background commands carry on, for the next run to adopt

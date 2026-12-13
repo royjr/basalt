@@ -377,6 +377,9 @@ Environment=BASALT_PORT=$(port)
 Environment=PATH=$PATH
 StandardOutput=append:$AGENT_LOG
 StandardError=inherit
+# only the agent itself is stopped: the background servers its chats started carry on, and the next run adopts them
+# (harness/tools/shell.py); on its way out the agent stops the commands a turn was still waiting on
+KillMode=process
 TimeoutStopSec=20
 Restart=on-failure
 RestartSec=3

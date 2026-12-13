@@ -66,7 +66,8 @@ class Sandbox:
 
     def wrap(self, argv: list[str], cwd: str, binds: list[tuple[str, str]] = ()) -> list[str]:
         inner = self.inside_path(Path(cwd)) if Path(cwd).is_relative_to(self.root) or Path(cwd).is_relative_to(_shared()) else INSIDE
-        args = ["bwrap", "--die-with-parent", "--unshare-all", "--share-net", "--new-session",
+        args = ["bwrap", "--unshare-all",   # no --die-with-parent: a background server outlives an agent restart (tools/shell.py adopts it)
+                "--share-net", "--new-session",
                 "--ro-bind", "/usr", "/usr", "--ro-bind", "/etc", "/etc",
                 "--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp", "--tmpfs", "/run",
                 "--bind", str(self.root), INSIDE, "--symlink", INSIDE, OLD,

@@ -23,7 +23,7 @@ TAIL = 4000                         # characters of a finished background proces
 TAG = "BASALT_AGENT_TASK"           # in every command's environment, with its id: what it starts carries it too
 
 
-def _script(command: str, tag: str, cwd_file: str, rc_file: str) -> str:
+def _script(command: str, tag: str, cwd_file: str, rc_file: str, exit_file: str = "") -> str:
     """The command, then: note the folder it left; and if it left processes running (`cmd &`, `nohup`, `setsid`: they
     keep the tag), write its exit code where the agent looks and stay until they end. In a sandbox that keeps them
     alive (the sandbox closes when this shell ends); everywhere it keeps them in a task the user sees and can stop."""
@@ -32,15 +32,85 @@ def _script(command: str, tag: str, cwd_file: str, rc_file: str) -> str:
             "  mapfile -d '' -t e 2>/dev/null < \"$d/environ\" || continue\n"
             f"  for v in \"${{e[@]}}\"; do [[ $v == {TAG}={tag} ]] && return 0; done; done; return 1; }}\n"
             f"if __basalt_left; then echo $__basalt_rc > {rc_file}; while __basalt_left; do sleep 2; done; fi\n"
+            + (f"echo $__basalt_rc > {exit_file} 2>/dev/null\n" if exit_file else "") +   # read by an agent that adopted it
             "exit $__basalt_rc\n")
 
 
-def _argv(ctx: Context, command: str, tag: str, cwd_file: str, rc_file: str, cwd: str) -> list[str]:
+def _argv(ctx: Context, command: str, tag: str, cwd_file: str, rc_file: str, cwd: str, exit_file: str = "") -> list[str]:
     if ctx.sandbox:              # the files are written from inside: their folder is mounted there, where the command sees it
-        at = lambda f: f"/run/agent/{os.path.basename(f)}"
-        return ctx.sandbox.wrap(["bash", "-c", _script(command, tag, at(cwd_file), at(rc_file))], cwd,
+        at = lambda f: f"/run/agent/{os.path.basename(f)}" if f else ""
+        return ctx.sandbox.wrap(["bash", "-c", _script(command, tag, at(cwd_file), at(rc_file), at(exit_file))], cwd,
                                 binds=[(os.path.dirname(cwd_file), "/run/agent")])
-    return ["bash", "-c", _script(command, tag, cwd_file, rc_file)]
+    return ["bash", "-c", _script(command, tag, cwd_file, rc_file, exit_file)]
+
+
+def _start_time(pid: int) -> str:
+    """When a process started (clock ticks since boot): with its pid, says it is the same process and not a reused pid."""
+    try:
+        with open(f"/proc/{pid}/stat") as f:
+            return f.read().rsplit(")", 1)[1].split()[19]
+    except (OSError, IndexError):
+        return ""
+
+
+class Adopted:
+    """A background command an earlier run of the agent started, taken over after a restart: not this process's child,
+    so it is watched through /proc, and its exit code read from the file its shell writes as it ends."""
+
+    def __init__(self, pid: int, start: str, exit_file: str):
+        self.pid, self.start, self.exit_file = pid, start, exit_file
+        self.returncode = None
+
+    def poll(self):
+        if self.returncode is None and _start_time(self.pid) != self.start:
+            try:
+                self.returncode = int(open(self.exit_file).read().strip())
+            except (OSError, ValueError):
+                self.returncode = -9 if not os.path.exists(self.exit_file) else 0
+        return self.returncode
+
+    def wait(self, timeout=None):
+        end = None if timeout is None else time.time() + timeout
+        while self.poll() is None:
+            if end is not None and time.time() > end:
+                raise subprocess.TimeoutExpired("adopted", timeout)
+            time.sleep(0.5)
+        return self.returncode
+
+
+REGISTRY_LOCK = threading.Lock()
+
+
+def _registry():
+    from harness.store import HOME
+    return HOME / "procs.json"
+
+
+def registry_load() -> dict:
+    try:
+        import json
+        return json.loads(_registry().read_text())
+    except (OSError, ValueError):
+        return {}
+
+
+def _registry_put(item: dict | None, drop: str = ""):
+    """The background commands still running, kept on disk so the next run of the agent can adopt them."""
+    import json
+    with REGISTRY_LOCK:
+        reg = registry_load()
+        if drop:
+            reg.pop(drop, None)
+        if item is not None:
+            reg[item["id"]] = {"pid": item["p"].pid, "start": item.get("start") or _start_time(item["p"].pid),
+                               "log": str(item["log"]), "cwd_file": item["cwd_file"], "rc_file": item["rc_file"],
+                               "exit_file": item.get("exit_file", ""), "command": item["command"],
+                               "description": item["description"], "started": item["started"], "seq": item["seq"],
+                               "session": item["session"].id, "sandbox": bool(item["sandbox"]), "read": item["read"],
+                               "keep_cwd": item["keep_cwd"]}
+        tmp = _registry().with_suffix(".tmp")
+        tmp.write_text(json.dumps(reg))
+        tmp.replace(_registry())
 
 
 def _tagged(tag: str) -> list[int]:
@@ -226,6 +296,7 @@ class Procs:
     def __init__(self, agent):
         self.agent = agent
         self.items: dict[str, dict] = {}
+        self.fg: dict[str, dict] = {}       # commands a turn is waiting on: they end with the agent, unlike background ones
         self.lock = threading.Lock()
 
     def spawn(self, ctx: Context, command: str, description: str, cwd: str, keep_cwd: bool = True) -> dict:
@@ -234,14 +305,15 @@ class Procs:
         out.mkdir(exist_ok=True)
         log = out / f"{pid_}.log"
         f = open(log, "wb")
-        cwd_file, rc_file = str(out / f".cwd-{pid_}"), str(out / f".rc-{pid_}")
-        p = _popen(_argv(ctx, command, pid_, cwd_file, rc_file, cwd), cwd=cwd if not ctx.sandbox else None, stdout=f,
+        cwd_file, rc_file, exit_file = str(out / f".cwd-{pid_}"), str(out / f".rc-{pid_}"), str(out / f".exit-{pid_}")
+        p = _popen(_argv(ctx, command, pid_, cwd_file, rc_file, cwd, exit_file), cwd=cwd if not ctx.sandbox else None, stdout=f,
                              stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, start_new_session=True,
                              env={**os.environ, **ENV, TAG: pid_})
         f.close()
-        return {"id": pid_, "p": p, "log": log, "read": 0, "seq": None, "started": time.time(), "command": command, "description": description,
-                "cwd_file": cwd_file, "rc_file": rc_file, "keep_cwd": keep_cwd, "session": ctx.session, "sandbox": ctx.sandbox,
-                "killed": False, "notified": False}
+        self.fg[pid_] = item = {"id": pid_, "p": p, "log": log, "read": 0, "seq": None, "started": time.time(), "command": command, "description": description,
+                "cwd_file": cwd_file, "rc_file": rc_file, "exit_file": exit_file, "keep_cwd": keep_cwd, "session": ctx.session,
+                "sandbox": ctx.sandbox, "killed": False, "notified": False}
+        return item
 
     def background(self, ctx: Context, item: dict):
         ev = ctx.session.add("proc", id=item["id"], command=item["command"], description=item["description"],
@@ -249,6 +321,19 @@ class Procs:
         item["seq"] = ev["seq"]
         with self.lock:
             self.items[item["id"]] = item
+            self.fg.pop(item["id"], None)
+        _registry_put(item)
+        threading.Thread(target=self._wait, args=(item,), daemon=True).start()
+
+    def adopt(self, pid_: str, r: dict, session):
+        """A background command from before a restart, still running: watched again as if it had never stopped."""
+        from pathlib import Path
+        item = {"id": pid_, "p": Adopted(r["pid"], r["start"], r.get("exit_file", "")), "log": Path(r["log"]), "read": r.get("read", 0),
+                "seq": r["seq"], "started": r["started"], "command": r["command"], "description": r.get("description", ""),
+                "cwd_file": r["cwd_file"], "rc_file": r["rc_file"], "exit_file": r.get("exit_file", ""), "start": r["start"],
+                "keep_cwd": False, "session": session, "sandbox": r.get("sandbox"), "killed": False, "notified": False}
+        with self.lock:
+            self.items[pid_] = item
         threading.Thread(target=self._wait, args=(item,), daemon=True).start()
 
     def carry_cwd(self, item: dict) -> str:
@@ -271,6 +356,7 @@ class Procs:
 
     def finish(self, item: dict, quiet: bool):
         """The command ended: carry its working folder over, and record the end of a background one."""
+        self.fg.pop(item["id"], None)
         cd = self.carry_cwd(item)
         try:
             os.unlink(item["rc_file"])
@@ -279,6 +365,11 @@ class Procs:
         rc = item["p"].returncode
         if item["seq"] is not None:
             item["session"].update(item["seq"], state="exited", exit=rc, ended=time.time())
+            _registry_put(None, drop=item["id"])
+        try:
+            os.unlink(item.get("exit_file") or "")
+        except OSError:
+            pass
         if not quiet and not item["killed"] and not item["notified"]:
             item["notified"] = True
             data = item["log"].read_bytes()
@@ -336,6 +427,17 @@ class Procs:
             if item["p"].poll() is None:
                 item["killed"] = True
                 _kill(item["p"], item["id"])
+
+    def kill_foreground(self):
+        """The agent is shutting down: background commands carry on (the next run adopts them, from the registry); the
+        rest were part of a turn that is ending, and end with it."""
+        for item in list(self.fg.values()):
+            if item["p"].poll() is None:
+                item["killed"] = True
+                _kill(item["p"], item["id"])
+        for item in list(self.items.values()):
+            if item["p"].poll() is None:
+                _registry_put(item)          # how far its output was read, kept
 
 
 class BashOutput(Tool):
