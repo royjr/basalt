@@ -1098,3 +1098,5 @@
 .ag .msg.user .bubble .md pre { white-space: pre; }
 /* an agent's card: only its name shimmers; beside it, the step it's on, plain */
 .ag .tool[data-name="Agent"] > .th:has(> .st.run) .ts { animation: none; color: var(--fg-2); background: none; }
+/* focused, the input box's whole border lights, the top edge under the task list too */
+.ag .todos:not([hidden]) ~ .composer .c-box:focus-within, .ag .queued:not([hidden]) ~ .composer .c-box:focus-within { border-top-color: var(--basalt-500); }
