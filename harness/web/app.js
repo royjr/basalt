@@ -2308,6 +2308,7 @@ const BAgent = (function () {
     const th = e.target.closest(".tool:not(.perm):not(.stepsum) > .th");
     if (th) {
       const c = th.parentElement, body = c.querySelector(":scope > .tbody");
+      if (!body) return;                             // a card with nothing to open (a background command)
       body.hidden = !body.hidden; th.setAttribute("aria-expanded", String(!body.hidden));
       if (!body.hidden && c.dataset.name === "Agent") {
         if (c.dataset.session) agentSteps(c);
