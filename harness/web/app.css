@@ -1028,7 +1028,7 @@
   .ag input, .ag textarea, .ag select, .ag [contenteditable] { font-size: 16px !important; }
 }
 /* /btw: a side question, set apart from the conversation */
-.ag .btw { margin: 12px 0; padding: 10px 12px; border: 1px dashed var(--line); border-radius: 10px; background: color-mix(in srgb, var(--surface) 60%, transparent); }
+.ag .btw { margin: 12px auto; padding: 10px 12px; border: 1px dashed var(--line); border-radius: 10px; background: color-mix(in srgb, var(--surface) 60%, transparent); }
 .ag .btw-q { font-size: 13px; color: var(--fg-2); margin-bottom: 6px; }
 .ag .btw-q b { color: var(--accent); font-weight: 600; margin-right: 4px; }
 .ag .btw-a { font-size: 14px; }
