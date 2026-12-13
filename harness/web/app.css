@@ -772,3 +772,9 @@
 .ag .queued .qd-r .ib.qd-steer { background: none; color: var(--accent); width: 26px; height: 26px; margin-left: 0; }
 .ag .queued .qd-r .ib.qd-steer:hover { background: var(--raised); filter: none; }
 .ag .queued .qd-pad { width: 26px; }
+/* the status dot hangs in the row's left padding: no gap held for it, titles line up with or without one */
+.ag .si { position: relative; gap: 0; }
+.ag .si .dot { position: absolute; left: 2px; top: 8px; margin: 0; width: 6px; height: 6px; }
+.ag .si .dot:not(.new):not(.busy):not(.wait):not(.err) { display: none; }
+.ag .si { padding-left: 16px; }
+.ag .si .dot { left: 5px; top: 13px; }
