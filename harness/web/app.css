@@ -92,10 +92,13 @@
 .ag .ctx .bar { width: 54px; height: 4px; border-radius: 2px; background: var(--raised); overflow: hidden; }
 .ag .ctx .bar i { display: block; height: 100%; width: 0; background: var(--fg-3); border-radius: 2px; }
 .ag .ctx.hi .bar i { background: var(--warn); }
-.ag .log { flex: 1; overflow-y: auto; overscroll-behavior: contain; padding: 18px 22px 30px; scroll-padding-bottom: 40px; }
+.ag .log { flex: 1; overflow-y: auto; overscroll-behavior: contain; overflow-anchor: none; padding: 18px 22px 30px; scroll-padding-bottom: 40px; }
 .ag .log > * { max-width: var(--measure); margin-left: auto; margin-right: auto; }
-.ag .jump { position: absolute; left: 50%; transform: translateX(-50%); bottom: 150px; z-index: 5; padding: 6px 14px; border-radius: 99px;
-  background: var(--raised); border: 1px solid var(--line); font-size: 13px; color: var(--fg-2); box-shadow: 0 6px 20px rgba(0,0,0,.5); }
+.ag .jump { position: absolute; left: 50%; transform: translateX(-50%); bottom: 150px; z-index: 5; width: 36px; height: 36px; padding: 0;
+  display: grid; place-items: center; border-radius: 50%;
+  background: var(--raised); border: 1px solid var(--line); color: var(--fg-2); box-shadow: 0 6px 20px rgba(0,0,0,.5); }
+.ag .jump:hover { color: var(--fg); border-color: var(--basalt-500); }
+.ag .jump svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 .ag .msg { margin: 18px auto; }
 .ag .msg.user { display: flex; justify-content: flex-end; }
 .ag .msg.user .bubble { max-width: 85%; background: var(--raised); border: 1px solid var(--line); border-radius: 14px 14px 4px 14px; padding: 9px 14px; white-space: pre-wrap; overflow-wrap: anywhere; }

@@ -39,7 +39,7 @@ const BAgent = (function () {
         <div class="where" id="ag-starts" role="radiogroup" aria-label="Where the session works"></div>
       </section>
       <div class="log" id="ag-log" tabindex="-1" aria-live="polite"></div>
-      <button class="jump" id="ag-jump" hidden>↓ Latest</button>
+      <button class="jump" id="ag-jump" hidden aria-label="Jump to the latest" title="Jump to the latest"><svg viewBox="0 0 16 16"><path d="M8 3v10m0 0-4-4m4 4 4-4"/></svg></button>
       <div class="dock">
         <div class="todos" id="ag-todos" hidden></div>
         <div class="queued" id="ag-queued" hidden></div>
@@ -487,8 +487,9 @@ const BAgent = (function () {
       case "assistant": {
         const box = document.createElement("div");
         box.className = "turn";
+        const keep = S.keepOpen || []; S.keepOpen = null; let nth = 0;
         (e.content || []).forEach((b, j) => {
-          if (b.type === "thinking" && (b.thinking || "").trim()) box.append(thinkEl(b.thinking, false, (e.think_seconds || {})[j]));
+          if (b.type === "thinking" && (b.thinking || "").trim()) { const t = thinkEl(b.thinking, false, (e.think_seconds || {})[j]); t.open = !!keep[nth++]; box.append(t); }
           else if (b.type === "text" && b.text) { const m = frag(`<div class="msg md">${mdRender(b.text)}</div>`); decorate(m); box.append(m); }
           else if (b.type === "tool_use") box.append(toolCard(b));
         });
@@ -532,7 +533,7 @@ const BAgent = (function () {
     d.querySelector(".ts").textContent = (d.querySelector(".tb").textContent.trim().split("\n")[0] || "").slice(0, 200);
   }
   function thinkLatest(d) {           // while it thinks: its latest finished sentence, a glimpse of what it is doing now
-    if (d._glimpse) return;             // at most every 350 ms, and only the text's end is read: deltas come by the hundred
+    if (d._glimpse) return;             // at most once a second, and only the text's end is read: deltas come by the hundred
     d._glimpse = setTimeout(() => {
       d._glimpse = null;
       const text = d.querySelector(".tb").textContent, tail = text.slice(-1200);
@@ -545,7 +546,7 @@ const BAgent = (function () {
       line = line.slice(0, 200);
       const ts = d.querySelector(".ts");
       if (line && ts.textContent !== line) { ts.textContent = line; ts.classList.remove("swap"); requestAnimationFrame(() => ts.classList.add("swap")); }
-    }, 350);
+    }, 1000);
   }
 
 
@@ -781,13 +782,27 @@ const BAgent = (function () {
       scrollEnd();
     });
   }
-  function clearDraft() { $("#ag-draft")?.remove(); S.draft.clear(); drawBusy(); }
+  function clearDraft() {          // the saved reply replaces it: the thinking you opened stays open there
+    S.keepOpen = [...($("#ag-draft")?.querySelectorAll(".think") || [])].map(t => t.open);
+    $("#ag-draft")?.remove(); S.draft.clear(); drawBusy();
+  }
 
   // ---------- scrolling: follow the end unless the user scrolled up ----------
   let stick = true;
   const log = $("#ag-log");
+  // only the user's own scrolling lets go of the end: the page's (content growing, swapped, anchored) never does
+  let userScroll = 0;
+  const touched = () => { userScroll = Date.now(); };
+  ["wheel", "touchmove"].forEach(k => log.addEventListener(k, touched, { passive: true }));
+  let dragging = false;                         // the scrollbar, held
+  log.addEventListener("pointerdown", e => { if (e.target === log && e.offsetX > log.clientWidth) { dragging = true; touched(); } });
+  addEventListener("pointerup", () => { dragging = false; });
+  log.addEventListener("keydown", e => { if (["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " "].includes(e.key)) touched(); });
   log.addEventListener("scroll", () => {
-    stick = log.scrollHeight - log.scrollTop - log.clientHeight < 80;
+    const atEnd = log.scrollHeight - log.scrollTop - log.clientHeight < 80;
+    if (atEnd) stick = true;
+    else if (dragging || Date.now() - userScroll < 600) stick = false;
+    else if (stick) scrollEnd();               // pushed off the end by the page itself: back down
     $("#ag-jump").hidden = stick || log.scrollHeight <= log.clientHeight;
   }, { passive: true });
   let scrollQueued = false;
@@ -798,6 +813,11 @@ const BAgent = (function () {
     requestAnimationFrame(() => { scrollQueued = false; if (stick) log.scrollTop = log.scrollHeight; });
   }
   $("#ag-jump").onclick = () => scrollEnd(true);
+  // whatever grows in the log (a reply laid out, a card opened, an image loaded) keeps the end in view while following
+  const grown = new ResizeObserver(() => { if (stick) scrollEnd(); });
+  new MutationObserver(ms => { for (const m of ms) for (const n of m.addedNodes) if (n.nodeType === 1) grown.observe(n); })
+    .observe(log, { childList: true });
+  [...log.children].forEach(n => grown.observe(n));
 
   // ---------- the files the session made ----------
   /* Worked out from the log itself: each successful Write, Edit, MultiEdit and ApplyPatch, with the diff it returned
