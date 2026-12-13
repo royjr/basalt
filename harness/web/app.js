@@ -10,7 +10,7 @@ const BAgent = (function () {
 <div class="app">
   <aside class="side" id="ag-side">
     <div class="side-head">
-      <label class="side-find"><svg viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.5"/><path d="m10.5 10.5 3 3"/></svg>
+      <label class="side-find">
         <input id="ag-filter" type="search" aria-label="Find a session (Ctrl K)" title="Ctrl K"></label>
       <button class="new-btn" id="ag-new" title="New session" aria-label="New session"><svg viewBox="0 0 20 20"><path d="M10 4v12M4 10h12"/></svg></button>
     </div>
