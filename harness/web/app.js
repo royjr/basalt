@@ -503,7 +503,7 @@ const BAgent = (function () {
       else if (name === "WebFetch") add("fetch");
       else if (name === "Agent") add("agent");
       else if (name === "TodoWrite") add("todo");
-      else if (name === "AskUserQuestion") add("ask");
+      else if (name === "AskUserQuestion") add("ask", (el._input?.questions || []).length || 1);
       else if (name === "ExitPlanMode") add("plan");
       else if (name === "BashOutput") add("peek");
       else if (name === "KillShell") add("kill");
@@ -519,7 +519,7 @@ const BAgent = (function () {
       bash: pl(n.bash, "ran a command", "ran # commands"), search: pl(n.search, "searched once", "searched # times"),
       web: pl(n.web, "searched the web", "searched the web # times"), fetch: pl(n.fetch, "read a web page", "read # web pages"),
       agent: pl(n.agent, "ran an agent", "ran # agents"), todo: "updated the to-dos",
-      ask: pl(n.ask, "asked you", "asked you # times"), plan: "proposed a plan",
+      ask: pl(n.ask, "asked a question", "asked # questions"), plan: "proposed a plan",
       peek: pl(n.peek, "checked a background command", "checked background commands # times"),
       kill: pl(n.kill, "stopped a background command", "stopped # background commands"),
       skill: pl(n.skill, "used a skill", "used # skills"), past: "looked through past chats", rename: "named the chat",
