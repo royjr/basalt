@@ -1075,6 +1075,18 @@ const BAgent = (function () {
       b.classList.toggle("on", y + m.offsetHeight > top && y < bot);
     });
   }
+  // drag the bright stretch, or press anywhere on the line, to scroll the conversation
+  rail.addEventListener("pointerdown", e => {
+    if (e.button || e.target.closest(".rm")) return;
+    e.preventDefault();
+    const r = rail.getBoundingClientRect(), v = rail.querySelector(".rv").getBoundingClientRect();
+    const grab = e.clientY >= v.top && e.clientY <= v.bottom ? e.clientY - v.top : v.height / 2;
+    const go = y => { stick = false; touched?.(); log.scrollTop = (y - r.top - grab) / r.height * log.scrollHeight; };
+    rail.classList.add("drag"); rail.setPointerCapture(e.pointerId); go(e.clientY);
+    const move = ev => go(ev.clientY);
+    const up = () => { rail.classList.remove("drag"); rail.removeEventListener("pointermove", move); rail.removeEventListener("pointerup", up); rail.removeEventListener("pointercancel", up); };
+    rail.addEventListener("pointermove", move); rail.addEventListener("pointerup", up); rail.addEventListener("pointercancel", up);
+  });
   log.addEventListener("scroll", railLater, { passive: true });
   addEventListener("resize", railLater);
   new MutationObserver(railLater).observe(log, { childList: true, subtree: true });

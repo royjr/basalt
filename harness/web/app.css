@@ -673,3 +673,11 @@
 .ag .rail .rm.on i { width: 5px; background: var(--fg-2); }
 .ag .rail .rm:hover i, .ag .rail .rm:focus-visible i { width: 5px; background: var(--accent); transform: scale(1.5); }
 .ag .rail .rt { right: 20px; }
+/* the timeline as a scrollbar: a wider area to grab, the on-screen stretch a handle */
+.ag .rail { width: 24px; right: 2px; cursor: pointer; touch-action: none; user-select: none; }
+.ag .rail .rv { width: 6px; margin-left: -3px; min-height: 20px; border-radius: 4px; opacity: .35; background: var(--fg-2); transition: opacity .12s; }
+.ag .rail:hover .rv { opacity: .55; }
+.ag .rail.drag .rv { opacity: .8; }
+.ag .rail.drag { cursor: grabbing; }
+.ag .rail .rm { width: 24px; }
+.ag .rail .rt { right: 26px; }
