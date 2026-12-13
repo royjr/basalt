@@ -79,7 +79,14 @@ def _attached(files) -> str:
     """The files a message came with, for the model: where each was saved, and a small text one's contents."""
     if not files:
         return ""
-    out = ["\n\n[The user attached these files; they are saved on this machine. Read them with Read (PDFs too).]"]
+    out = []
+    pics = [f for f in files if f.get("image")]
+    if pics:
+        out.append("\n\n[The pictures above are also saved as files, in order: " + ", ".join(f["path"] for f in pics) +
+                   ". To show one in a reply, link it as a Markdown image with that path.]")
+    files = [f for f in files if not f.get("image")]
+    if files:
+        out.append("\n\n[The user attached these files; they are saved on this machine. Read them with Read (PDFs too).]")
     for f in files:
         kb = f"{f['size'] / 1024:.0f} KB" if f["size"] >= 1024 else f"{f['size']} bytes"
         out.append(f"- {f['path']} ({kb}{', ' + f['type'] if f.get('type') else ''})")

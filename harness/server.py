@@ -391,6 +391,10 @@ class Handler(BaseHTTPRequestHandler):
             images = [im for im in body.get("images") or [] if isinstance(im, dict) and im.get("data")]
             images = [{"type": "base64", "media_type": im.get("media_type", "image/png"), "data": im["data"]} for im in images]
             files = save_uploads(a, body.get("files") or [])
+            ext = {"image/png": "png", "image/jpeg": "jpg", "image/gif": "gif", "image/webp": "webp"}
+            files += [{**f, "image": True} for f in save_uploads(a, [     # pictures too, so a reply can show them again
+                {"name": f"image-{time.strftime('%H%M%S')}-{i + 1}.{ext.get(im['media_type'], 'png')}", "type": im["media_type"],
+                 "data": im["data"]} for i, im in enumerate(images)])]
             if not text.strip() and not images and not files:
                 raise ValueError("an empty message")
             g = a.session.meta.get("goal")
