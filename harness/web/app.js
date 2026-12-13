@@ -152,6 +152,10 @@ const BAgent = (function () {
     async function run() {
       while (!stopped) {
         ctrl = new AbortController();
+        // a phone just woken can hold a dead connection: nothing within a few seconds (or, once going, no ping for 40
+        // seconds; the server sends one every 15) and the stream starts again on a new one
+        const c = ctrl; let quiet = setTimeout(() => c.abort(), 6000);
+        const heard = () => { clearTimeout(quiet); quiet = setTimeout(() => c.abort(), 40000); };
         try {
           const r = await fetch(url(), { headers: hdrs(false), signal: ctrl.signal, cache: "no-store" });
           if (r.status === 401) { askKey(); return; }
@@ -165,6 +169,7 @@ const BAgent = (function () {
           for (;;) {
             const { value, done } = await rd.read();
             if (done) break;
+            heard();
             buf += dec.decode(value, { stream: true });
             let i;
             while ((i = buf.indexOf("\n\n")) >= 0) {
@@ -175,7 +180,7 @@ const BAgent = (function () {
           }
         } catch (e) {
           if (stopped) return;
-        }
+        } finally { clearTimeout(quiet); }
         if (stopped) return;
         onState && onState(false);
         tries++;
@@ -349,7 +354,7 @@ const BAgent = (function () {
   function snapList() {
     if (listLive || sessions.length) return;
     try { sessions = JSON.parse(localStorage.getItem("agent.snap.list") || "[]"); } catch (_) { sessions = []; }
-    if (sessions.length) drawSessions();
+    if (sessions.length) { drawSessions(); if (!S.id) setTimeout(drawn); }
   }
   function snapChat(id) {
     if (S.id !== id || S.last >= 0) return;
@@ -386,6 +391,7 @@ const BAgent = (function () {
     }
   }
   function followList() {
+    snapList();                                            // the chats as last seen, at once; the stream's list replaces them
     listStream = stream(() => "/agent/api/stream", ev => {
       if (ev.kind === "hello") { listLive = true; sessions = ev.sessions; for (const x of sessions) watchTurn(x); if (!S.id) setTimeout(drawn); }
       else if (ev.kind === "session") {

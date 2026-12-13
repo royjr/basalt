@@ -1,7 +1,7 @@
 /* The agent page's service worker. Phones show the agent's notifications from a worker (not a page); it brings the chat
    back when one is tapped, answers a prompt from a notification's button, keeps the home-screen icon's badge, and keeps
    the page itself so the app opens without a connection (the page shows its chats as they last were). */
-const SHELL = "agent-shell-v1";
+const SHELL = "agent-shell-v2";
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", e => e.waitUntil((async () => {
   for (const k of await caches.keys()) if (k.startsWith("agent-shell-") && k !== SHELL) await caches.delete(k);
@@ -61,7 +61,9 @@ self.addEventListener("push", e => {
 });
 
 /* the offline shell: the page and its files from the network, kept as they come; from the copy when the network fails or
-   is slow to answer (a phone off the tailnet often waits rather than fails). The agent's data (its streams and API) and
+   is slow to answer (a phone off the tailnet often waits rather than fails, and a phone just woken can take seconds to
+   bring its connection back): with a copy, the network gets well under a second, and what it brings later still
+   replaces the copy for next time. The agent's data (its streams and API) and
    the Console's are never kept: the page keeps its own copy of the chats */
 const FILE = /\.(js|css|svg|png|woff2?|ttf|webmanifest|json)$/;
 self.addEventListener("fetch", e => {
@@ -78,12 +80,13 @@ self.addEventListener("fetch", e => {
       return res;
     });
     net.catch(() => {});                                   // answered from the copy: a late failure is no error
-    const slow = new Promise(ok => setTimeout(ok, page ? 4000 : 6000));
+    e.waitUntil(net.catch(() => {}));                      // the copy is refreshed even when the copy answered
+    const kept0 = await cache.match(keyed);
+    const slow = new Promise(ok => setTimeout(ok, kept0 ? (page ? 900 : 600) : 15000));
     try {
       const res = await Promise.race([net, slow.then(() => null)]);
       if (res) return res;
-      const kept = await cache.match(keyed);
-      return kept || await net;
+      return kept0 || await net;
     } catch (_) {
       const kept = await cache.match(keyed);
       if (kept) return kept;
