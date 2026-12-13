@@ -56,7 +56,7 @@ def addresses(port: int) -> list[str]:
         ips = subprocess.run(["tailscale", "ip", "-4"], capture_output=True, text=True, timeout=3).stdout.split()
     except (OSError, subprocess.SubprocessError):
         ips = []
-    return [f"http://{x}:{port}/agent/" for x in ips]
+    return [f"http://{x}:{port}/agent" for x in ips]
 
 
 class App:
@@ -153,9 +153,13 @@ class Handler(BaseHTTPRequestHandler):
             self._error(500, f"{type(e).__name__}: {e}")
 
     def _static(self, path: str):
-        if path in ("/", "/index.html") or re.fullmatch(r"/s/[\w-]+", path):
-            f = WEB / "index.html"
-        elif path in SHARED:                        # Basalt+'s own: the fonts, the mark, the markdown renderer
+        if path in ("/", "/index.html") or re.fullmatch(r"/s/[\w-]+", path):   # the app is a view of Basalt's page
+            self.send_response(302)
+            self.send_header("Location", f"http://127.0.0.1:{self.app.public_port}/agent")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
+        if path in SHARED:                        # Basalt+'s own: the fonts, the mark, the markdown renderer
             f = BASALT_WEB / SHARED[path]
         else:
             f = (WEB / path.lstrip("/")).resolve()

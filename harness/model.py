@@ -3,6 +3,7 @@ the engine's grammar, so a call's input always parses."""
 from __future__ import annotations
 
 import json
+import re
 import urllib.error
 import urllib.request
 from dataclasses import dataclass, field
@@ -58,7 +59,16 @@ class Model:
         try:
             resp = self._req("/v1/messages", body, timeout=900)
         except urllib.error.HTTPError as e:
-            raise ModelError(_error_text(e)) from None
+            text = _error_text(e)
+            room = re.search(r"max_tokens \(at most (\d+) here\)", text)
+            if not room or int(room.group(1)) < 256:
+                raise ModelError(text) from None
+            # a model with a small context: the reply gets the room the prompt leaves (the server names it)
+            body["max_tokens"] = int(room.group(1))
+            try:
+                resp = self._req("/v1/messages", body, timeout=900)
+            except urllib.error.HTTPError as e2:
+                raise ModelError(_error_text(e2)) from None
         except (urllib.error.URLError, OSError) as e:
             raise ModelError(f"the model server at {self.base_url} is not answering ({e})") from None
         reply, partial = Reply(), {}

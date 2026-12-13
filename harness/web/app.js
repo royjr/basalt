@@ -5,7 +5,72 @@
    then a snapshot of what is under way (the reply being written, the output of running commands), then everything as
    it happens. The page keeps the number of the last event it has, so a reload, a phone that slept or a dropped
    connection picks up exactly where it was: nothing is lost and nothing shows twice. */
-(function () {
+const BAgent = (function () {
+  const TEMPLATE = `
+<div class="app">
+  <aside class="side" id="ag-side">
+    <div class="side-head">
+      <button class="btn primary wide" id="ag-new"><svg viewBox="0 0 20 20"><path d="M10 4v12M4 10h12"/></svg>New session</button>
+    </div>
+    <div class="side-search"><input id="ag-filter" type="search" placeholder="Find a session" aria-label="Find a session"></div>
+    <nav class="sessions" id="ag-sessions" aria-label="Sessions"></nav>
+    <div class="side-foot"><button class="btn ghost wide" id="ag-pair"><svg viewBox="0 0 20 20"><rect x="6" y="2.5" width="8" height="15" rx="1.8"/><path d="M9 14.5h2"/></svg>Open on your phone</button><span class="conn" id="ag-conn" hidden></span></div>
+  </aside>
+  <div class="scrim" id="ag-scrim" hidden></div>
+
+  <div class="main" id="ag-main">
+    <button class="ib menu" id="ag-menu" aria-label="Sessions" title="Sessions"><svg viewBox="0 0 20 20"><path d="M3 5.5h14M3 10h14M3 14.5h14"/></svg></button>
+    <section class="empty" id="ag-welcome">
+      <img src="/agent/lib/mark.svg" alt="" class="hero-mark">
+      <h1>Basalt+ Agent</h1>
+      <p>A coding agent on your own machine, on your local models. Open a folder, or work in a sandbox.</p>
+      <div class="starts" id="ag-starts"></div>
+    </section>
+
+    <section class="chat" id="ag-chat" hidden>
+      <div class="chat-head">
+        <div class="ch-title">
+          <input id="ag-title" class="title-in" aria-label="Session title" spellcheck="false">
+          <div class="ch-sub"><span id="ag-where"></span><span id="ag-state" class="state"></span></div>
+        </div>
+        <span class="grow"></span>
+        <div class="ctx" id="ag-ctx" title="Context used"><span class="bar"><i></i></span><span class="n"></span></div>
+        <button class="ib" id="ag-more" aria-label="Session menu" title="Session menu"><svg viewBox="0 0 20 20"><circle cx="5" cy="10" r="1.3"/><circle cx="10" cy="10" r="1.3"/><circle cx="15" cy="10" r="1.3"/></svg></button>
+      </div>
+      <div class="log" id="ag-log" tabindex="-1" aria-live="polite"></div>
+      <button class="jump" id="ag-jump" hidden>↓ Latest</button>
+      <div class="dock">
+        <div class="todos" id="ag-todos" hidden></div>
+        <div class="queued" id="ag-queued" hidden></div>
+        <form class="composer" id="ag-composer">
+          <div class="atts" id="ag-atts" hidden></div>
+          <textarea id="ag-input" rows="1" placeholder="Ask, or give a task…  (/ for commands)" aria-label="Message"></textarea>
+          <div class="c-row">
+            <button type="button" class="ib" id="ag-attach" title="Attach an image" aria-label="Attach an image"><svg viewBox="0 0 20 20"><path d="M13.5 6.5 7.8 12.2a1.6 1.6 0 0 0 2.3 2.3l6-6a3.2 3.2 0 0 0-4.5-4.5l-6 6a4.8 4.8 0 0 0 6.8 6.8l5-5"/></svg></button>
+            <input type="file" id="ag-file" accept="image/*" multiple hidden>
+            <button type="button" class="pill" id="ag-mode" title="Permission mode (Shift+Tab)"></button>
+            <select class="pill sel" id="ag-model" title="Model" aria-label="Model"></select>
+            <select class="pill sel" id="ag-effort" title="Reasoning effort" aria-label="Reasoning effort">
+              <option value="">effort: auto</option><option value="low">effort: low</option><option value="medium">effort: medium</option>
+              <option value="high">effort: high</option><option value="max">effort: max</option>
+            </select>
+            <span class="grow"></span>
+            <button type="submit" class="send" id="ag-send" aria-label="Send"><svg viewBox="0 0 20 20"><path d="M10 16V4m0 0-5 5m5-5 5 5"/></svg></button>
+            <button type="button" class="send stop" id="ag-stop" aria-label="Stop" hidden><svg viewBox="0 0 20 20"><rect x="5.5" y="5.5" width="9" height="9" rx="1.5"/></svg></button>
+          </div>
+        </form>
+        <div class="slash" id="ag-slash" hidden></div>
+      </div>
+    </section>
+  </div>
+</div>
+
+<dialog class="dlg" id="ag-dlg"><div id="ag-dlg-body"></div></dialog>
+<div class="toast" id="ag-toast" hidden></div>`;
+
+  /* boot(root): the app, drawn in root (the shell's #view-agent); it returns start() and stop(), called as the view
+     shows and hides. */
+  function boot(root) {
   const $ = s => document.querySelector(s);
   const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const num = n => n == null ? "" : Number(n).toLocaleString("en");
@@ -48,12 +113,12 @@
     return j;
   }
   function askKey() {
-    if ($("#dlg").open) return;
+    if ($("#ag-dlg").open) return;
     dialog(`<h3>API key</h3>
       <p class="dim" style="margin:0">This Basalt server has an API key; the agent needs it too.</p>
-      <input type="password" id="k" placeholder="Key" autocomplete="off" spellcheck="false">
-      <div class="acts"><button class="btn primary" id="k-ok">Connect</button></div>`);
-    $("#k-ok").onclick = () => { const k = $("#k").value.trim();
+      <input type="password" id="ag-k" placeholder="Key" autocomplete="off" spellcheck="false">
+      <div class="acts"><button class="btn primary" id="ag-k-ok">Connect</button></div>`);
+    $("#ag-k-ok").onclick = () => { const k = $("#ag-k").value.trim();
       try { sessionStorage.setItem("basalt.key", k); localStorage.setItem("basalt.agent.key", k); } catch (_) {} location.reload(); };
   }
 
@@ -129,20 +194,17 @@
     catch (_) { const t = document.createElement("textarea"); t.value = text; document.body.append(t); t.select(); document.execCommand("copy"); t.remove(); return true; }
   }
   function toast(msg) {
-    const t = $("#toast"); t.textContent = msg; t.hidden = false;
+    const t = $("#ag-toast"); t.textContent = msg; t.hidden = false;
     clearTimeout(toast.t); toast.t = setTimeout(() => t.hidden = true, 2600);
   }
-  function dialog(html) { $("#dlg-body").innerHTML = html; if (!$("#dlg").open) $("#dlg").showModal(); }
-  $("#dlg").addEventListener("click", e => { if (e.target === $("#dlg") || e.target.closest("[data-close]")) $("#dlg").close(); });
+  function dialog(html) { $("#ag-dlg-body").innerHTML = html; if (!$("#ag-dlg").open) $("#ag-dlg").showModal(); }
+  $("#ag-dlg").addEventListener("click", e => { if (e.target === $("#ag-dlg") || e.target.closest("[data-close]")) $("#ag-dlg").close(); });
 
   // ---------- the top bar ----------
-  function drawNav() {
-    $("#nav").innerHTML = `<a href="/">Console</a><a href="/api-monitor">Requests</a><a href="/models">Models</a><a href="/agent/" aria-current="page">Agent</a>`;
-  }
 
   // ---------- the session list ----------
   function drawSessions() {
-    const f = $("#filter").value.trim().toLowerCase();
+    const f = $("#ag-filter").value.trim().toLowerCase();
     const list = sessions.filter(s => !s.archived && (!f || `${s.title} ${s.cwd} ${s.preview}`.toLowerCase().includes(f)));
     const groups = new Map();
     for (const s of list) {
@@ -151,15 +213,15 @@
       groups.get(g).push(s);
     }
     const dot = s => s.state !== "idle" ? (s.waiting ? "wait" : "busy") : "";
-    $("#sessions").innerHTML = [...groups].map(([g, ss]) => `<div class="grp" title="${esc(g)}">${g === "Sandbox" ? "Sandbox" : `<span>${esc(base(g))}</span>`}</div>` +
+    $("#ag-sessions").innerHTML = [...groups].map(([g, ss]) => `<div class="grp" title="${esc(g)}">${g === "Sandbox" ? "Sandbox" : `<span>${esc(base(g))}</span>`}</div>` +
       ss.map(s => `<button class="si" data-sid="${esc(s.id)}" aria-current="${s.id === S.id}">
         <span class="dot ${dot(s)}"></span><span class="b"><span class="t">${esc(s.title || "New session")}</span>
         <span class="p">${esc(s.waiting ? "Waiting for you" : s.state !== "idle" ? "Working…" : s.preview || "")}</span></span></button>`).join("")).join("")
       || `<p class="dim" style="padding:10px;font-size:13px">${f ? "No session matches." : "No sessions yet."}</p>`;
   }
   function followList() {
-    listStream = stream(() => "api/stream", ev => {
-      if (ev.kind === "hello") sessions = ev.sessions;
+    listStream = stream(() => "/agent/api/stream", ev => {
+      if (ev.kind === "hello") { sessions = ev.sessions; if (!S.id) setTimeout(drawn); }
       else if (ev.kind === "session") {
         const i = sessions.findIndex(s => s.id === ev.session.id);
         if (i >= 0) sessions[i] = ev.session; else sessions.unshift(ev.session);
@@ -167,7 +229,7 @@
       } else if (ev.kind === "deleted") sessions = sessions.filter(s => s.id !== ev.id);
       drawSessions();
       if (!S.id) drawStarts();
-    }, ok => { $("#conn").hidden = ok; $("#conn").textContent = ok ? "" : "reconnecting…"; });
+    }, ok => { $("#ag-conn").hidden = ok; $("#ag-conn").textContent = ok ? "" : "reconnecting…"; });
   }
 
   // ---------- welcome and new sessions ----------
@@ -178,55 +240,55 @@
   }
   function drawStarts() {
     const rec = [info.home, ...recentFolders().filter(f => f !== info.home)].filter(Boolean).slice(0, 4);
-    $("#starts").innerHTML = rec.map(f => `<button class="start" data-start="${esc(f)}"><span class="ic">${I.folder}</span><span style="min-width:0"><b>${f === info.home ? "Home" : esc(base(f))}</b><span>${esc(f)}</span></span></button>`).join("")
+    $("#ag-starts").innerHTML = rec.map(f => `<button class="start" data-start="${esc(f)}"><span class="ic">${I.folder}</span><span style="min-width:0"><b>${f === info.home ? "Home" : esc(base(f))}</b><span>${f === info.home ? "" : "Recent · "}${esc(f)}</span></span></button>`).join("")
       + `<button class="start" data-open-folder><span class="ic">${I.folder}</span><span><b>Open a folder…</b><span>Work in a project on this machine</span></span></button>
          <button class="start" data-sandbox><span class="ic">${I.box}</span><span><b>Sandbox</b><span>A scratch workspace, isolated from the rest of the machine</span></span></button>`;
   }
   async function newSession(opts) {
     const model = opts.model || localStorage.getItem("agent.model") || "";
-    const { session } = await api("api/sessions", { cwd: opts.cwd, sandbox: !!opts.sandbox, mode: opts.mode || localStorage.getItem("agent.mode") || "default", model: model || null });
+    const { session } = await api("/agent/api/sessions", { cwd: opts.cwd, sandbox: !!opts.sandbox, mode: opts.mode || localStorage.getItem("agent.mode") || "default", model: model || null });
     if (!sessions.some(s => s.id === session.id)) sessions.unshift(session);
     open(session.id, true);
-    setTimeout(() => $("#input").focus(), 50);
+    setTimeout(() => $("#ag-input").focus(), 50);
   }
   function newDialog(startPath) {
     let path = startPath || info.home, sandbox = false;
     dialog(`<h3>New session</h3>
       <div class="seg"><button data-k="folder" aria-pressed="true">Folder</button><button data-k="sandbox" aria-pressed="false">Sandbox</button></div>
-      <div id="nd-folder" style="display:flex;flex-direction:column;gap:10px;min-height:0">
+      <div id="ag-nd-folder" style="display:flex;flex-direction:column;gap:10px;min-height:0">
         <div class="recent">${recentFolders().slice(0, 8).map(f => `<button data-go="${esc(f)}" title="${esc(f)}">${esc(base(f))}</button>`).join("")}</div>
-        <div class="fs"><div class="fs-path"><button class="ib" data-up title="Up">↑</button><input id="nd-path" spellcheck="false"></div><div class="fs-list" id="nd-list"></div></div>
+        <div class="fs"><div class="fs-path"><button class="ib" data-up title="Up">↑</button><input id="ag-nd-path" spellcheck="false"></div><div class="fs-list" id="ag-nd-list"></div></div>
       </div>
-      <p id="nd-sandbox" class="dim" hidden style="margin:0">An empty folder only this session uses, seen as <code>/work</code>. Commands run isolated from the rest of the machine; the network works.</p>
-      <div class="row"><label style="flex:1">Mode<select id="nd-mode">${MODE_ORDER.map(m => `<option value="${m}">${MODES[m]}</option>`).join("")}</select></label>
-        <label style="flex:1.4">Model<select id="nd-model">${modelOptions()}</select></label></div>
-      <div class="acts"><button class="btn" data-close>Cancel</button><button class="btn primary" id="nd-go">Start</button></div>`);
-    $("#nd-mode").value = localStorage.getItem("agent.mode") || "default";
-    $("#nd-model").value = localStorage.getItem("agent.model") || "";
+      <p id="ag-nd-sandbox" class="dim" hidden style="margin:0">An empty folder only this session uses, seen as <code>/work</code>. Commands run isolated from the rest of the machine; the network works.</p>
+      <div class="row"><label style="flex:1">Mode<select id="ag-nd-mode">${MODE_ORDER.map(m => `<option value="${m}">${MODES[m]}</option>`).join("")}</select></label>
+        <label style="flex:1.4">Model<select id="ag-nd-model">${modelOptions()}</select></label></div>
+      <div class="acts"><button class="btn" data-close>Cancel</button><button class="btn primary" id="ag-nd-go">Start</button></div>`);
+    $("#ag-nd-mode").value = localStorage.getItem("agent.mode") || "default";
+    $("#ag-nd-model").value = localStorage.getItem("agent.model") || "";
     const load = async p => {
       try {
-        const r = await api(`api/fs?path=${encodeURIComponent(p)}`);
-        path = r.path; $("#nd-path").value = r.path;
-        $("#nd-list").innerHTML = (r.git ? `<p class="dim" style="font-size:12px;margin:8px 12px">git repository</p>` : "") +
+        const r = await api(`/agent/api/fs?path=${encodeURIComponent(p)}`);
+        path = r.path; $("#ag-nd-path").value = r.path;
+        $("#ag-nd-list").innerHTML = (r.git ? `<p class="dim" style="font-size:12px;margin:8px 12px">git repository</p>` : "") +
           r.dirs.map(d => `<button data-dir="${esc(d)}">${I.folder}${esc(d)}</button>`).join("") || `<p class="dim" style="margin:12px">No folders inside.</p>`;
       } catch (e) { toast(e.message); }
     };
     load(path);
-    const body = $("#dlg-body");
+    const body = $("#ag-dlg-body");
     body.onclick = e => {
       const t = e.target.closest("button"); if (!t) return;
       if (t.dataset.k) { sandbox = t.dataset.k === "sandbox"; body.querySelectorAll(".seg button").forEach(b => b.setAttribute("aria-pressed", b === t));
-        $("#nd-folder").hidden = sandbox; $("#nd-sandbox").hidden = !sandbox; }
+        $("#ag-nd-folder").hidden = sandbox; $("#ag-nd-sandbox").hidden = !sandbox; }
       else if (t.dataset.dir) load(path.replace(/\/$/, "") + "/" + t.dataset.dir);
       else if (t.dataset.go) load(t.dataset.go);
       else if (t.hasAttribute("data-up")) load(path.replace(/\/[^/]+\/?$/, "") || "/");
-      else if (t.id === "nd-go") {
-        localStorage.setItem("agent.mode", $("#nd-mode").value); localStorage.setItem("agent.model", $("#nd-model").value);
-        $("#dlg").close();
-        newSession({ cwd: path, sandbox, mode: $("#nd-mode").value, model: $("#nd-model").value }).catch(x => toast(x.message));
+      else if (t.id === "ag-nd-go") {
+        localStorage.setItem("agent.mode", $("#ag-nd-mode").value); localStorage.setItem("agent.model", $("#ag-nd-model").value);
+        $("#ag-dlg").close();
+        newSession({ cwd: path, sandbox, mode: $("#ag-nd-mode").value, model: $("#ag-nd-model").value }).catch(x => toast(x.message));
       }
     };
-    $("#nd-path").onkeydown = e => { if (e.key === "Enter") { e.preventDefault(); load(e.target.value); } };
+    $("#ag-nd-path").onkeydown = e => { if (e.key === "Enter") { e.preventDefault(); load(e.target.value); } };
   }
   function modelOptions(sel) {
     return `<option value="">${esc(info.models.length ? "Default model" : "No models")}</option>` +
@@ -238,19 +300,20 @@
     if (S.stream) S.stream.stop();
     Object.assign(S, { id, meta: {}, events: [], last: -1, since: 0, busy: false, live: {} });
     S.els = new Map(); S.cards = new Map(); S.draft = new Map();
-    $("#log").innerHTML = "";
-    $("#welcome").hidden = !!id; $("#chat").hidden = !id;
-    if (push !== false) history.pushState(null, "", id ? `/agent/s/${id}` : "/agent/");
-    document.body.classList.remove("side-open"); $("#scrim").hidden = true;
+    $("#ag-log").innerHTML = "";
+    $("#ag-welcome").hidden = !!id; $("#ag-chat").hidden = !id;
+    if (push !== false) history.pushState(null, "", id ? `/agent?s=${encodeURIComponent(id)}` : "/agent");
+    root.classList.remove("side-open"); $("#ag-scrim").hidden = true;
     drawSessions();
-    if (!id) { document.title = "Basalt+ Agent"; drawStarts(); return; }
+    if (!id) { document.title = "Basalt+ · Agent"; drawStarts(); return; }
     stick = true;
-    S.stream = stream(() => `api/sessions/${id}/stream?after=${S.last}${S.since ? `&since=${S.since}` : ""}`, onEvent,
-      ok => { $("#conn").hidden = ok; $("#conn").textContent = ok ? "" : "reconnecting…"; });
+    S.stream = stream(() => `/agent/api/sessions/${id}/stream?after=${S.last}${S.since ? `&since=${S.since}` : ""}`, onEvent,
+      ok => { $("#ag-conn").hidden = ok; $("#ag-conn").textContent = ok ? "" : "reconnecting…"; });
   }
   function routeFromPath() {
-    const m = location.pathname.match(/\/s\/([\w-]+)$/);
-    open(m ? m[1] : null, false);
+    const id = new URLSearchParams(location.search).get("s");
+    if (id && id === S.id && S.stream) return;
+    open(id || null, false);
   }
 
   // ---------- events ----------
@@ -258,7 +321,7 @@
     switch (ev.kind) {
       case "hello":
         if (ev.reset || (S.last >= 0 && ev.events.length && ev.events[0].seq !== S.last + 1)) {   // the log is not the one we had
-          $("#log").innerHTML = ""; S.events = []; S.els.clear(); S.cards.clear(); S.last = -1;
+          $("#ag-log").innerHTML = ""; S.events = []; S.els.clear(); S.cards.clear(); S.last = -1;
         }
         S.since = ev.now;
         setMeta(ev.meta);
@@ -270,7 +333,9 @@
         ev.live.draft.forEach((b, i) => draftStart(b._index ?? i, b));
         S.busy = ev.busy;
         drawBusy();
+        log.scrollTop = log.scrollHeight;                  // at the end at once, not a frame later
         scrollEnd(true);
+        drawn();
         return;
       case "meta": setMeta(ev.meta); return;
       case "update": {
@@ -285,7 +350,7 @@
       case "tool_start": { const c = S.cards.get(ev.id); if (c) setStatus(c, "run"); return; }
       case "tool_output": liveOutput(ev.id, ev.text); return;
       case "tool_done": return;
-      case "queued": $("#queued").hidden = !ev.count; $("#queued").textContent = ev.count ? `${ev.count} message${ev.count > 1 ? "s" : ""} queued: the agent reads ${ev.count > 1 ? "them" : "it"} at its next step` : ""; return;
+      case "queued": $("#ag-queued").hidden = !ev.count; $("#ag-queued").textContent = ev.count ? `${ev.count} message${ev.count > 1 ? "s" : ""} queued: the agent reads ${ev.count > 1 ? "them" : "it"} at its next step` : ""; return;
       case "subagent": { const c = S.cards.get(ev.id); if (c) c.dataset.session = ev.session; return; }
       default:
         if (typeof ev.seq === "number") addEvent(ev);
@@ -295,23 +360,23 @@
     S.meta = m || {};
     const busy = S.meta.state && S.meta.state !== "idle";
     S.busy = busy;
-    if (document.activeElement !== $("#title")) $("#title").value = S.meta.title || "New session";
-    document.title = `${S.meta.title || "Session"} · Basalt+ Agent`;
-    $("#where").textContent = S.meta.sandbox ? "sandbox · /work" : (S.meta.cwd || "").replace(info.home, "~");
-    $("#state").textContent = S.meta.waiting ? "waiting for you" : busy ? ({ thinking: "thinking", tools: "running tools", compacting: "compacting" }[S.meta.state] || S.meta.state) : "";
-    $("#state").className = "state" + (S.meta.waiting ? " wait" : "");
+    if (document.activeElement !== $("#ag-title")) $("#ag-title").value = S.meta.title || "New session";
+    document.title = `${S.meta.title || "Session"} · Basalt+`;
+    $("#ag-where").textContent = S.meta.sandbox ? "sandbox · /work" : (S.meta.cwd || "").replace(info.home, "~");
+    $("#ag-state").textContent = S.meta.waiting ? "waiting for you" : busy ? ({ thinking: "thinking", tools: "running tools", compacting: "compacting" }[S.meta.state] || S.meta.state) : "";
+    $("#ag-state").className = "state" + (S.meta.waiting ? " wait" : "");
     const mode = S.meta.mode || "default";
-    $("#mode").textContent = MODES[mode]; $("#mode").dataset.m = mode;
-    $("#model").innerHTML = modelOptions(S.meta.model || "");
-    $("#effort").value = S.meta.effort || "";
+    $("#ag-mode").textContent = MODES[mode]; $("#ag-mode").dataset.m = mode;
+    $("#ag-model").innerHTML = modelOptions(S.meta.model || "");
+    $("#ag-effort").value = S.meta.effort || "";
     drawTodos(S.meta.todos);
     const used = S.meta.context_used || 0, max = ctxMax(S.meta.model);
     const pct = max ? Math.min(100, used * 100 / max) : 0;
-    $("#ctx").hidden = !used;
-    $("#ctx .bar i").style.width = pct + "%";
-    $("#ctx .n").textContent = used >= 1000 ? `${Math.round(used / 1000)}k` : used;
-    $("#ctx").classList.toggle("hi", pct > 70);
-    $("#ctx").title = max ? `${num(used)} of ${num(max)} tokens of context (${pct.toFixed(0)}%); it is summarized near the limit` : `${num(used)} tokens of context`;
+    $("#ag-ctx").hidden = !used;
+    $("#ag-ctx .bar i").style.width = pct + "%";
+    $("#ag-ctx .n").textContent = used >= 1000 ? `${Math.round(used / 1000)}k` : used;
+    $("#ag-ctx").classList.toggle("hi", pct > 70);
+    $("#ag-ctx").title = max ? `${num(used)} of ${num(max)} tokens of context (${pct.toFixed(0)}%); it is summarized near the limit` : `${num(used)} tokens of context`;
     drawBusy();
   }
   function ctxMax(model) {
@@ -319,15 +384,15 @@
     return m.context_length || (m.meta && m.meta.n_ctx) || 0;
   }
   function drawBusy() {
-    if (!S.busy) $("#log").querySelectorAll(".tool .st.run").forEach(st => setStatus(st.closest(".tool"), "stop"));  // cut off
-    $("#stop").hidden = !S.busy;
-    $("#send").hidden = S.busy && !$("#input").value.trim() && !atts.length;
-    let w = $("#log .working");
+    if (!S.busy) $("#ag-log").querySelectorAll(".tool .st.run").forEach(st => setStatus(st.closest(".tool"), "stop"));  // cut off
+    $("#ag-stop").hidden = !S.busy;
+    $("#ag-send").hidden = S.busy && !$("#ag-input").value.trim() && !atts.length;
+    let w = $("#ag-log .working");
     const show = S.busy && !S.draft.size && !S.meta.waiting;
-    if (show && !w) { w = document.createElement("div"); w.className = "working"; $("#log").append(w); }
+    if (show && !w) { w = document.createElement("div"); w.className = "working"; $("#ag-log").append(w); }
     if (w) {
       if (!show) w.remove();
-      else { w.innerHTML = `<span class="spin"></span>${esc({ tools: "Running tools…", compacting: "Summarizing the conversation…" }[S.meta.state] || "Thinking…")}`; $("#log").append(w); }
+      else { w.innerHTML = `<span class="spin"></span>${esc({ tools: "Running tools…", compacting: "Summarizing the conversation…" }[S.meta.state] || "Thinking…")}`; $("#ag-log").append(w); }
     }
     drawSessions();
   }
@@ -339,8 +404,8 @@
     const el = render(e);
     if (el) {
       S.els.set(e.seq, el);
-      const w = $("#log .working");
-      $("#log").insertBefore(el, $("#draft") || w || null);
+      const w = $("#ag-log .working");
+      $("#ag-log").insertBefore(el, $("#ag-draft") || w || null);
     }
     scrollEnd();
   }
@@ -549,13 +614,13 @@
       answer = a === "plan-no" ? { approve: false, message: note } : { approve: true, mode: { "plan-auto": "auto", "plan-edits": "acceptEdits", "plan-default": "default" }[a] };
     }
     el.querySelectorAll("button, input").forEach(x => x.disabled = true);
-    try { await api(`api/sessions/${S.id}/answer`, { ask_id: id, answer }); } catch (x) { toast(x.message); el.querySelectorAll("button, input").forEach(b => b.disabled = false); }
+    try { await api(`/agent/api/sessions/${S.id}/answer`, { ask_id: id, answer }); } catch (x) { toast(x.message); el.querySelectorAll("button, input").forEach(b => b.disabled = false); }
   }
 
   // ---------- the reply being written ----------
   function draftBox() {
-    let d = $("#draft");
-    if (!d) { d = document.createElement("div"); d.id = "draft"; d.className = "turn"; $("#log").insertBefore(d, $("#log .working")); }
+    let d = $("#ag-draft");
+    if (!d) { d = document.createElement("div"); d.id = "ag-draft"; d.className = "turn"; $("#ag-log").insertBefore(d, $("#ag-log .working")); }
     return d;
   }
   function draftStart(i, b) {
@@ -594,35 +659,35 @@
       scrollEnd();
     });
   }
-  function clearDraft() { $("#draft")?.remove(); S.draft.clear(); drawBusy(); }
+  function clearDraft() { $("#ag-draft")?.remove(); S.draft.clear(); drawBusy(); }
 
   // ---------- scrolling: follow the end unless the user scrolled up ----------
   let stick = true;
-  const log = $("#log");
+  const log = $("#ag-log");
   log.addEventListener("scroll", () => {
     stick = log.scrollHeight - log.scrollTop - log.clientHeight < 80;
-    $("#jump").hidden = stick;
+    $("#ag-jump").hidden = stick;
   }, { passive: true });
   function scrollEnd(force) {
     if (force) stick = true;
     if (stick) requestAnimationFrame(() => { log.scrollTop = log.scrollHeight; });
   }
-  $("#jump").onclick = () => scrollEnd(true);
+  $("#ag-jump").onclick = () => scrollEnd(true);
 
   // ---------- todos ----------
   function drawTodos(todos) {
     const open = (todos || []).some(t => t.status !== "completed" && t.status !== "cancelled");
-    $("#todos").hidden = !todos || !todos.length || !open;
-    if (!$("#todos").hidden) $("#todos").innerHTML = todoList(todos);
+    $("#ag-todos").hidden = !todos || !todos.length || !open;
+    if (!$("#ag-todos").hidden) $("#ag-todos").innerHTML = todoList(todos);
   }
 
   // ---------- the composer ----------
   let atts = [];
-  const input = $("#input");
+  const input = $("#ag-input");
   function grow() { input.style.height = "auto"; input.style.height = Math.min(input.scrollHeight, innerHeight * .4) + "px"; drawBusy(); slashMenu(); }
   input.addEventListener("input", grow);
   input.addEventListener("keydown", e => {
-    const menu = $("#slash");
+    const menu = $("#ag-slash");
     if (!menu.hidden && ["ArrowDown", "ArrowUp", "Tab", "Enter"].includes(e.key)) {
       const items = [...menu.querySelectorAll("button")];
       let i = items.findIndex(b => b.getAttribute("aria-selected") === "true");
@@ -636,9 +701,9 @@
     else if (e.key === "Tab" && e.shiftKey) { e.preventDefault(); cycleMode(); }
     else if (e.key === "Escape" && S.busy) { stop(); }
   });
-  $("#composer").addEventListener("submit", e => { e.preventDefault(); send(); });
-  $("#stop").onclick = () => stop();
-  async function stop() { if (S.id) { try { await api(`api/sessions/${S.id}/stop`, {}); toast("Stopping…"); } catch (x) { toast(x.message); } } }
+  $("#ag-composer").addEventListener("submit", e => { e.preventDefault(); send(); });
+  $("#ag-stop").onclick = () => stop();
+  async function stop() { if (S.id) { try { await api(`/agent/api/sessions/${S.id}/stop`, {}); toast("Stopping…"); } catch (x) { toast(x.message); } } }
 
   const COMMANDS = [
     ["/compact", "Summarize the conversation to free context", "[focus]"],
@@ -655,29 +720,29 @@
   ];
   function slashMenu() {
     const v = input.value;
-    const m = $("#slash");
+    const m = $("#ag-slash");
     if (!/^\/\S*$/.test(v)) { m.hidden = true; return; }
     const hits = COMMANDS.filter(c => c[0].startsWith(v));
     m.hidden = !hits.length;
     m.innerHTML = `<div class="menu-list">${hits.map((c, i) => `<button type="button" data-cmd="${c[0]}" aria-selected="${i === 0}"><b>${c[0]}</b><span>${esc(c[1])}</span></button>`).join("")}</div>`;
   }
-  $("#slash").addEventListener("click", e => {
+  $("#ag-slash").addEventListener("click", e => {
     const b = e.target.closest("[data-cmd]"); if (!b) return;
     const c = COMMANDS.find(x => x[0] === b.dataset.cmd);
     input.value = c[0] + (c[2] ? " " : "");
-    $("#slash").hidden = true;
+    $("#ag-slash").hidden = true;
     if (!c[2]) send(); else input.focus();
   });
   async function command(text) {
     const [cmd, ...rest] = text.trim().split(/\s+/), arg = rest.join(" ");
     switch (cmd) {
-      case "/compact": await api(`api/sessions/${S.id}/compact`, { focus: arg }); toast("Summarizing…"); return true;
+      case "/compact": await api(`/agent/api/sessions/${S.id}/compact`, { focus: arg }); toast("Summarizing…"); return true;
       case "/clear": newSession({ cwd: S.meta.sandbox ? "" : S.meta.cwd, sandbox: S.meta.sandbox, mode: S.meta.mode, model: S.meta.model }); return true;
       case "/new": newDialog(); return true;
       case "/plan": await setMode("plan"); return true;
       case "/mode": if (MODES[arg]) await setMode(arg); else toast("Modes: " + MODE_ORDER.join(", ")); return true;
-      case "/model": { const m = info.models.find(x => x.id.toLowerCase().includes(arg.toLowerCase())); if (m) { await api(`api/sessions/${S.id}/settings`, { model: m.id }); toast(`Model: ${m.id}`); } else toast("Models: " + info.models.map(x => x.id).join(", ")); return true; }
-      case "/rename": if (arg) await api(`api/sessions/${S.id}/settings`, { title: arg }); return true;
+      case "/model": { const m = info.models.find(x => x.id.toLowerCase().includes(arg.toLowerCase())); if (m) { await api(`/agent/api/sessions/${S.id}/settings`, { model: m.id }); toast(`Model: ${m.id}`); } else toast("Models: " + info.models.map(x => x.id).join(", ")); return true; }
+      case "/rename": if (arg) await api(`/agent/api/sessions/${S.id}/settings`, { title: arg }); return true;
       case "/stop": await stop(); return true;
       case "/permissions": permissionsDialog(); return true;
       case "/export": await copy(exportMd()); toast("Copied the conversation as Markdown"); return true;
@@ -694,16 +759,16 @@
     const images = atts.map(a => ({ media_type: a.type, data: a.data }));
     input.value = ""; atts = []; drawAtts(); grow();
     stick = true;
-    try { await api(`api/sessions/${S.id}/message`, { text, images }); }
+    try { await api(`/agent/api/sessions/${S.id}/message`, { text, images }); }
     catch (x) { toast(x.message); input.value = text; grow(); }
   }
   function cycleMode() { const i = MODE_ORDER.indexOf(S.meta.mode || "default"); setMode(MODE_ORDER[(i + 1) % MODE_ORDER.length]); }
-  async function setMode(m) { try { await api(`api/sessions/${S.id}/settings`, { mode: m }); localStorage.setItem("agent.mode", m); } catch (x) { toast(x.message); } }
-  $("#mode").onclick = () => cycleMode();
-  $("#model").onchange = e => { localStorage.setItem("agent.model", e.target.value); api(`api/sessions/${S.id}/settings`, { model: e.target.value || null }).catch(x => toast(x.message)); };
-  $("#effort").onchange = e => api(`api/sessions/${S.id}/settings`, { effort: e.target.value || null }).catch(x => toast(x.message));
-  $("#title").addEventListener("change", e => api(`api/sessions/${S.id}/settings`, { title: e.target.value.trim() || null }).catch(x => toast(x.message)));
-  $("#title").addEventListener("keydown", e => { if (e.key === "Enter") e.target.blur(); });
+  async function setMode(m) { try { await api(`/agent/api/sessions/${S.id}/settings`, { mode: m }); localStorage.setItem("agent.mode", m); } catch (x) { toast(x.message); } }
+  $("#ag-mode").onclick = () => cycleMode();
+  $("#ag-model").onchange = e => { localStorage.setItem("agent.model", e.target.value); api(`/agent/api/sessions/${S.id}/settings`, { model: e.target.value || null }).catch(x => toast(x.message)); };
+  $("#ag-effort").onchange = e => api(`/agent/api/sessions/${S.id}/settings`, { effort: e.target.value || null }).catch(x => toast(x.message));
+  $("#ag-title").addEventListener("change", e => api(`/agent/api/sessions/${S.id}/settings`, { title: e.target.value.trim() || null }).catch(x => toast(x.message)));
+  $("#ag-title").addEventListener("keydown", e => { if (e.key === "Enter") e.target.blur(); });
 
   // images: attach, paste, drop
   function addFiles(files) {
@@ -716,18 +781,18 @@
     }
   }
   function drawAtts() {
-    $("#atts").hidden = !atts.length;
-    $("#atts").innerHTML = atts.map((a, i) => `<div class="att"><img src="${a.url}" alt=""><button type="button" data-rm="${i}" aria-label="Remove">×</button></div>`).join("");
+    $("#ag-atts").hidden = !atts.length;
+    $("#ag-atts").innerHTML = atts.map((a, i) => `<div class="att"><img src="${a.url}" alt=""><button type="button" data-rm="${i}" aria-label="Remove">×</button></div>`).join("");
   }
-  $("#atts").onclick = e => { const b = e.target.closest("[data-rm]"); if (b) { atts.splice(+b.dataset.rm, 1); drawAtts(); drawBusy(); } };
-  $("#attach").onclick = () => $("#file").click();
-  $("#file").onchange = e => { addFiles(e.target.files); e.target.value = ""; };
+  $("#ag-atts").onclick = e => { const b = e.target.closest("[data-rm]"); if (b) { atts.splice(+b.dataset.rm, 1); drawAtts(); drawBusy(); } };
+  $("#ag-attach").onclick = () => $("#ag-file").click();
+  $("#ag-file").onchange = e => { addFiles(e.target.files); e.target.value = ""; };
   input.addEventListener("paste", e => { const fs = [...(e.clipboardData?.files || [])]; if (fs.length) { e.preventDefault(); addFiles(fs); } });
-  $("#chat").addEventListener("dragover", e => e.preventDefault());
-  $("#chat").addEventListener("drop", e => { e.preventDefault(); addFiles(e.dataTransfer.files); });
+  $("#ag-chat").addEventListener("dragover", e => e.preventDefault());
+  $("#ag-chat").addEventListener("drop", e => { e.preventDefault(); addFiles(e.dataTransfer.files); });
 
   // ---------- clicks in the conversation ----------
-  $("#log").addEventListener("click", e => {
+  $("#ag-log").addEventListener("click", e => {
     const th = e.target.closest(".tool > .th");
     if (th) { const body = th.nextElementSibling; body.hidden = !body.hidden; th.setAttribute("aria-expanded", String(!body.hidden)); return; }
     const sub = e.target.closest("[data-sub]");
@@ -742,7 +807,7 @@
     const a = e.target.closest(".ask [data-a]");
     if (a) answerAsk(a.closest(".ask"), a.dataset.a);
   });
-  $("#log").addEventListener("keydown", e => {
+  $("#ag-log").addEventListener("keydown", e => {
     if (e.key === "Enter" && e.target.matches(".ask [data-note]") && e.target.value.trim()) {
       const box = e.target.closest(".ask");
       answerAsk(box, box.querySelector('[data-a="plan-no"]') ? "plan-no" : "deny");
@@ -755,30 +820,30 @@
     const m = document.createElement("div");
     m.className = "pop menu-list";
     m.innerHTML = items.map(([label, , cls], i) => `<button data-i="${i}" class="${cls || ""}">${esc(label)}</button>`).join("");
-    document.body.append(m);
+    root.append(m);
     const r = anchor.getBoundingClientRect();
     m.style.top = `${r.bottom + 6}px`; m.style.right = `${Math.max(8, innerWidth - r.right)}px`;
     m.onclick = e => { const b = e.target.closest("[data-i]"); if (b) { m.remove(); items[+b.dataset.i][1](); } };
     setTimeout(() => document.addEventListener("click", function off(e) { if (!m.contains(e.target)) { m.remove(); document.removeEventListener("click", off); } }), 0);
   }
-  $("#more").onclick = e => menu(e.currentTarget, [
+  $("#ag-more").onclick = e => menu(e.currentTarget, [
     ["Summarize the conversation (/compact)", () => command("/compact")],
     ["Copy as Markdown", () => command("/export")],
     ["Permission rules", () => permissionsDialog()],
     ["New session in this folder", () => command("/clear")],
-    ["Archive", () => api(`api/sessions/${S.id}/settings`, { archived: true }).then(() => open(null, true))],
-    ["Delete…", () => { if (confirm("Delete this session and its log? This cannot be undone.")) api(`api/sessions/${S.id}/delete`, {}).then(() => { sessions = sessions.filter(s => s.id !== S.id); open(null, true); }).catch(x => toast(x.message)); }, "danger"],
+    ["Archive", () => api(`/agent/api/sessions/${S.id}/settings`, { archived: true }).then(() => open(null, true))],
+    ["Delete…", () => { if (confirm("Delete this session and its log? This cannot be undone.")) api(`/agent/api/sessions/${S.id}/delete`, {}).then(() => { sessions = sessions.filter(s => s.id !== S.id); open(null, true); }).catch(x => toast(x.message)); }, "danger"],
   ]);
   async function permissionsDialog() {
     let p;
-    try { p = await api("api/permissions"); } catch (x) { return toast(x.message); }
+    try { p = await api("/agent/api/permissions"); } catch (x) { return toast(x.message); }
     const rows = [...(p.global || []).map(r => [r, null]), ...Object.entries(p.projects || {}).flatMap(([cwd, rs]) => rs.map(r => [r, cwd]))];
     dialog(`<h3>Permission rules</h3><p class="dim" style="margin:0;font-size:13px">Tools these rules name run without asking. "Always allow" on a prompt adds one.</p>
       <div class="rules">${rows.map(([r, cwd]) => `<div><span title="${esc(cwd || "every project")}">${esc(r)} <span class="dim">${esc(cwd ? base(cwd) : "all")}</span></span><button class="btn sm" data-rm="${esc(r)}" data-cwd="${esc(cwd || "")}">Remove</button></div>`).join("") || `<p class="dim">No rules yet.</p>`}</div>
       <div class="acts"><button class="btn" data-close>Close</button></div>`);
-    $("#dlg-body").onclick = async e => {
+    $("#ag-dlg-body").onclick = async e => {
       const b = e.target.closest("[data-rm]"); if (!b) return;
-      await api("api/permissions/remove", { rule: b.dataset.rm, project: b.dataset.cwd || null }); permissionsDialog();
+      await api("/agent/api/permissions/remove", { rule: b.dataset.rm, project: b.dataset.cwd || null }); permissionsDialog();
     };
   }
   function helpDialog() {
@@ -803,45 +868,69 @@ Messages sent while it works join at its next step. Reloading the page, or openi
     }
     return out.join("\n");
   }
-  $("#pair").onclick = () => {
+  $("#ag-pair").onclick = () => {
     const links = info.addresses || [];
     dialog(`<h3>Open on another device</h3>
       <p class="dim" style="margin:0">Scan with your phone, or open the link on any device in your tailnet.${info.key_required ? " It asks for the Basalt API key." : ""}</p>
-      ${links[0] ? `<div class="qr" id="qr"></div>` : ""}${links.map(l => `<div class="pair-link">${esc(l)}</div>`).join("") || `<p class="dim">This machine has no Tailscale address.</p>`}
-      <div class="acts">${links[0] ? `<button class="btn" id="pair-copy">Copy link</button>` : ""}<button class="btn" data-close>Close</button></div>`);
+      ${links[0] ? `<div class="qr" id="ag-qr"></div>` : ""}${links.map(l => `<div class="pair-link">${esc(l)}</div>`).join("") || `<p class="dim">This machine has no Tailscale address.</p>`}
+      <div class="acts">${links[0] ? `<button class="btn" id="ag-pair-copy">Copy link</button>` : ""}<button class="btn" data-close>Close</button></div>`);
     if (links[0]) {
-      $("#qr").innerHTML = typeof QR !== "undefined" ? QR.svg(links[0]) : "";
-      $("#pair-copy").onclick = () => copy(links[0]).then(() => toast("Copied"));
+      $("#ag-qr").innerHTML = typeof QR !== "undefined" ? QR.svg(links[0]) : "";
+      $("#ag-pair-copy").onclick = () => copy(links[0]).then(() => toast("Copied"));
     }
   };
 
   // ---------- the sidebar ----------
-  $("#sessions").addEventListener("click", e => { const b = e.target.closest("[data-sid]"); if (b) open(b.dataset.sid, true); });
-  $("#filter").addEventListener("input", drawSessions);
-  $("#new").onclick = () => newDialog();
-  $("#starts").addEventListener("click", e => {
+  $("#ag-sessions").addEventListener("click", e => { const b = e.target.closest("[data-sid]"); if (b) open(b.dataset.sid, true); });
+  $("#ag-filter").addEventListener("input", drawSessions);
+  $("#ag-new").onclick = () => newDialog();
+  $("#ag-starts").addEventListener("click", e => {
     const b = e.target.closest("button"); if (!b) return;
     if (b.dataset.start) newSession({ cwd: b.dataset.start }).catch(x => toast(x.message));
     else if (b.hasAttribute("data-open-folder")) newDialog();
     else if (b.hasAttribute("data-sandbox")) newSession({ sandbox: true }).catch(x => toast(x.message));
   });
-  $("#menu").onclick = () => { document.body.classList.add("side-open"); $("#scrim").hidden = false; };
-  $("#scrim").onclick = () => { document.body.classList.remove("side-open"); $("#scrim").hidden = true; };
-  window.addEventListener("popstate", routeFromPath);
+  $("#ag-menu").onclick = () => { root.classList.add("side-open"); $("#ag-scrim").hidden = false; };
+  $("#ag-scrim").onclick = () => { root.classList.remove("side-open"); $("#ag-scrim").hidden = true; };
   document.addEventListener("keydown", e => {
-    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") { e.preventDefault(); $("#filter").focus(); }
+    if (!active) return;
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") { e.preventDefault(); $("#ag-filter").focus(); }
   });
   // a phone back from sleep: the streams reconnect at once rather than at their next timeout
-  document.addEventListener("visibilitychange", () => { if (!document.hidden) { S.stream?.kick(); listStream?.kick(); } });
+  document.addEventListener("visibilitychange", () => { if (active && !document.hidden) { S.stream?.kick(); listStream?.kick(); } });
 
-  // ---------- start ----------
-  async function start() {
-    drawNav();
-    try { info = await api("api/info"); } catch (x) { if (!/key/.test(x.message)) toast(x.message); }
-    if (info.models_error) toast("Basalt+ is not answering: " + info.models_error);
-    followList();
+  // ---------- start and stop ----------
+  let active = false, loaded = null, ready = null;
+  /* the page shows the view once it has drawn the real thing (the session list, and the open session's log), so a
+     reload goes from blank to whole, never through half-drawn states */
+  function drawn() { if (ready) { const f = ready; ready = null; requestAnimationFrame(() => requestAnimationFrame(f)); } }
+  async function start(done) {
+    active = true;
+    ready = done || null;
+    if (ready) setTimeout(drawn, 1200);
+    if (!loaded) loaded = api("/agent/api/info").then(x => {
+      info = x;
+      if (info.models_error) toast("Basalt+ is not answering: " + info.models_error);
+      if (S.id) setMeta(S.meta); else drawStarts();       // the parts that needed it: model names, the home folder
+    }, x => toast(x.message));
+    if (!listStream) followList();                         // all at once: the list, the session and the info
     routeFromPath();
-    if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
   }
-  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start); else start();
+  function stop() {               // the view hides: no streams while nobody looks; the agent keeps working
+    active = false;
+    listStream?.stop(); listStream = null;
+    S.stream?.stop(); S.stream = null;
+    root.querySelector(".pop")?.remove();
+    if ($("#ag-dlg").open) $("#ag-dlg").close();
+  }
+  return { start, stop, route: () => { if (active) routeFromPath(); } };
+  }
+
+  let app = null;
+  return {
+    mount(el) { el.classList.add("ag"); el.innerHTML = TEMPLATE; app = boot(el); },
+    start(done) { return app && app.start(done); },
+    stop() { app && app.stop(); },
+    route() { app && app.route(); },
+  };
 })();

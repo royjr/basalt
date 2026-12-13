@@ -1,4 +1,5 @@
-"""Basalt+ fork: the agent under /agent on the Basalt server's own port.
+"""Basalt+ fork: the agent under /agent on the Basalt server's own port. /agent itself is the Console's page, which shows
+the agent as a view beside Models (fork.js); its code, files and API come from the agent service through here.
 
 The agent is its own service (harness/, on 127.0.0.1:8081 by default) so a Basalt restart, which the Models page does
 often, never stops a turn under way. The Basalt server passes /agent/... through to it, streams included.
@@ -11,6 +12,7 @@ from __future__ import annotations
 import http.client
 import ipaddress
 import os
+import re
 
 AGENT = (os.environ.get("BASALT_AGENT_HOST", "127.0.0.1"), int(os.environ.get("BASALT_AGENT_PORT", 8081)))
 LOCAL = {"127.0.0.1", "::1", "::ffff:127.0.0.1"}
@@ -52,12 +54,31 @@ def _allowed(h) -> bool:
 def route(h, path: str) -> bool:
     if path != "/agent" and not path.startswith("/agent/"):
         return False
-    if h.path.split("?")[0] == "/agent":                     # the app lives under /agent/
-        h.send_response(308)
-        h.send_header("Location", "/agent/")
-        h.send_header("Content-Length", "0")
-        h.end_headers()
-        return True
+    if h.command == "GET" and "text/html" in (h.headers.get("Accept") or ""):
+        m = re.fullmatch(r"/agent/s/([\w-]+)", path)              # the address an older version of the app used
+        if m:
+            h.send_response(308)
+            h.send_header("Location", f"/agent?s={m.group(1)}")
+            h.send_header("Content-Length", "0")
+            h.end_headers()
+            return True
+        raw, _, query = h.path.partition("?")
+        if path == "/agent" and raw != "/agent":                  # /agent/: the page's relative links need /agent
+            h.send_response(308)
+            h.send_header("Location", "/agent" + (f"?{query}" if query else ""))
+            h.send_header("Content-Length", "0")
+            h.end_headers()
+            return True
+        if path == "/agent":                                       # a view of the Console's page, as /models is
+            from serve.fork.models_page import PAGE
+            body = PAGE.read_bytes()
+            h.send_response(200)
+            h.send_header("Content-Type", "text/html; charset=utf-8")
+            h.send_header("Cache-Control", "no-cache")
+            h.send_header("Content-Length", str(len(body)))
+            h.end_headers()
+            h.wfile.write(body)
+            return True
     api = path.startswith("/agent/api/")
     if api and not _allowed(h):
         return True
