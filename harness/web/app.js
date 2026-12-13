@@ -40,7 +40,6 @@ const BAgent = (function () {
         <div class="where" id="ag-starts" role="radiogroup" aria-label="Where the session works"></div>
       </section>
       <div class="log" id="ag-log" tabindex="-1" aria-live="polite"></div>
-      <nav class="rail" id="ag-rail" hidden aria-label="Your messages"></nav>
       <button class="jump" id="ag-jump" hidden aria-label="Jump to the latest" title="Jump to the latest"><svg viewBox="0 0 16 16"><path d="M8 3v10m0 0-4-4m4 4 4-4"/></svg></button>
       <div class="dock">
         <div class="todos" id="ag-todos" hidden></div>
@@ -610,19 +609,6 @@ const BAgent = (function () {
     if (d.toDateString() === y.toDateString()) return `Yesterday ${hm}`;
     return d.toLocaleDateString([], { month: "short", day: "numeric", ...(d.getFullYear() !== now.getFullYear() ? { year: "numeric" } : {}) }) + `, ${hm}`;
   }
-  function shortDay(t) {
-    const d = new Date(t * 1000), now = new Date();
-    if (d.toDateString() === now.toDateString()) return d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
-    return d.toLocaleDateString([], { month: "short", day: "numeric", ...(d.getFullYear() !== now.getFullYear() ? { year: "numeric" } : {}) });
-  }
-  function lately(t) {
-    const s = Date.now() / 1000 - t;
-    if (s < 60) return "now";
-    if (s < 3600) return `${Math.floor(s / 60)}m ago`;
-    if (s < 86400) return `${Math.floor(s / 3600)}h ago`;
-    if (s < 30 * 86400) return `${Math.floor(s / 86400)}d ago`;
-    return shortDay(t);
-  }
   const fullTime = t => new Date(t * 1000).toLocaleString([], { dateStyle: "full", timeStyle: "short" });
   function render(e) {
     switch (e.kind) {
@@ -1032,7 +1018,7 @@ const BAgent = (function () {
   }
   function clearDraft() {          // the saved reply replaces it: the thinking you opened stays open there
     S.keepOpen = [...($("#ag-draft")?.querySelectorAll(".think") || [])].map(t => t.open);
-    for (const t of $("#ag-draft")?.querySelectorAll(".tool") || []) if (!t.querySelector(":scope > .tbody").hidden) openCards.add(t.dataset.id);
+    for (const t of $("#ag-draft")?.querySelectorAll(".tool:not(.stepsum)") || []) if (t.querySelector(":scope > .tbody")?.hidden === false) openCards.add(t.dataset.id);
     $("#ag-draft")?.remove(); S.draft.clear(); drawBusy();
   }
 
@@ -1055,87 +1041,6 @@ const BAgent = (function () {
     $("#ag-jump").hidden = stick || log.scrollHeight <= log.clientHeight;
   }, { passive: true });
   let scrollQueued = false;
-  /* the timeline on the right: a mark for each of your messages, where it sits in the conversation; the ones on
-     screen lit. Point at a mark to read it, click to go to it */
-  const rail = $("#ag-rail");
-  let railQ = 0;
-  function railLater() { if (!railQ) railQ = requestAnimationFrame(() => { railQ = 0; drawRail(); }); }
-  function drawRail() {
-    const msgs = [...log.querySelectorAll(":scope > .msg.user")];
-    const h = log.scrollHeight;
-    if (msgs.length < 2 || h <= log.clientHeight + 40 || !S.id) { rail.hidden = true; return; }
-    rail.hidden = false;
-    // room beside the conversation for the labels? then the line sits in it, the labels to its right
-    const col = log.firstElementChild?.offsetWidth || log.clientWidth, free = (log.clientWidth - col) / 2;
-    const roomy = free >= 130;
-    rail.classList.toggle("roomy", roomy);
-    rail.style.right = roomy ? Math.max(6, free - 120) + 92 + "px" : "";
-    const pad = roomy ? 40 : 12;
-    rail.style.top = log.offsetTop + pad + "px"; rail.style.height = log.clientHeight - pad * 2 + "px";
-    if (!rail.querySelector(".rl")) rail.insertAdjacentHTML("afterbegin", `<span class="rl top"></span><span class="rl bot"></span><span class="rh"><b></b><span></span></span>`);
-    const marks = () => rail.querySelectorAll(".rm");
-    while (marks().length > msgs.length) rail.lastChild.remove();
-    while (marks().length < msgs.length) {
-      const b = document.createElement("button"); b.type = "button"; b.className = "rm";
-      b.innerHTML = `<i></i><span class="rt"></span>`;
-      b.onclick = () => { const m = b._m; if (!m) return; stick = false; touched?.(); log.scrollTo({ top: m.offsetTop - log.offsetTop - 16, behavior: "smooth" }); };
-      rail.append(b);
-    }
-    const top = log.scrollTop, bot = top + log.clientHeight;
-    let view = rail.querySelector(".rv");
-    if (!view) { view = document.createElement("span"); view.className = "rv"; rail.prepend(view); }
-    view.style.top = (top / h * 100).toFixed(2) + "%"; view.style.height = (log.clientHeight / h * 100).toFixed(2) + "%";
-    const tOf = m => S.events.find(x => x.seq === +m.dataset.seq)?.t;
-    const first = tOf(msgs[0]), last = S.events.length ? S.events[S.events.length - 1].t : null;
-    rail.querySelector(".rl.top").textContent = first ? shortDay(first) : "";
-    rail.querySelector(".rl.bot").textContent = last ? lately(last) : "";
-    let cur = 0;
-    msgs.forEach((m, i) => { if (m.offsetTop - log.offsetTop <= top + log.clientHeight * 0.4) cur = i; });
-    const hl = rail.querySelector(".rh"), ct = tOf(msgs[cur]);
-    hl.querySelector("b").textContent = `${cur + 1} / ${msgs.length}`;
-    hl.querySelector("span").textContent = ct ? shortDay(ct) : "";
-    hl.style.top = ((top + log.clientHeight / 2) / h * 100).toFixed(2) + "%";
-    msgs.forEach((m, i) => {
-      const b = marks()[i]; b._m = m;
-      const y = m.offsetTop - log.offsetTop;
-      b.style.top = (y / h * 100).toFixed(2) + "%";
-      const text = m.querySelector(".bubble")?.textContent.trim() || "(a picture)";
-      const short = text.length > 90 ? text.slice(0, 90) + "…" : text;
-      if (b._text !== short) { b._text = short; b.querySelector(".rt").textContent = short; b.setAttribute("aria-label", short); }
-      b.classList.toggle("on", y + m.offsetHeight > top && y < bot);
-    });
-  }
-  // drag the bright stretch, or press anywhere on the line, to scroll the conversation
-  rail.addEventListener("pointerdown", e => {
-    if (e.button) return;
-    e.preventDefault();
-    const r = rail.getBoundingClientRect(), v = rail.querySelector(".rv").getBoundingClientRect();
-    const onHandle = e.clientY >= v.top - 4 && e.clientY <= v.bottom + 4;
-    const grab = onHandle ? Math.min(Math.max(e.clientY - v.top, 0), v.height) : v.height / 2;
-    // a dot pressed away from the handle: a tap goes to its message, a drag drags
-    const dot = onHandle ? null : e.target.closest(".rm"), y0 = e.clientY;
-    let moved = !dot;
-    // while dragging, the handle pulls onto your messages: within 12px on the line, the view sits on one
-    const spots = [...log.querySelectorAll(":scope > .msg.user")].map(m => m.offsetTop - log.offsetTop - 16);
-    const go = y => {
-      stick = false; touched?.();
-      let to = (y - r.top - grab) / r.height * log.scrollHeight;
-      const px = 12 / r.height * log.scrollHeight;
-      let best = null, dist = px;
-      for (const sp of spots) { const d = Math.abs(sp - to); if (d < dist) { dist = d; best = sp; } }
-      if (best !== null) to = best;
-      rail.classList.toggle("snap", best !== null);
-      log.scrollTop = to;
-    };
-    rail.classList.add("drag"); try { rail.setPointerCapture(e.pointerId); } catch (_) {} if (moved) go(e.clientY);
-    const move = ev => { if (!moved && Math.abs(ev.clientY - y0) < 4) return; moved = true; go(ev.clientY); };
-    const up = () => { if (!moved) dot.onclick(); rail.classList.remove("drag", "snap"); rail.removeEventListener("pointermove", move); rail.removeEventListener("pointerup", up); rail.removeEventListener("pointercancel", up); };
-    rail.addEventListener("pointermove", move); rail.addEventListener("pointerup", up); rail.addEventListener("pointercancel", up);
-  });
-  log.addEventListener("scroll", railLater, { passive: true });
-  addEventListener("resize", railLater);
-  new MutationObserver(railLater).observe(log, { childList: true, subtree: true });
-  new ResizeObserver(railLater).observe(log);
   function scrollEnd(force) {     // once a frame, however many pieces arrive in it
     if (force) stick = true;
     if (!stick || scrollQueued) return;

@@ -653,42 +653,4 @@
 .ag .msg.user .mact time { font: 11px/1 var(--font-mono); color: var(--fg-3); opacity: .8; margin-right: 4px; }
 .ag .msg.user .mact .ib { width: 26px; height: 26px; }
 .ag .msg.user .mact .ib svg { width: 14px; height: 14px; }
-/* the timeline of your messages, along the right edge of the conversation */
-.ag .rail { position: absolute; right: 6px; width: 22px; z-index: 4; }
-.ag .rail .rm { position: absolute; right: 0; width: 22px; height: 12px; margin-top: -6px; padding: 0; display: flex; align-items: center; justify-content: flex-end; background: none; }
-.ag .rail .rm i { display: block; width: 10px; height: 2px; border-radius: 2px; background: var(--basalt-500, #3a4048); transition: width .15s, background .15s; }
-.ag .rail .rm.on i { background: var(--fg-2); width: 14px; }
-.ag .rail .rm:hover i, .ag .rail .rm:focus-visible i { background: var(--accent); width: 18px; }
-.ag .rail .rt { position: absolute; right: 28px; top: 50%; transform: translateY(-50%); width: max-content; max-width: 280px; padding: 6px 10px;
-  background: var(--raised); border: 1px solid var(--line); border-radius: 8px; font-size: 12.5px; line-height: 1.4; color: var(--fg); text-align: left;
-  box-shadow: 0 6px 20px rgba(0,0,0,.35); opacity: 0; pointer-events: none; transition: opacity .12s; white-space: normal; }
-.ag .rail .rm:hover .rt, .ag .rail .rm:focus-visible .rt { opacity: 1; }
-@media (hover: none) { .ag .rail .rt { display: none; } }
-/* the timeline, smaller: a thin line with a dot per message, and a brighter stretch for what's on screen */
-.ag .rail { width: 14px; right: 4px; }
-.ag .rail::before { content: ""; position: absolute; left: 50%; top: 0; bottom: 0; width: 1px; margin-left: -.5px; background: var(--line); }
-.ag .rail .rv { position: absolute; left: 50%; width: 2px; margin-left: -1px; border-radius: 2px; background: var(--fg-3); opacity: .5; pointer-events: none; }
-.ag .rail .rm { width: 14px; height: 10px; margin-top: -5px; justify-content: center; }
-.ag .rail .rm i { width: 5px; height: 5px; border-radius: 50%; background: var(--basalt-500, #3a4048); box-shadow: 0 0 0 2px var(--bg); transition: transform .12s, background .12s; }
-.ag .rail .rm.on i { width: 5px; background: var(--fg-2); }
-.ag .rail .rm:hover i, .ag .rail .rm:focus-visible i { width: 5px; background: var(--accent); transform: scale(1.5); }
-.ag .rail .rt { right: 20px; }
-/* the timeline as a scrollbar: a wider area to grab, the on-screen stretch a handle */
-.ag .rail { width: 24px; right: 2px; cursor: pointer; touch-action: none; user-select: none; }
-.ag .rail .rv { width: 6px; margin-left: -3px; min-height: 20px; border-radius: 4px; opacity: .35; background: var(--fg-2); transition: opacity .12s; }
-.ag .rail:hover .rv { opacity: .55; }
-.ag .rail.drag .rv { opacity: .8; }
-.ag .rail.drag { cursor: grabbing; }
-.ag .rail .rm { width: 24px; }
-.ag .rail .rt { right: 26px; }
-/* the timeline, like a forum's: when it began on top, how long ago it last moved below, and beside the handle
    which of your messages you're at and its day. The labels show where there's room beside the conversation */
-.ag .rail .rl, .ag .rail .rh { position: absolute; white-space: nowrap; pointer-events: none; font-size: 12px; color: var(--fg-3); display: none; }
-.ag .rail .rl.top { top: -26px; left: 4px; }
-.ag .rail .rl.bot { bottom: -26px; left: 4px; }
-.ag .rail .rh { left: 24px; transform: translateY(-50%); line-height: 1.35; }
-.ag .rail .rh b { display: block; font-size: 13px; font-weight: 650; color: var(--fg); }
-.ag .rail.roomy .rl, .ag .rail.roomy .rh { display: block; }
-.ag .rail.roomy .rv { width: 6px; margin-left: -3px; opacity: .8; background: var(--accent); }
-.ag .rail.roomy::before { background: color-mix(in srgb, var(--accent) 40%, transparent); }
-.ag .rail.snap .rv { opacity: 1; }
