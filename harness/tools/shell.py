@@ -20,9 +20,11 @@ TAIL = 4000                         # characters of a finished background proces
 
 
 def _argv(ctx: Context, command: str, cwd_file: str, cwd: str) -> list[str]:
-    script = f"{command}\n__basalt_rc=$?\npwd > {cwd_file} 2>/dev/null\nexit $__basalt_rc\n"
-    if ctx.sandbox:
-        return ctx.sandbox.wrap(["bash", "-c", script], cwd)
+    if ctx.sandbox:              # the file is written from inside: its folder is mounted there, where the command sees it
+        inner = f"/run/agent/{os.path.basename(cwd_file)}"
+        script = f"{command}\n__basalt_rc=$?\n{{ pwd > {inner}; }} 2>/dev/null\nexit $__basalt_rc\n"
+        return ctx.sandbox.wrap(["bash", "-c", script], cwd, binds=[(os.path.dirname(cwd_file), "/run/agent")])
+    script = f"{command}\n__basalt_rc=$?\n{{ pwd > {cwd_file}; }} 2>/dev/null\nexit $__basalt_rc\n"
     return ["bash", "-c", script]
 
 

@@ -55,10 +55,22 @@ class Agent:
     def mode(self) -> str:
         return self.session.meta.get("mode", "default")
 
+    MODE_NOTES = {
+        "plan": "plan mode: only read and investigate, then present a plan with ExitPlanMode; edits and commands are refused",
+        "default": "ask first: edits and commands run once the user allows them",
+        "acceptEdits": "accept edits: file edits run without asking; commands still ask the user",
+        "auto": "auto: every tool runs without asking",
+    }
+
     def set_mode(self, mode: str):
         if mode not in permissions.MODES:
             raise ValueError(f"mode: one of {', '.join(permissions.MODES)}")
+        was = self.mode
         self.session.set(mode=mode)
+        if mode != was and any(e["kind"] in ("user", "assistant") for e in self.session.events):
+            # the model's own earlier words may say otherwise: it hears of the change at its next step
+            self.session.add("note", text=f"The user changed the permission mode to {self.MODE_NOTES[mode]}. "
+                                          "This replaces any mode mentioned earlier in the conversation.", to_model=True)
 
     @property
     def busy(self) -> bool:

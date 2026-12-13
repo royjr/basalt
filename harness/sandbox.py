@@ -45,7 +45,7 @@ class Sandbox:
     def inside_text(self, text: str) -> str:
         return text.replace(str(self.root), INSIDE)
 
-    def wrap(self, argv: list[str], cwd: str) -> list[str]:
+    def wrap(self, argv: list[str], cwd: str, binds: list[tuple[str, str]] = ()) -> list[str]:
         inner = self.inside_path(Path(cwd)) if Path(cwd).is_relative_to(self.root) else INSIDE
         args = ["bwrap", "--die-with-parent", "--unshare-all", "--share-net", "--new-session",
                 "--ro-bind", "/usr", "/usr", "--ro-bind", "/etc", "/etc",
@@ -64,4 +64,6 @@ class Sandbox:
         rc = "/run/systemd/resolve"            # DNS through systemd-resolved
         if os.path.isdir(rc):
             args += ["--ro-bind", rc, rc]
+        for src, dst in binds:                  # after /run's tmpfs, so they show inside it
+            args += ["--bind", src, dst]
         return args + argv

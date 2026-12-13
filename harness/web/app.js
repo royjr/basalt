@@ -284,7 +284,7 @@ const BAgent = (function () {
   }
   function setWhere(w) { where = w; try { localStorage.setItem("agent.where", JSON.stringify(w)); } catch (_) {} drawStarts(); drawPlace(); if (matchMedia("(hover: hover)").matches) input.focus(); }
   async function newSession(opts) {
-    const { session } = await api("/agent/api/sessions", { cwd: opts.cwd, sandbox: !!opts.sandbox, mode: opts.mode || localStorage.getItem("agent.mode") || "default",
+    const { session } = await api("/agent/api/sessions", { cwd: opts.cwd, sandbox: !!opts.sandbox, mode: opts.mode || "default",
                                                           effort: opts.effort || null });
     if (!sessions.some(s => s.id === session.id)) sessions.unshift(session);
     open(session.id, true);
@@ -334,7 +334,7 @@ const BAgent = (function () {
     drawSessions();
     if (!id) {
       document.title = "Basalt+ · Agent"; drawStarts(); drawPlace();
-      S.meta = { mode: localStorage.getItem("agent.mode") || "default", effort: localStorage.getItem("agent.effort") || "" };
+      S.meta = { mode: "default", effort: localStorage.getItem("agent.effort") || "" };   // each new session starts asking first
       $("#ag-mode").value = S.meta.mode; $("#ag-mode-pick").dataset.v = S.meta.mode;
       showEffort(S.meta.effort); loadLevels();
       S.busy = false; drawBusy?.();
@@ -981,7 +981,7 @@ const BAgent = (function () {
     catch (x) { toast(x.message); input.value = text; grow(); }
   }
   function cycleMode() { const i = MODE_ORDER.indexOf(S.meta.mode || "default"); setMode(MODE_ORDER[(i + 1) % MODE_ORDER.length]); }
-  async function setMode(m) { if (!S.id) { localStorage.setItem("agent.mode", m); return; } try { await api(`/agent/api/sessions/${S.id}/settings`, { mode: m }); localStorage.setItem("agent.mode", m); } catch (x) { toast(x.message); } }
+  async function setMode(m) { if (!S.id) { S.meta.mode = m; return; } try { await api(`/agent/api/sessions/${S.id}/settings`, { mode: m }); } catch (x) { toast(x.message); } }
   $("#ag-mode").onchange = e => { $("#ag-mode-pick").dataset.v = e.target.value; setMode(e.target.value); };
   $("#ag-effort").onchange = e => (($("#ag-effort-pick").dataset.v = e.target.value), localStorage.setItem("agent.effort", e.target.value), !S.id || api(`/agent/api/sessions/${S.id}/settings`, { effort: e.target.value || null }).catch(x => toast(x.message)));
   $("#ag-title").addEventListener("change", e => api(`/agent/api/sessions/${S.id}/settings`, { title: e.target.value.trim() || null }).catch(x => toast(x.message)));
