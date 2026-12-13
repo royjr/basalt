@@ -29,9 +29,9 @@ const BAgent = (function () {
           <div class="ch-sub"><span id="ag-where"></span><span id="ag-state" class="state"></span></div>
         </div>
         <span class="grow"></span>
-        <div class="ctx" id="ag-ctx" title="Context used" role="button" tabindex="0" aria-haspopup="dialog"><span class="bar"><i></i></span><span class="n"></span></div>
+        <div class="ctx" id="ag-ctx" title="Context used" role="button" tabindex="0" aria-haspopup="dialog"><svg class="ring" viewBox="0 0 20 20"><circle class="rt" cx="10" cy="10" r="7.5"/><circle class="rv" cx="10" cy="10" r="7.5" pathLength="100" stroke-dasharray="0 100"/></svg><span class="n"></span></div>
         <button class="pill bg-pill" id="ag-bg-here" hidden aria-haspopup="dialog" title="This session's commands still running in the background"><span class="bg-dot"></span><b></b> running</button>
-        <button class="pill files-btn" id="ag-files-btn" hidden title="The files this session made"><svg viewBox="0 0 16 16"><path d="M4 1.8h5l3.5 3.5v8.9H4z M9 1.8v3.5h3.5"/></svg>Files <b id="ag-files-n"></b></button>
+        <button class="ib files-btn" id="ag-files-btn" hidden title="The files this session made" aria-label="Files"><svg viewBox="0 0 16 16"><path d="M4 1.8h5l3.5 3.5v8.9H4z M9 1.8v3.5h3.5"/></svg><b id="ag-files-n"></b></button>
         <button class="ib" id="ag-more" aria-label="Session menu" title="Session menu"><svg viewBox="0 0 20 20"><circle cx="5" cy="10" r="1.3"/><circle cx="10" cy="10" r="1.3"/><circle cx="15" cy="10" r="1.3"/></svg></button>
       </div>
       <section class="empty" id="ag-welcome">
@@ -437,7 +437,7 @@ const BAgent = (function () {
     const used = S.meta.context_used || 0, max = ctxMax(S.meta.model);
     const pct = max ? Math.min(100, used * 100 / max) : 0;
     $("#ag-ctx").hidden = !used;
-    $("#ag-ctx .bar i").style.width = pct + "%";
+    $("#ag-ctx .rv").setAttribute("stroke-dasharray", `${Math.max(pct > 0 ? 2 : 0, Math.min(100, pct)).toFixed(1)} 100`);
     $("#ag-ctx .n").textContent = max ? (pct < 1 ? "<1%" : `${Math.round(pct)}%`)          // the share; the size is in the tooltip
       : used >= 1000 ? `${Math.round(used / 1000)}k` : used;
     $("#ag-ctx").classList.toggle("hi", pct > 70);
