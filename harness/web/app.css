@@ -620,3 +620,19 @@
 .ag .stepsum > .th .tic svg { width: 16px; height: 16px; }
 .ag .stepsum.has-err > .th .tm, .ag .stepsum.has-err > .th .tic { color: var(--err); }
 .ag .stepsum > .th[aria-expanded="true"] .ts { color: var(--fg); }
+/* a question for you: the app's own greys, the choice picked in white, Answer the one solid button */
+.ag .ask { border-color: var(--line); background: var(--surface); padding: 14px 16px; }
+.ag .ask h4 svg { color: var(--accent); }
+.ag .ask .opt { position: relative; background: none; color: var(--fg); padding: 10px 40px 10px 12px; transition: background .12s, border-color .12s; }
+.ag .ask .opt b { color: var(--fg); }
+.ag .ask .opt:hover { border-color: var(--basalt-500); background: var(--raised); }
+.ag .ask .opt[aria-pressed="true"] { border-color: var(--fg-2); background: var(--raised); }
+.ag .ask .opt[aria-pressed="true"]::after { content: ""; position: absolute; right: 14px; top: 50%; width: 9px; height: 5px; margin-top: -5px;
+  border: solid var(--fg); border-width: 0 0 2px 2px; transform: rotate(-45deg); }
+.ag .ask .note { background: none; }
+.ag .ask .note:focus { outline: none; border-color: var(--basalt-500); }
+.ag .ask .btn.primary { background: var(--accent); color: #1A0C05; border-color: var(--accent); font-weight: 600; }
+.ag .ask .btn.primary:hover { filter: brightness(1.08); background: var(--accent); }
+/* running: no spinner, the step's own icon in the accent color until it's done */
+.ag .tool > .th > .st.run, .ag .think > summary > .st.run { display: none; }
+.ag .tool > .th:has(> .st.run) > .tic, .ag .think > summary:has(> .st.run) > .tic { visibility: visible; color: var(--accent); stroke: var(--accent); }
