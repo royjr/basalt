@@ -117,6 +117,9 @@ def system(cwd: str, *, mode: str, sandbox: bool, model: str, kind: str = "main"
                    f"{ip}`), start it with run_in_background, and give them http://{ip}:PORT/... at once, never "
                    "localhost. Binding to that address keeps it on the tailnet: not 0.0.0.0, which opens it to the local "
                    "network too.")
+    env.append("- Files you write show in the page's Files panel beside this conversation, where HTML pages, images and "
+               "Markdown open in place: a single-file page (its CSS, scripts and images inline) needs no server, so say "
+               "it's in Files. Serve it only when it loads other files or needs a backend.")
     if not sandbox:
         branch = _git(cwd, "rev-parse", "--abbrev-ref", "HEAD")
         if branch:

@@ -935,11 +935,12 @@ const BAgent = (function () {
     } catch (x) { toast(x.message); }
   }
   async function openFile(path, quiet) {
-    const name = path.split("/").pop(), md = /\.(md|markdown)$/i.test(name), img = /\.(png|jpe?g|gif|webp|avif|bmp)$/i.test(name);
+    const name = path.split("/").pop(), md = /\.(md|markdown)$/i.test(name), img = /\.(png|jpe?g|gif|webp|avif|bmp|svg)$/i.test(name),
+      html = /\.html?$/i.test(name);
     F.view = { path };
     $("#ag-fp-head").innerHTML = `<button class="ib" data-f="back" title="All files" aria-label="All files"><svg viewBox="0 0 16 16"><path d="M10 3 5 8l5 5"/></svg></button>
       <b class="vn" title="${esc(path)}">${esc(name)}</b><span class="grow"></span>
-      ${md ? `<button class="pill" data-f="raw" aria-pressed="${F.raw}">${F.raw ? "Preview" : "Source"}</button>` : ""}
+      ${md || html ? `<button class="pill" data-f="raw" aria-pressed="${F.raw}">${F.raw ? "Preview" : "Source"}</button>` : ""}
       ${img ? "" : `<button class="ib" data-f="copy" title="Copy" aria-label="Copy"><svg viewBox="0 0 16 16"><rect x="5" y="5" width="8.5" height="8.5" rx="1.5"/><path d="M3 10.5V3.8A1.3 1.3 0 0 1 4.3 2.5H10"/></svg></button>`}
       <button class="ib" data-f="dl" title="Download" aria-label="Download"><svg viewBox="0 0 16 16"><path d="M8 2v8m0 0-3-3m3 3 3-3M3 13h10"/></svg></button>`;
     if (!quiet) $("#ag-fp-body").innerHTML = `<p class="dim fp-msg">Loading…</p>`;
@@ -953,6 +954,13 @@ const BAgent = (function () {
         F.view.text = text;
         if (/\u0000/.test(text.slice(0, 4000))) body.innerHTML = `<p class="dim fp-msg">A binary file (${num(b.size)} bytes): download it to open it.</p>`;
         else if (md && !F.raw) { body.innerHTML = `<div class="fv-md md">${mdRender(text)}</div>`; decorate(body); }
+        // a page the agent made, drawn as it is: in a frame of its own origin ("allow-scripts" without "allow-same-origin"),
+        // so its scripts run but reach nothing of this page, the agent's API or the key. Files it links to by a relative
+        // path don't load (it has no folder to resolve them in); pages with their files inline (charts as data: URLs) do
+        else if (html && !F.raw) {
+          body.innerHTML = `<iframe class="fv-html" sandbox="allow-scripts allow-popups" referrerpolicy="no-referrer" title="${esc(name)}"></iframe>`;
+          body.querySelector("iframe").srcdoc = text;
+        }
         else body.innerHTML = `<pre class="fv-code">${esc(text.length > 400000 ? text.slice(0, 400000) + "\n…" : text)}</pre>`;
       }
       if (quiet) body.scrollTop = top; else body.scrollTop = 0;
