@@ -13,9 +13,9 @@ class Browser(Tool):
     name = "Browser"
     kind = "exec"                # it reaches the web and can submit forms: as a command, it asks in Ask first
     description = """
-A real web browser (headless Chrome) that keeps its page between calls. It starts with a fresh profile with no logins,
-or, if the user chose it in Settings, a copy of their own Chrome profile: signed in to their sites as them (the first
-result says which). Use it when
+A real web browser that keeps its page between calls: a headless Chrome with a fresh profile and no logins, or, if the
+user chose it in Settings, a tab of your own in the user's Chrome, signed in to their sites as them (the first result
+says which). Use it when
 WebFetch isn't enough: pages built by JavaScript, content behind clicks or forms, or to check a web app you are working
 on (http://localhost:PORT). For a plain page or document, WebFetch is quicker.
 
@@ -98,6 +98,6 @@ when the user asked for exactly that."""
         text = (f"{o['title']}\n{o['url']}\n\n{o['text']}" + (" …(cut)" if o["cut"] else "") +
                 f"\n\n({where}; scrolled {o['scroll']}px of {o['height']}px)\n\nActions:\n" + ("\n".join(o["actions"]) or "(none)"))
         if fresh:
-            text = (f"(Browser started with a copy of the user's Chrome profile {b.mine!r}: signed in to their sites as them.)\n\n"
+            text = ("(Browser: a tab of your own in the user's Chrome, signed in to their sites as them.)\n\n"
                     if b.mine else "(Browser started with a fresh profile: signed in nowhere.)\n\n") + text
         return Result(cut(text, 40000), display={"browser": o["url"], "title": o["title"]})

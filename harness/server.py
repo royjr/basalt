@@ -13,7 +13,7 @@ It serves the web app and its API:
   GET  /api/stream                       server-sent events: the session list as it changes
   GET  /api/fs?path=                     folders, for the folder picker
   GET  /api/search?q= (chats whose words hold every term)
-  GET  /api/browser, POST /api/browser {profile} (the Browser tool: fresh, or a copy of a Chrome profile)
+  GET  /api/browser, POST /api/browser {use: fresh|chrome} (the Browser tool: a fresh one, or your Chrome)
   GET  /api/permissions; POST /api/permissions/remove {rule, project, kind} | add {rule, project, kind}"""
 from __future__ import annotations
 
@@ -275,7 +275,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(200, {"key": key, "devices": push.devices()})
         if path == "/api/browser":                # the Browser tool's profile: a fresh one or a copy of one of yours
             from harness import browser
-            return self._json(200, {**browser.settings(), "profiles": browser.profiles()})
+            return self._json(200, {**browser.settings(), "chrome": browser.chrome_state()})
         if path == "/api/routines":
             from harness import routines
             return self._json(200, {"routines": routines.listing()})
@@ -353,10 +353,10 @@ class Handler(BaseHTTPRequestHandler):
         if method == "POST" and path == "/api/browser":
             from harness import browser
             try:
-                browser.save_settings(str(body.get("profile") or ""))
+                browser.save_settings(str(body.get("use") or ""))
             except ValueError as e:
                 return self._error(400, str(e))
-            return self._json(200, {**browser.settings(), "profiles": browser.profiles()})
+            return self._json(200, {**browser.settings(), "chrome": browser.chrome_state()})
         if method == "POST" and path == "/api/permissions/add":
             try:
                 permissions.add_rule(str(body.get("rule") or ""), body.get("project") or None, body.get("kind") or "allow")

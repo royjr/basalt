@@ -2639,20 +2639,22 @@ const BAgent = (function () {
     } catch (x) { toast(x.message || String(x)); }
     settingsDialog();
   }
-  /* the Browser tool's profile (harness/browser.py): a fresh one, or a copy of one of your Chrome profiles */
+  /* the Browser tool (harness/browser.py): a fresh headless one, or tabs in your own Chrome */
   function browserHtml(d) {
-    const opt = (v, t, sub) => `<label class="br-opt"><input type="radio" name="br-prof" value="${esc(v)}"${d.profile === v ? " checked" : ""}>
-      <span><b>${t}</b><span class="dim">${sub}</span></span></label>`;
-    return `<p class="dim set-intro">The browser the agent drives. With your Chrome profile it starts signed in to your sites, from a copy taken
-      fresh each time it starts: your sign-ins and the sites' storage come along; saved passwords, cards, autofill, history and extensions don't.
-      What it does there stays in the copy. Signed in, it acts as you, so in Ask first it asks before each step.</p>
-      <div class="br-opts">${opt("", "Fresh profile", "Signed in nowhere")}${d.profiles.map(p => opt(p.dir, `Your Chrome: ${esc(p.name)}`, esc(p.account || p.dir))).join("")}</div>
-      ${d.profiles.length ? "" : `<p class="dim">No Google Chrome profile found on this machine.</p>`}`;
+    const opt = (v, t, sub) => `<label class="br-opt"><input type="radio" name="br-prof" value="${v}"${d.use === v ? " checked" : ""}>
+      <span><b>${t}</b><span class="dim">${sub}</span></span></label>`, c = d.chrome;
+    const state = d.use !== "chrome" ? "" : !c.running ? `<p class="br-st warn">Chrome isn't open on this machine. Open it, then come back.</p>`
+      : !c.debugging ? `<div class="br-st warn"><p><b>One step in Chrome:</b> open <code>chrome://inspect/#remote-debugging</code> and turn on remote debugging for this browser.</p>
+          <p class="dim">Chrome then asks you to allow the agent the first time it connects (on this computer's screen); after that it asks again only when Chrome or the agent restarts.</p></div>`
+      : `<p class="br-st ok">Chrome is letting the agent in.</p>`;
+    return `<p class="dim set-intro">The browser the agent drives. In your Chrome it works in tabs of its own, in the background of your window, signed in to your
+      sites as you, and closes them when it's done; your other tabs are never touched. Signed in, it acts as you, so in Ask first it asks before each step.</p>
+      <div class="br-opts">${opt("fresh", "Fresh browser", "Hidden, signed in nowhere")}${opt("chrome", "Your Chrome", "The one open on this computer, signed in as you")}</div>${state}`;
   }
   async function settingsClick(e) {
     const nb = e.target.closest("[data-nt],[data-nt-rm]"); if (nb) return pushClick(nb);
     if (e.target.matches('input[name="br-prof"]')) {
-      try { await api("/agent/api/browser", { profile: e.target.value }); toast(e.target.value ? "The browser starts signed in as you" : "The browser starts fresh"); settingsDialog(); }
+      try { await api("/agent/api/browser", { use: e.target.value }); toast(e.target.value === "chrome" ? "The agent uses your Chrome" : "The agent uses a fresh browser"); settingsDialog(); }
       catch (x) { toast(x.message); }
       return;
     }

@@ -2,10 +2,11 @@
 standard library, so nothing to install). One browser per chat, started on first use with a fresh profile of its own
 (none of your cookies or logins), closed after a few idle minutes, when the chat is deleted, or when the agent stops.
 
-Or, when you turn it on in the agent's Settings (Browser), from a copy of one of your Chrome profiles, taken fresh each
-time a browser starts: your sign-ins (cookies, site storage) come along; saved passwords, cards, autofill, history and
-extensions do not. What the agent does there stays in the copy, which goes when its browser closes. A copy, because
-Chrome won't share a profile it has open, and won't be driven on your real one.
+Or, when you choose it in the agent's Settings (Browser), your own Chrome, the one open on this machine: each chat gets
+a tab of its own there, signed in as you, closed when its browser closes; your other tabs are never touched. Chrome lets
+a program in only once you turn on chrome://inspect/#remote-debugging ("Allow remote debugging for this browser
+instance"), and asks you to allow the agent when it first connects; the connection is kept, one for every chat, so it
+asks again only after the agent or Chrome restarts.
 
 The page is read as an outline: its title, address, visible text, and the things you can act on, each with a number the
 model clicks or types into ([12]); a screenshot when it needs to see the page."""
@@ -32,10 +33,7 @@ from harness.store import HOME
 
 IDLE = 600                      # seconds unused before a chat's browser closes
 CHROME_DIR = Path.home() / ".config" / "google-chrome"
-SETTINGS = HOME / "browser.json"            # {"profile": "" (a fresh one) or the Chrome profile folder ("Default", …)}
-# what a profile copy takes: the sign-ins and the sites' own storage; never Login Data (passwords), Web Data (cards,
-# addresses), History, or Extensions
-TAKE = ("Cookies", "Preferences", "Local Storage", "Session Storage", "IndexedDB", "WebStorage")
+SETTINGS = HOME / "browser.json"            # {"use": "fresh" or "chrome" (your own Chrome, through its remote debugging)}
 
 
 def settings() -> dict:
@@ -43,40 +41,55 @@ def settings() -> dict:
         d = json.loads(SETTINGS.read_text())
     except (OSError, ValueError):
         d = {}
-    return {"profile": d.get("profile") or ""}
+    return {"use": "chrome" if d.get("use") == "chrome" else "fresh"}
 
 
-def save_settings(profile: str):
-    if profile and profile not in {p["dir"] for p in profiles()}:
-        raise ValueError(f"no Chrome profile {profile!r}")
+def save_settings(use: str):
+    if use not in ("fresh", "chrome"):
+        raise ValueError("use: fresh or chrome")
     SETTINGS.parent.mkdir(parents=True, exist_ok=True)
-    SETTINGS.write_text(json.dumps({"profile": profile}))
+    SETTINGS.write_text(json.dumps({"use": use}))
     close_all()                                     # browsers open now started from the old choice
 
 
-def profiles() -> list[dict]:
-    """Your Chrome profiles: folder, the name Chrome shows, and the account signed in to Chrome, if any."""
-    try:
-        cache = json.loads((CHROME_DIR / "Local State").read_text())["profile"]["info_cache"]
-    except (OSError, ValueError, KeyError):
-        return []
-    return [{"dir": k, "name": v.get("name") or k, "account": v.get("user_name") or ""}
-            for k, v in sorted(cache.items()) if (CHROME_DIR / k / "Cookies").exists()]
+def chrome_state() -> dict:
+    """Your Chrome: open, and letting programs in (it writes DevToolsActivePort while remote debugging is on)."""
+    running = subprocess.run(["pgrep", "-x", "chrome"], capture_output=True).returncode == 0
+    return {"running": running, "debugging": running and (CHROME_DIR / "DevToolsActivePort").exists()}
 
 
-def _copy_profile(src: str, dst: str):
-    os.makedirs(os.path.join(dst, "Default"), exist_ok=True)
-    shutil.copy2(CHROME_DIR / "Local State", dst)
-    for name in TAKE:
-        f = CHROME_DIR / src / name
+class _Chrome:
+    """The one connection to your Chrome (each connection asks you to allow it, so all chats share this one)."""
+    ws = None
+    lock = threading.Lock()
+    n = 0
+
+    @classmethod
+    def get(cls) -> "_WS":
+        if cls.ws is not None:
+            return cls.ws
+        st = chrome_state()
+        if not st["running"]:
+            raise BrowserError("your Chrome isn't open on this machine; open it, or switch the agent to a fresh browser in Settings")
+        if not st["debugging"]:
+            raise BrowserError("your Chrome isn't letting the agent in: in Chrome open chrome://inspect/#remote-debugging and "
+                               "turn on remote debugging for this browser (or switch to a fresh browser in Settings)")
+        port, path = (CHROME_DIR / "DevToolsActivePort").read_text().split()[:2]
         try:
-            if f.is_dir():
-                shutil.copytree(f, os.path.join(dst, "Default", name), symlinks=True,
-                                ignore=shutil.ignore_patterns("LOCK", "*.lock"))
-            elif f.is_file():
-                shutil.copy2(f, os.path.join(dst, "Default", name))
-        except (OSError, shutil.Error):
-            pass                                    # a file Chrome changed mid-copy: the rest still counts
+            cls.ws = _WS(f"ws://127.0.0.1:{port}{path}", timeout=90)    # Chrome asks you, on this machine's screen
+        except (OSError, BrowserError) as e:
+            raise BrowserError(f"Chrome didn't let the agent in ({e}); it asks on this machine's screen the first time: "
+                               "allow it there, then try again")
+        return cls.ws
+
+    @classmethod
+    def drop(cls):
+        if cls.ws is not None:
+            try:
+                cls.ws.close()
+            except Exception:
+                pass
+        cls.ws = None
 CHROMES = ("google-chrome-stable", "google-chrome", "chromium", "chromium-browser")
 
 
@@ -179,18 +192,20 @@ OUTLINE_JS = r"""
 
 
 class Browser:
-    def __init__(self, mine: str = ""):
-        # your profile's sign-ins open only in Google Chrome (their key in the keyring is Chrome's)
-        exe = next((shutil.which(c) for c in (CHROMES[:2] if mine else CHROMES) if shutil.which(c)), None)
+    def __init__(self, use: str = "fresh"):
+        self.mine = use == "chrome"
+        self.session = self.target = self.proc = None
+        self.n, self.used = 0, time.time()
+        if self.mine:
+            self._attach()
+            return
+        exe = next((shutil.which(c) for c in CHROMES if shutil.which(c)), None)
         if not exe:
-            raise BrowserError("no Google Chrome on this machine" if mine else "no Chrome or Chromium on this machine")
-        self.mine = mine
+            raise BrowserError("no Chrome or Chromium on this machine")
         self.profile = tempfile.mkdtemp(prefix="basalt-browser-")
-        if mine:
-            _copy_profile(mine, self.profile)
         self.proc = subprocess.Popen(
             [exe, "--headless=new", "--remote-debugging-port=0", "--remote-debugging-address=127.0.0.1",
-             f"--user-data-dir={self.profile}", "--profile-directory=Default", "--no-first-run", "--no-default-browser-check", "--disable-gpu",
+             f"--user-data-dir={self.profile}", "--no-first-run", "--no-default-browser-check", "--disable-gpu",
              "--disable-extensions", "--disable-background-networking", "--disable-sync", "--mute-audio",
              "--window-size=1280,900", "about:blank"],
             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True, start_new_session=True)
@@ -221,14 +236,28 @@ class Browser:
         except BrowserError:
             pass
         self.call("Emulation.setDeviceMetricsOverride", {"width": 1280, "height": 900, "deviceScaleFactor": 1, "mobile": False})
-        if mine:
-            # the sites know you from your Chrome: they see the same browser name, not "HeadlessChrome"
+
+    def _attach(self):
+        """A tab of its own in your Chrome, in the background of your window, driven through the shared connection."""
+        self.ws, self.lock = _Chrome.get(), _Chrome.lock
+        try:
+            self.target = self.call("Target.createTarget", {"url": "about:blank", "background": True})["targetId"]
+            self.session = self.call("Target.attachToTarget", {"targetId": self.target, "flatten": True})["sessionId"]
+        except BrowserError:
+            _Chrome.drop()                                  # the connection went (Chrome restarted): next time, a new one
+            raise
+        self.call("Page.enable")
+        for m, p in (("Page.setDownloadBehavior", {"behavior": "deny"}),   # nothing saved to this machine from a page
+                     ("Emulation.setFocusEmulationEnabled", {"enabled": True})):   # a background tab still draws
             try:
-                ua = self.call("Browser.getVersion").get("userAgent", "")
-                if "HeadlessChrome" in ua:
-                    self.call("Network.setUserAgentOverride", {"userAgent": ua.replace("HeadlessChrome", "Chrome")})
+                self.call(m, p)
             except BrowserError:
                 pass
+
+    def alive(self) -> bool:
+        if self.mine:
+            return _Chrome.ws is self.ws and self.ws is not None
+        return self.proc.poll() is None
 
     def _drain(self):
         try:
@@ -239,15 +268,31 @@ class Browser:
 
     def call(self, method: str, params: dict | None = None, timeout: float = 30) -> dict:
         with self.lock:
-            self.n += 1
-            mid = self.n
-            self.ws.sock.settimeout(timeout)
-            self.ws.send(json.dumps({"id": mid, "method": method, "params": params or {}}))
+            if self.mine:
+                _Chrome.n += 1
+                mid = _Chrome.n
+            else:
+                self.n += 1
+                mid = self.n
+            msg = {"id": mid, "method": method, "params": params or {}}
+            if self.session and not method.startswith("Target."):
+                msg["sessionId"] = self.session
+            try:
+                self.ws.sock.settimeout(timeout)
+                self.ws.send(json.dumps(msg))
+            except OSError:
+                if self.mine:
+                    _Chrome.drop()
+                raise BrowserError("the connection to the browser went")
             while True:
                 try:
                     msg = json.loads(self.ws.recv())
                 except socket.timeout:
                     raise BrowserError(f"the page did not answer in {timeout:.0f}s")
+                except (OSError, BrowserError):
+                    if self.mine:
+                        _Chrome.drop()
+                    raise BrowserError("the connection to the browser went")
                 if msg.get("id") == mid:
                     if "error" in msg:
                         raise BrowserError(msg["error"].get("message", "error"))
@@ -329,6 +374,13 @@ class Browser:
         return base64.b64decode(r["data"])
 
     def close(self):
+        if self.mine:                                       # only its own tab; the connection stays for the others
+            if self.target and _Chrome.ws is self.ws:
+                try:
+                    self.call("Target.closeTarget", {"targetId": self.target}, 10)
+                except BrowserError:
+                    pass
+            return
         try:
             self.ws.close()
         except Exception:
@@ -352,11 +404,11 @@ _lock = threading.Lock()
 def get(sid: str) -> Browser:
     with _lock:
         b = _open.get(sid)
-        if b is not None and b.proc.poll() is not None:
+        if b is not None and not b.alive():
             b.close()
             b = None
         if b is None:
-            b = _open[sid] = Browser(settings()["profile"])
+            b = _open[sid] = Browser(settings()["use"])
         b.used = time.time()
         _reaper()
         return b

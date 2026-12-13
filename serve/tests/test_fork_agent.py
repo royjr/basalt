@@ -416,28 +416,16 @@ class Todos(unittest.TestCase):
             tw.run(ctx, {"done": [9]})
 
 
-class BrowserProfile(unittest.TestCase):
-    """A copy of your Chrome profile takes the sign-ins, never the saved passwords, cards or history."""
+class BrowserChoice(unittest.TestCase):
+    """The agent's browser: a fresh one, or the user's own Chrome; a wrong choice is refused, and an old file means fresh."""
 
-    def test_the_copy_leaves_out_passwords_cards_and_history(self):
+    def test_the_choice_is_saved_and_checked(self):
         from harness import browser as br
-        src = Path(TMP.name) / "chrome"
-        (src / "Default" / "Local Storage").mkdir(parents=True)
-        (src / "Local State").write_text(json.dumps({"profile": {"info_cache": {"Default": {"name": "Me", "user_name": "me@x"}}}}))
-        for f in ("Cookies", "Preferences", "Login Data", "Web Data", "History", "Local Storage/leveldb"):
-            (src / "Default" / f).write_text("x")
-        old = br.CHROME_DIR
-        br.CHROME_DIR = src
-        try:
-            self.assertEqual(br.profiles(), [{"dir": "Default", "name": "Me", "account": "me@x"}])
-            dst = Path(TMP.name) / "copy"
-            br._copy_profile("Default", str(dst))
-            got = sorted(str(p.relative_to(dst)) for p in dst.rglob("*") if p.is_file())
-            self.assertEqual(got, ["Default/Cookies", "Default/Local Storage/leveldb", "Default/Preferences", "Local State"])
-            with self.assertRaises(ValueError):
-                br.save_settings("Profile 9")
+        self.assertEqual(br.settings(), {"use": "fresh"})
+        with self.assertRaises(ValueError):
             br.save_settings("Default")
-            self.assertEqual(br.settings(), {"profile": "Default"})
-            br.save_settings("")
-        finally:
-            br.CHROME_DIR = old
+        br.save_settings("chrome")
+        self.assertEqual(br.settings(), {"use": "chrome"})
+        br.SETTINGS.write_text('{"profile": "Default"}')           # the copy's setting, from before
+        self.assertEqual(br.settings(), {"use": "fresh"})
+        br.save_settings("fresh")
