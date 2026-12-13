@@ -596,8 +596,7 @@ const BAgent = (function () {
         if (e.brief || (S.meta.parent && !S.events.some(x => x.kind === "user" && x.seq < e.seq)))
           return frag(`<div class="brief"><div class="bh">${I.agent}<b>Brief from ${esc(parentTitle())}</b></div><div class="md">${mdRender(e.text || "")}</div></div>`);
         const imgs = (e.images || []).map(im => `<img src="data:${esc(im.media_type)};base64,${im.data}" alt="">`).join("");
-        const acts = S.meta.parent ? "" : `<button class="ib" data-ma="retry" title="Retry: send it again" aria-label="Retry"><svg viewBox="0 0 16 16"><path d="M3 8a5 5 0 1 0 1.5-3.6M3 2.5v3h3"/></svg></button>
-          <button class="ib" data-ma="edit" title="Edit" aria-label="Edit"><svg viewBox="0 0 16 16"><path d="M10.6 2.9a1.5 1.5 0 0 1 2.1 2.1L5.5 12.2l-2.8.7.7-2.8z"/></svg></button>`;
+        const acts = S.meta.parent ? "" : `<button class="ib" data-ma="retry" title="Retry: send it again" aria-label="Retry"><svg viewBox="0 0 16 16"><path d="M3 8a5 5 0 1 0 1.5-3.6M3 2.5v3h3"/></svg></button>`;
         return frag(`<div class="msg user" data-seq="${e.seq}"><div class="bubble">${imgs}${esc(e.text)}</div><div class="mact">${e.t ? `<time datetime="${new Date(e.t * 1000).toISOString()}" title="${esc(fullTime(e.t))}">${esc(when(e.t))}</time>` : ""}${acts}
           <button class="ib" data-ma="copy" title="Copy" aria-label="Copy"><svg viewBox="0 0 16 16"><rect x="5" y="5" width="8.5" height="8.5" rx="1.5"/><path d="M3 10.5V3.8A1.3 1.3 0 0 1 4.3 2.5H10"/></svg></button></div></div>`);
       }
