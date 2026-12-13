@@ -2349,6 +2349,7 @@ const BAgent = (function () {
       tick:    { name: "Tick",    every: 1.0 },
       pop:     { name: "Pop",     every: 1.1 },
       bubbles: { name: "Bubbles", every: 1.9 },
+      tap:     { name: "Tap",     every: 1.03, file: "/agent/sounds/thinking-tap.m4a" },   // a recording: its own pace
       off:     { name: "None",    every: 0 },
     },
     style() { const k = localStorage.getItem("ag-hum"); return this.styles[k] ? k : "breath"; },
@@ -2374,6 +2375,20 @@ const BAgent = (function () {
       o.type = "sine"; o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(f * 2.2, t + .045);
       g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(.11 * vol, t + .006); g.gain.exponentialRampToValueAtTime(.0001, t + .09);
       o.connect(g).connect(c.destination); o.start(t); o.stop(t + .12);
+    },
+    bufs: {},
+    sample(style) {                            // a recorded sound, fetched and decoded once, then played from memory
+      const st = this.styles[style], c = this.ctx; if (!st?.file || !c) return;
+      const b = this.bufs[style];
+      if (b instanceof AudioBuffer) {
+        const src = c.createBufferSource(), g = c.createGain();
+        src.buffer = b; g.gain.value = .45; src.connect(g).connect(c.destination); src.start();
+        return;
+      }
+      if (b) return;                           // still loading: the next beat plays it
+      this.bufs[style] = fetch(st.file).then(r => r.arrayBuffer()).then(a => new Promise((ok, no) => c.decodeAudioData(a, ok, no)))
+        .then(buf => { this.bufs[style] = buf; if (this.previewing === style || (this.timer && this.style() === style)) this.sample(style); },
+              () => { delete this.bufs[style]; });
     },
     tone(f, at, len, vol, wave = "sine", glide = 1.006, attack = .5) {   // one note: in over `attack`, out by `len`
       const c = this.ctx, t = c.currentTime + at, o = c.createOscillator(), g = c.createGain();
@@ -2403,6 +2418,9 @@ const BAgent = (function () {
           break;
         case "bubbles":                        // a little cluster of pops, rising like bubbles
           [0, .12, .21, .36].forEach((at, i) => Math.random() < .85 && this.pop(at + Math.random() * .04, 420 + i * 120 + Math.random() * 60, .55 + i * .1));
+          break;
+        case "tap":                            // the user's own recording, cleaned up (harness/web/sounds)
+          this.sample("tap");
           break;
         case "tick":                           // a quiet clock
           this.tone(1800, 0, .05, .03, "square", 1, .002);
