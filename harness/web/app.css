@@ -50,7 +50,8 @@
 .ag .si { display: flex; gap: 10px; align-items: flex-start; width: 100%; text-align: left; padding: 8px 10px; border-radius: 8px; color: var(--fg-2); }
 .ag .si:hover { background: var(--surface); }
 .ag .si[aria-current="true"] { background: var(--raised); color: var(--fg); }
-.ag .si .dot { width: 7px; height: 7px; border-radius: 50%; margin-top: 7px; flex: none; background: var(--basalt-700); }
+.ag .si .dot { width: 7px; height: 7px; border-radius: 50%; margin-top: 7px; flex: none; background: none; }
+.ag .si .dot.new { background: var(--accent); }
 .ag .si .dot.busy { background: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); animation: pulse 1.2s ease-in-out infinite; }
 .ag .si .dot.wait { background: var(--warn); }
 .ag .si .dot.err { background: var(--err); }
@@ -652,3 +653,14 @@
 .ag .msg.user .mact time { font: 11px/1 var(--font-mono); color: var(--fg-3); opacity: .8; margin-right: 4px; }
 .ag .msg.user .mact .ib { width: 26px; height: 26px; }
 .ag .msg.user .mact .ib svg { width: 14px; height: 14px; }
+/* the timeline of your messages, along the right edge of the conversation */
+.ag .rail { position: absolute; right: 6px; width: 22px; z-index: 4; }
+.ag .rail .rm { position: absolute; right: 0; width: 22px; height: 12px; margin-top: -6px; padding: 0; display: flex; align-items: center; justify-content: flex-end; background: none; }
+.ag .rail .rm i { display: block; width: 10px; height: 2px; border-radius: 2px; background: var(--basalt-500, #3a4048); transition: width .15s, background .15s; }
+.ag .rail .rm.on i { background: var(--fg-2); width: 14px; }
+.ag .rail .rm:hover i, .ag .rail .rm:focus-visible i { background: var(--accent); width: 18px; }
+.ag .rail .rt { position: absolute; right: 28px; top: 50%; transform: translateY(-50%); width: max-content; max-width: 280px; padding: 6px 10px;
+  background: var(--raised); border: 1px solid var(--line); border-radius: 8px; font-size: 12.5px; line-height: 1.4; color: var(--fg); text-align: left;
+  box-shadow: 0 6px 20px rgba(0,0,0,.35); opacity: 0; pointer-events: none; transition: opacity .12s; white-space: normal; }
+.ag .rail .rm:hover .rt, .ag .rail .rm:focus-visible .rt { opacity: 1; }
+@media (hover: none) { .ag .rail .rt { display: none; } }

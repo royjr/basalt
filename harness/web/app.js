@@ -40,6 +40,7 @@ const BAgent = (function () {
         <div class="where" id="ag-starts" role="radiogroup" aria-label="Where the session works"></div>
       </section>
       <div class="log" id="ag-log" tabindex="-1" aria-live="polite"></div>
+      <nav class="rail" id="ag-rail" hidden aria-label="Your messages"></nav>
       <button class="jump" id="ag-jump" hidden aria-label="Jump to the latest" title="Jump to the latest"><svg viewBox="0 0 16 16"><path d="M8 3v10m0 0-4-4m4 4 4-4"/></svg></button>
       <div class="dock">
         <div class="todos" id="ag-todos" hidden></div>
@@ -241,12 +242,25 @@ const BAgent = (function () {
       if (!groups.has(g)) groups.set(g, []);
       groups.get(g).push(s);
     }
-    const dot = s => s.state !== "idle" ? (s.waiting ? "wait" : "busy") : "";
+    // a dot only for news: a chat that finished, or is waiting for you, since you last had it open
+    const dot = s => {
+      if (s.id === S.id || s.id === S.meta.parent) { seen(s); return ""; }
+      if (s.state !== "idle" && !s.waiting) return "";
+      return s.updated > (readSeen()[s.id] ?? seenFrom) ? (s.waiting ? "wait" : "new") : "";
+    };
     $("#ag-sessions").innerHTML = [...groups].map(([g, ss]) => `<div class="grp" title="${esc(g)}">${g === "Sandbox" ? "Sandbox" : `<span>${esc(base(g))}</span>`}</div>` +
       ss.map(s => `<button class="si${s.id === picked ? " kb" : ""}" data-sid="${esc(s.id)}" aria-current="${s.id === S.id || s.id === S.meta.parent}">
         <span class="dot ${dot(s)}"></span><span class="b"><span class="t">${esc(s.title || "New session")}</span>
         <span class="p">${esc(s.waiting ? "Waiting for you" : s.state !== "idle" ? "Working…" : s.preview || "")}</span></span></button>`).join("")).join("")
       || `<p class="dim" style="padding:10px;font-size:13px">${f ? "No session matches." : "No sessions yet."}</p>`;
+  }
+  const seenFrom = (() => { try { let t = +localStorage.getItem("agent.seen0"); if (!t) { t = Date.now() / 1000; localStorage.setItem("agent.seen0", t); } return t; } catch (_) { return 0; } })();
+  let seenMap = null;
+  function readSeen() { if (!seenMap) { try { seenMap = JSON.parse(localStorage.getItem("agent.seen") || "{}"); } catch (_) { seenMap = {}; } } return seenMap; }
+  function seen(s) {
+    const m = readSeen(); if ((m[s.id] || 0) >= s.updated) return;
+    m[s.id] = s.updated;
+    try { localStorage.setItem("agent.seen", JSON.stringify(m)); } catch (_) {}
   }
   function followList() {
     listStream = stream(() => "/agent/api/stream", ev => {
@@ -1028,6 +1042,39 @@ const BAgent = (function () {
     $("#ag-jump").hidden = stick || log.scrollHeight <= log.clientHeight;
   }, { passive: true });
   let scrollQueued = false;
+  /* the timeline on the right: a mark for each of your messages, where it sits in the conversation; the ones on
+     screen lit. Point at a mark to read it, click to go to it */
+  const rail = $("#ag-rail");
+  let railQ = 0;
+  function railLater() { if (!railQ) railQ = requestAnimationFrame(() => { railQ = 0; drawRail(); }); }
+  function drawRail() {
+    const msgs = [...log.querySelectorAll(":scope > .msg.user")];
+    const h = log.scrollHeight;
+    if (msgs.length < 2 || h <= log.clientHeight + 40 || !S.id) { rail.hidden = true; return; }
+    rail.hidden = false;
+    rail.style.top = log.offsetTop + 12 + "px"; rail.style.height = log.clientHeight - 24 + "px";
+    while (rail.children.length > msgs.length) rail.lastChild.remove();
+    while (rail.children.length < msgs.length) {
+      const b = document.createElement("button"); b.type = "button"; b.className = "rm";
+      b.innerHTML = `<i></i><span class="rt"></span>`;
+      b.onclick = () => { const m = b._m; if (!m) return; stick = false; touched?.(); log.scrollTo({ top: m.offsetTop - log.offsetTop - 16, behavior: "smooth" }); };
+      rail.append(b);
+    }
+    const top = log.scrollTop, bot = top + log.clientHeight;
+    msgs.forEach((m, i) => {
+      const b = rail.children[i]; b._m = m;
+      const y = m.offsetTop - log.offsetTop;
+      b.style.top = (y / h * 100).toFixed(2) + "%";
+      const text = m.querySelector(".bubble")?.textContent.trim() || "(a picture)";
+      const short = text.length > 90 ? text.slice(0, 90) + "…" : text;
+      if (b._text !== short) { b._text = short; b.querySelector(".rt").textContent = short; b.setAttribute("aria-label", short); }
+      b.classList.toggle("on", y + m.offsetHeight > top && y < bot);
+    });
+  }
+  log.addEventListener("scroll", railLater, { passive: true });
+  addEventListener("resize", railLater);
+  new MutationObserver(railLater).observe(log, { childList: true, subtree: true });
+  new ResizeObserver(railLater).observe(log);
   function scrollEnd(force) {     // once a frame, however many pieces arrive in it
     if (force) stick = true;
     if (!stick || scrollQueued) return;
