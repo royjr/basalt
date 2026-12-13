@@ -720,13 +720,31 @@ def running_procs(manager) -> list[dict]:
                         "id": item["id"], "command": item["command"], "description": item["description"],
                         "pid": item["p"].pid, "started": item.get("started") or 0,
                         "sandbox": bool(item["sandbox"])})
-        if a.parent and a.busy and a.cancel is not a.parent.cancel:     # a subagent working in the background
+        if a.parent and a.busy:              # a subagent at work (one in the foreground only for its card's step)
             m = a.session.meta
             out.append({"session": a.session.id, "root": root.session.id, "title": root.session.meta.get("title") or "Session",
                         "id": a.session.id, "kind": "agent", "command": m.get("title") or "Subagent",
                         "description": m.get("title") or "", "started": m.get("created") or 0,
-                        "sandbox": bool(m.get("sandbox"))})
+                        "sandbox": bool(m.get("sandbox")), "step": _last_step(a.session),
+                        "foreground": a.cancel is a.parent.cancel})
     return sorted(out, key=lambda x: -x["started"])
+
+
+def _last_step(session) -> dict | None:
+    """What an agent is doing now, for its card: its latest tool call (the input cut short), or thinking/writing."""
+    for e in reversed(session.events[-40:]):
+        if e.get("kind") != "assistant":
+            continue
+        for b in reversed(e.get("content") or []):
+            if b.get("type") == "tool_use":
+                inp = {k: (v[:300] if isinstance(v, str) else v) for k, v in (b.get("input") or {}).items()
+                       if isinstance(v, (str, int, float, bool))}
+                return {"name": b.get("name"), "input": inp}
+            if b.get("type") == "text" and (b.get("text") or "").strip():
+                return {"name": "", "text": "writing its report"}
+            if b.get("type") == "thinking":
+                return {"name": "", "text": "thinking"}
+    return None
 
 
 def search_chats(store, query: str, limit: int = 30) -> list[dict]:

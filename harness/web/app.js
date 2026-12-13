@@ -2391,8 +2391,9 @@ const BAgent = (function () {
      isn't forgotten; each can be stopped from here ---- */
   let procs = [];
   const procAgo = t => { const s = Math.max(0, Date.now() / 1000 - t); return s < 60 ? "just now" : s < 3600 ? `${Math.round(s / 60)} min` : s < 86400 ? `${Math.round(s / 3600)} h` : `${Math.round(s / 86400)} d`; };
+  let agentsNow = [];                 // subagents at work, foreground ones too: their cards show what they're doing
   async function loadProcs() {
-    try { procs = (await api("/agent/api/procs")).procs || []; } catch { return; }
+    try { const all = (await api("/agent/api/procs")).procs || []; agentsNow = all.filter(p => p.kind === "agent"); procs = all.filter(p => !p.foreground); } catch { return; }
     drawProcs();
   }
   function drawProcs() {
@@ -2408,8 +2409,17 @@ const BAgent = (function () {
   // an agent working in the background: its card's name keeps shimmering till it's done (one in the foreground already
   // does, as a step under way)
   function markAgents() {
-    const live = new Set(procs.filter(p => p.kind === "agent").map(p => p.session));
-    document.querySelectorAll('#ag-log .tool[data-name="Agent"][data-session]').forEach(c => c.classList.toggle("ag-live", live.has(c.dataset.session)));
+    const live = new Set(agentsNow.map(p => p.session));
+    const steps = new Map(agentsNow.map(p => [p.session, p.step]));
+    document.querySelectorAll('#ag-log .tool[data-name="Agent"][data-session]').forEach(c => {
+      const on = live.has(c.dataset.session), ts = c.querySelector(":scope > .th .ts");
+      c.classList.toggle("ag-live", on);
+      if (!ts) return;
+      if (ts._title == null) ts._title = ts.textContent;           // its task, put back once it's done
+      const st = on && steps.get(c.dataset.session);
+      ts.textContent = st ? (st.name ? `${TOOL_LABEL[st.name] || st.name} ${summary(st.name, st.input || {})}`.trim() : st.text) : ts._title;
+      ts.title = st ? ts._title : "";
+    });
   }
   const procKey = () => procs.map(p => p.session + p.id).join();
   function fillProcs(m) {
@@ -2435,7 +2445,7 @@ const BAgent = (function () {
       all.disabled = true; all.textContent = "Stopping…";
       let n = 0;
       for (const p of list) {
-        try { procs = (await api("/agent/api/procs/kill", { session: p.session, id: p.id, kind: p.kind })).procs || []; n++; } catch (x) { toast(x.message); }
+        try { procs = ((await api("/agent/api/procs/kill", { session: p.session, id: p.id, kind: p.kind })).procs || []).filter(x => !x.foreground); n++; } catch (x) { toast(x.message); }
       }
       toast(`Stopped ${n} background task${n === 1 ? "" : "s"}`);
       drawProcs();
@@ -2443,7 +2453,7 @@ const BAgent = (function () {
     m.querySelectorAll("[data-k]").forEach(b => b.onclick = async () => {
       const p = list[+b.dataset.k];
       b.disabled = true; b.textContent = "Stopping…";
-      try { procs = (await api("/agent/api/procs/kill", { session: p.session, id: p.id, kind: p.kind })).procs || []; toast(`Stopped ${p.kind === "agent" ? "the subagent" : p.id}`); }
+      try { procs = ((await api("/agent/api/procs/kill", { session: p.session, id: p.id, kind: p.kind })).procs || []).filter(x => !x.foreground); toast(`Stopped ${p.kind === "agent" ? "the subagent" : p.id}`); }
       catch (x) { toast(x.message); }
       drawProcs();
     });
