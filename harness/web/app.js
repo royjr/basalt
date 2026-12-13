@@ -659,6 +659,7 @@ const BAgent = (function () {
   }
   // ---------- opening a session ----------
   function open(id, push) {
+    if (id !== S.id) quiet();
     setTimeout(viewingTick, 400);                       // this chat is on screen now: no pushes for it
     if (S.stream) S.stream.stop();
     Object.assign(S, { id, meta: {}, events: [], last: -1, since: 0, busy: false, live: {} });
@@ -2099,7 +2100,7 @@ const BAgent = (function () {
     else if (e.key === "Escape" && S.busy) { stopTurn(); }
   });
   $("#ag-composer").addEventListener("submit", e => {
-    e.preventDefault(); voice.rec?.abort(); voice.prime(); sfx.unlock();
+    e.preventDefault(); voice.rec?.abort(); tts.stop(); hum.stopPreview(); voice.prime(); sfx.unlock();
     if (input.value.trim() || atts.length) sfx.play("send");
     send();
   });
@@ -2450,6 +2451,10 @@ const BAgent = (function () {
       window.__sfx?.push(name);
     },
   };
+  function quiet() {                           // another chat on screen: what this one was saying, or hearing, stops
+    try { tts.stop(); voice.rec?.abort(); hum.stopPreview(); if (hum.timer) { clearInterval(hum.timer); hum.timer = null; } }
+    catch (_) {}                               // the first open, before these exist: nothing is playing yet
+  }
   function drawMic() {
     const m = $("#ag-mic"), on = !!voice.rec;
     m.classList.toggle("listening", on); m.classList.toggle("hands", voice.hands());
