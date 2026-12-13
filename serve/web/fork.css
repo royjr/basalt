@@ -174,7 +174,7 @@ html.fork-in-view .top .nav a[aria-current]:not([data-fork-view]):hover { color:
 [data-theme="light"] .shr .bs .btn { background: var(--bg); }
 [data-theme="light"] .top:has(.ag-hexbg) :is(.nav a, .nav button, .brand, .wordmark) { text-shadow: 0 0 4px var(--bg), 0 0 8px var(--bg), 0 0 12px var(--bg); }
 [data-theme="light"] .top:has(.ag-hexbg) :is(.mdl, .btn) { background-color: rgba(255, 255, 255, .92); }
-[data-theme="light"] .ag-hexbg.on { opacity: .09; }   /* a texture behind the text, not a pattern over it */
+[data-theme="light"] .ag-hexbg.on { opacity: .7; mix-blend-mode: multiply; }   /* its warm cells darken the light bar, as they light the dark one */
 [data-theme="light"] .ag .dlg::backdrop { background: rgba(40, 36, 30, .35); }
 [data-theme="light"] .ag .send, [data-theme="light"] .ag .ask .btn.primary, [data-theme="light"] .ag .queued .qd-steer { color: #FFF6EE; }
 [data-theme="light"] .quote-btn { box-shadow: 0 6px 20px rgba(40, 36, 30, .18); }
