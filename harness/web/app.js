@@ -1174,7 +1174,7 @@ const BAgent = (function () {
     S.cards.set(b.id, c);
     const body = c.querySelector(".tbody");
     if (b.name === "Bash" && c._input.command) body.innerHTML = `<div class="cmd">${esc(c._input.command)}</div>`;
-    if (b.name === "TodoWrite" && c._input.todos) { body.innerHTML = todoList(c._input.todos); body.hidden = false; }
+    if (b.name === "TodoWrite" && c._input.todos) { body.innerHTML = todoList(c._input.todos); }
     // opened while the reply was still streaming in: stays open now that it's saved
     const drafted = $(`#ag-draft .tool[data-id="${CSS.escape(b.id)}"]`);
     if (openCards.has(b.id) || (drafted && !drafted.querySelector(":scope > .tbody").hidden)) {
@@ -1247,7 +1247,7 @@ const BAgent = (function () {
     decorate(body);
     if (name === "Agent" && (d.session || c.dataset.session)) agentLink(c, d.session || c.dataset.session);
     if (name === "Schedule" && d.routine && !c._rtCard) routineCard(c, d.routine);
-    const open = name === "TodoWrite" || was;            // collapsed, edits too: opened only by a click (kept open if it was)
+    const open = was;                                    // every step collapsed, to-dos too: opened only by a click (kept open if it was)
     body.hidden = !open;
     c.querySelector(".th").setAttribute("aria-expanded", String(open));
     if (open && name === "Agent" && c.dataset.session) agentSteps(c);
