@@ -1,8 +1,30 @@
 "use strict";
 /* The Models page (FORK.md): what is in the models folder with what each file's header says, per-model settings, the
    downloads under way (basalt-ctl.sh's background downloader, shared with the terminal), and Basalt files on Hugging Face.
-   The data comes from serve/fork/models_page.py; the API key, when the server has one, is the Console's (sessionStorage). */
-(function () {
+   The data comes from serve/fork/models_page.py; the API key, when the server has one, is the Console's (BTLock).
+   A view of the Console's shell beside Console and Requests (fork.js switches to it): FMModels.mount(el) once, then
+   start() when it is shown and stop() when it is hidden. */
+const FMModels = (function () {
+  const TEMPLATE = `<div class="fm">
+  <div class="fm-banner" id="banner" hidden></div>
+  <section id="downloads-sec" hidden>
+    <h2 class="fm-h">Downloads <span class="dim">· they carry on when this page or the terminal closes</span></h2>
+    <div id="downloads"></div>
+  </section>
+  <section>
+    <h2 class="fm-h">On this machine <span class="dim" id="folder"></span></h2>
+    <div id="installed" class="fm-cards"><p class="dim">Loading…</p></div>
+  </section>
+  <section>
+    <h2 class="fm-h">Get models <span class="dim">· Basalt files on Hugging Face</span></h2>
+    <div class="fm-tabs" id="hub-tabs">
+      <button data-tab="official" aria-pressed="true">Official</button>
+      <button data-tab="all">All Basalt models</button>
+      <form id="hub-search"><input type="search" placeholder="Search, or OWNER/REPO" aria-label="Search Hugging Face"></form>
+    </div>
+    <div id="hub"></div>
+  </section>
+<dialog class="fm-dlg" id="dlg"><form method="dialog"><div id="dlg-body"></div></form></dialog></div>`;
   const $ = s => document.querySelector(s);
   const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const gb = n => `${((n || 0) / 1e9).toFixed(1)} GB`;
@@ -30,7 +52,7 @@
   function dialog(html) { $("#dlg-body").innerHTML = html; $("#dlg").showModal(); }
   function banner(html, kind = "") { const b = $("#banner"); b.className = `fm-banner ${kind}`; b.innerHTML = html; b.hidden = !html; }
 
-  let data = null, loaded = {}, updates = {}, open = new Set(), timer = null;
+  let data = null, loaded = {}, updates = {}, open = new Set(), timer = null, running = false, host = null, first = true;
 
   /* ---- downloads ---- */
   function drawDownloads() {
@@ -204,10 +226,10 @@
       if (!document.querySelector(".fm-set:focus-within")) drawInstalled();
     } catch (e) { $("#installed").innerHTML = `<p class="fm-err">${esc(e.message)}</p>`; }
     const busy = data?.downloads.some(d => d.state === "running" || d.state === "verifying");
-    timer = setTimeout(refresh, busy ? 2000 : 10000);
+    if (running) timer = setTimeout(refresh, busy ? 2000 : 10000);
   }
 
-  document.addEventListener("click", async e => {
+  const onClick = async e => {
     const t = e.target.closest("button, a"); if (!t) return;
     const d = t.dataset;
     if (d.cancel !== undefined) { if (confirm("Cancel this download and delete what it fetched?")) { await api("api/fork/cancel", { id: d.cancel }).catch(x => banner(esc(x.message), "err")); refresh(); } }
@@ -228,8 +250,8 @@
     else if (t.id === "hub-back") { hubView.repo = null; drawHub(); }
     else if (d.tab) { document.querySelectorAll("#hub-tabs [data-tab]").forEach(b => b.setAttribute("aria-pressed", b === t)); hubView = { tab: d.tab }; drawHub(); }
     else if (t.id === "restart") { await api("api/fork/restart", {}); banner("Restarting… the page reconnects by itself.", "ok"); setTimeout(refresh, 4000); }
-  });
-  document.addEventListener("submit", e => {
+  };
+  const onSubmit = e => {
     if (e.target.matches(".fm-set")) { e.preventDefault(); saveSettings(e.target); }
     if (e.target.id === "hub-search") {
       e.preventDefault(); const v = e.target.querySelector("input").value.trim(); if (!v) return;
@@ -237,14 +259,18 @@
       hubView = /^[\w.-]+\/[\w.-]+$/.test(v) ? { tab: "search", search: v, repo: v } : { tab: "search", search: v };
       drawHub();
     }
-  });
+  };
 
-  // the Console's top bar: the same model picker, Share and menu; its own state stream, the key from the same lock
-  if (typeof BTBar !== "undefined") {
-    BTBar.init(document.getElementById("top"), "models");
-    let connect = null;
-    BTLock.init(() => { connect(); refresh(); });
-    connect = BTBar.follow(() => { if (typeof BTChat !== "undefined" && BTChat) BTChat.sync(); });
+  function mount(el) {
+    host = el;
+    host.innerHTML = TEMPLATE;
+    host.addEventListener("click", onClick);
+    host.addEventListener("submit", onSubmit);
   }
-  refresh().then(() => { drawHub(); checkUpdates(); });
+  function start() {
+    running = true;
+    refresh().then(() => { if (first) { first = false; drawHub(); checkUpdates(); } });
+  }
+  function stop() { running = false; clearTimeout(timer); }
+  return { mount, start, stop, refresh };
 })();

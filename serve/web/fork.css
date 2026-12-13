@@ -3,8 +3,12 @@
 /* the model picker widens to the longest model name instead of cutting it off */
 .pp.mdl { width: max-content; min-width: 290px; max-width: calc(calc(100 * var(--vw)) - 24px); }
 
-/* ---- the Models page (fork-models.html) ---- */
-.fm-body { height: auto; min-height: 100vh; display: block; }
+/* ---- the Models view (fork-models.js, shown by fork.js) ---- */
+.fork-view { flex: 1; min-height: 0; overflow-y: auto; }
+.fork-view[hidden] { display: none; }
+html.fork-on-models #view-console, html.fork-on-models #foot-console { visibility: hidden; }
+html.fork-in-models .top .nav a[aria-current]:not([data-fork-models]) { color: var(--fg-3); font-weight: 500; }
+html.fork-in-models .top .nav a[aria-current]:not([data-fork-models]):hover { color: var(--fg); }
 .fm-grow { flex: 1; }
 .fm-machine { font: 400 var(--fs-meta)/1 var(--font-mono); color: var(--fg-3); }
 .fm { max-width: 1100px; margin: 0 auto; padding: 24px 28px 80px; display: flex; flex-direction: column; gap: 36px; }

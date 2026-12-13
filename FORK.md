@@ -83,7 +83,7 @@ Each addition lives in files of its own. Where upstream code has to call it, the
 |---|---|---|
 | A `model` entry may name a folder: every `.basalt` file in it is a model, named after its file | `serve/fork/model_folders.py`, `serve/tests/test_fork_model_folders.py` | `serve/config.py`, `load_config_file()`: the loop over the entries |
 | The model picker widens to the longest name | `serve/web/fork.css` | `serve/web/index.html`: the `fork.css` stylesheet line |
-| The Models page; a Models link in the Console's top bar; a spinner in place of a model row's power button while it loads | `serve/fork/models_page.py`, `serve/fork/modelinfo.py`, `serve/web/fork-models.{html,js}`, `serve/web/fork.js`, `serve/tests/test_fork_models_page.py` | `serve/handler.py`: one line at the top of `do_GET` and one after the key check in `do_POST`; `serve/web/index.html`: the `fork.js` script, on the `fork.css` line |
+| The Models page; a Models link in the Console's top bar; a spinner in place of a model row's power button while it loads | `serve/fork/models_page.py`, `serve/fork/modelinfo.py`, `serve/web/fork-models.js`, `serve/web/fork.js`, `serve/tests/test_fork_models_page.py` | `serve/handler.py`: one line at the top of `do_GET` and one after the key check in `do_POST`; `serve/web/index.html`: the `fork.js` script, on the `fork.css` line |
 | The `basalt` command | `tools/basalt-ctl.sh` | none |
 
 ## Keeping in step with upstream

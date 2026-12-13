@@ -20,7 +20,7 @@ from serve.fork import modelinfo
 
 ROOT = Path(__file__).resolve().parents[2]
 CTL = ROOT / "tools" / "basalt-ctl.sh"
-PAGE = ROOT / "serve" / "web" / "fork-models.html"
+PAGE = ROOT / "serve" / "web" / "index.html"          # the Console's shell; fork.js shows its Models view
 OFFICIAL = "jesdga"
 # the settings the page edits, each a key of a model entry in the config (docs/configuration)
 SETTINGS = ("alias", "max-context", "kv", "max-running", "spec", "ple-io", "vision", "reasoning-effort",
