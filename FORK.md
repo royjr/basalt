@@ -1,6 +1,6 @@
-# This fork
+# Basalt+
 
-[royjr/basalt](https://github.com/royjr/basalt) is [Basalt](https://github.com/jesdga95/basalt) with a few additions, kept
+Basalt+ ([royjr/basalt](https://github.com/royjr/basalt)) is [Basalt](https://github.com/jesdga95/basalt) with a few additions, kept
 as a short stack of commits on the `royjr` branch on top of upstream `main`.
 
 ## Setup

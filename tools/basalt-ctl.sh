@@ -769,7 +769,7 @@ menu() {
   trap ':' INT                  # Ctrl-C ends the action it interrupts (logs, a build), not the menu
   local header items acts
   while true; do
-    header="${A}${B}Basalt${R}  ${D}$(git -C "$BASALT_HOME" rev-parse --abbrev-ref HEAD 2>/dev/null)${R}
+    header="${A}${B}Basalt+${R}  ${D}$(git -C "$BASALT_HOME" rev-parse --abbrev-ref HEAD 2>/dev/null)${R}
 
 $(status 2>&1)"
     items=(); acts=()

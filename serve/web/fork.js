@@ -1,9 +1,10 @@
 "use strict";
-/* Fork additions to the Console (FORK.md): a Models link in the top bar's nav, put back each time the bar redraws; and a
+/* Fork additions to the Console (FORK.md): the name Basalt+ in the tab's title, a Models link in the top bar's nav, put back each time the bar redraws; and a
    spinner in place of a model row's power button while that model loads (the button's label says so, in any language). */
 (function () {
   const t = k => (typeof BTI18N !== "undefined" ? BTI18N.t(k) : "");
   const mark = () => {
+    if (/^Basalt(?!\+)/.test(document.title)) document.title = document.title.replace(/^Basalt/, "Basalt+");
     const nav = document.querySelector("#top .nav");
     if (nav && !nav.querySelector("[data-fork-models]")) {
       nav.insertAdjacentHTML("beforeend", `<a href="models" data-fork-models>Models</a>`);

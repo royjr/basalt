@@ -66,3 +66,6 @@
   border: 2px solid var(--accent-line); border-top-color: var(--accent); animation: fork-spin .8s linear infinite; }
 @keyframes fork-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .ib.fork-busy::after { animation-duration: 2.4s; } }
+
+/* the fork's name: Basalt+ (FORK.md) */
+.wordmark::after { content: "+"; color: var(--accent); margin-left: 1px; }
