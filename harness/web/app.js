@@ -45,6 +45,7 @@ const BAgent = (function () {
       <div class="dock">
         <div class="todos" id="ag-todos" hidden></div>
         <div class="queued" id="ag-queued" hidden></div>
+        <div class="sub-note" id="ag-subnote" hidden></div>
         <form class="composer" id="ag-composer">
           <div class="atts" id="ag-atts" hidden></div>
           <textarea id="ag-input" rows="1" placeholder="What should we do?" aria-label="Message"></textarea>
@@ -611,6 +612,9 @@ const BAgent = (function () {
     root.classList.toggle("is-sub", !!p);
     c.hidden = !p;
     $("#ag-subtag").hidden = !p;
+    $("#ag-composer").hidden = !!p;          // a subagent takes its work from the agent that started it, not from here
+    $("#ag-subnote").hidden = !p;
+    if (p) $("#ag-subnote").innerHTML = `${I.agent}<span>This is an agent's session. To give it more to do, ask in <a href="/agent/${esc(p)}" data-sub="${esc(p)}">${esc(parentTitle())}</a>.</span>`;
     $("#ag-subtag").innerHTML = p ? `${I.agent}agent` : "";
     if (!p) return;
     c.href = `/agent/${p}`;
@@ -619,6 +623,7 @@ const BAgent = (function () {
     c.title = "Back to the chat that started this agent";
   }
   $("#ag-crumb").onclick = e => { e.preventDefault(); open($("#ag-crumb").dataset.sub, true); };
+  $("#ag-subnote").onclick = e => { const a = e.target.closest("[data-sub]"); if (a) { e.preventDefault(); open(a.dataset.sub, true); } };
   /* an open Agent card shows the subagent's own steps, the same cards as the chat's (each opens), set apart in a box of
      its own so they read as the agent's, not this chat's; added to as it works */
   async function agentSteps(c) {

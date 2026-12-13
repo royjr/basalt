@@ -272,6 +272,8 @@ class Handler(BaseHTTPRequestHandler):
             app.manager.agents.pop(sid, None)
             return self._json(200, {"ok": True})
         if act == "message":
+            if a.session.meta.get("parent"):      # a subagent answers to the agent that started it, not the user
+                return self._json(409, {"error": "This is a subagent's session: talk to it from the chat that started it."})
             text = str(body.get("text") or "")
             images = [im for im in body.get("images") or [] if isinstance(im, dict) and im.get("data")]
             images = [{"type": "base64", "media_type": im.get("media_type", "image/png"), "data": im["data"]} for im in images]
