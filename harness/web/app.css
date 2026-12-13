@@ -664,3 +664,12 @@
   box-shadow: 0 6px 20px rgba(0,0,0,.35); opacity: 0; pointer-events: none; transition: opacity .12s; white-space: normal; }
 .ag .rail .rm:hover .rt, .ag .rail .rm:focus-visible .rt { opacity: 1; }
 @media (hover: none) { .ag .rail .rt { display: none; } }
+/* the timeline, smaller: a thin line with a dot per message, and a brighter stretch for what's on screen */
+.ag .rail { width: 14px; right: 4px; }
+.ag .rail::before { content: ""; position: absolute; left: 50%; top: 0; bottom: 0; width: 1px; margin-left: -.5px; background: var(--line); }
+.ag .rail .rv { position: absolute; left: 50%; width: 2px; margin-left: -1px; border-radius: 2px; background: var(--fg-3); opacity: .5; pointer-events: none; }
+.ag .rail .rm { width: 14px; height: 10px; margin-top: -5px; justify-content: center; }
+.ag .rail .rm i { width: 5px; height: 5px; border-radius: 50%; background: var(--basalt-500, #3a4048); box-shadow: 0 0 0 2px var(--bg); transition: transform .12s, background .12s; }
+.ag .rail .rm.on i { width: 5px; background: var(--fg-2); }
+.ag .rail .rm:hover i, .ag .rail .rm:focus-visible i { width: 5px; background: var(--accent); transform: scale(1.5); }
+.ag .rail .rt { right: 20px; }

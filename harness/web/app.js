@@ -248,7 +248,7 @@ const BAgent = (function () {
       if (s.state !== "idle" && !s.waiting) return "";
       return s.updated > (readSeen()[s.id] ?? seenFrom) ? (s.waiting ? "wait" : "new") : "";
     };
-    $("#ag-sessions").innerHTML = [...groups].map(([g, ss]) => `<div class="grp" title="${esc(g)}">${g === "Sandbox" ? "Sandbox" : `<span>${esc(base(g))}</span>`}</div>` +
+    $("#ag-sessions").innerHTML = [...groups].map(([g, ss]) => (g === "Sandbox" ? "" : `<div class="grp" title="${esc(g)}"><span>${esc(base(g))}</span></div>`) +
       ss.map(s => `<button class="si${s.id === picked ? " kb" : ""}" data-sid="${esc(s.id)}" aria-current="${s.id === S.id || s.id === S.meta.parent}">
         <span class="dot ${dot(s)}"></span><span class="b"><span class="t">${esc(s.title || "New session")}</span>
         <span class="p">${esc(s.waiting ? "Waiting for you" : s.state !== "idle" ? "Working…" : s.preview || "")}</span></span></button>`).join("")).join("")
@@ -1053,16 +1053,20 @@ const BAgent = (function () {
     if (msgs.length < 2 || h <= log.clientHeight + 40 || !S.id) { rail.hidden = true; return; }
     rail.hidden = false;
     rail.style.top = log.offsetTop + 12 + "px"; rail.style.height = log.clientHeight - 24 + "px";
-    while (rail.children.length > msgs.length) rail.lastChild.remove();
-    while (rail.children.length < msgs.length) {
+    const marks = () => rail.querySelectorAll(".rm");
+    while (marks().length > msgs.length) rail.lastChild.remove();
+    while (marks().length < msgs.length) {
       const b = document.createElement("button"); b.type = "button"; b.className = "rm";
       b.innerHTML = `<i></i><span class="rt"></span>`;
       b.onclick = () => { const m = b._m; if (!m) return; stick = false; touched?.(); log.scrollTo({ top: m.offsetTop - log.offsetTop - 16, behavior: "smooth" }); };
       rail.append(b);
     }
     const top = log.scrollTop, bot = top + log.clientHeight;
+    let view = rail.querySelector(".rv");
+    if (!view) { view = document.createElement("span"); view.className = "rv"; rail.prepend(view); }
+    view.style.top = (top / h * 100).toFixed(2) + "%"; view.style.height = (log.clientHeight / h * 100).toFixed(2) + "%";
     msgs.forEach((m, i) => {
-      const b = rail.children[i]; b._m = m;
+      const b = marks()[i]; b._m = m;
       const y = m.offsetTop - log.offsetTop;
       b.style.top = (y / h * 100).toFixed(2) + "%";
       const text = m.querySelector(".bubble")?.textContent.trim() || "(a picture)";
