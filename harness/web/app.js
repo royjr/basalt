@@ -1630,7 +1630,7 @@ const BAgent = (function () {
     q.hidden = !ev.count;
     if (!ev.count) { q.innerHTML = ""; return; }
     const items = texts.length ? texts : Array(ev.count).fill("");
-    const steer = `<button class="ib qd-steer" data-steer title="Steer now: stop the reply being written and go on from ${ev.count > 1 ? "these" : "this"} now" aria-label="Steer now"><svg viewBox="0 0 16 16"><path d="M9 2 4 9h4l-1 5 5-7H8z"/></svg></button>`;
+    const steer = `<button class="ib qd-steer" data-steer title="Steer now: stop the reply being written and go on from ${ev.count > 1 ? "these" : "this"} now" aria-label="Steer now"><svg viewBox="0 0 20 20"><path d="M10 16V4m0 0-5 5m5-5 5 5"/></svg></button>`;   // the send arrow, small: send it now
     // compact: one line a message, each with edit and cancel; steer (all of them, now) on the first
     q.innerHTML = items.map((t, i) => `<div class="qd-r"><svg class="qd-clock" viewBox="0 0 16 16" aria-label="Waiting for the agent's next step"><title>Waiting for the agent's next step</title><circle cx="8" cy="8" r="6"/><path d="M8 4.8V8l2.2 1.4"/></svg>
         <div class="qd-m">${t ? esc(t) : "A message"}</div>

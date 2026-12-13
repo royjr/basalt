@@ -759,3 +759,12 @@
 .ag .queued:not([hidden]) ~ .composer .c-box { border-top-left-radius: 14px; border-top-right-radius: 14px; border-top-color: var(--line); }
 .ag .queued:not([hidden]) ~ .composer .c-box:focus-within { border-top-color: var(--basalt-500); }
 .ag .dock > .queued { width: calc(100% - 28px); max-width: calc(var(--measure) - 28px); margin: 0 auto; border-radius: 12px 12px 0 0; }
+/* steer: a small copy of the send button */
+.ag .queued .qd-steer { width: 22px; height: 22px; margin-left: 3px; border-radius: 6px; background: var(--fg); color: var(--bg); }
+.ag .queued .qd-steer:hover { background: var(--fg-2); }
+.ag .queued .qd-steer svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.ag .queued .qd-pad { width: 25px; }
+.ag .queued .qd-steer { background: var(--accent); color: #1A0C05; }
+.ag .queued .qd-steer:hover { background: var(--accent); filter: brightness(1.1); }
+.ag .queued .qd-r .ib.qd-steer { color: #1A0C05; background: var(--accent); width: 22px; height: 22px; }
+.ag .queued .qd-r .ib.qd-steer svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2.4; }
