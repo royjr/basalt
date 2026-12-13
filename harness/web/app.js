@@ -296,14 +296,14 @@ const BAgent = (function () {
   }
   function newDialog(startPath, onPick) {
     let path = startPath || info.home, sandbox = false;
-    dialog(`<h3>New session</h3>
+    dialog(`<h3>${onPick ? "Where should it work?" : "New session"}</h3>
       <div class="seg"><button data-k="folder" aria-pressed="true">Folder</button><button data-k="sandbox" aria-pressed="false">Sandbox</button></div>
       <div id="ag-nd-folder" style="display:flex;flex-direction:column;gap:10px;min-height:0">
         <div class="recent">${recentFolders().slice(0, 8).map(f => `<button data-go="${esc(f)}" title="${esc(f)}">${esc(base(f))}</button>`).join("")}</div>
         <div class="fs"><div class="fs-path"><button class="ib" data-up title="Up">↑</button><input id="ag-nd-path" spellcheck="false"></div><div class="fs-list" id="ag-nd-list"></div></div>
       </div>
       <p id="ag-nd-sandbox" class="dim" hidden style="margin:0">An empty folder only this session uses, seen as <code>/work</code>. Commands run isolated from the rest of the machine; the network works.</p>
-      <div class="acts"><button class="btn" data-close>Cancel</button><button class="btn primary" id="ag-nd-go">Start</button></div>`);
+      <div class="acts"><button class="btn" data-close>Cancel</button><button class="btn primary" id="ag-nd-go">${onPick ? "Choose" : "Start"}</button></div>`);
     const load = async p => {
       try {
         const r = await api(`/agent/api/fs?path=${encodeURIComponent(p)}`);
