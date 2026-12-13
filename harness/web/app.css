@@ -778,3 +778,12 @@
 .ag .si .dot:not(.new):not(.busy):not(.wait):not(.err) { display: none; }
 .ag .si { padding-left: 16px; }
 .ag .si .dot { left: 5px; top: 13px; }
+/* the start screen's mark: the ring of stones settles in one by one, then the ember lights and keeps a slow glow */
+.ag svg.hero-mark { display: block; overflow: visible; }
+.ag .hero-mark .hx { transform-box: fill-box; transform-origin: center; }
+.ag .hero-mark.play .hx:not(.core) { animation: hm-in .5s cubic-bezier(.2, .9, .3, 1.25) both; animation-delay: calc(var(--i) * 70ms); }
+.ag .hero-mark.play .core { animation: hm-core .6s cubic-bezier(.2, .9, .3, 1.3) .45s both, hm-glow 3.2s ease-in-out 1.2s infinite; }
+@keyframes hm-in { from { opacity: 0; transform: scale(.4) rotate(-30deg); } to { opacity: 1; transform: none; } }
+@keyframes hm-core { 0% { opacity: 0; transform: scale(.2); } 60% { opacity: 1; transform: scale(1.18); filter: drop-shadow(0 0 6px #F2662B); } 100% { transform: none; filter: drop-shadow(0 0 2px rgba(242, 102, 43, .5)); } }
+@keyframes hm-glow { 0%, 100% { filter: drop-shadow(0 0 2px rgba(242, 102, 43, .5)); } 50% { filter: drop-shadow(0 0 7px rgba(242, 102, 43, .85)); } }
+@media (prefers-reduced-motion: reduce) { .ag .hero-mark.play .hx { animation: none !important; } }

@@ -34,7 +34,7 @@ const BAgent = (function () {
         <button class="hb dots" id="ag-more" aria-label="Session menu" title="Session menu"><svg width="16" height="4" viewBox="0 0 16 4" aria-hidden="true"><circle cx="2" cy="2" r="1.5" fill="currentColor"/><circle cx="8" cy="2" r="1.5" fill="currentColor"/><circle cx="14" cy="2" r="1.5" fill="currentColor"/></svg></button>
       </div>
       <section class="empty" id="ag-welcome">
-        <img src="/agent/lib/mark.svg" alt="" class="hero-mark">
+        <svg class="hero-mark" viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="hm-ember" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFC566"/><stop offset=".55" stop-color="#F2662B"/><stop offset="1" stop-color="#C9461C"/></linearGradient></defs><rect width="64" height="64" rx="14" fill="#0E1114"/><polygon class="hx" style="--i:2" points="47.59,23.90 54.60,27.95 54.60,36.05 47.59,40.10 40.57,36.05 40.57,27.95" fill="#2C353E"/><polygon class="hx" style="--i:3" points="39.79,37.40 46.81,41.45 46.81,49.55 39.79,53.60 32.78,49.55 32.78,41.45" fill="#222A31"/><polygon class="hx" style="--i:4" points="24.21,37.40 31.22,41.45 31.22,49.55 24.21,53.60 17.19,49.55 17.19,41.45" fill="#2C353E"/><polygon class="hx" style="--i:5" points="16.41,23.90 23.43,27.95 23.43,36.05 16.41,40.10 9.40,36.05 9.40,27.95" fill="#222A31"/><polygon class="hx" style="--i:0" points="24.21,10.40 31.22,14.45 31.22,22.55 24.21,26.60 17.19,22.55 17.19,14.45" fill="#3A4550"/><polygon class="hx" style="--i:1" points="39.79,10.40 46.81,14.45 46.81,22.55 39.79,26.60 32.78,22.55 32.78,14.45" fill="#2C353E"/><polygon class="hx core" points="32.00,23.90 39.01,27.95 39.01,36.05 32.00,40.10 24.99,36.05 24.99,27.95" fill="url(#hm-ember)"/></svg>
         <h1>Basalt<span class="plus">+</span> Agent</h1>
         <p class="where-q" id="ag-where-q">Where should it work?</p>
         <div class="where" id="ag-starts" role="radiogroup" aria-label="Where the session works"></div>
@@ -373,6 +373,7 @@ const BAgent = (function () {
     stick = true; $("#ag-jump").hidden = true;      // a new log starts at its end
     F.list = []; F.view = null; F.disk = null; F.tabs = []; $("#ag-fp-body").innerHTML = ""; drawFiles();
     $("#ag-welcome").hidden = !!id; root.classList.toggle("no-session", !id);
+    if (!id) { const m = $("#ag-welcome .hero-mark"); m.classList.remove("play"); void m.getBoundingClientRect(); m.classList.add("play"); }   // the mark assembles again
     if (push !== false) history.pushState(null, "", id ? `/agent/${encodeURIComponent(id)}` : "/agent");
     root.classList.remove("side-open"); $("#ag-scrim").hidden = true;
     drawSessions();
