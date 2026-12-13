@@ -19,7 +19,7 @@ LOCAL = {"127.0.0.1", "::1", "::ffff:127.0.0.1"}
 TAILNET = [ipaddress.ip_network("100.64.0.0/10"), ipaddress.ip_network("fd7a:115c:a1e0::/48")]
 PASS = ("Content-Type", "Authorization", "Origin", "Accept", "Last-Event-ID")
 DOWN = """<!DOCTYPE html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Basalt+ Harness</title><body style="background:#090B0D;color:#E9ECEE;font:15px/1.6 system-ui,sans-serif;display:grid;
+<title>Basalt+ Agent</title><body style="background:#090B0D;color:#E9ECEE;font:15px/1.6 system-ui,sans-serif;display:grid;
 place-items:center;height:100vh;margin:0"><div style="max-width:440px;padding:24px"><h2 style="margin:0 0 8px">The agent is
 not running</h2><p style="color:#A7B0B8">Start it on the Basalt+ machine with <code>basalt agent start</code> (or
 <code>basalt agent enable</code> to start it with the machine), then reload this page.</p>
