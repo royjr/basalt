@@ -520,7 +520,7 @@
 .ag.resizing iframe { pointer-events: none; }
 @media (max-width: 860px) { .ag .fp-grip { display: none; } .ag .files { width: min(92%, 520px) !important; } }
 
-/* a subagent's session: its title as a breadcrumb after the chat that started it (a link back), "agent" beneath */
+/* a subagent's session: its title as a breadcrumb after the chat that started it (a link back) */
 .ag .trow { display: flex; align-items: baseline; gap: 7px; min-width: 0; }
 .ag .trow .title-in { flex: 1; min-width: 6em; }
 .ag .crumb { display: inline-flex; align-items: baseline; gap: 7px; min-width: 0; max-width: 45%; flex: 0 1 auto; font-weight: 500; font-size: 15px; color: var(--fg-3); text-decoration: none; }
@@ -528,9 +528,6 @@
 .ag .crumb span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ag .crumb:hover span { color: var(--fg); text-decoration: underline; text-underline-offset: 3px; }
 .ag .crumb i { font-style: normal; color: var(--fg-3); opacity: .7; flex: none; }
-.ag .sub-tag { display: inline-flex; align-items: center; gap: 4px; color: var(--accent); }
-.ag .sub-tag[hidden] { display: none; }
-.ag .sub-tag svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.4; }
 .ag .brief { margin: 6px auto 14px; border: 1px solid var(--accent-line, var(--line)); border-radius: 10px; background: var(--surface); overflow: hidden; }
 .ag .brief .bh { display: flex; align-items: center; gap: 8px; padding: 8px 12px; font-size: 13px; color: var(--fg-2); border-bottom: 1px solid var(--line-soft); }
 .ag .brief .bh svg { width: 15px; height: 15px; color: var(--accent); }

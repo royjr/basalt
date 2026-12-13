@@ -26,7 +26,7 @@ const BAgent = (function () {
       <div class="chat-head">
         <div class="ch-title">
           <div class="trow"><a class="crumb" id="ag-crumb" hidden></a><input id="ag-title" class="title-in" aria-label="Session title" spellcheck="false"></div>
-          <div class="ch-sub"><span class="sub-tag" id="ag-subtag" hidden></span><span id="ag-where"></span><span id="ag-state" class="state"></span></div>
+          <div class="ch-sub"><span id="ag-where"></span><span id="ag-state" class="state"></span></div>
         </div>
         <span class="grow"></span>
         <div class="ctx" id="ag-ctx" title="Context used" role="button" tabindex="0" aria-haspopup="dialog"><span class="bar"><i></i></span><span class="n"></span></div>
@@ -612,11 +612,10 @@ const BAgent = (function () {
     const c = $("#ag-crumb"), p = S.meta.parent;
     root.classList.toggle("is-sub", !!p);
     c.hidden = !p;
-    $("#ag-subtag").hidden = !p;
     $("#ag-composer").hidden = !!p;          // a subagent takes its work from the agent that started it, not from here
     $("#ag-subnote").hidden = !p;
     if (p) $("#ag-subnote").innerHTML = `${I.agent}<span>This is an agent's session. To give it more to do, ask in <a href="/agent/${esc(p)}" data-sub="${esc(p)}">${esc(parentTitle())}</a>.</span>`;
-    $("#ag-subtag").innerHTML = p ? `${I.agent}agent` : "";
+
     if (!p) return;
     c.href = `/agent/${p}`;
     c.dataset.sub = p;
