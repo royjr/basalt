@@ -1107,10 +1107,14 @@ const BAgent = (function () {
   }
   // drag the bright stretch, or press anywhere on the line, to scroll the conversation
   rail.addEventListener("pointerdown", e => {
-    if (e.button || e.target.closest(".rm")) return;
+    if (e.button) return;
     e.preventDefault();
     const r = rail.getBoundingClientRect(), v = rail.querySelector(".rv").getBoundingClientRect();
-    const grab = e.clientY >= v.top && e.clientY <= v.bottom ? e.clientY - v.top : v.height / 2;
+    const onHandle = e.clientY >= v.top - 4 && e.clientY <= v.bottom + 4;
+    const grab = onHandle ? Math.min(Math.max(e.clientY - v.top, 0), v.height) : v.height / 2;
+    // a dot pressed away from the handle: a tap goes to its message, a drag drags
+    const dot = onHandle ? null : e.target.closest(".rm"), y0 = e.clientY;
+    let moved = !dot;
     // while dragging, the handle pulls onto your messages: within 12px on the line, the view sits on one
     const spots = [...log.querySelectorAll(":scope > .msg.user")].map(m => m.offsetTop - log.offsetTop - 16);
     const go = y => {
@@ -1123,9 +1127,9 @@ const BAgent = (function () {
       rail.classList.toggle("snap", best !== null);
       log.scrollTop = to;
     };
-    rail.classList.add("drag"); rail.setPointerCapture(e.pointerId); go(e.clientY);
-    const move = ev => go(ev.clientY);
-    const up = () => { rail.classList.remove("drag", "snap"); rail.removeEventListener("pointermove", move); rail.removeEventListener("pointerup", up); rail.removeEventListener("pointercancel", up); };
+    rail.classList.add("drag"); try { rail.setPointerCapture(e.pointerId); } catch (_) {} if (moved) go(e.clientY);
+    const move = ev => { if (!moved && Math.abs(ev.clientY - y0) < 4) return; moved = true; go(ev.clientY); };
+    const up = () => { if (!moved) dot.onclick(); rail.classList.remove("drag", "snap"); rail.removeEventListener("pointermove", move); rail.removeEventListener("pointerup", up); rail.removeEventListener("pointercancel", up); };
     rail.addEventListener("pointermove", move); rail.addEventListener("pointerup", up); rail.addEventListener("pointercancel", up);
   });
   log.addEventListener("scroll", railLater, { passive: true });
