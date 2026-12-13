@@ -169,7 +169,12 @@ class Scheduler:
                     rid, key = r["id"], (r["id"], due)
                     self.tries[key] = self.tries.get(key, 0) + 1
                     if self.tries[key] <= 3:
-                        threading.Timer(600, lambda: self.seen.pop(rid, None)).start()
+                        threading.Timer(600, lambda rid=rid: self.seen.pop(rid, None)).start()
+                    else:
+                        print(f"routine {r.get('name') or r['id']}: gave up after 4 tries; it runs again at its next time, "
+                              "or once edited or the agent restarts", flush=True)
+                else:
+                    self.tries = {k: v for k, v in self.tries.items() if k[0] != r["id"]}   # started: its failures forgotten
 
     @staticmethod
     def _due(r: dict, now: float) -> float | None:
@@ -198,8 +203,12 @@ class Scheduler:
         except Exception:
             app.store.delete(s.id)               # not started: no empty chat left for each failed try
             raise
-        agent.send(f"{r['prompt']}\n\n[This chat was started by the routine \"{r['name']}\" ({describe(r).lower()}); the "
-                   "user may not be watching, so finish the work and leave a clear summary of what you did and found.]")
+        try:
+            agent.send(f"{r['prompt']}\n\n[This chat was started by the routine \"{r['name']}\" ({describe(r).lower()}); the "
+                       "user may not be watching, so finish the work and leave a clear summary of what you did and found.]")
+        except Exception:
+            app.store.delete(s.id)               # not started: no empty chat left for each failed try
+            raise
         try:                                     # it's running now: a failure saving that mustn't start it again
             with _lock:
                 rs = load()

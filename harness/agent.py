@@ -391,8 +391,10 @@ class Agent:
 
     def _turn(self):
         try:
+            self._ended = False
             self._loop()
-            self._finish_todos()
+            if self._ended:                       # not on a brake (stuck, hollow, out of steps): it ended by answering
+                self._finish_todos()
         except Exception as e:                # the loop never dies silently: the user sees why
             self.session.add("error", message=f"{type(e).__name__}: {e}", trace=traceback.format_exc()[-4000:])
         finally:
@@ -479,6 +481,7 @@ class Agent:
                 if not queued:
                     if not last and self.goal_check(reply):   # a /goal not met yet: it carries on by itself
                         continue
+                    self._ended = True                  # it finished: a reply with nothing left to call
                     return
                 self._drain(queued)
                 continue
@@ -512,6 +515,8 @@ class Agent:
         todos = self.session.meta.get("todos") or []
         if self.kind != "main" or self.cancel.is_set() or not todos:
             return
+        if any(c.busy and c.cancel is not self.cancel for c in self.m.children_of(self)) or self.procs.running():
+            return                               # work it left running in the background isn't done yet
         if any(t.get("status") == "pending" for t in todos):
             return
         now = [t for t in todos if t.get("status") == "in_progress"]

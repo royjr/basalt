@@ -466,6 +466,20 @@ class Gaps(unittest.TestCase):
         self.assertEqual(ask("plan", "GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=diff.external GIT_CONFIG_VALUE_0=x git log -p"), "deny")
         self.assertEqual(ask("plan", "git log -p"), "allow")
 
+    def test_fourth_review_gaps(self):
+        for cmd in ("GIT_SEQUENCE_EDITOR=evil git rebase -i HEAD~2", "GIT_INDEX_FILE=x git status",
+                    "GIT_PAGER=x sh -c 'git log'", "GIT_PAGER=x bash -c 'git log'", "env GIT_DIR=/x git log",
+                    "git --exec-path=/x status", "git --exec-path /x status"):
+            self.assertTrue(self.risky({"command": cmd}), cmd)
+        for cmd in ("git log", "git status", "FOO=1 git log", "sh -c 'git log'", "cp -tv src b"):
+            self.assertFalse(self.risky({"command": cmd}), cmd)
+
+    def test_routine_retry_keeps_each_routine(self):
+        import harness.routines as r
+        with open(r.__file__) as f:
+            src = f.read()
+        self.assertIn("lambda rid=rid:", src)
+
     def test_prettier_uses_data_configs_only(self):
         import tempfile
         from pathlib import Path

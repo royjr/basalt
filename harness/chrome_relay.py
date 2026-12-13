@@ -22,6 +22,9 @@ LOG = HOME / "chrome-relay.log"
 
 def main():
     from harness.browser import CHROME_DIR, _WS
+    if running():                            # another relay already holds the connection: never a second one (or a second ask)
+        print("connected (another relay)", flush=True)
+        return
     port, path = (CHROME_DIR / "DevToolsActivePort").read_text().split()[:2]
     ws = _WS(f"ws://127.0.0.1:{port}{path}", timeout=120)      # Chrome asks you now, on this machine's screen
     ws.sock.settimeout(None)
@@ -35,7 +38,7 @@ def main():
     os.umask(old)
     srv.listen(4)
     lock = threading.Lock()
-    state = {"client": None, "n": 0, "ids": {}}     # ids: our id -> (client socket, its id)
+    state = {"client": None, "n": 0, "ids": {}, "tabs": {}}   # ids: our id -> (client, its id, method); tabs: client -> its tabs
 
     def from_chrome():
         try:
@@ -52,12 +55,17 @@ def main():
                         if not to or to[0] is not c:
                             continue                         # for an agent that has gone
                         m["id"] = to[1]
+                        if to[2] == "Target.createTarget" and (m.get("result") or {}).get("targetId"):
+                            state["tabs"].setdefault(c, set()).add(m["result"]["targetId"])   # closed if the agent dies
                     if c is None:
                         continue
-                    try:
+                    try:                             # a time limit: an agent that stops reading can't stall Chrome's side
                         c.sendall((json.dumps(m) + "\n").encode())
                     except OSError:
-                        pass
+                        try:
+                            c.shutdown(socket.SHUT_RDWR)
+                        except OSError:
+                            pass
         except Exception as e:
             print(f"Chrome closed the connection ({e})", flush=True)
         finally:                                             # Chrome went: so does the relay; the agent starts a new one
@@ -73,7 +81,10 @@ def main():
         buf = b""
         try:
             while True:
-                chunk = c.recv(65536)
+                try:
+                    chunk = c.recv(65536)
+                except socket.timeout:               # the limit is for sends: an agent idle a while is still here
+                    continue
                 if not chunk:
                     break
                 buf += chunk
@@ -88,8 +99,10 @@ def main():
                             return                           # a newer agent took over
                         state["n"] += 1
                         if "id" in m:
-                            state["ids"][state["n"]] = (c, m["id"])
+                            state["ids"][state["n"]] = (c, m["id"], m.get("method"))
                             m["id"] = state["n"]
+                        if m.get("method") == "Target.closeTarget":
+                            state["tabs"].get(c, set()).discard((m.get("params") or {}).get("targetId"))
                         ws.send(json.dumps(m))
         except OSError:
             pass
@@ -98,6 +111,12 @@ def main():
                 if state["client"] is c:
                     state["client"] = None
                 state["ids"] = {k: v for k, v in state["ids"].items() if v[0] is not c}
+                for t in state["tabs"].pop(c, ()):            # tabs it left open (it crashed, or was killed): closed now
+                    state["n"] += 1
+                    try:
+                        ws.send(json.dumps({"id": state["n"], "method": "Target.closeTarget", "params": {"targetId": t}}))
+                    except OSError:
+                        pass
             try:
                 c.close()
             except OSError:
@@ -105,6 +124,7 @@ def main():
 
     while True:                              # each agent in a thread of its own: a new one takes over at once
         c, _ = srv.accept()
+        c.settimeout(10)                     # for sends: one that can't finish in 10 s drops that agent, not the relay
         with lock:
             old, state["client"] = state["client"], c
         if old is not None:

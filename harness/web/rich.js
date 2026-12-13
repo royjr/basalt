@@ -7,7 +7,7 @@ window.BRich = (() => {
   const got = {};
   const script = src => got[src] ||= new Promise((ok, no) => {
     const s = document.createElement("script"); s.src = V + src;
-    s.onload = ok; s.onerror = () => { delete got[src]; no(new Error(`could not load ${src}`)); };
+    s.onload = ok; s.onerror = () => { setTimeout(() => delete got[src], 30000); no(new Error(`could not load ${src}`)); };   // tried again later, not every frame
     document.head.append(s);
   });
   const style = href => got[href] ||= new Promise(ok => {
@@ -159,6 +159,15 @@ window.BRich = (() => {
   // a reply still streaming in: drawn again every frame, so what can be drawn at once is (maths, code colours, from the
   // libraries once loaded; the first use loads them, and the next frame has them). Diagrams and charts wait for the end:
   // half a diagram doesn't parse.
+  // what a frame drew is kept, by its source: the next frame (which draws the reply again) reuses it, rather than
+  // running KaTeX and highlight.js over every equation and block each time
+  const liveCache = new Map();
+  const cached = (key, make) => {
+    if (liveCache.has(key)) return liveCache.get(key);
+    const v = make();
+    if (liveCache.size > 400) liveCache.delete(liveCache.keys().next().value);
+    liveCache.set(key, v); return v;
+  };
   function live(root) {
     if (!root) return;
     const spans = root.querySelectorAll("span.math:not(.done)");
@@ -166,7 +175,10 @@ window.BRich = (() => {
       if (typeof katex === "undefined") { style("katex/katex.min.css"); script("katex/katex.min.js").catch(() => {}); }
       else for (const s of spans) {
         s.classList.add("done");
-        try { katex.render(s.dataset.tex, s, { displayMode: s.classList.contains("display"), throwOnError: false, output: "html" }); } catch (_) {}
+        const display = s.classList.contains("display");
+        s.innerHTML = cached(`m${display ? 1 : 0}${s.dataset.tex}`, () => {
+          try { return katex.renderToString(s.dataset.tex, { displayMode: display, throwOnError: false, output: "html" }); } catch (_) { return s.innerHTML; }
+        });
       }
     }
     const blocks = [...root.querySelectorAll("pre > code:not(.hljs)")].filter(c => !/language-(mermaid|chart)\b/.test(c.className));
@@ -175,7 +187,8 @@ window.BRich = (() => {
       else for (const c of blocks) {
         const lang = (c.className.match(/language-([\w+#-]+)/) || [])[1];
         if (lang && hljs.getLanguage(lang) && c.textContent.length < 40000) {
-          try { c.innerHTML = hljs.highlight(c.textContent, { language: lang, ignoreIllegals: true }).value; } catch (_) {}
+          const src = c.textContent;
+          c.innerHTML = cached(`c${lang}\n${src}`, () => { try { return hljs.highlight(src, { language: lang, ignoreIllegals: true }).value; } catch (_) { return c.innerHTML; } });
           c.classList.add("hljs"); c.closest("pre").dataset.lang = lang;
         }
       }

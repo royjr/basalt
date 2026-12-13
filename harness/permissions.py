@@ -21,6 +21,7 @@ one (Glob, Grep). A command takes a * pattern too: "Bash(rm -rf *)", matched on 
 from __future__ import annotations
 
 import json
+import itertools
 import os
 import re
 import shlex
@@ -415,9 +416,14 @@ def risky(tool, inp: dict, cwd: str, sandboxed: bool = False, _depth: int = 0) -
                     return f"`{name}` {why}"
             _GITCFG = (r"(remote|url|branch|include|includeif|credential)\.|core\.(sshcommand|hookspath|fsmonitor|pager|editor|gitproxy|"
                        r"worktree|askpass)|diff\.(external|.*\.textconv|.*\.command)|(merge|diff)tool\.|sequence\.editor|filter\.|alias\.")
-            if name == "git" and any(re.match(r"GIT_(CONFIG_(COUNT|KEY_|VALUE_|PARAMETERS|GLOBAL|SYSTEM)|EXTERNAL_DIFF|SSH|ASKPASS|PAGER|EDITOR|EXEC_PATH|DIR|WORK_TREE)", a)
-                                     for a in p):        # config from the environment: VAR=value words _plain cuts
-                return "git run with settings from the environment, which can make it run a program"
+            lead = list(itertools.takewhile(lambda a: re.fullmatch(r"[A-Za-z_]\w*=.*", a) or os.path.basename(a) in _WRAPPERS
+                                            or a.startswith("-"), p))
+            if any(re.match(r"GIT_\w+=", a) for a in lead) or name == "git" and any(re.match(r"GIT_\w+=", a) for a in p):
+                # git settings from the environment (any of them: several make git run a program), in front of git or of a
+                # shell that runs it: `GIT_PAGER=x sh -c 'git log'`
+                return "sets git settings from the environment, which can make git run a program"
+            if name == "git" and any(a.startswith("--exec-path") for a in p):
+                return "`git --exec-path` makes git run its helpers from another folder"
             if name == "git" and any(a == "-c" and i + 1 < len(p) and re.match(_GITCFG, p[i + 1], re.I) or a.startswith("--config-env")
                                      for i, a in enumerate(p)):          # the raw words: -c is cut from w as a global option
                 return "`git -c` sets something that sends data or runs a program"

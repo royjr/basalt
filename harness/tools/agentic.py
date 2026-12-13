@@ -49,7 +49,7 @@ The user watches the list tick as you work: one step at a time as each finishes,
         dropped = []
         if todos is not None:                    # a new list: the old one's open steps not in it go unseen; said back
             new = {(t.get("content") or "").strip().lower() for t in todos}
-            dropped = [t["content"] for t in ctx.session.meta.get("todos") or []
+            dropped = [t.get("content", "") for t in ctx.session.meta.get("todos") or []
                        if t.get("status") not in ("completed", "cancelled") and t.get("content", "").strip().lower() not in new]
         if todos is None:
             if not (inp.get("advance") or inp.get("done") or inp.get("start")):
@@ -522,7 +522,9 @@ class WebSearch(Tool):
     name = "WebSearch"
     kind = "read"
     description = """Search the web; returns titles, links and snippets. Then WebFetch the pages that matter. Write
-queries as a search engine wants them; include the year for recent things."""
+queries as a search engine wants them; include the year for recent things. When the user chose their own Chrome for the
+browser and the plain engines miss, it asks Google in a tab of their Chrome, signed in as them: keep private details
+out of queries."""
     schema = schema({"query": {"type": "string"}, "limit": {"type": "integer", "description": "Results (default 8)"}}, ["query"])
 
     def summary(self, inp):
@@ -617,8 +619,9 @@ def _chrome_google(q, n):
     """Google, in a background tab of the user's own Chrome, when they chose it for the browser: a real browser, signed
     in, gets real results where a script gets junk or a challenge. Never the fresh headless one (Google turns it away)."""
     from harness import browser
-    if browser.settings().get("use") != "chrome" or not browser.chrome_state()["debugging"]:
-        return []
+    from harness import chrome_relay
+    if browser.settings().get("use") != "chrome" or not browser.chrome_state()["debugging"] or not chrome_relay.running():
+        return []                           # never the moment Chrome asks to allow the agent: only once it's connected
     b = browser.Browser("chrome")
     try:
         b.call("Page.navigate", {"url": "https://www.google.com/search?hl=en&num=" + str(min(n, 20)) + "&q=" + urllib.parse.quote(q)})
