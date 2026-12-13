@@ -261,7 +261,9 @@ class Handler(BaseHTTPRequestHandler):
             if not text.strip() and not images:
                 raise ValueError("an empty message")
             if not a.session.meta.get("title"):
-                a.session.set(title=_title(text))
+                a.session.set(title=_title(text))      # for now: the model names it in a moment
+                if text.strip():
+                    threading.Thread(target=name_session, args=(app.model, a.session, text), daemon=True).start()
             queued = a.busy
             a.send(text, images)
             return self._json(200, {"ok": True, "queued": queued})
@@ -453,6 +455,26 @@ def session_file(a, p: str) -> Path | None:
         return f
     root = a.sandbox.root if a.sandbox else Path(a.session.meta.get("root") or a.session.meta.get("cwd") or "/nonexistent").resolve()
     return f if root in f.parents else None
+
+
+TITLE_PROMPT = ("You name chat sessions. Reply with a title for the conversation that starts with the user's message: "
+                "3 to 6 words, in the message's language, sentence case, saying what it is about. No quotes, no "
+                "punctuation at the end, nothing else.")
+
+
+def name_session(model, session, text: str):
+    """The session's title, from a one-shot call on what the first message is about; it replaces the stand-in only
+    while nobody has renamed the session."""
+    stand_in = session.meta.get("title")
+    try:
+        t = model.once(TITLE_PROMPT, f"The message:\n\n{text[:4000]}\n\nIts title:", max_tokens=24)
+    except Exception:
+        return
+    t = re.sub(r"<think>.*?</think>", "", t, flags=re.S)
+    t = re.sub(r"\s+", " ", t.strip().splitlines()[0] if t.strip() else "").strip(" \"'`*#.:")
+    t = re.sub(r"^(title|session)\s*:\s*", "", t, flags=re.I)
+    if t and len(t) <= 80 and session.meta.get("title") == stand_in:
+        session.set(title=t)
 
 
 def _title(text: str) -> str:

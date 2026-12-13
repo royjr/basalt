@@ -38,6 +38,14 @@ class Model:
         with self._req("/v1/models") as r:
             return json.load(r)["data"]
 
+    def once(self, system: str, text: str, max_tokens: int = 40, timeout: float = 60) -> str:
+        """One short reply, not streamed and without thinking: for small side jobs such as a session's title."""
+        body = {"model": self.default_model(), "system": system, "max_tokens": max_tokens, "temperature": 0.3,
+                "messages": [{"role": "user", "content": text}], "thinking": {"type": "disabled"}}
+        with self._req("/v1/messages", body, timeout=timeout) as r:
+            out = json.load(r)
+        return "".join(b.get("text", "") for b in out.get("content") or [] if b.get("type") == "text").strip()
+
     def default_model(self) -> str:
         ms = self.models()
         for m in ms:
