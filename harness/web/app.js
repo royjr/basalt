@@ -595,6 +595,7 @@ const BAgent = (function () {
     if (d.matches != null) meta.push(`${num(d.matches)} matches`);
     if (d.diff) meta.push(diffCount(d.diff));
     if (d.results != null) meta.push(`${d.results} results`);
+    if (name === "AskUserQuestion" && d.answers) meta.push(Object.keys(d.answers).length > 1 ? `${Object.keys(d.answers).length} answers` : "answered");
     c.querySelector(".tm").textContent = meta.join(" · ");
     body.querySelector("pre.live")?.remove();
     const text = textOf(e.content);
@@ -603,6 +604,9 @@ const BAgent = (function () {
     else if (name === "TodoWrite") html = todoList(c._input.todos);
     else if (name === "Task" && !e.is_error) html = `<div class="sub md">${mdRender(text.replace(/\n\n\[subagent [\w-]+;[^\]]*\]$/, ""))}</div>${d.session ? `<div class="sub"><a data-sub="${esc(d.session)}">Open the subagent's session</a></div>` : ""}`;
     else if (Array.isArray(e.content) && e.content.some(b => b.type === "image")) html = `<div class="img">${e.content.filter(b => b.type === "image").map(b => `<img src="data:${esc(b.source.media_type)};base64,${b.source.data}" alt="">`).join("")}</div>`;
+    else if (name === "AskUserQuestion" && d.answers) html = `<div class="qa">${(c._input.questions || []).map((q, i) => {
+        const a = d.answers[String(i)], shown = Array.isArray(a) ? a.join(", ") : a;
+        return `<div class="q">${esc(q.question)}</div><div class="result">→ ${esc(shown || "no answer")}</div>`; }).join("")}</div>`;
     else if (name === "WebSearch" && !e.is_error) html = `<div class="sub md">${mdRender(text)}</div>`;
     else html = `<pre class="out${e.is_error ? " err" : ""}">${esc(text.length > 40000 ? text.slice(0, 40000) + "\n…" : text)}</pre>`;
     const cmd = name === "Bash" && c._input.command ? `<div class="cmd">${esc(c._input.command)}</div>` : "";
@@ -640,6 +644,7 @@ const BAgent = (function () {
       return el;
     }
     if (p.type === "question") {
+      if (!pending) return null;                 // once answered, the AskUserQuestion step shows the answers
       const qs = p.questions || [], paged = pending && qs.length > 1;
       const el = frag(`<div class="ask${pending ? "" : " done"}${paged ? " paged" : ""}" data-ask="${esc(e.id)}"${paged ? ` data-page="0"` : ""}>
         <h4>${I.q} ${qs.length > 1 ? `${qs.length} questions for you` : "A question for you"}${who}${paged ? `<span class="qnav-n"></span>` : ""}</h4>

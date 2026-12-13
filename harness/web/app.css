@@ -464,3 +464,9 @@
 .ag .qnav { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
 .ag .qnav .grow { flex: 1; }
 .ag .qnav [hidden] { display: none !important; }
+
+/* an AskUserQuestion step's answers, as the question card showed them */
+.ag .tool .qa { padding: 10px 14px 12px; }
+.ag .tool .qa .q { font-weight: 600; color: var(--fg); margin-top: 8px; }
+.ag .tool .qa .q:first-child { margin-top: 0; }
+.ag .tool .qa .result { color: var(--fg-3); margin-top: 2px; }
