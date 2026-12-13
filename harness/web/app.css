@@ -1167,3 +1167,44 @@
 .ag .md pre:has(> code.language-chart) { height: 361px; box-sizing: border-box; }
 .ag .md pre:has(> code.language-mermaid) { height: 220px; }
 .ag .md pre:has(> code.language-chart) > code, .ag .md pre:has(> code.language-mermaid) > code { visibility: hidden; }
+/* a run of block characters in text art, drawn as one bar on the code font's grid (rich.js artBars()) */
+.ag .md .tbar { display: inline-block; position: relative; width: calc(var(--n) * 1ch); height: 1.2em; vertical-align: -.25em;
+  color: transparent; overflow: hidden; white-space: pre; }
+.ag .md .tbar::before { content: ""; position: absolute; inset: 0 auto 0 0; width: calc(var(--fill) * 1ch); background: currentColor; }
+.ag .md .tbar::before { background: var(--fg); opacity: var(--a, 1); }
+.ag .md figure.rich figcaption .rich-gap { flex: 1; }
+.ag .md figure.rich figcaption .rich-dl { font-family: var(--font-mono); font-size: 11px; letter-spacing: .02em; }
+/* a picture in a reply: a download button over its corner, on hover (always there on touch screens) */
+.ag .msg .rimg { position: relative; width: fit-content; }
+.ag .msg .rimg-dl { position: absolute; top: 8px; right: 8px; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 7px;
+  background: color-mix(in srgb, var(--bg) 78%, transparent); border: 1px solid var(--line); color: var(--fg); opacity: 0; transition: opacity .15s; }
+.ag .msg .rimg-dl svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.ag .msg .rimg:hover .rimg-dl, .ag .msg .rimg-dl:focus-visible { opacity: 1; }
+@media (hover: none) { .ag .msg .rimg-dl { opacity: .9; } }
+/* a ```svg picture and a ```csv table */
+.ag .md figure.rich.picture .rv { display: grid; place-items: center; }
+.ag .md figure.rich.picture .pic { max-width: 100%; height: auto; }
+.ag .md figure.rich.table .rv { padding: 0; }
+.ag .md .csv-wrap { max-height: 420px; overflow: auto; }
+.ag .md table.csv { margin: 0; border: 0; width: 100%; font-size: 13px; border-collapse: collapse; }
+.ag .md table.csv th { position: sticky; top: 0; background: var(--raised); cursor: pointer; user-select: none; white-space: nowrap; text-align: left; }
+.ag .md table.csv th, .ag .md table.csv td { padding: 6px 12px; border-bottom: 1px solid var(--line-soft); }
+.ag .md table.csv .n { text-align: right; font-variant-numeric: tabular-nums; }
+.ag .md table.csv th[aria-sort="ascending"]::after { content: " ↑"; color: var(--fg-3); }
+.ag .md table.csv th[aria-sort="descending"]::after { content: " ↓"; color: var(--fg-3); }
+/* the page's warnings and errors: a ⚠ in the header, and its list */
+.ag .cons-btn { color: var(--warn); gap: 4px; }
+.ag .cons-btn.err { color: var(--err); }
+.ag .cons-btn svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linejoin: round; stroke-linecap: round; }
+.ag .cons-btn b { font: 600 11.5px/1 var(--font-mono); }
+.ag .pop.consp { position: fixed; width: min(520px, calc(100vw - 16px)); max-height: min(70vh, 560px); display: flex; flex-direction: column;
+  padding: 14px 16px 12px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 16px 40px rgba(0, 0, 0, .5); font-size: 13.5px; }
+.ag .consp .cx-h { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.ag .consp .dim { color: var(--fg-3); font-size: 12px; }
+.ag .consp .cons-list { overflow: auto; flex: 1; margin: 4px -4px; }
+.ag .consp .cons-row { padding: 8px 4px; border-top: 1px solid var(--line-soft); }
+.ag .consp .cons-l { font-size: 12px; font-weight: 600; color: var(--warn); }
+.ag .consp .cons-row.error .cons-l { color: var(--err); }
+.ag .consp .cons-t { font-size: 11.5px; color: var(--fg-3); margin-left: 8px; }
+.ag .consp .cons-m { margin: 4px 0 0; padding: 0; background: none; border: 0; font: 12px/1.45 var(--font-mono); color: var(--fg-2); white-space: pre-wrap; word-break: break-word; max-height: 140px; overflow: auto; }
+.ag .consp .cons-f { display: flex; gap: 6px; justify-content: flex-end; padding-top: 8px; border-top: 1px solid var(--line-soft); }

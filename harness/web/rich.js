@@ -58,7 +58,7 @@ window.BRich = (() => {
   // ---- code: highlighted by language (or guessed for a block that names none) ----
   async function code(root) {
     const blocks = [...root.querySelectorAll("pre > code:not(.hljs)")]
-      .filter(c => !/language-(mermaid|chart)\b/.test(c.className));
+      .filter(c => !DRAWN.test(c.className));
     if (!blocks.length) return;
     await script("hljs/highlight.min.js");
     for (const c of blocks) {
@@ -75,7 +75,7 @@ window.BRich = (() => {
           if (!art) {
             c.innerHTML = r.value;
             if (r.language && r.relevance >= 5) c.closest("pre").dataset.lang = r.language;
-          }
+          } else artBars(c);
         }
       } catch (_) {}
       c.classList.add("hljs");
@@ -83,13 +83,60 @@ window.BRich = (() => {
     }
   }
 
+  /* text-art bars: the code font has no block characters, so the browser borrows them from another font and they
+     don't meet (thin seams, a hair off the grid). Each run is drawn as one solid bar on the code font's own grid instead;
+     the characters stay underneath, unseen, so copying the block still gives the text */
+  const BLOCK = { "█": 1, "▉": .875, "▊": .75, "▋": .625, "▌": .5, "▍": .375, "▎": .25, "▏": .125 }, SHADE = { "░": .25, "▒": .5, "▓": .75 };
+  function artBars(c) {
+    if (!/[\u2588-\u2593]/.test(c.textContent)) return;
+    const walk = document.createTreeWalker(c, NodeFilter.SHOW_TEXT), texts = [];
+    while (walk.nextNode()) texts.push(walk.currentNode);
+    for (const t of texts) {
+      const parts = t.data.split(/(█+[▉▊▋▌▍▎▏]?|[▉▊▋▌▍▎▏]|░+|▒+|▓+)/);
+      if (parts.length < 2) continue;
+      const frag = document.createDocumentFragment();
+      parts.forEach((x, i) => {
+        if (!x) return;
+        if (i % 2 === 0) return frag.append(x);
+        const shade = SHADE[x[0]], fill = shade ? x.length : [...x].reduce((n, ch) => n + (BLOCK[ch] || 0), 0);
+        const b = document.createElement("span");
+        b.className = "tbar"; b.textContent = x;
+        b.style.setProperty("--n", x.length); b.style.setProperty("--fill", fill); if (shade) b.style.setProperty("--a", shade);
+        frag.append(b);
+      });
+      t.replaceWith(frag);
+    }
+  }
+
   // ---- diagrams: ```mermaid blocks drawn as SVG, the source a click away ----
   let mermaidReady = null, mermaidTheme = "", seq = 0;
+  /* drawn diagrams are kept in the browser (by theme and source), so a reload puts them back at once instead of loading
+     Mermaid and drawing each again. Each SVG's id is scoped into its own styles: kept with a stand-in, given a fresh one */
+  const RUN = Math.random().toString(36).slice(2, 7), SVG_KEY = "brich.svg", SVG_MAX = 80;
+  let svgMap = null;
+  const svgAll = () => svgMap ||= (() => { try { return new Map(JSON.parse(localStorage.getItem(SVG_KEY) || "[]")); } catch (_) { return new Map(); } })();
+  const svgKept = (key, id) => { const v = svgAll().get(key); return v && id ? v.split("\u0000ID").join(id) : v; };
+  function svgKeep(key, svg, id) {
+    const m = svgAll(); m.delete(key); m.set(key, svg.split(id).join("\u0000ID"));
+    while (m.size > SVG_MAX) m.delete(m.keys().next().value);
+    for (;;) {
+      try { localStorage.setItem(SVG_KEY, JSON.stringify([...m])); return; }
+      catch (_) { if (m.size <= 1) return; m.delete(m.keys().next().value); }       // full: the oldest go first
+    }
+  }
   async function diagrams(root) {
     const blocks = [...root.querySelectorAll("pre > code.language-mermaid")];
     if (!blocks.length) return;
-    await script("mermaid.min.js");
     const theme = light() ? "neutral" : "dark";
+    if (blocks.every(c => svgKept(`${theme}\n${c.textContent}`))) {      // every one drawn before: no library to wait for
+      for (const c of blocks) {
+        const fig = figure("diagram", c.textContent);
+        fig.querySelector(".rv").innerHTML = svgKept(`${theme}\n${c.textContent}`, `bm-${RUN}-${++seq}`);
+        c.closest("pre").replaceWith(fig);
+      }
+      return;
+    }
+    await script("mermaid.min.js");
     if (mermaidTheme !== theme) {
       mermaid.initialize({ startOnLoad: false, securityLevel: "strict", theme, fontFamily: "Geist, Helvetica Neue, Arial, sans-serif",
         themeVariables: light() ? {} : { background: "transparent", primaryColor: "#1E252B", primaryBorderColor: "#56616C",
@@ -100,7 +147,9 @@ window.BRich = (() => {
       const pre = c.closest("pre"), src = c.textContent;
       const fig = figure("diagram", src);
       try {
-        const { svg } = await mermaid.render(`bm-${++seq}`, src);   // drawn before it goes in: one swap, no empty box
+        const id = `bm-${RUN}-${++seq}`, key = `${theme}\n${src}`;
+        let svg = svgKept(key, id);
+        if (!svg) { svg = (await mermaid.render(id, src)).svg; svgKeep(key, svg, id); }   // drawn before it goes in: one swap
         fig.querySelector(".rv").innerHTML = svg;
         pre.replaceWith(fig);
       } catch (e) {
@@ -147,10 +196,140 @@ window.BRich = (() => {
     }
   }
 
+  // the code blocks drawn as something else rather than highlighted
+  const DRAWN = /language-(mermaid|chart|svg|csv|tsv)\b/;
+
+  /* ---- pictures: a ```svg block, shown as an image: an image runs no scripts and loads nothing from elsewhere, so a
+     reply's SVG can't do more than be looked at ---- */
+  function pictures(root) {
+    for (const c of root.querySelectorAll("pre > code.language-svg")) {
+      let src = c.textContent.trim();
+      const fig = figure("picture", src);
+      const doc = new DOMParser().parseFromString(src, "image/svg+xml"), svg = doc.documentElement;
+      if (svg.nodeName !== "svg" || doc.querySelector("parsererror")) continue;      // not an SVG: left as code
+      if (!svg.getAttribute("xmlns")) svg.setAttribute("xmlns", "http://www.w3.org/2000/svg");
+      const vb = (svg.getAttribute("viewBox") || "").split(/[\s,]+/).map(Number);
+      if (!svg.getAttribute("width") && vb.length === 4 && vb[2] > 0) { svg.setAttribute("width", vb[2]); svg.setAttribute("height", vb[3]); }   // a size of its own
+      src = new XMLSerializer().serializeToString(svg);
+      fig._svg = src;
+      const img = new Image(); img.alt = ""; img.className = "pic";
+      img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(src);
+      fig.querySelector(".rv").append(img);
+      c.closest("pre").replaceWith(fig);
+    }
+  }
+
+  /* ---- tables: a ```csv or ```tsv block as a table, sorted by a click on a column's name ---- */
+  function parseCsv(text, sep) {
+    const rows = []; let row = [], cell = "", q = false;
+    for (let i = 0; i < text.length; i++) {
+      const ch = text[i];
+      if (q) { if (ch === '"') { if (text[i + 1] === '"') { cell += '"'; i++; } else q = false; } else cell += ch; }
+      else if (ch === '"' && cell === "") q = true;
+      else if (ch === sep) { row.push(cell); cell = ""; }
+      else if (ch === "\n" || ch === "\r") { if (ch === "\r" && text[i + 1] === "\n") i++; row.push(cell); rows.push(row); row = []; cell = ""; }
+      else cell += ch;
+    }
+    if (cell !== "" || row.length) { row.push(cell); rows.push(row); }
+    return rows.filter(r => r.some(x => x.trim() !== ""));
+  }
+  function tables(root) {
+    for (const c of root.querySelectorAll("pre > code.language-csv, pre > code.language-tsv")) {
+      const tsv = c.classList.contains("language-tsv"), src = c.textContent;
+      const rows = parseCsv(src.trim(), tsv ? "\t" : ",");
+      if (rows.length < 2 || rows.length > 5000) continue;
+      const fig = figure("table", src);
+      fig._csv = tsv ? rows.map(r => r.map(v => /[",\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v).join(",")).join("\n") : src.trim();
+      const [head, ...body] = rows, n = Math.max(...rows.map(r => r.length));
+      const num = v => v.trim() !== "" && !isNaN(Number(v.replace(/[,%$\s]/g, "")));
+      const numeric = [...Array(n)].map((_, j) => body.every(r => !r[j] || num(r[j])) && body.some(r => r[j]));
+      const t = document.createElement("table"); t.className = "csv";
+      const draw = rs => { t.tBodies[0].innerHTML = rs.map(r => `<tr>${[...Array(n)].map((_, j) => `<td${numeric[j] ? ' class="n"' : ""}>${esc(r[j] ?? "")}</td>`).join("")}</tr>`).join(""); };
+      t.innerHTML = `<thead><tr>${[...Array(n)].map((_, j) => `<th data-j="${j}"${numeric[j] ? ' class="n"' : ""}>${esc(head[j] ?? "")}</th>`).join("")}</tr></thead><tbody></tbody>`;
+      let by = -1, dir = 1;
+      t.tHead.onclick = e => {
+        const th = e.target.closest("th"); if (!th) return;
+        const j = +th.dataset.j; dir = by === j ? -dir : 1; by = j;
+        const key = r => numeric[j] ? Number(String(r[j] ?? "").replace(/[,%$\s]/g, "")) : String(r[j] ?? "").toLowerCase();
+        draw([...body].sort((a, b) => (key(a) > key(b) ? 1 : key(a) < key(b) ? -1 : 0) * dir));
+        t.querySelectorAll("th").forEach(x => x.removeAttribute("aria-sort")); th.setAttribute("aria-sort", dir > 0 ? "ascending" : "descending");
+      };
+      draw(body);
+      const wrap = document.createElement("div"); wrap.className = "csv-wrap"; wrap.append(t);
+      fig.querySelector(".rv").append(wrap);
+      c.closest("pre").replaceWith(fig);
+    }
+  }
+
+  /* ---- downloads: every chart and diagram saves as a picture (and a chart as its data, a diagram as its SVG) ---- */
+  const SAVES = { chart: ["png", "csv"], diagram: ["png", "svg"], picture: ["png", "svg"], table: ["csv"] };
+  const slug = (s, d) => (String(s || "").toLowerCase().replace(/[^\w]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60) || d);
+  function fetchOut(blob, name) {
+    const u = URL.createObjectURL(blob);
+    Object.assign(document.createElement("a"), { href: u, download: name }).click();
+    setTimeout(() => URL.revokeObjectURL(u), 4000);
+  }
+  const blobOf = cv => new Promise((ok, no) => cv.toBlob(b => b ? ok(b) : no(new Error("the picture could not be made")), "image/png"));
+  const bgOf = fig => getComputedStyle(fig).backgroundColor || (light() ? "#fff" : "#0C0F12");
+  function chartName(src, d) {
+    try { const c = JSON.parse(src), t = c.options?.plugins?.title?.text; return slug(Array.isArray(t) ? t.join(" ") : t || c.data?.datasets?.[0]?.label, d); }
+    catch (_) { return d; }
+  }
+  function csvOf(src) {                       // the chart's own numbers: a row per label, a column per series
+    const c = JSON.parse(src), ds = c.data?.datasets || [], q = v => /[",\n]/.test(String(v ?? "")) ? `"${String(v).replace(/"/g, '""')}"` : String(v ?? "");
+    const xy = ds.some(d => (d.data || []).some(p => p && typeof p === "object"));
+    if (xy) return ["series,x,y" + (ds.some(d => (d.data || []).some(p => p?.r != null)) ? ",r" : ""),
+      ...ds.flatMap(d => (d.data || []).map(p => [d.label, p?.x, p?.y, ...(p?.r != null ? [p.r] : [])].map(q).join(",")))].join("\n");
+    const labels = c.data?.labels || (ds[0]?.data || []).map((_, i) => i + 1);
+    return [["label", ...ds.map((d, i) => d.label || `series ${i + 1}`)].map(q).join(","),
+      ...labels.map((l, i) => [l, ...ds.map(d => d.data?.[i])].map(q).join(","))].join("\n");
+  }
+  function svgText(svg) {                     // standalone: its size, its namespace and the page's background behind it
+    const c = svg.cloneNode(true), box = svg.getBoundingClientRect();
+    c.setAttribute("xmlns", "http://www.w3.org/2000/svg");
+    c.setAttribute("width", Math.ceil(box.width)); c.setAttribute("height", Math.ceil(box.height));
+    c.style.maxWidth = "none";
+    return [new XMLSerializer().serializeToString(c), box];
+  }
+  async function save(fig, kind, as, src) {
+    const name = kind === "chart" ? chartName(src, "chart") : kind;
+    if (kind === "table") return fetchOut(new Blob([fig._csv], { type: "text/csv" }), `table.csv`);
+    if (kind === "picture") {                   // the SVG as written; as a PNG, drawn at twice its size
+      if (as === "svg") return fetchOut(new Blob([fig._svg], { type: "image/svg+xml" }), "picture.svg");
+      const img = fig.querySelector(".rv img"), scale = Math.max(2, devicePixelRatio || 1), out = document.createElement("canvas");
+      await img.decode();
+      out.width = Math.ceil(img.naturalWidth * scale); out.height = Math.ceil(img.naturalHeight * scale);
+      out.getContext("2d").drawImage(img, 0, 0, out.width, out.height);
+      return fetchOut(await blobOf(out), "picture.png");
+    }
+    if (as === "csv") return fetchOut(new Blob([csvOf(src)], { type: "text/csv" }), `${name}.csv`);
+    if (kind === "chart") {                     // the drawn canvas, on the card's background (a bare canvas is see-through)
+      const cv = fig.querySelector("canvas"), out = document.createElement("canvas");
+      out.width = cv.width; out.height = cv.height;
+      const g = out.getContext("2d"); g.fillStyle = bgOf(fig); g.fillRect(0, 0, out.width, out.height); g.drawImage(cv, 0, 0);
+      return fetchOut(await blobOf(out), `${name}.png`);
+    }
+    const svg = fig.querySelector(".rv svg");
+    if (!svg) throw new Error("nothing drawn to save");
+    const [text, box] = svgText(svg);
+    if (as === "svg") return fetchOut(new Blob([text], { type: "image/svg+xml" }), `${name}.svg`);
+    const img = new Image(), scale = Math.max(2, devicePixelRatio || 1);
+    img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(text);
+    await img.decode();
+    const out = document.createElement("canvas");
+    out.width = Math.ceil(box.width * scale); out.height = Math.ceil(box.height * scale);
+    const g = out.getContext("2d"); g.fillStyle = bgOf(fig); g.fillRect(0, 0, out.width, out.height);
+    g.drawImage(img, 0, 0, out.width, out.height);
+    return fetchOut(await blobOf(out), `${name}.png`);
+  }
+
   function figure(kind, src) {
     const fig = document.createElement("figure");
     fig.className = `rich ${kind}`;
-    fig.innerHTML = `<div class="rv"></div><figcaption><button type="button" class="rich-src">Source</button><button type="button" class="rich-copy">Copy</button></figcaption><pre class="rs"><code>${esc(src)}</code></pre>`;
+    const saves = (SAVES[kind] || []).map(f => `<button type="button" class="rich-dl" data-as="${f}" title="Download as ${f.toUpperCase()}">${f.toUpperCase()}</button>`).join("");
+    fig.innerHTML = `<div class="rv"></div><figcaption>${saves}${saves ? `<span class="rich-gap"></span>` : ""}<button type="button" class="rich-src">Source</button><button type="button" class="rich-copy">Copy</button></figcaption><pre class="rs"><code>${esc(src)}</code></pre>`;
+    fig.querySelectorAll(".rich-dl").forEach(b => b.onclick = () => save(fig, kind, b.dataset.as, src).catch(e => {
+      b.textContent = "Failed"; b.title = String(e.message || e); setTimeout(() => { b.textContent = b.dataset.as.toUpperCase(); }, 1600); }));
     fig.querySelector(".rich-src").onclick = () => fig.classList.toggle("src-open");
     fig.querySelector(".rich-copy").onclick = e => navigator.clipboard?.writeText(src).then(() => {
       e.target.textContent = "Copied"; setTimeout(() => { e.target.textContent = "Copy"; }, 1200); });
@@ -158,13 +337,15 @@ window.BRich = (() => {
   }
 
   // a finished reply: everything at once; each part fetches its library only when the reply has one
+  const pending = new Set();
   function enhance(root) {
     if (!root) return;
-    maths(root).catch(() => {});
-    code(root).catch(() => {});
-    diagrams(root).catch(() => {});
-    charts(root).catch(() => {});
+    try { pictures(root); tables(root); } catch (_) {}
+    const all = Promise.allSettled([maths(root), code(root), diagrams(root), charts(root)]);
+    pending.add(all); all.then(() => pending.delete(all));
   }
+  // everything handed to enhance so far, drawn (or given up on)
+  const settled = () => Promise.allSettled([...pending]);
   // a reply still streaming in: drawn again every frame, so what can be drawn at once is (maths, code colours, from the
   // libraries once loaded; the first use loads them, and the next frame has them). Diagrams and charts wait for the end:
   // half a diagram doesn't parse.
@@ -190,7 +371,7 @@ window.BRich = (() => {
         });
       }
     }
-    const blocks = [...root.querySelectorAll("pre > code:not(.hljs)")].filter(c => !/language-(mermaid|chart)\b/.test(c.className));
+    const blocks = [...root.querySelectorAll("pre > code:not(.hljs)")].filter(c => !DRAWN.test(c.className));
     if (blocks.length) {
       if (typeof hljs === "undefined") script("hljs/highlight.min.js").catch(() => {});
       else for (const c of blocks) {
@@ -203,5 +384,5 @@ window.BRich = (() => {
       }
     }
   }
-  return { protect, enhance, maths, live };
+  return { protect, enhance, maths, live, settled };
 })();

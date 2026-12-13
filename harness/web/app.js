@@ -30,6 +30,7 @@ const BAgent = (function () {
         <span class="grow"></span>
         <div class="hb ctx" id="ag-ctx" title="Context used" role="button" tabindex="0" aria-haspopup="dialog"><svg class="brain" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3.4v9.4M8 3.4C7.4 2.4 5.6 2.1 4.7 3.1c-.9-.1-1.8.6-1.7 1.6-1 .4-1.4 1.6-.9 2.5-.8.7-.8 2 .1 2.7-.3 1 .5 2 1.5 2 .4 1 1.6 1.4 2.5.9.8.1 1.6-.2 1.8-.9M8 3.4c.6-1 2.4-1.3 3.3-.3.9-.1 1.8.6 1.7 1.6 1 .4 1.4 1.6.9 2.5.8.7.8 2-.1 2.7.3 1-.5 2-1.5 2-.4 1-1.6 1.4-2.5.9-.8.1-1.6-.2-1.8-.9M5.6 6.2c.8 0 1.4.5 1.6 1.2M10.4 6.2c-.8 0-1.4.5-1.6 1.2"/></svg><span class="n"></span></div>
         <button class="pill bg-pill" id="ag-bg-here" hidden aria-haspopup="dialog" title="This session's tasks still running in the background"><span class="bg-dot"></span><b></b> running</button>
+        <button class="hb cons-btn" id="ag-cons" hidden title="This page's warnings and errors" aria-label="Page warnings and errors" aria-haspopup="dialog"><svg viewBox="0 0 16 16"><path d="M8 2.2 14.3 13H1.7z M8 6.4v3.2 M8 11.3v.1"/></svg><b id="ag-cons-n"></b></button>
         <button class="hb files-btn" id="ag-files-btn" hidden title="The files this session made" aria-label="Files"><svg viewBox="0 0 16 16"><path d="M4 1.8h5l3.5 3.5v8.9H4z M9 1.8v3.5h3.5"/></svg><b id="ag-files-n"></b></button>
         <button class="hb dots" id="ag-more" aria-label="Session menu" title="Session menu"><svg width="16" height="4" viewBox="0 0 16 4" aria-hidden="true"><circle cx="2" cy="2" r="1.5" fill="currentColor"/><circle cx="8" cy="2" r="1.5" fill="currentColor"/><circle cx="14" cy="2" r="1.5" fill="currentColor"/></svg></button>
       </div>
@@ -217,7 +218,7 @@ const BAgent = (function () {
           const h = (t.href || "").trim(), alt = esc(t.text || "");
           if (!h || /^(data:|javascript:)/i.test(h)) return alt;
           if (/^(https?:)?\/\//i.test(h)) return `<a href="${esc(h)}" target="_blank" rel="noopener noreferrer">[picture: ${alt || esc(h)}]</a>`;
-          return `<span class="rimg"><img src="${esc(fileUrl(h))}" alt="${alt}" loading="lazy" data-img="${esc(h)}">${alt ? `<span class="cap">${alt}</span>` : ""}</span>`;
+          return `<span class="rimg"><img src="${esc(fileUrl(h))}" alt="${alt}" loading="lazy" data-img="${esc(h)}"><a class="rimg-dl" href="${esc(fileUrl(h, true))}" download title="Download" aria-label="Download"><svg viewBox="0 0 16 16"><path d="M8 2.5v8m0 0-3-3m3 3 3-3M3 13h10"/></svg></a>${alt ? `<span class="cap">${alt}</span>` : ""}</span>`;
         } } };
       md.use(ext); md._fork = ext;
     }
@@ -656,7 +657,7 @@ const BAgent = (function () {
     S.els = new Map(); S.cards = new Map(); S.draft = new Map(); S.reacts = {};
     $("#ag-log").innerHTML = "";
     $("#ag-log").classList.remove("arrive"); $("#ag-log").classList.toggle("waiting", !!id); S.arrive = !!id;   // held back until its log comes
-    if (id) setTimeout(() => { if (S.id === id && S.arrive) { S.arrive = false; $("#ag-log").classList.remove("waiting"); } }, 1500);   // never hidden for long
+    if (id) setTimeout(() => { if (S.id === id && S.arrive) { S.arrive = false; $("#ag-log").classList.remove("waiting"); } }, 2500);   // never hidden for long
     stick = true; $("#ag-jump").hidden = true;      // a new log starts at its end
     F.list = []; F.view = null; F.disk = null; F.tabs = []; $("#ag-fp-body").innerHTML = ""; drawFiles();
     $("#ag-welcome").hidden = !!id; root.classList.toggle("no-session", !id);
@@ -707,9 +708,14 @@ const BAgent = (function () {
         F.list = collectFiles(); drawFiles(true); checkDisk(true);
         clearDraft();
         drawQueued(ev.live.queued || { count: 0 });
-        if (S.arrive) {                                  // the chat's first load: it rises in rather than just appearing
-          S.arrive = false; const lg = $("#ag-log");
-          lg.classList.remove("waiting"); void lg.offsetWidth; lg.classList.add("arrive");
+        if (S.arrive) {                                  // the chat's first load: it rises in rather than just appearing,
+          S.arrive = false; const lg = $("#ag-log"), at = S.id;    // once its charts and diagrams are drawn (not popping in after)
+          const rise = () => {
+            if (S.id !== at || !lg.classList.contains("waiting")) return;
+            lg.classList.remove("waiting"); log.scrollTop = log.scrollHeight; scrollEnd(true);
+            void lg.offsetWidth; lg.classList.add("arrive");
+          };
+          Promise.race([window.BRich ? BRich.settled() : null, new Promise(ok => setTimeout(ok, 1500))]).then(() => requestAnimationFrame(rise));
         }
         S.live = ev.live.outputs || {};
         for (const [id, text] of Object.entries(S.live)) liveOutput(id, text, true);
@@ -2624,6 +2630,42 @@ const BAgent = (function () {
       drawProcs();
     });
   }
+  /* ---------- the page's own warnings and errors (kept by fork-early.js from the first moment): a ⚠ in the header with
+     their count, red once there is an error, opening the list; Clear empties it ---------- */
+  function drawCons() {
+    const C = window.BTConsole, b = $("#ag-cons"); if (!C || !b) return;
+    const n = C.list.reduce((k, x) => k + x.n, 0), err = C.list.some(x => x.level === "error");
+    b.hidden = !n; b.classList.toggle("err", err); $("#ag-cons-n").textContent = n > 99 ? "99+" : n || "";
+    b.title = `${n} warning${n === 1 ? "" : "s"} and errors on this page`;
+    const m = root.querySelector(".pop.consp"); if (m) fillCons(m);
+  }
+  function fillCons(m) {
+    const C = window.BTConsole, list = [...C.list].reverse();
+    m.innerHTML = `<div class="cx-h"><b>Page warnings and errors</b><span class="dim">${list.length ? "newest first" : ""}</span></div>
+      <div class="cons-list">${list.map(x => `<div class="cons-row ${x.level}"><span class="cons-l">${x.level === "error" ? "Error" : "Warning"}${x.n > 1 ? ` ×${x.n}` : ""}</span>
+        <span class="cons-t">${new Date(x.t).toLocaleTimeString([], { hour: "numeric", minute: "2-digit", second: "2-digit" })}${x.where ? ` · ${esc(x.where)}` : ""}</span>
+        <pre class="cons-m">${esc(x.msg)}</pre></div>`).join("") || `<p class="dim cx-msg">Nothing logged.</p>`}</div>
+      <div class="cons-f"><button type="button" class="btn ghost" data-cons="copy">Copy all</button><button type="button" class="btn ghost" data-cons="clear">Clear</button></div>`;
+  }
+  function consPanel(anchor) {
+    const was = root.querySelector(".pop.consp"); if (was) { was._close(); return; }
+    document.querySelector(".pop")?.remove();
+    const m = document.createElement("div");
+    m.className = "pop consp"; m.setAttribute("role", "dialog"); m.setAttribute("aria-label", "Page warnings and errors"); m._anchor = anchor;
+    fillCons(m); root.append(m); placeCtx(m);
+    m.onclick = e => {
+      const a = e.target.closest("[data-cons]")?.dataset.cons; if (!a) return;
+      if (a === "clear") { BTConsole.clear(); m._close(); }
+      else navigator.clipboard?.writeText(BTConsole.list.map(x => `[${x.level}${x.n > 1 ? ` x${x.n}` : ""}] ${new Date(x.t).toISOString()} ${x.where} ${x.msg}`).join("\n")).then(() => toast("Copied"));
+    };
+    const off = e => { if (!m.contains(e.target) && !anchor.contains(e.target)) m._close(); };
+    m._close = () => { m.remove(); document.removeEventListener("click", off, true); };
+    setTimeout(() => document.addEventListener("click", off, true), 0);
+  }
+  $("#ag-cons").onclick = e => consPanel(e.currentTarget);
+  let consQ = 0;                                   // once per burst, and in a background tab too (no animation frames there)
+  if (window.BTConsole) { BTConsole.on(() => { clearTimeout(consQ); consQ = setTimeout(drawCons, 50); }); drawCons(); }
+
   function procsPanel(anchor, only) {
     const was = root.querySelector(".pop.bgp");
     if (was) { was._close(); if (was._anchor === anchor) return; }

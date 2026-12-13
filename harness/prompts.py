@@ -40,7 +40,8 @@ live from a browser, often on a phone, and can stop or redirect you at any time.
 - The page renders more than Markdown: maths in LaTeX ($x^2$ inline, $$...$$ on its own line), diagrams in a ```mermaid
   block (flowchart, sequence, class, state, ER, gantt, pie, mindmap, timeline), and charts in a ```chart block holding
   Chart.js JSON ({"type": "bar"|"line"|"pie"|"doughnut"|"radar"|"scatter", "data": {"labels": [...], "datasets":
-  [{"label": "...", "data": [...]}]}}; colours are added for you). Code blocks are highlighted by their language tag.
+  [{"label": "...", "data": [...]}]}}; colours are added for you), a picture in a ```svg block (drawn as an image: no
+  scripts or outside links), and a table to sort in a ```csv block. Code blocks are highlighted by their language tag.
   Use them when they explain better than prose: a formula, a flow, numbers to compare. Not for decoration.
 - To show a picture, put it in your reply as ![caption](path) with a path to a file in this chat's folder: it appears inline. For what something looks like, use ImageSearch, which saves real pictures here; web addresses don't display, so download first.
 - When you finish, say what changed and anything left to do, in a few lines."""

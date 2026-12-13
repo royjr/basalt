@@ -13,6 +13,31 @@ if (/(^|\/)agent(\/.*)?$/.test(location.pathname)) {      // the agent view's fi
 }
 setTimeout(() => document.documentElement.classList.remove("fork-boot"), 1500);
 
+/* the page's own warnings and errors, kept from the first moment so the agent page can show them (its ⚠ button): what
+   console.warn/error say, uncaught errors and unhandled promise failures. A browser extension's own errors run apart
+   from the page and stay in DevTools only */
+window.BTConsole = (() => {
+  const list = [], subs = new Set(), MAX = 200;
+  const text = a => a instanceof Error ? `${a.name}: ${a.message}` : typeof a === "string" ? a
+    : (() => { try { return JSON.stringify(a); } catch (_) { return String(a); } })();
+  const add = (level, msg, where) => {
+    const last = list[list.length - 1];
+    if (last && last.level === level && last.msg === msg && last.where === where) last.n++;     // the same again: counted
+    else { list.push({ level, msg: String(msg).slice(0, 2000), where: where || "", t: Date.now(), n: 1 }); if (list.length > MAX) list.shift(); }
+    subs.forEach(f => { try { f(); } catch (_) {} });
+  };
+  for (const level of ["warn", "error"]) {
+    const orig = console[level].bind(console);
+    console[level] = (...a) => { try { add(level, a.map(text).join(" ")); } catch (_) {} orig(...a); };
+  }
+  addEventListener("error", e => {
+    if (e.target && e.target !== window && e.target.src) return add("error", `could not load ${e.target.src}`);   // a script or picture
+    add("error", e.error ? text(e.error) : e.message, e.filename ? `${e.filename.split("/").pop()}:${e.lineno}` : "");
+  }, true);
+  addEventListener("unhandledrejection", e => add("error", `Uncaught (in promise) ${text(e.reason)}`));
+  return { list, on: f => (subs.add(f), () => subs.delete(f)), clear: () => { list.length = 0; subs.forEach(f => f()); } };
+})();
+
 /* the theme (FORK.md): dark (Basalt's own), light, or the system's, saved per browser; set before the page paints */
 window.BTForkTheme = (() => {
   const KEY = "basalt.theme", sys = matchMedia("(prefers-color-scheme: light)");
