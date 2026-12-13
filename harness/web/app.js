@@ -756,7 +756,7 @@ const BAgent = (function () {
     body.innerHTML = cmd + html;
     decorate(body);
     if (name === "Agent" && (d.session || c.dataset.session)) agentLink(c, d.session || c.dataset.session);
-    const open = name === "TodoWrite" || (name === "Agent" && was) || (d.diff && !touch && d.diff.split("\n").length < 40);
+    const open = name === "TodoWrite" || was;            // collapsed, edits too: opened only by a click (kept open if it was)
     body.hidden = !open;
     c.querySelector(".th").setAttribute("aria-expanded", String(open));
     if (open && name === "Agent" && c.dataset.session) agentSteps(c);
