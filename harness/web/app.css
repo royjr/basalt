@@ -610,3 +610,6 @@
 .ag .tool .tm .a { color: #4fc38a; }
 .ag .tool .tm .d { color: var(--err); }
 .ag .send.idle { background: var(--raised); color: var(--fg-3); }
+/* running: the spinner takes the icon's place, the size of it, rather than sitting on it */
+.ag .tool > .th > .st.run, .ag .think > summary > .st.run { left: 11px; width: 16px; height: 16px; margin-top: -8px; border-width: 2px; background: none; }
+.ag .tool > .th:has(> .st.run) > .tic, .ag .think > summary:has(> .st.run) > .tic { visibility: hidden; }
