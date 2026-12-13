@@ -121,7 +121,7 @@ def _vapid(endpoint: str) -> str:
     u = urllib.parse.urlsplit(endpoint)
     head = _b64(json.dumps({"typ": "JWT", "alg": "ES256"}).encode())
     claims = _b64(json.dumps({"aud": f"{u.scheme}://{u.netloc}", "exp": int(time.time()) + 12 * 3600,
-                              "sub": "mailto:basalt-agent@localhost"}).encode())
+                              "sub": "mailto:basalt-agent@example.com"}).encode())
     r, s = decode_dss_signature(_key().sign(f"{head}.{claims}".encode(), ec.ECDSA(hashes.SHA256())))
     jwt = f"{head}.{claims}.{_b64(r.to_bytes(32, 'big') + s.to_bytes(32, 'big'))}"
     return f"vapid t={jwt}, k={public_key()}"
@@ -138,7 +138,11 @@ def _send_one(sub: dict, payload: bytes) -> bool:
     except urllib.error.HTTPError as e:
         if e.code in (404, 410):
             return False
-        print(f"push: HTTP {e.code} from {urllib.parse.urlsplit(sub['endpoint']).netloc}", flush=True)
+        try:
+            why = e.read(300).decode("utf-8", "replace")
+        except OSError:
+            why = ""
+        print(f"push: HTTP {e.code} from {urllib.parse.urlsplit(sub['endpoint']).netloc} {why}".rstrip(), flush=True)
     except (urllib.error.URLError, OSError) as e:
         print(f"push: {e}", flush=True)
     return True

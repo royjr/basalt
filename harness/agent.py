@@ -392,6 +392,7 @@ class Agent:
             self.session.add("error", message=f"{type(e).__name__}: {e}", trace=traceback.format_exc()[-4000:])
         finally:
             self.session.emit("draft_clear", {})
+            again = False
             with self.lock:
                 pending = self.inbox[:]
                 self.inbox.clear()
@@ -401,7 +402,8 @@ class Agent:
                     self._drain(pending)
                     if self.kind == "main" or any("text" in m for m in pending):
                         self._start()
-            if not self.busy:
+                        again = True
+            if not again:                       # not self.busy: this runs in the turn's own thread, alive till it returns
                 self.m.turn_ended(self)
 
     def _model(self) -> str:
