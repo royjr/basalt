@@ -45,7 +45,7 @@ const BAgent = (function () {
         <div class="queued" id="ag-queued" hidden></div>
         <form class="composer" id="ag-composer">
           <div class="atts" id="ag-atts" hidden></div>
-          <textarea id="ag-input" rows="1" placeholder="Ask, or give a task…  (/ for commands)" aria-label="Message"></textarea>
+          <textarea id="ag-input" rows="1" placeholder="What should we do?" aria-label="Message"></textarea>
           <div class="c-row">
             <button type="button" class="ib" id="ag-attach" title="Attach an image" aria-label="Attach an image"><svg viewBox="0 0 20 20"><path d="M13.5 6.5 7.8 12.2a1.6 1.6 0 0 0 2.3 2.3l6-6a3.2 3.2 0 0 0-4.5-4.5l-6 6a4.8 4.8 0 0 0 6.8 6.8l5-5"/></svg></button>
             <input type="file" id="ag-file" accept="image/*" multiple hidden>
