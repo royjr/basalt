@@ -1657,7 +1657,6 @@ const BAgent = (function () {
     setTimeout(() => document.addEventListener("click", function off(e) { if (!m.contains(e.target)) { m.remove(); document.removeEventListener("click", off); } }), 0);
   }
   $("#ag-more").onclick = e => menu(e.currentTarget, [
-    ["Summarize the conversation (/compact)", () => command("/compact"), "", "M3 4h10M3 8h7M3 12h4M12 9v5m0 0-2-2m2 2 2-2"],
     ["Copy as Markdown", () => command("/export"), "", "M5.5 5.5V3.2c0-.4.3-.7.7-.7h6.6c.4 0 .7.3.7.7v6.6c0 .4-.3.7-.7.7h-2.3M3.2 5.5h6.6c.4 0 .7.3.7.7v6.6c0 .4-.3.7-.7.7H3.2c-.4 0-.7-.3-.7-.7V6.2c0-.4.3-.7.7-.7z"],
     ["Permission rules", () => permissionsDialog(), "", "M8 1.8 13 3.6v4c0 3.1-2.1 5.5-5 6.6-2.9-1.1-5-3.5-5-6.6v-4zM5.8 8l1.6 1.6L10.4 6.6"],
     ["New session in this folder", () => command("/clear"), "", "M2 4.2c0-.6.5-1 1-1h3.2l1.4 1.6H13c.6 0 1 .4 1 1v6.8c0 .6-.4 1-1 1H3c-.5 0-1-.4-1-1zM8 7.4v4M6 9.4h4"],
