@@ -166,6 +166,55 @@ def _kill(p: subprocess.Popen, tag: str = ""):
         signal_all(signal.SIGKILL)
 
 
+def _meminfo() -> dict:
+    out = {}
+    try:
+        for line in open("/proc/meminfo"):
+            k, v = line.split(":", 1)
+            out[k] = int(v.split()[0]) * 1024
+    except (OSError, ValueError):
+        pass
+    return out
+
+
+def _rss(pids) -> int:
+    n = 0
+    for pid in pids:
+        try:
+            for line in open(f"/proc/{pid}/status"):
+                if line.startswith("VmRSS:"):
+                    n += int(line.split()[1]) * 1024
+                    break
+        except (OSError, ValueError):
+            pass
+    return n
+
+
+def memory_note(procs=None) -> str:
+    """A word on memory for a command's result, only when it runs low: the model server shares this machine's RAM and
+    stops a request under 1 GiB free, so the agent should know before it starts the next heavy job, not after."""
+    m = _meminfo()
+    free = m.get("MemAvailable")
+    if free is None or free >= 6 * 2 ** 30:
+        return ""
+    gb = lambda n: f"{n / 2 ** 30:.1f} GB"
+    note = f"[memory: {gb(free)} free of {gb(m.get('MemTotal', 0))}"
+    swap = m.get("SwapTotal", 0) - m.get("SwapFree", 0)
+    if swap > 2 ** 30:
+        note += f", {gb(swap)} in swap"
+    note += ". The model server you run on shares it and stops your requests below 1 GB free."
+    heavy = []
+    for item in (procs.running() if procs else []):
+        r = _rss(_tagged(item["id"]))
+        if r > 512 * 2 ** 20:
+            heavy.append(f"{item['id']} {gb(r)}")
+    if heavy:
+        note += " Your background tasks use: " + ", ".join(heavy) + "."
+    note += (" Run memory-heavy jobs one at a time and stop ones you no longer need.]" if free < 3 * 2 ** 30 else
+             " Avoid starting several memory-heavy jobs at once.]")
+    return note
+
+
 def _exit_text(rc: int | None) -> str:
     if rc is None:
         return "running"
@@ -209,8 +258,9 @@ several Bash calls in one reply; they run at the same time. Quote paths with spa
         item = procs.spawn(ctx, command, inp.get("description") or "", cwd, keep_cwd=not inp.get("workdir"))
         if inp.get("run_in_background"):
             procs.background(ctx, item)
+            mem = memory_note(procs)
             return Result(f"Started in the background as {item['id']} (pid {item['p'].pid}). Its output: BashOutput "
-                          f"{item['id']}; you will be told when it ends.", display={"background": item["id"]})
+                          f"{item['id']}; you will be told when it ends." + (f"\n{mem}" if mem else ""), display={"background": item["id"]})
         timeout = min(max(int(inp.get("timeout") or 120), 1), 600)
         start, pos = time.time(), 0
         while True:
@@ -267,6 +317,9 @@ several Bash calls in one reply; they run at the same time. Quote paths with spa
             text += f"\n[{_exit_text(rc)}]"
         if cd:
             text = f"{text}\n{cd}" if text else cd
+        mem = memory_note(procs)
+        if mem:
+            text = f"{text}\n{mem}" if text else mem
         return Result(ctx.spill(text or "(no output)") if text else f"(no output, {_exit_text(rc)})", is_error=False,
                       display={"exit": rc, "seconds": round(time.time() - start, 1)})
 

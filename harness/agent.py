@@ -475,7 +475,16 @@ class Agent:
             if self._ended:                       # not on a brake (stuck, hollow, out of steps): it ended by answering
                 self._finish_todos()
         except Exception as e:                # the loop never dies silently: the user sees why
-            self.session.add("error", message=f"{type(e).__name__}: {e}", trace=traceback.format_exc()[-4000:])
+            if "RAM critical" in str(e):        # the server's memory guard: said plainly, with what of ours is using it
+                from harness.tools.shell import _rss, _tagged
+                heavy = [(i["id"], _rss(_tagged(i["id"])), i["command"][:80]) for i in self.procs.running()]
+                heavy = [f"{pid} ({n / 2 ** 30:.1f} GB): {cmd}" for pid, n, cmd in sorted(heavy, key=lambda x: -x[1]) if n > 512 * 2 ** 20]
+                self.session.add("error", message="The machine ran out of memory, so the model server stopped this reply. "
+                                 + ("This chat's background tasks are using a lot: " + "; ".join(heavy) + ". Stop one under "
+                                    "Background, then send your message again." if heavy else
+                                    "Free some memory (close other programs), then send your message again."))
+            else:
+                self.session.add("error", message=f"{type(e).__name__}: {e}", trace=traceback.format_exc()[-4000:])
         finally:
             self.session.emit("draft_clear", {})
             again = False
