@@ -169,7 +169,7 @@ const FMModels = (function () {
   /* ---- Hugging Face ---- */
   let hubView = { tab: "official" }, hubSort = (() => { try { return localStorage.getItem("fm.sort") || "trending"; } catch (_) { return "trending"; } })();
   const ICON = {
-    heart: `<svg class="fm-ic heart" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 14.25S1.5 10.3 1.5 5.9C1.5 3.65 3.2 2 5.25 2 6.45 2 7.45 2.6 8 3.5 8.55 2.6 9.55 2 10.75 2 12.8 2 14.5 3.65 14.5 5.9 14.5 10.3 8 14.25 8 14.25Z"/></svg>`,
+    heart: `<svg class="fm-ic heart" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 13.5S2.5 10.2 2.5 6.3C2.5 4.4 3.9 3 5.6 3c1 0 1.9.5 2.4 1.3C8.5 3.5 9.4 3 10.4 3c1.7 0 3.1 1.4 3.1 3.3 0 3.9-5.5 7.2-5.5 7.2Z" fill="currentColor" fill-opacity=".25" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>`,
     down: `<svg class="fm-ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.5v9m0 0-3.5-3.5M8 10.5l3.5-3.5M2.5 13.5h11" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
   };
   const params = n => !n ? "" : n >= 1e12 ? `${+(n / 1e12).toFixed(1)}T` : n >= 1e9 ? `${+(n / 1e9).toFixed(1)}B` : `${Math.round(n / 1e6)}M`;
