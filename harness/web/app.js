@@ -1085,9 +1085,13 @@ const BAgent = (function () {
     } catch (x) { toast(x.message); }
   }
   async function openFile(path, quiet) {
+    if (quiet === true) {                 // refreshes come in bursts as the agent works: one, once it settles
+      clearTimeout(F.rt); F.rt = setTimeout(() => F.view && F.view.path === path && openFile(path, "now"), 300); return;
+    }
     const name = path.split("/").pop(), md = /\.(md|markdown)$/i.test(name), img = /\.(png|jpe?g|gif|webp|avif|bmp|svg)$/i.test(name),
       html = /\.html?$/i.test(name);
-    F.view = { path };
+    const prev = quiet && F.view && F.view.path === path ? F.view.text : undefined;   // a refresh redraws only what changed
+    F.view = { path, text: prev };
     $("#ag-fp-head").innerHTML = `<button class="ib" data-f="back" title="All files" aria-label="All files"><svg viewBox="0 0 16 16"><path d="M10 3 5 8l5 5"/></svg></button>
       <b class="vn" title="${esc(path)}">${esc(name)}</b><span class="grow"></span>
       ${html ? `<button class="ib" data-f="reload" title="Reload the page" aria-label="Reload the page"><svg viewBox="0 0 16 16"><path d="M13 8a5 5 0 1 1-1.5-3.6M13 2.5v3h-3"/></svg></button>` : ""}
@@ -1102,6 +1106,7 @@ const BAgent = (function () {
       if (img) { const u = URL.createObjectURL(b); body.innerHTML = `<div class="fv-img"><img src="${u}" alt="${esc(name)}"></div>`; F.view.text = null; }
       else {
         const text = await b.text();
+        if (prev !== undefined && text === prev && body.firstElementChild) return;   // the same: a page isn't reloaded
         F.view.text = text;
         if (/\u0000/.test(text.slice(0, 4000))) body.innerHTML = `<p class="dim fp-msg">A binary file (${num(b.size)} bytes): download it to open it.</p>`;
         else if (md && !F.raw) { body.innerHTML = `<div class="fv-md md">${mdRender(text)}</div>`; decorate(body); }
