@@ -248,11 +248,7 @@ const BAgent = (function () {
   }
 
   // ---------- welcome and new sessions ----------
-  function recentFolders() {
-    const seen = new Set(), out = [];
-    for (const s of sessions) if (!s.sandbox && s.cwd && !seen.has(s.cwd)) { seen.add(s.cwd); out.push(s.cwd); }
-    return out;
-  }
+
   /* Where a session started from the start page works: a sandbox (the default) or a folder picked; the last
      choice is kept. Sending the first message makes the session there. */
   let where = (() => { try { return JSON.parse(localStorage.getItem("agent.where")) || null; } catch (_) { return null; } })();
@@ -298,7 +294,6 @@ const BAgent = (function () {
     let path = startPath || info.home, sandbox = false;
     dialog(`<h3>${onPick ? "Choose a folder" : "New session"}</h3>
       <div id="ag-nd-folder" style="display:flex;flex-direction:column;gap:10px;min-height:0">
-        <div class="recent">${recentFolders().slice(0, 8).map(f => `<button data-go="${esc(f)}" title="${esc(f)}">${esc(base(f))}</button>`).join("")}</div>
         <div class="fs"><div class="fs-path"><button class="ib" data-up title="Up">↑</button><input id="ag-nd-path" spellcheck="false"></div><div class="fs-list" id="ag-nd-list"></div></div>
       </div>
       <div class="acts"><button class="btn" data-close>Cancel</button><button class="btn primary" id="ag-nd-go">${onPick ? "Choose" : "Start"}</button></div>`);
