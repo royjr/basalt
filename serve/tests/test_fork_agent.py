@@ -415,18 +415,39 @@ class Todos(unittest.TestCase):
 
 
 class BrowserChoice(unittest.TestCase):
-    """The agent's browser: a fresh one, or the user's own Chrome; a wrong choice is refused, and an old file means fresh."""
+    """The agent's browser: fresh, your Chrome (extension or remote debugging), or off; a wrong choice is refused, and an
+    old file means fresh."""
 
     def test_the_choice_is_saved_and_checked(self):
         from harness import browser as br
-        self.assertEqual(br.settings(), {"use": "fresh"})
+        use = lambda: br.settings()["use"]
+        self.assertEqual(use(), "fresh")
         with self.assertRaises(ValueError):
             br.save_settings("Default")
-        br.save_settings("chrome")
-        self.assertEqual(br.settings(), {"use": "chrome"})
+        for v in ("chrome", "extension", "off"):
+            br.save_settings(v)
+            self.assertEqual(use(), v)
         br.SETTINGS.write_text('{"profile": "Default"}')           # the copy's setting, from before
-        self.assertEqual(br.settings(), {"use": "fresh"})
+        self.assertEqual(use(), "fresh")
         br.save_settings("fresh")
+
+    def test_the_extension_bridge(self):
+        """A job waits for the extension's poll and gets its answer; with no extension it fails at once, plainly."""
+        import threading, time
+        from harness import browser as br
+        br.Ext.seen = 0
+        with self.assertRaisesRegex(br.BrowserError, "extension isn't connected"):
+            br.Ext.ask("open", {})
+        br.Ext.seen = time.time()
+        got = {}
+        t = threading.Thread(target=lambda: got.update(r=br.Ext.ask("cdp", {"method": "X"}, 5)))
+        t.start()
+        jobs = br.Ext.poll("1.0", wait=2)
+        self.assertEqual([j["cmd"] for j in jobs], ["cdp"])
+        br.Ext.result(jobs[0]["id"], {"ok": 1})
+        t.join(5)
+        self.assertEqual(got["r"], {"ok": 1})
+        br.Ext.seen = 0
 
 
 class Gaps(unittest.TestCase):
