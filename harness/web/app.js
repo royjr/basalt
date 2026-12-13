@@ -205,13 +205,21 @@ const BAgent = (function () {
       if (pre.querySelector(".copy")) return;
       const b = document.createElement("button");
       b.className = "copy"; b.textContent = "Copy"; b.type = "button";
-      b.onclick = () => copy(pre.innerText.replace(/Copy$/, "")).then(() => { b.textContent = "Copied"; setTimeout(() => b.textContent = "Copy", 1200); });
+      b.onclick = () => copy(pre.innerText.replace(/Copy$/, "").replace(/Copied$/, "")).then(() => copied(b, "Copied"));
       pre.append(b);
     });
   }
   async function copy(text) {
     try { await navigator.clipboard.writeText(text); return true; }
     catch (_) { const t = document.createElement("textarea"); t.value = text; document.body.append(t); t.select(); document.execCommand("copy"); t.remove(); return true; }
+  }
+  // a copy button turns into a check for a moment once it has copied
+  const CHECK = `<svg viewBox="0 0 16 16"><path d="m3.5 8.5 3 3 6-7"/></svg>`;
+  function copied(b, label) {
+    if (!b) return;
+    if (!b._was) b._was = b.innerHTML;
+    b.innerHTML = label ? `${CHECK}<span>${label}</span>` : CHECK; b.classList.add("done");
+    clearTimeout(b._t); b._t = setTimeout(() => { b.innerHTML = b._was; b._was = null; b.classList.remove("done"); }, 1400);
   }
   function toast(msg) {
     const t = $("#ag-toast"); t.textContent = msg; t.hidden = false;
@@ -613,7 +621,7 @@ const BAgent = (function () {
           const t = e.timings || {}, u = e.usage || {};
           const bits = [e.model, t.predicted_per_second ? `${Math.round(t.predicted_per_second)} tok/s` : "", u.output_tokens ? `${num(u.output_tokens)} out` : ""].filter(Boolean);
           if (e.t) bits.unshift(when(e.t));
-          if (bits.length) box.append(frag(`<div class="meta-line"${e.t ? ` title="${esc(fullTime(e.t))}"` : ""}>${esc(bits.join(" · "))}</div>`));
+          box.append(frag(`<div class="meta-line"><button class="ib" data-rc="${e.seq}" title="Copy the reply" aria-label="Copy the reply"><svg viewBox="0 0 16 16"><rect x="5" y="5" width="8.5" height="8.5" rx="1.5"/><path d="M3 10.5V3.8A1.3 1.3 0 0 1 4.3 2.5H10"/></svg></button><span${e.t ? ` title="${esc(fullTime(e.t))}"` : ""}>${esc(bits.join(" · "))}</span></div>`));
         }
         return box;
       }
@@ -1283,7 +1291,7 @@ const BAgent = (function () {
       case "reload": if (F.view) openFile(F.view.path); break;
       case "zip": save(`/agent/api/sessions/${encodeURIComponent(S.id)}/files.zip`, `${(S.meta.title || "files").replace(/[^\w.-]+/g, "-").slice(0, 60)}.zip`); break;
       case "dl": save(fileUrl(F.view.path, true), F.view.path.split("/").pop()); break;
-      case "copy": if (F.view.text != null) copy(F.view.text).then(() => toast("Copied")); break;
+      case "copy": if (F.view.text != null) copy(F.view.text).then(() => copied(b)); break;
       case "raw": F.raw = !F.raw; openFile(F.view.path); break;
     }
   });
@@ -1381,13 +1389,24 @@ const BAgent = (function () {
       return true;
     } catch (x) { toast(x.message); return false; }
   }
+  // a reply's copy: the text of every message the agent wrote since your message, steps left out
+  $("#ag-log").addEventListener("click", async ev => {
+    const b = ev.target.closest("[data-rc]"); if (!b) return;
+    const seq = +b.dataset.rc, parts = [];
+    for (let i = S.events.findIndex(x => x.seq === seq); i >= 0; i--) {
+      const x = S.events[i];
+      if (x.kind === "user") break;
+      if (x.kind === "assistant") parts.unshift(...(x.content || []).filter(c => c.type === "text" && c.text).map(c => c.text.trim()));
+    }
+    await copy(parts.join("\n\n")); copied(b);
+  });
   $("#ag-log").addEventListener("click", async ev => {
     const b = ev.target.closest(".msg.user [data-ma]"); if (!b) return;
     const m = b.closest(".msg.user"), seq = +m.dataset.seq, e = S.events.find(x => x.seq === seq);
     if (!e) return;
     const images = (e.images || []).map(im => ({ media_type: im.media_type, data: im.data }));
     const act = b.dataset.ma;
-    if (act === "copy") { await copy(e.text || ""); b.classList.add("done"); setTimeout(() => b.classList.remove("done"), 1200); return; }
+    if (act === "copy") { await copy(e.text || ""); copied(b); return; }
     if (S.busy) { toast("The agent is working: stop it first"); return; }
     if (act === "retry") { resend(seq, e.text || "", images); return; }
     if (act === "edit") {                        // in place: the bubble becomes a box to change it in
@@ -1863,7 +1882,7 @@ Messages sent while it works join at its next step. Reloading the page, or openi
       <div class="acts">${links[0] ? `<button class="btn" id="ag-pair-copy">Copy link</button>` : ""}<button class="btn" data-close>Close</button></div>`);
     if (links[0]) {
       $("#ag-qr").innerHTML = typeof QR !== "undefined" ? QR.svg(links[0]) : "";
-      $("#ag-pair-copy").onclick = () => copy(links[0]).then(() => toast("Copied"));
+      $("#ag-pair-copy").onclick = () => copy(links[0]).then(() => copied($("#ag-pair-copy"), "Copied"));
     }
   };
 

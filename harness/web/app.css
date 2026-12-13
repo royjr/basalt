@@ -636,3 +636,14 @@
 /* running: no spinner, the step's own icon in the accent color until it's done */
 .ag .tool > .th > .st.run, .ag .think > summary > .st.run { display: none; }
 .ag .tool > .th:has(> .st.run) > .tic, .ag .think > summary:has(> .st.run) > .tic { visibility: visible; color: var(--accent); stroke: var(--accent); }
+/* copying: the button turns into a green check for a moment */
+.ag .copy { display: inline-flex; align-items: center; gap: 4px; }
+.ag .copy svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.8; }
+.ag .copy.done, .ag .ib.done, .ag .btn.done { color: var(--ok) !important; }
+.ag .copy.done { opacity: 1; }
+.ag .btn.done svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.8; }
+/* a reply's footer: copy, then when and how */
+.ag .meta-line { display: flex; align-items: center; gap: 6px; margin-top: -2px; }
+.ag .meta-line .ib { width: 26px; height: 26px; margin-left: -6px; color: var(--fg-3); }
+.ag .meta-line .ib:hover { color: var(--fg); background: var(--raised); }
+.ag .meta-line .ib svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
