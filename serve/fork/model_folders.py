@@ -7,6 +7,23 @@ import os
 from pathlib import Path
 
 
+def _no_projector(path) -> bool:
+    """True when the file is a model without a vision projector: the engine-wide vision setting can't apply to it."""
+    try:
+        from serve.engine.modelfile import ModelFile
+        return "vision/mmproj" not in ModelFile(str(path)).sections
+    except Exception:
+        return False                          # unreadable: the usual checks name the problem
+
+
+def _vision_fits(entry: dict, path) -> dict:
+    """A model without a projector runs with vision off, unless its own entry says otherwise (then the server names
+    the problem as before): a vision setting for all models must not stop the text-only ones from loading."""
+    if any(str(k).strip().lower().removeprefix("--") == "vision" for k in entry) or not _no_projector(path):
+        return entry
+    return {**entry, "vision": "off"}
+
+
 def _is_alias(key) -> bool:
     return str(key).strip().lower().replace("_", "-").removeprefix("--") == "alias"
 
@@ -15,7 +32,8 @@ def entries_with_folders(entries: list, here: Path) -> list[tuple[str, dict]]:
     """Each entry with where it is in the file. An entry whose "model" is a folder becomes one entry per .basalt file in
     it, in name order, each with the entry's settings and named after its file (one file's built-in name can be
     another's). A file that another entry names keeps that entry's settings. Anything else, a folder with no model files
-    included, is passed on as it is for the usual checks to name."""
+    included, is passed on as it is for the usual checks to name. A model file without a vision projector gets vision
+    off unless its entry sets vision itself."""
     def file_of(entry):
         model = entry.get("model") if isinstance(entry, dict) else None
         return here / os.path.expanduser(model) if isinstance(model, str) and model.strip() else None
@@ -28,10 +46,12 @@ def entries_with_folders(entries: list, here: Path) -> list[tuple[str, dict]]:
         models = sorted(p for p in folder.iterdir() if p.suffix == ".basalt" and not p.name.startswith(".") and p.is_file()) \
             if folder is not None and folder.is_dir() else []
         if not models:
+            if folder is not None and folder.is_file() and isinstance(entry, dict):
+                entry = _vision_fits(entry, folder)
             out.append((where, entry))
             continue
         if any(_is_alias(k) for k in entry):
             raise ValueError(f'{where}: a folder names each model after its file; give a model its alias in an entry of its own')
-        out += [(f"{where} ({f.name})", {**entry, "model": str(f), "alias": f.stem})
+        out += [(f"{where} ({f.name})", _vision_fits({**entry, "model": str(f), "alias": f.stem}, f))
                 for f in models if os.path.normpath(f) not in named]
     return out

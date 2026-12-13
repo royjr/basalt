@@ -102,6 +102,7 @@ const FMModels = (function () {
           <div class="fm-title"><b>${esc(s.name || m.file)}</b><span class="dim fm-small">${esc(id)}${id !== m.file.replace(/\.basalt$/, "") ? ` · ${esc(m.file)}` : ""}</span></div>
           <span class="fm-grow"></span><span class="fm-size">${gb(m.bytes)}</span><span class="fm-fit ${m.fit.replace(" ", "")}">${fitText(m.fit)}</span></div>
         ${m.error ? `<p class="fm-err">${esc(m.error)}</p>` : ""}
+        ${s.note ? `<p class="dim fm-small">${esc(s.note)}</p>` : ""}
         <div class="fm-badges">${(s.abilities || []).map(a => `<span class="fm-badge" title="${esc(a.note || "")}${a.bytes ? ` · ${gb(a.bytes)}` : ""}">${esc(BADGE[a.name] || a.name)}</span>`).join("")}</div>
         ${shown.has(m.file) ? `<dl class="fm-facts">${facts.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join("")}</dl>
         <p class="fm-small"><button class="fm-link" data-header="${esc(m.file)}">The whole header…</button></p>` : ""}

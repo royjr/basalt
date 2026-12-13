@@ -113,3 +113,47 @@ class Fit(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class AnyHeader(unittest.TestCase):
+    """modelinfo.info reads whatever a header holds: odd types and unknown layouts give a summary, never an error."""
+
+    def read(self, meta, sections=("meta",)):
+        import json as _json
+        from unittest import mock
+        from serve.fork import modelinfo
+
+        class Fake:
+            def __init__(self, path):
+                self.sections = {n: (0, 10) for n in sections}
+
+            def read(self, name):
+                return meta if isinstance(meta, bytes) else _json.dumps(meta).encode()
+        with tempfile.NamedTemporaryFile(suffix=".basalt") as f, mock.patch.object(modelinfo, "ModelFile", Fake):
+            modelinfo._cache.clear()
+            out = modelinfo.info(f.name)
+        s = out["summary"]
+        for k in modelinfo.EMPTY:
+            self.assertIn(k, s)
+        _json.dumps(out)                        # the page sends it as JSON
+        return s
+
+    def test_odd_headers(self):
+        odd = [{}, [], "text", 7, None,
+               {"checkpoint": "a string", "license": {"name": "MIT"}, "tensors": [{"type": "F8", "bytes": 3}, "junk"]},
+               {"gguf_kv": "nope", "hf_config": [], "vision": "yes", "dflash2": True, "assistant": "small"},
+               {"gguf_kv": {"general.architecture": ["x"], "x.block_count": [4, 8], "tokenizer.ggml.tokens": 5},
+                "tensors": {"a": "b", "c": {"bytes": "12"}}, "sources": "one", "converter": "tool", "brand_new": True},
+               {"hf_config": {"text_config": {"num_hidden_layers": "48", "vocab_size": 9, "enable_moe_block": False}},
+                "checkpoint": {"experts": {"format": "nvfp4: details"}, "dense": ["Q8_0", 1]}}]
+        for meta in odd:
+            with self.subTest(meta=str(meta)[:60]):
+                self.read(meta)
+        s = self.read(odd[-1])
+        self.assertEqual(s["layers"], 48)
+        self.assertIsNone(s["quant"]["experts"])          # a dense model: the experts line is not its
+        self.assertIn("brand new", [a["name"] for a in self.read(odd[7])["abilities"]])
+
+    def test_damaged_meta(self):
+        s = self.read(b"{not json")
+        self.assertIn("could not be read", s["note"])
