@@ -552,7 +552,7 @@ const BAgent = (function () {
     d.className = "think" + (live ? " live" : "");
     d.innerHTML = `<summary><span class="st ${live ? "run" : "ok"}">${live ? "" : `<svg viewBox="0 0 16 16"><path d="m3.5 8.5 3 3 6-7"/></svg>`}</span>
       <svg class="tic" viewBox="0 0 16 16"><path d="M6 12.5h4M6.5 14.5h3M8 1.8a4.4 4.4 0 0 0-2.6 8c.4.3.6.8.6 1.2v.5h4V11c0-.4.2-.9.6-1.2A4.4 4.4 0 0 0 8 1.8z"/></svg>
-      <span class="tn lbl">${live ? "Thinking" : "Thought"}</span><span class="ts"></span><span class="tm">${seconds != null ? secs(seconds) : ""}</span><svg class="chev" viewBox="0 0 16 16"><path d="m6 4 4 4-4 4"/></svg></summary><div class="tb"></div>`;
+      <span class="tn lbl">${live ? "Thinking" : "Thought"}</span><span class="ts"></span><span class="tm">${seconds != null ? secs(seconds) : ""}</span></summary><div class="tb"></div>`;
     d.querySelector(".tb").textContent = text;
     thinkPreview(d);
     if (live) {                         // a clock while it thinks; it stops when the card leaves (the reply is saved)
