@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -276,15 +277,37 @@ def _hf_token() -> str:
         return ""
 
 
-def hub_repos(author: str | None, search: str | None) -> list[dict]:
-    q = {"filter": "basalt", "sort": "downloads", "limit": "100"}
+SORTS = {"trending": "trendingScore", "likes": "likes", "downloads": "downloads", "created": "createdAt",
+         "updated": "lastModified", "params_desc": None, "params_asc": None}      # the Hugging Face page's sorts
+
+
+def params_of(row: dict) -> float | None:
+    """A repo's parameter count: what Hugging Face knows, else the size in its name (35B-A3B: 35B; 480M: 0.48B)."""
+    st = row.get("safetensors") if isinstance(row.get("safetensors"), dict) else {}
+    if isinstance(st.get("total"), (int, float)) and st["total"]:
+        return st["total"]
+    name = row.get("id", "").split("/")[-1]
+    m = re.findall(r"(?<![A-Za-z0-9.])(\d+(?:\.\d+)?)\s*([BbMmTt])(?![A-Za-z])", name.replace("_", "-"))
+    vals = [float(n) * {"b": 1e9, "m": 1e6, "t": 1e12}[u.lower()] for n, u in m]
+    return max(vals) if vals else None
+
+
+def hub_repos(author: str | None, search: str | None, sort: str = "trending") -> list[dict]:
+    key = SORTS.get(sort, "trendingScore")
+    q = [("filter", "basalt"), ("sort", key or "downloads"), ("limit", "100")]
+    q += [("expand[]", e) for e in ("downloads", "likes", "lastModified", "createdAt", "trendingScore", "safetensors")]
     if author:
-        q["author"] = author
+        q.append(("author", author))
     if search:
-        q["search"] = search
+        q.append(("search", search))
     rows = _hf("https://huggingface.co/api/models?" + urllib.parse.urlencode(q))
-    return [{"id": r["id"], "downloads": r.get("downloads", 0), "likes": r.get("likes", 0),
-             "updated": r.get("lastModified")} for r in rows]
+    out = [{"id": r["id"], "downloads": r.get("downloads", 0), "likes": r.get("likes", 0),
+            "updated": r.get("lastModified"), "created": r.get("createdAt"), "trending": r.get("trendingScore"),
+            "params": params_of(r)} for r in rows]
+    if key is None:                       # by parameters: those without a count go last either way
+        known = sorted((r for r in out if r["params"]), key=lambda r: r["params"], reverse=sort == "params_desc")
+        out = known + [r for r in out if not r["params"]]
+    return out
 
 
 def hub_files(repo: str) -> list[dict]:
@@ -354,7 +377,7 @@ def route(h, path: str) -> bool:
                     return h._json(404, {"error": {"message": "no such model"}}) or True
                 return h._json(200, modelinfo.info(str(f))) or True
             if path == "/api/fork/hub":
-                return h._json(200, {"repos": hub_repos(q.get("author"), q.get("search"))}) or True
+                return h._json(200, {"repos": hub_repos(q.get("author"), q.get("search"), q.get("sort") or "trending")}) or True
             if path == "/api/fork/hub/files":
                 return h._json(200, {"files": hub_files(q.get("repo", ""))}) or True
         else:

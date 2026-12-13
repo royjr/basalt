@@ -21,6 +21,12 @@ const FMModels = (function () {
       <button data-tab="official" aria-pressed="true">Official</button>
       <button data-tab="all">All Basalt models</button>
       <form id="hub-search"><input type="search" placeholder="Search, or OWNER/REPO" aria-label="Search Hugging Face"></form>
+      <span class="fm-grow"></span>
+      <label class="fm-sort"><span class="dim fm-small">Sort</span><select id="hub-sort" aria-label="Sort">
+        <option value="trending">Trending</option><option value="likes">Most likes</option>
+        <option value="downloads">Most downloads</option><option value="created">Recently created</option>
+        <option value="updated">Recently updated</option><option value="params_desc">Most parameters</option>
+        <option value="params_asc">Least parameters</option></select></label>
     </div>
     <div id="hub"></div>
   </section>
@@ -161,17 +167,26 @@ const FMModels = (function () {
   }
 
   /* ---- Hugging Face ---- */
-  let hubView = { tab: "official" };
+  let hubView = { tab: "official" }, hubSort = (() => { try { return localStorage.getItem("fm.sort") || "trending"; } catch (_) { return "trending"; } })();
+  const ICON = {
+    heart: `<svg class="fm-ic heart" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 14.25S1.5 10.3 1.5 5.9C1.5 3.65 3.2 2 5.25 2 6.45 2 7.45 2.6 8 3.5 8.55 2.6 9.55 2 10.75 2 12.8 2 14.5 3.65 14.5 5.9 14.5 10.3 8 14.25 8 14.25Z"/></svg>`,
+    down: `<svg class="fm-ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.5v9m0 0-3.5-3.5M8 10.5l3.5-3.5M2.5 13.5h11" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+  };
+  const params = n => !n ? "" : n >= 1e12 ? `${+(n / 1e12).toFixed(1)}T` : n >= 1e9 ? `${+(n / 1e9).toFixed(1)}B` : `${Math.round(n / 1e6)}M`;
+  const ago = iso => { if (!iso) return ""; const d = (Date.now() - Date.parse(iso)) / 864e5; return d < 1 ? "today" : d < 2 ? "yesterday" : d < 60 ? `${Math.floor(d)} days ago` : iso.slice(0, 10); };
   async function drawHub() {
     const el = $("#hub");
     if (hubView.repo) return drawFiles(hubView.repo);
     el.innerHTML = `<p class="dim">Looking on Hugging Face…</p>`;
     try {
       const q = hubView.tab === "official" ? `author=${data.official}` : hubView.tab === "search" ? `search=${encodeURIComponent(hubView.search)}` : "";
-      const { repos } = await api(`api/fork/hub?${q}`);
+      $("#hub-sort").value = hubSort;
+      const { repos } = await api(`api/fork/hub?${q}&sort=${hubSort}`);
       el.innerHTML = repos.length ? `<div class="fm-repos">${repos.map(r => `<button class="fm-repo" data-repo="${esc(r.id)}">
         <b>${esc(r.id.split("/")[1])}</b><span class="dim">${esc(r.id.split("/")[0])}</span><span class="fm-grow"></span>
-        <span class="dim fm-small">↓ ${num(r.downloads)} · ♥ ${num(r.likes)}${r.updated ? ` · ${esc(r.updated.slice(0, 10))}` : ""}</span></button>`).join("")}</div>`
+        <span class="fm-stats fm-small">${r.params ? `<span class="fm-params">${params(r.params)}</span>` : ""}
+          <span title="Downloads">${ICON.down}${num(r.downloads)}</span><span title="Likes">${ICON.heart}${num(r.likes)}</span>
+          <span class="dim" title="${hubSort === "created" ? "Created" : "Updated"}">${esc(ago(hubSort === "created" ? r.created : r.updated))}</span></span></button>`).join("")}</div>`
         : `<p class="dim">Nothing found.</p>`;
     } catch (e) { el.innerHTML = `<p class="fm-err">${esc(e.message)}</p>`; }
   }
@@ -254,6 +269,12 @@ const FMModels = (function () {
     else if (d.tab) { document.querySelectorAll("#hub-tabs [data-tab]").forEach(b => b.setAttribute("aria-pressed", b === t)); hubView = { tab: d.tab }; drawHub(); }
     else if (t.id === "restart") { await api("api/fork/restart", {}); banner("Restarting… the page reconnects by itself.", "ok"); setTimeout(refresh, 4000); }
   };
+  const onChange = e => {
+    if (e.target.id !== "hub-sort") return;
+    hubSort = e.target.value;
+    try { localStorage.setItem("fm.sort", hubSort); } catch (_) {}
+    if (!hubView.repo) drawHub();
+  };
   const onSubmit = e => {
     if (e.target.matches(".fm-set")) { e.preventDefault(); saveSettings(e.target); }
     if (e.target.id === "hub-search") {
@@ -269,6 +290,7 @@ const FMModels = (function () {
     host.innerHTML = TEMPLATE;
     host.addEventListener("click", onClick);
     host.addEventListener("submit", onSubmit);
+    host.addEventListener("change", onChange);
   }
   function start(drawn) {
     running = true;

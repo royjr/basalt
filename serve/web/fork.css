@@ -77,3 +77,14 @@ html.fork-in-models .top .nav a[aria-current]:not([data-fork-models]):hover { co
 .fm-card-top[data-details] { cursor: pointer; }
 .fm-link { background: none; border: 0; padding: 0; color: var(--accent); font: inherit; cursor: pointer; }
 .fm-link:hover { text-decoration: underline; }
+.fm-sort { display: inline-flex; align-items: center; gap: 8px; }
+.fm-sort select { background: var(--surface); color: var(--fg); border: 1px solid var(--line); border-radius: 7px; padding: 6px 8px; font: inherit; font-size: var(--fs-ui); }
+.fm-stats { display: inline-flex; align-items: center; gap: 14px; color: var(--fg-2); font-variant-numeric: tabular-nums; }
+.fm-stats > span { display: inline-flex; align-items: center; justify-content: flex-end; gap: 5px; }
+.fm-stats > span:nth-last-child(3) { min-width: 92px; }
+.fm-stats > span:nth-last-child(2) { min-width: 54px; }
+.fm-stats > span:last-child { min-width: 82px; }
+.fm-stats > .fm-params { min-width: 0; }
+.fm-ic { width: 13px; height: 13px; flex: none; color: var(--fg-3); }
+.fm-ic.heart { fill: #f0607a; width: 14px; height: 14px; }
+.fm-params { padding: 1px 6px; border-radius: 4px; background: var(--surface); color: var(--fg-2); }
