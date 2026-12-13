@@ -871,3 +871,6 @@
 .ag .mem-form textarea { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; color: var(--fg); font: 13px/1.5 var(--font-mono); resize: vertical; }
 .ag .mem-form .acts { align-items: center; }
 @media (max-width: 640px) { .ag .mem-note { grid-template-columns: 1fr; gap: 2px; } .ag .mem-note span { white-space: normal; } }
+.ag .side-foot .foot-row { display: flex; gap: 6px; }
+.ag .side-foot .foot-row .btn { flex: 1 1 auto; min-width: 0; white-space: nowrap; }
+.ag .side-foot .foot-row .btn:last-child { flex: 0 0 auto; }
