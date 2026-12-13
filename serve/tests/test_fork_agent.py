@@ -243,6 +243,69 @@ class Push(unittest.TestCase):
             push._store, push._subs, push._send_one, push.on_screen = old
 
 
+class Rules(unittest.TestCase):
+    """Ask and deny rules: patterns on paths and commands, deny before ask before allow, in every mode."""
+
+    def setUp(self):
+        P.FILE.unlink(missing_ok=True)
+
+    tearDown = setUp
+
+    def verdict(self, mode, tool, inp):
+        return P.decide(mode, BY_NAME[tool], inp, CWD)
+
+    def test_deny_wins_in_every_mode_and_ask_beats_allow(self):
+        P.add_rule("Read(.env*)", None, "deny")
+        P.add_rule("Bash(rm -rf *)", CWD, "ask")
+        P.add_rule("Edit(src/**)", CWD, "ask")
+        P.add_rule("Bash(rm:*)", CWD, "allow")
+        for mode in ("default", "auto", "bypass", "plan"):
+            with self.subTest(mode=mode):
+                self.assertEqual(self.verdict(mode, "Read", {"file_path": f"{CWD}/.env.local"})[0], "deny")
+                self.assertEqual(self.verdict(mode, "Grep", {"pattern": "x", "path": "config/.env"})[0], "deny")
+        self.assertEqual(self.verdict("bypass", "Bash", {"command": "cd x && rm -rf build"})[0], "ask")
+        self.assertEqual(self.verdict("default", "Bash", {"command": "echo $(rm -rf /tmp/y)"})[0], "ask")
+        self.assertEqual(self.verdict("default", "Bash", {"command": "rm a.txt"})[0], "allow")   # the allow rule still works
+        self.assertEqual(self.verdict("acceptEdits", "Write", {"file_path": "src/app/main.py", "content": ""})[0], "ask")
+        self.assertEqual(self.verdict("acceptEdits", "Write", {"file_path": "docs/a.md", "content": ""})[0], "allow")
+        self.assertEqual(self.verdict("default", "Read", {"file_path": f"{CWD}/README.md"})[0], "allow")
+        self.assertEqual(self.verdict("plan", "Write", {"file_path": "src/a.py", "content": ""})[0], "deny")   # plan's own no
+
+    def test_patterns(self):
+        self.assertTrue(P.path_matches(".env*", "/x/y/.env.prod", "/x"))
+        self.assertTrue(P.path_matches("**/*.pem", "keys/a/b.pem", CWD))
+        self.assertTrue(P.path_matches("src/**", f"{CWD}/src/a/b.py", CWD))
+        self.assertTrue(P.path_matches("src", f"{CWD}/src/a.py", CWD))
+        self.assertFalse(P.path_matches("src/*", f"{CWD}/src/a/b.py", CWD))
+        self.assertFalse(P.path_matches(".env*", f"{CWD}/env.py", CWD))
+        with self.assertRaises(ValueError):
+            P.add_rule("not a rule!", None, "deny")
+
+
+class Checks(unittest.TestCase):
+    """The check after an edit: a broken file is reported, a sound one says nothing, nothing in it runs."""
+
+    def test_broken_files_are_reported(self):
+        from harness import checks
+        d = Path(tempfile.mkdtemp(dir=TMP.name))
+        cases = {"bad.py": "def f(:\n", "good.py": "x = 1\n", "bad.json": '{"a": }', "good.json": '{"a": 1}',
+                 "bad.toml": "a = = 1", "tsconfig.json": '{ // comments allowed\n }', "bad.sh": "if then fi\n",
+                 "boom.py": "import os\nos.system('touch ran')\n"}
+        for name, text in cases.items():
+            (d / name).write_text(text)
+        got = {name: checks.after_edit(d / name, str(d))[1] for name in cases}
+        self.assertGreaterEqual(got["bad.py"], 1)
+        self.assertGreaterEqual(got["bad.json"], 1)
+        self.assertGreaterEqual(got["bad.toml"], 1)
+        self.assertGreaterEqual(got["bad.sh"], 1)
+        for ok in ("good.py", "good.json", "tsconfig.json", "boom.py"):
+            self.assertEqual(got[ok], 0, ok)
+        self.assertFalse((d / "ran").exists())                  # checking a file never runs it
+        if checks._tool("node"):
+            (d / "bad.js").write_text("function (")
+            self.assertGreaterEqual(checks.after_edit(d / "bad.js", str(d))[1], 1)
+
+
 class TurnEnd(unittest.TestCase):
     """The end of a turn tells the manager (phone notifications hang off it), once per run of turns."""
 

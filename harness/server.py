@@ -12,7 +12,7 @@ It serves the web app and its API:
                                          everything as it happens; a reload or a dropped phone reconnects with its last N
   GET  /api/stream                       server-sent events: the session list as it changes
   GET  /api/fs?path=                     folders, for the folder picker
-  GET  /api/permissions; POST /api/permissions/remove {rule, project}"""
+  GET  /api/permissions; POST /api/permissions/remove {rule, project, kind} | add {rule, project, kind}"""
 from __future__ import annotations
 
 import argparse
@@ -22,6 +22,7 @@ import shutil
 import os
 import queue
 import re
+import secrets
 import socket
 import sys
 import threading
@@ -339,7 +340,13 @@ class Handler(BaseHTTPRequestHandler):
                 raise ValueError(str(e)) from None
             return self._json(200, memory.every())
         if method == "POST" and path == "/api/permissions/remove":
-            permissions.remove_rule(body["rule"], body.get("project"))
+            permissions.remove_rule(body["rule"], body.get("project"), body.get("kind") or "allow")
+            return self._json(200, permissions._load())
+        if method == "POST" and path == "/api/permissions/add":
+            try:
+                permissions.add_rule(str(body.get("rule") or ""), body.get("project") or None, body.get("kind") or "allow")
+            except ValueError as e:
+                return self._error(400, str(e))
             return self._json(200, permissions._load())
         m = re.fullmatch(r"/api/sessions/([\w-]+)(?:/(\w+))?", path)
         if not m:
@@ -352,6 +359,8 @@ class Handler(BaseHTTPRequestHandler):
                 if b:
                     b.stop()
                     b.procs.kill_all()
+                from harness import browser
+                browser.close(k)                  # its Browser tool's Chrome, if it opened one
                 app.store.delete(k)
                 app.manager.agents.pop(k, None)
             return self._json(200, {"ok": True})
@@ -461,6 +470,13 @@ class Handler(BaseHTTPRequestHandler):
             a.send(f"Goal: {text}\n\nWork on this until it is fully done and checked. After each turn you'll be asked whether "
                    "it is met; keep going until it is.")
             return self._json(200, {"meta": a.session.meta})
+        if act == "btw":                          # {text, id}: a side question, answered aside (agent.btw)
+            text = str(body.get("text") or "").strip()
+            if not text:
+                raise ValueError("a side question needs its text: /btw what does this function return?")
+            bid = re.sub(r"[^\w-]", "", str(body.get("id") or ""))[:40] or secrets.token_hex(4)
+            threading.Thread(target=a.btw, args=(text, bid), daemon=True, name="btw").start()
+            return self._json(200, {"id": bid})
         if act == "compact":
             if a.busy:
                 raise ValueError("the agent is working; stop it first")

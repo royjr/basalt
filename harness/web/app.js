@@ -653,6 +653,7 @@ const BAgent = (function () {
         drawn();
         return;
       case "meta": setMeta(ev.meta); return;
+      case "btw_delta": btwDelta(ev.id, ev.text); return;
       case "rewound": open(S.id, false); return;
       case "open_file": if (ev.path) showFile(ev.path); return;     // the agent opened a file it made, for you to see         // edited or retried, here or on another device: drawn again
       case "update": {
@@ -945,6 +946,7 @@ const BAgent = (function () {
         return null;
       }
       case "ask": return askEl(e);
+      case "btw": { document.querySelector(`#ag-log .btw[data-btw="${CSS.escape(e.id || "")}"]:not([data-seq])`)?.remove(); return btwEl(e); }
       case "note": {
         // a permission-mode change: said plainly; a run of them shows only the last (older chats kept every one)
         const m = e.mode || ({ "plan mode": "plan", "ask first": "default", "accept edits": "acceptEdits", "auto": "auto", "bypass": "bypass" })[(/^The user changed the permission mode to ([a-z ]+):/.exec(e.text || "") || [])[1]];
@@ -1123,7 +1125,7 @@ const BAgent = (function () {
   const TOOL_LABEL = { AskUserQuestion: "Asking", ExitPlanMode: "Plan", BashOutput: "Output", KillShell: "Stop",
     TodoWrite: "To-dos", SessionSearch: "Past chats", SessionRead: "Past chat", RenameSession: "Rename", ApplyPatch: "Edit", MultiEdit: "Edit",
     Bash: "Run", Glob: "List files", Grep: "Search files", WebFetch: "Open page", WebSearch: "Web search", Cd: "Change folder",
-    Worktree: "Branch copy", Agent: "Agent", Skill: "Skill", Wait: "Wait", OpenFile: "Open" };
+    Worktree: "Branch copy", Browser: "Browser", Agent: "Agent", Skill: "Skill", Wait: "Wait", OpenFile: "Open" };
   function toolCard(b) {
     if (b.name === "Task") b = { ...b, name: "Agent" };    // its name before it was renamed, in older sessions
     const c = document.createElement("div");
@@ -1186,6 +1188,7 @@ const BAgent = (function () {
     if (d.matches != null) meta.push(`${num(d.matches)} matches`);
     const dc = d.diff ? diffCount(d.diff) : "";
     if (d.results != null) meta.push(`${d.results} results`);
+    if (d.problems) meta.push(`${d.problems} problem${d.problems > 1 ? "s" : ""}`);   // the check after an edit (harness/checks.py)
     if (name === "AskUserQuestion" && d.answers) meta.push(Object.keys(d.answers).length > 1 ? `${Object.keys(d.answers).length} answers` : "answered");
     c.querySelector(".tm").innerHTML = [...meta.map(esc), dc].filter(Boolean).join(" · ");   // the diff's lines in git's colors
     body.querySelector("pre.live")?.remove();
@@ -1213,6 +1216,23 @@ const BAgent = (function () {
   }
 
   // ---------- prompts: permission, questions, the plan ----------
+  /* /btw: a side question and its answer, aside from the conversation (harness/agent.py btw): live as it streams, then
+     the logged one takes its place */
+  function btwEl(e, live) {
+    const el = frag(`<div class="btw${live ? " live" : ""}" data-btw="${esc(e.id || "")}"${live ? "" : ` data-seq="${e.seq}"`}>
+      <div class="btw-q"><b>By the way</b> ${esc(e.question)}</div><div class="md btw-a${e.is_error ? " err" : ""}"></div>
+      <div class="btw-f dim">Not kept in the conversation</div></div>`);
+    const box = el.querySelector(".btw") || el, a = box.querySelector(".btw-a");
+    if (e.answer) a.innerHTML = mdRender(e.answer); else a.innerHTML = `<span class="dim">Thinking…</span>`;
+    box._text = "";
+    return el;
+  }
+  function btwDelta(id, text) {
+    const box = document.querySelector(`#ag-log .btw.live[data-btw="${CSS.escape(id)}"]`); if (!box) return;
+    box._text += text;
+    const a = box.querySelector(".btw-a");
+    if (!box._q) { box._q = 1; requestAnimationFrame(() => { box._q = 0; a.innerHTML = mdRender(box._text); fresh(a); scrollEnd(); }); }
+  }
   function askEl(e) {
     const p = e.payload || {}, pending = e.status === "pending";
     const done = st => `<div class="result">${esc(st)}</div>`;
@@ -1854,6 +1874,7 @@ const BAgent = (function () {
 
   const COMMANDS = [
     ["/goal", "Keep working until a goal is met (checked after every turn)", "GOAL"],
+    ["/btw", "A side question: answered from this chat without changing it", "QUESTION"],
     ["/compact", "Summarize the conversation to free context", "[focus]"],
     ["/clear", "A new session in the same folder"],
     ["/new", "A new session (pick a folder)"],
@@ -1883,6 +1904,14 @@ const BAgent = (function () {
   async function command(text) {
     const [cmd, ...rest] = text.trim().split(/\s+/), arg = rest.join(" ");
     switch (cmd) {
+      case "/btw": {
+        if (!arg) { toast("Ask it after the command: /btw what does this do?"); return true; }
+        const id = "b" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+        const el = btwEl({ id, question: arg }, true);
+        (document.querySelector("#ag-draft") ? $("#ag-log").insertBefore(el, document.querySelector("#ag-draft")) : $("#ag-log").append(el));
+        stick = true; scrollEnd(true);
+        await api(`/agent/api/sessions/${S.id}/btw`, { text: arg, id }); return true;
+      }
       case "/compact": await api(`/agent/api/sessions/${S.id}/compact`, { focus: arg }); toast("Summarizing…"); return true;
       case "/clear": newSession({ cwd: S.meta.sandbox ? "" : S.meta.cwd, sandbox: S.meta.sandbox, mode: S.meta.mode }); return true;
       case "/new": newDialog(); return true;
@@ -2467,10 +2496,22 @@ const BAgent = (function () {
       ${group("About you", "loaded in every chat", d.global, null)}
       ${d.projects.map(p => group(base(p.folder), `${p.folder} · loaded in chats there`, p.notes, p.folder)).join("")}`;
   }
+  /* permission rules (harness/permissions.py): allow lets a call through, ask always asks, deny always refuses (in every
+     mode); deny wins over ask over allow */
+  const RULE_KINDS = { deny: "Deny", ask: "Ask", allow: "Allow" };
   function rulesHtml(p) {
-    const rows = [...(p.global || []).map(r => [r, null]), ...Object.entries(p.projects || {}).flatMap(([cwd, rs]) => rs.map(r => [r, cwd]))];
-    return `<p class="dim set-intro">Tools these rules name run without asking. "Always allow" on a prompt adds one.</p>
-      <div class="rules">${rows.map(([r, cwd]) => `<div><span title="${esc(cwd || "every project")}">${esc(r)} <span class="dim">${esc(cwd ? base(cwd) : "all")}</span></span><button class="btn sm" data-rm="${esc(r)}" data-cwd="${esc(cwd || "")}">Remove</button></div>`).join("") || `<p class="dim">No rules yet.</p>`}</div>`;
+    const book = k => k === "allow" ? p : (p[k] || {});
+    const rows = Object.keys(RULE_KINDS).flatMap(k => [...(book(k).global || []).map(r => [k, r, null]),
+      ...Object.entries(book(k).projects || {}).flatMap(([cwd, rs]) => rs.map(r => [k, r, cwd]))]);
+    const here = S.meta.sandbox ? "(sandbox)" : S.meta.cwd || "";
+    const where = c => c === "(sandbox)" ? "sandbox" : c ? base(c) : "all";
+    return `<p class="dim set-intro">Allow runs a tool without asking; Ask always asks; Deny always refuses, in every mode. Deny wins over Ask over Allow.
+      Patterns: <code>Bash(npm test:*)</code> (starts with), <code>Bash(rm -rf *)</code>, <code>Read(.env*)</code>, <code>Edit(src/**)</code>, <code>WebFetch(domain:github.com)</code>. Edit covers every edit tool; Read covers Glob and Grep.</p>
+      <form class="rule-form"><select name="kind" aria-label="Kind">${Object.entries(RULE_KINDS).map(([k, t]) => `<option value="${k}"${k === "deny" ? " selected" : ""}>${t}</option>`).join("")}</select>
+        <input name="rule" placeholder="Read(.env*)" required autocomplete="off" autocapitalize="off" spellcheck="false">
+        <select name="project" aria-label="Where"><option value="">All projects</option>${here ? `<option value="${esc(here)}" selected>${esc(where(here))}</option>` : ""}</select>
+        <button class="btn sm primary">Add</button></form>
+      <div class="rules">${rows.map(([k, r, cwd]) => `<div><b class="rk ${k}">${RULE_KINDS[k]}</b><span title="${esc(cwd || "every project")}">${esc(r)} <span class="dim">${esc(where(cwd))}</span></span><button class="btn sm" data-rm="${esc(r)}" data-kind="${k}" data-cwd="${esc(cwd || "")}">Remove</button></div>`).join("") || `<p class="dim">No rules yet.</p>`}</div>`;
   }
   // ---- routines: a prompt that starts a new chat on a schedule (harness/routines.py) ----
   let rtEdit = null;                               // the id of the routine being edited, or "new"
@@ -2594,7 +2635,7 @@ const BAgent = (function () {
     if (b.dataset.edit) { memEdit = b.dataset.edit; return settingsDialog(); }
     if (b.dataset.new !== undefined) { memEdit = "new"; await settingsDialog(); return $(".mem-form input")?.focus(); }
     if (b.dataset.cancel !== undefined) { memEdit = null; return settingsDialog(); }
-    if (b.dataset.rm) { await api("/agent/api/permissions/remove", { rule: b.dataset.rm, project: b.dataset.cwd || null }).catch(x => toast(x.message)); return settingsDialog(); }
+    if (b.dataset.rm) { await api("/agent/api/permissions/remove", { rule: b.dataset.rm, project: b.dataset.cwd || null, kind: b.dataset.kind || "allow" }).catch(x => toast(x.message)); return settingsDialog(); }
     if (b.dataset.del !== undefined && f) {
       if (!confirm(`Delete the note ${f.dataset.was}? The agent forgets it.`)) return;
       try { await api("/agent/api/memory/delete", { project: f.dataset.project || null, name: f.dataset.was }); memEdit = null; settingsDialog(); } catch (x) { toast(x.message); }
@@ -2602,6 +2643,13 @@ const BAgent = (function () {
   }
   $("#ag-dlg").addEventListener("change", e => { const f = e.target.closest(".rt-form"); if (f) rtFormSync(f); });
   $("#ag-dlg").addEventListener("submit", async e => {
+    const pf = e.target.closest(".rule-form");
+    if (pf) {
+      e.preventDefault();
+      try { await api("/agent/api/permissions/add", { rule: pf.elements.rule.value.trim(), kind: pf.elements.kind.value, project: pf.elements.project.value || null }); settingsDialog("rules"); }
+      catch (x) { toast(x.message); }
+      return;
+    }
     const rf = e.target.closest(".rt-form");
     if (rf) {
       e.preventDefault();

@@ -297,7 +297,8 @@ class Agent:
         return answer
 
     def permit(self, ctx: Context, tool, inp: dict) -> tuple[bool, str]:
-        if self.kind == "explore" and tool.name == "WebFetch" and not permissions.private_url(inp.get("url", "")):
+        if self.kind == "explore" and tool.name == "WebFetch" and not permissions.private_url(inp.get("url", "")) \
+                and not permissions.rule_verdict(tool, inp, self.cwd if not self.sandbox else "(sandbox)")[0]:
             return True, ""                     # a read-only subagent reads the public web as it searches it: no prompt
         verdict, why = permissions.decide(self.mode, tool, inp, self.cwd if not self.sandbox else "(sandbox)",
                                           sandboxed=bool(self.sandbox))
@@ -305,12 +306,12 @@ class Agent:
             return True, ""
         if verdict == "deny":
             return False, why
-        rule = permissions.suggest_rule(tool, inp)
+        rule = "" if why.startswith(permissions.RULE_ASKS) else permissions.suggest_rule(tool, inp)   # no "always": the rule asks
         ans = self.ask_user(ctx, {"type": "permission", "tool": tool.name, "input": inp, "summary": tool.summary(inp),
                                   "rule": rule, "call_id": ctx.call_id, "why": why})
         if ans is None:
             return False, "stopped by the user"
-        if ans.get("always"):
+        if ans.get("always") and rule:
             permissions.add_rule(rule, None if ans.get("everywhere") else self.cwd)
         if ans.get("mode"):
             self.set_mode(ans["mode"])
@@ -601,6 +602,8 @@ class Agent:
                     res = Result("not run: stopped by the user", is_error=True)
                 else:
                     res = tool.run(ctx, inp)
+                    if tool.kind == "edit" and not res.is_error and isinstance(res.content, str):
+                        self._check_edit(ctx, call["name"], inp, res)
             except ToolError as e:
                 res = Result(f"Error: {e}", is_error=True)
             except Exception as e:
@@ -615,6 +618,24 @@ class Agent:
             return
         with ThreadPoolExecutor(max_workers=min(len(calls), 8)) as ex:
             list(ex.map(one, calls))
+
+    def _check_edit(self, ctx: Context, name: str, inp: dict, res: Result):
+        """The edited files checked (harness/checks.py): what they find joins the edit's result, for the model to fix."""
+        from harness import checks
+        notes, problems = [], 0
+        root = str(ctx.path(".")) if self.sandbox else self.cwd
+        for raw in permissions._paths(name, inp)[:10]:
+            try:
+                note, n = checks.after_edit(ctx.path(raw), root)
+            except Exception:                       # a check never costs the edit
+                continue
+            if note:
+                notes.append(note)
+                problems += n
+        if notes:
+            res.content += "\n\n" + "\n\n".join(notes)
+        if problems:
+            res.display["problems"] = problems
 
     # ---- subagents ----
     def run_subagent(self, ctx: Context, description: str, prompt: str, kind: str, background: bool = False,
@@ -732,6 +753,30 @@ class Agent:
                 "tools": max(0, c_tools_all - c_sys), "messages": c_msgs, "message_parts": parts,
                 "tool_rows": tools, "skill_rows": skill_rows, "instruction_rows": instr_rows,
                 "compacted": last["t"] if last else None, "max_reply": int(self.session.meta.get("max_tokens") or REPLY_TOKENS)}
+
+    def btw(self, question: str, bid: str):
+        """/btw: a side question answered from the conversation so far, with no tools, while a turn may still run. Shown as
+        it streams and kept in the log as a "btw" event, which the conversation (messages()) never includes."""
+        msgs = self.messages()
+        if msgs and msgs[-1]["role"] == "user":           # the work's own turn ends; the question is a turn of its own
+            msgs.append({"role": "assistant", "content": [{"type": "text", "text": "(The work goes on separately.)"}]})
+        msgs.append({"role": "user", "content": [{"type": "text", "text": f"Side question: {question}"}]})
+        system = prompts.BASE + ("\n\n# Side question\nThe user asked a side question (/btw) while the work goes on "
+                                 "elsewhere. Answer only that question, briefly and directly, from the conversation above. "
+                                 "Don't continue the task, plan next steps, or mention tools (you have none here). Nothing "
+                                 "of this goes back into the conversation.")
+
+        def on_event(kind, d):
+            if kind == "delta" and d.get("type") == "text" and d.get("text"):
+                self.session.emit("btw_delta", {"id": bid, "text": d["text"]})
+        err = False
+        try:
+            reply = self.m.model.stream(model=self._model(), system=system, messages=msgs, tools=[], max_tokens=4000,
+                                        on_event=on_event, cancelled=lambda: False)
+            answer = "\n".join(b.get("text", "") for b in reply.content if b.get("type") == "text").strip() or "(no answer)"
+        except Exception as e:
+            answer, err = f"Could not answer: {e}", True
+        self.session.add("btw", id=bid, question=question, answer=answer, is_error=err)
 
     def compact_now(self, focus: str = ""):
         """/compact between turns: the state goes back to idle however it ends, and a failure says why."""

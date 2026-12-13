@@ -9,7 +9,14 @@
 Rules let a call through without asking: "Bash(git status:*)" (a command starting with these words), "Bash(npm test)"
 (exactly this command), "Edit" or "Write" (every edit), "WebFetch(domain:docs.python.org)". They are kept per project
 (the folder) and for everything, in ~/.basalt/agent/permissions.json. A few read-only commands run in any mode but plan
-without a rule: ls, pwd, git status/diff/log/show, and the like, when they hold no redirection or chaining."""
+without a rule: ls, pwd, git status/diff/log/show, and the like, when they hold no redirection or chaining.
+
+Ask and deny rules, kept the same way, say the opposite, and win over everything: a deny rule refuses the call in every
+mode (Bypass too), an ask rule asks even where the mode would let it run. Deny before ask before allow. Beside the forms
+above they take patterns: a path for the file tools, with * (within a folder) and ** (any depth), matched from the
+project or as given, and a name with no slash matching that file in any folder: "Read(.env*)", "Edit(src/**)",
+"Read(**/*.pem)". "Edit" names every edit tool (Write, MultiEdit, NotebookEdit, ApplyPatch) and "Read" every reading
+one (Glob, Grep). A command takes a * pattern too: "Bash(rm -rf *)", matched on each command a line runs."""
 from __future__ import annotations
 
 import json
@@ -39,32 +46,50 @@ def _load() -> dict:
         return {"global": [], "projects": {}}
 
 
-def rules_for(cwd: str) -> list[str]:
-    d = _load()
-    return list(d.get("global", [])) + list(d.get("projects", {}).get(cwd, []))
+KINDS = ("allow", "ask", "deny")
 
 
-def add_rule(rule: str, cwd: str | None):
+def _book(d: dict, kind: str) -> dict:
+    """The allow rules sit at the top of the file (as they always have); ask and deny rules under their own key."""
+    return d if kind == "allow" else d.setdefault(kind, {"global": [], "projects": {}})
+
+
+def rules_for(cwd: str, kind: str = "allow") -> list[str]:
+    b = _book(_load(), kind)
+    return list(b.get("global", [])) + list(b.get("projects", {}).get(cwd, []))
+
+
+def _save(d: dict):
+    FILE.parent.mkdir(parents=True, exist_ok=True)
+    tmp = FILE.with_suffix(".tmp")
+    tmp.write_text(json.dumps(d, indent=1))
+    os.replace(tmp, FILE)
+
+
+def valid(rule: str) -> bool:
+    return bool(re.fullmatch(r"\w+(\(.+\))?", rule.strip()))
+
+
+def add_rule(rule: str, cwd: str | None, kind: str = "allow"):
+    if kind not in KINDS or not valid(rule):
+        raise ValueError(f"not a rule: {rule!r} (a tool name, optionally with a pattern in brackets: Bash(npm test:*), Read(.env*))")
     with _lock:
         d = _load()
-        lst = d.setdefault("projects", {}).setdefault(cwd, []) if cwd else d.setdefault("global", [])
-        if rule not in lst:
-            lst.append(rule)
-        FILE.parent.mkdir(parents=True, exist_ok=True)
-        tmp = FILE.with_suffix(".tmp")
-        tmp.write_text(json.dumps(d, indent=1))
-        os.replace(tmp, FILE)
+        b = _book(d, kind)
+        lst = b.setdefault("projects", {}).setdefault(cwd, []) if cwd else b.setdefault("global", [])
+        if rule.strip() not in lst:
+            lst.append(rule.strip())
+        _save(d)
 
 
-def remove_rule(rule: str, cwd: str | None):
+def remove_rule(rule: str, cwd: str | None, kind: str = "allow"):
     with _lock:
         d = _load()
-        lst = d.get("projects", {}).get(cwd, []) if cwd else d.get("global", [])
+        b = _book(d, kind)
+        lst = b.get("projects", {}).get(cwd, []) if cwd else b.get("global", [])
         if rule in lst:
             lst.remove(rule)
-        tmp = FILE.with_suffix(".tmp")
-        tmp.write_text(json.dumps(d, indent=1))
-        os.replace(tmp, FILE)
+        _save(d)
 
 
 def _words(command: str) -> list[str]:
@@ -184,6 +209,101 @@ def _matches(rule: str, name: str, inp: dict, part: list[str] | None = None) -> 
         d = arg[7:]
         return host == d or host.endswith("." + d)
     return False
+
+
+# ---- ask and deny rules: patterns on paths and commands ----
+EDIT_TOOLS = {"Edit", "Write", "MultiEdit", "NotebookEdit", "ApplyPatch"}
+READ_TOOLS = {"Read", "Glob", "Grep"}
+
+
+def _glob(pat: str) -> re.Pattern:
+    out, i = "", 0
+    while i < len(pat):
+        if pat.startswith("**/", i):
+            out += "(?:.*/)?"
+            i += 3
+        elif pat.startswith("**", i):
+            out += ".*"
+            i += 2
+        elif pat[i] == "*":
+            out += "[^/]*"
+            i += 1
+        elif pat[i] == "?":
+            out += "[^/]"
+            i += 1
+        else:
+            out += re.escape(pat[i])
+            i += 1
+    return re.compile(out + r"/?")
+
+
+def _paths(name: str, inp: dict) -> list[str]:
+    """The files a call touches, as given."""
+    if name == "ApplyPatch":
+        return re.findall(r"^\*\*\* (?:Update|Add|Delete) File: (.+?)\s*$", inp.get("patch") or inp.get("input") or "", re.M)
+    return [p for k in ("file_path", "notebook_path", "path") if isinstance(p := inp.get(k), str) and p]
+
+
+def path_matches(pat: str, path: str, cwd: str) -> bool:
+    pat = os.path.expanduser(pat.strip())
+    full = os.path.normpath(os.path.join(cwd, os.path.expanduser(path))) if not path.startswith("/") else os.path.normpath(path)
+    cands = {full, os.path.normpath(path)}
+    if cwd.startswith("/"):
+        try:
+            rel = os.path.relpath(full, cwd)
+            if not rel.startswith(".."):
+                cands.add(rel)
+        except ValueError:
+            pass
+    if "/" not in pat:                                  # a bare name: that file (or folder) in any folder
+        return any(_glob(pat).fullmatch(seg) for c in cands for seg in c.split("/") if seg)
+    rx = _glob(pat)
+    return any(rx.fullmatch(c) or c.startswith(pat.rstrip("/") + "/") for c in cands)
+
+
+def _commands(cmd: str, depth: int = 0) -> list[str]:
+    """Each command a line runs, as text, with those inside $(...), backticks and `bash -c` too."""
+    ps = parts(cmd)
+    out = [" ".join(_plain(p)) for p in ps] if ps else [c.strip() for c in re.split(r"\|\||&&|[;|&\n]", cmd) if c.strip()]
+    out.append(cmd.strip())
+    if depth < 4:
+        for sub in _substitutions(cmd):
+            out += _commands(sub, depth + 1)
+    return out
+
+
+def pattern_hit(rule: str, tool, inp: dict, cwd: str) -> bool:
+    """Whether an ask or deny rule names this call: these match broadly (what a command runs inside it, any edit tool
+    for "Edit"), since they are there to stop something."""
+    m = re.fullmatch(r"(\w+)(?:\((.*)\))?", rule.strip())
+    if not m:
+        return False
+    rname, arg = m.group(1), m.group(2)
+    name = tool.name
+    named = rname == name or (rname == "Edit" and name in EDIT_TOOLS) or (rname == "Read" and name in READ_TOOLS)
+    if not named:
+        return False
+    if arg is None:
+        return True
+    if name == "Bash":
+        cmds = _commands(inp.get("command", ""))
+        if arg.endswith(":*"):
+            prefix = _words(arg[:-2])
+            return any(_words(c)[:len(prefix)] == prefix for c in cmds)
+        rx = re.compile(".*".join(re.escape(x) for x in arg.strip().split("*")))
+        return any(rx.fullmatch(c) for c in cmds)
+    if name == "WebFetch" and arg.startswith("domain:"):
+        return _matches(rule, name, inp)
+    return any(path_matches(arg, p, cwd) for p in _paths(name, inp))
+
+
+def rule_verdict(tool, inp: dict, cwd: str) -> tuple[str, str]:
+    """("deny" | "ask", the rule) when an ask or deny rule names the call, else ("", "")."""
+    for kind in ("deny", "ask"):
+        for r in rules_for(cwd, kind):
+            if pattern_hit(r, tool, inp, cwd):
+                return kind, r
+    return "", ""
 
 
 # ---- auto mode: what still asks ----
@@ -320,6 +440,8 @@ def risky(tool, inp: dict, cwd: str, sandboxed: bool = False, _depth: int = 0) -
         return ""
     if tool.name == "WebFetch" and private_url(inp.get("url", "")):
         return "fetches from this machine or the local network"
+    if tool.name == "Browser" and inp.get("action") == "open" and private_url(inp.get("url", "") if "://" in inp.get("url", "") else "http://" + inp.get("url", "")):
+        return "opens a page on this machine or the local network"
     if tool.kind == "edit":
         p = inp.get("file_path") or inp.get("path") or ""
         if p and _outside(os.path.expanduser(p), cwd, sandboxed):
@@ -328,7 +450,12 @@ def risky(tool, inp: dict, cwd: str, sandboxed: bool = False, _depth: int = 0) -
 
 
 def decide(mode: str, tool, inp: dict, cwd: str, sandboxed: bool = False) -> tuple[str, str]:
-    """("allow" | "ask" | "deny", why). An "ask" with a why is auto mode's: the step looked risky."""
+    """("allow" | "ask" | "deny", why). An "ask" with a why is auto mode's (the step looked risky) or an ask rule's."""
+    kind, r = rule_verdict(tool, inp, cwd)
+    if kind == "deny":
+        return "deny", f"a permission rule denies this: {r}"
+    if kind == "ask" and not (mode == "plan" and tool.kind not in ("read", "meta")):   # plan mode refuses those anyway
+        return "ask", f"{RULE_ASKS}{r}"
     if tool.kind in ("read", "meta"):
         return "allow", ""
     if mode == "plan":
@@ -370,6 +497,9 @@ def decide(mode: str, tool, inp: dict, cwd: str, sandboxed: bool = False) -> tup
         if _matches(r, tool.name, inp):
             return "allow", r
     return "ask", ""
+
+
+RULE_ASKS = "a permission rule asks first: "
 
 
 def suggest_rule(tool, inp: dict) -> str:
