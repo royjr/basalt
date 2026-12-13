@@ -575,3 +575,14 @@
 .ag .menu-list button.danger .mi { color: var(--err); }
 .ag .menu-list button:hover .mi { color: var(--fg-2); }
 .ag .menu-list button.danger:hover .mi { color: var(--err); }
+/* a step's state: nothing when it went fine; otherwise a small badge on its icon (failed, running, stopped, not run) */
+.ag .tool > .th, .ag .think > summary { position: relative; }
+.ag .tool > .th > .st, .ag .think > summary > .st { position: absolute; left: 21px; top: 50%; margin-top: 1px; width: 11px; height: 11px;
+  box-shadow: 0 0 0 2px var(--surface); z-index: 1; }
+.ag .tool > .th:hover > .st, .ag .think > summary:hover > .st { box-shadow: 0 0 0 2px var(--raised); }
+.ag .tool .st.ok, .ag .think .st.ok { display: none; }
+.ag .tool .st.run, .ag .think .st.run { border-width: 1.5px; box-shadow: none; background: var(--surface); }
+.ag .tool .st svg { width: 7px; height: 7px; stroke-width: 3; }
+.ag .tool .st.err { background: var(--err); color: var(--bg); }
+.ag .tool:has(> .th > .st.err) .tic { color: var(--err); }
+.ag .tool:has(> .th > .st.err) > .th .tn { color: var(--err); }
