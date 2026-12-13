@@ -360,7 +360,7 @@
   border: 1px solid var(--line); background: var(--bg) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%237E8993' stroke-width='1.4'/%3E%3C/svg%3E") no-repeat right 9px center / 9px;
   color: var(--fg-2); font: 500 12px/1 var(--font-sans); cursor: pointer; }
 .ag .pick:hover { color: var(--fg); border-color: var(--basalt-500); }
-.ag .pick:focus-within { border-color: var(--accent-line); }
+.ag .pick:focus-within { border-color: var(--basalt-500); }
 .ag .pick svg { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linejoin: round; stroke-linecap: round; }
 .ag .pick select { appearance: none; -webkit-appearance: none; background: none; border: 0; padding: 0; margin: 0; font: inherit; color: inherit; cursor: pointer; outline: none; }
 .ag .pick select option { color: var(--fg); background: var(--surface); }
@@ -368,7 +368,6 @@
 .ag .pick[data-v="auto"] { color: var(--warn); border-color: rgba(233, 195, 65, .45); }
 .ag .pick[data-v="plan"] { color: var(--ok); border-color: rgba(163, 184, 75, .45); }
 .ag #ag-effort-pick[data-v="none"] { color: var(--fg-3); }
-.ag #ag-effort-pick[data-v="high"], .ag #ag-effort-pick[data-v="max"] { color: var(--accent); border-color: var(--accent-line); }
 @media (max-width: 860px) { .ag .pick { padding: 0 20px 0 8px; background-position: right 7px center; } }
 .ag .si.kb { background: var(--raised); color: var(--fg); box-shadow: inset 0 0 0 1px var(--basalt-500); }
 .ag .queued { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
@@ -395,8 +394,8 @@
 /* the pickers' own menus */
 .ag .pick select { position: absolute; opacity: 0; pointer-events: none; width: 1px; height: 1px; }
 .ag .pick .pv { white-space: nowrap; }
-.ag .pick:focus-visible { outline: 2px solid var(--accent-line); outline-offset: 1px; }
-.ag .pick[aria-expanded="true"] { border-color: var(--accent-line); color: var(--fg); }
+.ag .pick:focus-visible { outline: 2px solid var(--basalt-500); outline-offset: 1px; }
+.ag .pick[aria-expanded="true"] { background-color: var(--raised); }
 .ag .pk { min-width: 250px; padding: 6px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px;
   box-shadow: 0 14px 36px rgba(0, 0, 0, .5); display: grid; gap: 1px; }
 .ag .pk-h { font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--fg-3); padding: 6px 10px 4px; }
