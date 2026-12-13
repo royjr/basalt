@@ -315,7 +315,7 @@ const BAgent = (function () {
   const lava = (() => {
     const c = $("#ag-lava"), ctx = c.getContext && c.getContext("2d");
     if (!ctx) return { on() {}, off() {} };
-    const STEP = 10, LEVELS = 26, still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const STEP = 4, COARSE = 3, LEVELS = 26, still = matchMedia("(prefers-reduced-motion: reduce)").matches;
     let seed = 821.7;
     const hash = (x, y) => { const s = Math.sin(x * 127.1 + y * 311.7 + seed) * 43758.5453; return s - Math.floor(s); };
     const noise = (x, y) => {
@@ -358,9 +358,22 @@ const BAgent = (function () {
     }
     function paint() {
       if (!W || !H) return;
-      const nx = Math.ceil(W / STEP) + 1, ny = Math.ceil(H / STEP) + 1, k = Math.max(W / 1600, H / 900), z = new Float32Array(nx * ny);
-      for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++)
-        z[j * nx + i] = (height((i * STEP - W) / k + 1600, (j * STEP - H) / k + 900, clock) - LO) / (HI - LO);
+      // the heights on a coarse grid (the costly part), then curved out to the fine one (Catmull-Rom), so the lines
+      // traced on it run smooth instead of in straight pieces
+      const C = STEP * COARSE, cx = Math.ceil(W / C) + 3, cy = Math.ceil(H / C) + 3, k = Math.max(W / 1600, H / 900), g = new Float32Array(cx * cy);
+      for (let j = 0; j < cy; j++) for (let i = 0; i < cx; i++)
+        g[j * cx + i] = (height(((i - 1) * C - W) / k + 1600, ((j - 1) * C - H) / k + 900, clock) - LO) / (HI - LO);
+      const cr = (p0, p1, p2, p3, t) => p1 + .5 * t * (p2 - p0 + t * (2 * p0 - 5 * p1 + 4 * p2 - p3 + t * (3 * (p1 - p2) + p3 - p0)));
+      const nx = Math.ceil(W / STEP) + 1, ny = Math.ceil(H / STEP) + 1, z = new Float32Array(nx * ny), rowsX = new Float32Array(cy * nx);
+      for (let j = 0; j < cy; j++) for (let i = 0; i < nx; i++) {          // across first
+        const u = i / COARSE + 1, i0 = Math.floor(u), t = u - i0, r = j * cx;
+        rowsX[j * nx + i] = cr(g[r + i0 - 1], g[r + i0], g[r + i0 + 1], g[r + Math.min(i0 + 2, cx - 1)], t);
+      }
+      for (let j = 0; j < ny; j++) {                                        // then down
+        const v = j / COARSE + 1, j0 = Math.floor(v), t = v - j0;
+        for (let i = 0; i < nx; i++)
+          z[j * nx + i] = cr(rowsX[(j0 - 1) * nx + i], rowsX[j0 * nx + i], rowsX[(j0 + 1) * nx + i], rowsX[Math.min(j0 + 2, cy - 1) * nx + i], t);
+      }
       const paths = Array.from({ length: LEVELS }, () => new Path2D());
       for (let j = 0; j < ny - 1; j++) for (let i = 0; i < nx - 1; i++) {        // marching squares: the levels each cell spans
         const a = z[j * nx + i], b = z[j * nx + i + 1], e = z[(j + 1) * nx + i + 1], f = z[(j + 1) * nx + i];
@@ -374,7 +387,7 @@ const BAgent = (function () {
           for (let n = 0; n + 3 < p.length; n += 4) { paths[l].moveTo(p[n], p[n + 1]); paths[l].lineTo(p[n + 2], p[n + 3]); }
         }
       }
-      ctx.clearRect(0, 0, W, H); ctx.lineCap = "round";
+      ctx.clearRect(0, 0, W, H); ctx.lineCap = "round"; ctx.lineJoin = "round";
       ctx.save(); ctx.translate(0, 4); ctx.strokeStyle = "rgba(7,9,11,.7)"; ctx.lineWidth = 7;   // a shadow under each line
       for (let l = 1; l < LEVELS; l++) ctx.stroke(paths[l]);
       ctx.restore();
