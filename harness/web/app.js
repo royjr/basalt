@@ -784,6 +784,7 @@ const BAgent = (function () {
     const mode = S.meta.mode || "default";
     $("#ag-mode").value = mode; $("#ag-mode-pick").dataset.v = mode;
     showEffort(S.meta.effort || "");
+    $("#ag-input").placeholder = !S.busy && S.meta.suggest ? S.meta.suggest : "";   // the guessed next message, greyed: → takes it
     drawTodos(S.meta.todos);
     const used = S.meta.context_used || 0, max = ctxMax(S.meta.model);
     const pct = max ? Math.min(100, used * 100 / max) : 0;
@@ -1972,6 +1973,12 @@ const BAgent = (function () {
   function grow() { input.style.height = "auto"; input.style.height = Math.min(input.scrollHeight, innerHeight * .4) + "px"; sendState(); slashMenu(); }
   input.addEventListener("input", grow);
   input.addEventListener("keydown", e => {
+    if (e.key === "ArrowRight" && !input.value && input.placeholder && S.meta.suggest && !S.busy) {
+      e.preventDefault();                       // the suggestion becomes your text, to send or change
+      input.value = S.meta.suggest; input.setSelectionRange(input.value.length, input.value.length);
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      return;
+    }
     const menu = $("#ag-slash");
     if (!menu.hidden && ["ArrowDown", "ArrowUp", "Tab", "Enter"].includes(e.key)) {
       const items = [...menu.querySelectorAll("button")];

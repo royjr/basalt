@@ -146,6 +146,8 @@ class Agent:
                 self.wake.set()
                 self._queued()
                 return
+            if self.session.meta.get("suggest"):
+                self.session.set(suggest="")    # the suggested next message is for the turn just answered
             self.session.add("user", **msg)
             self._start()
 
@@ -412,6 +414,8 @@ class Agent:
                         again = True
             if not again:                       # not self.busy: this runs in the turn's own thread, alive till it returns
                 self.m.turn_ended(self)
+                if self.kind == "main" and self._ended and not self.cancel.is_set() and not self.session.meta.get("waiting"):
+                    threading.Thread(target=self.suggest, daemon=True).start()
 
     def _model(self) -> str:
         """The model loaded on the server (picked in Basalt+'s top bar): a session never swaps it for another."""
@@ -808,6 +812,33 @@ class Agent:
         except Exception as e:
             answer, err = f"Could not answer: {e}", True
         self.session.add("btw", id=bid, question=question, answer=answer, is_error=err)
+
+    def suggest(self):
+        """The message the user would likely send next, guessed once a reply is done: shown greyed in their empty box,
+        → takes it. One short call without thinking, on the conversation as it stands (its start is cached on the
+        server); dropped the moment a new turn starts."""
+        try:
+            msgs = self.messages()
+            if not msgs or msgs[-1]["role"] != "assistant":
+                return
+            msgs.append({"role": "user", "content": [{"type": "text", "text":
+                "[Not from the user: predict the user's next message to you. Reply with ONLY that message, as they would type "
+                "it: their voice, under 12 words, no quotes. If the work is clearly finished and nothing natural follows, "
+                "reply with nothing.]"}]})
+            system = prompts.system(self.cwd if not self.sandbox else "/sandbox", mode=self.mode, sandbox=bool(self.sandbox),
+                                    model=self._model(), kind=self.kind, context=self.m.context_length(self._model()))
+            reply = self.m.model.stream(model=self._model(), system=system, messages=msgs,
+                                        tools=[t.declaration() for t in self.tools()], max_tokens=60,
+                                        on_event=lambda k, d: None, cancelled=lambda: self.busy,
+                                        extra={"output_config": {"effort": "none"}})
+            if self.busy or reply.stop_reason == "cancelled":
+                return
+            text = " ".join(b.get("text", "") for b in reply.content if b.get("type") == "text").strip().strip('"\u201c\u201d')
+            text = text.splitlines()[0].strip() if text else ""
+            if text and len(text) <= 160 and not text.startswith("["):
+                self.session.set(suggest=text)
+        except Exception:
+            pass                                 # a guess is extra: never an error in the chat
 
     def compact_now(self, focus: str = ""):
         """/compact between turns: the state goes back to idle however it ends, and a failure says why."""
