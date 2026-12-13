@@ -198,6 +198,12 @@ class Handler(BaseHTTPRequestHandler):
             a = self._session(m.group(1))
             s = a.session
             return self._json(200, {"meta": s.meta, "events": s.events, "busy": a.busy})
+        m = re.fullmatch(r"/api/sessions/([\w-]+)/(file|files\.zip)", path)
+        if m:
+            a = self._session(m.group(1))
+            if m.group(2) == "file":
+                return self._file(a, q.get("path", ""), bool(q.get("download")))
+            return self._zip(a)
         m = re.fullmatch(r"/api/sessions/([\w-]+)/stream", path)
         if m:
             a = self._session(m.group(1))
@@ -277,6 +283,38 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(200, {"ok": True})
         self._error(404, "no such action")
 
+    # ---- the files a session made ----
+    def _file(self, a, path: str, download: bool):
+        f = session_file(a, path)
+        if f is None or not f.is_file():
+            return self._error(404, "no such file in this session")
+        if f.stat().st_size > 50_000_000:
+            return self._error(413, "too large to show here")
+        ctype = mimetypes.guess_type(f.name)[0] or ""
+        if download:
+            ctype = "application/octet-stream"
+        elif ctype not in SAFE_TYPES:            # a page the agent wrote must never run as one of ours: shown as text
+            ctype = "text/plain; charset=utf-8"
+        name = urllib.parse.quote(f.name)
+        self._send(200, f.read_bytes(), ctype, {
+            "Content-Security-Policy": "sandbox; default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'",
+            "Content-Disposition": f"{'attachment' if download else 'inline'}; filename*=UTF-8''{name}"})
+
+    def _zip(self, a):
+        import io
+        import zipfile
+        files = [(shown, f) for shown, f in touched(a) if f.is_file()]
+        if not files:
+            return self._error(404, "this session has made no files")
+        base = os.path.commonpath([str(f.parent) for _, f in files])
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+            for _, f in files:
+                z.write(f, os.path.relpath(f, base))
+        title = re.sub(r"[^\w.-]+", "-", a.session.meta.get("title") or a.session.id).strip("-")[:60] or "files"
+        self._send(200, buf.getvalue(), "application/zip",
+                   {"Content-Disposition": f"attachment; filename*=UTF-8''{urllib.parse.quote(title)}.zip"})
+
     # ---- server-sent events ----
     def _sse_start(self):
         self.send_response(200)
@@ -340,6 +378,56 @@ class Handler(BaseHTTPRequestHandler):
                 self._sse(e)
             self.wfile.flush()
             last = time.time()
+
+
+SAFE_TYPES = {"image/png", "image/jpeg", "image/gif", "image/webp", "image/avif", "image/bmp"}
+EDITS = ("Write", "Edit", "MultiEdit")
+
+
+def touched(a) -> list[tuple[str, Path]]:
+    """The files the session wrote, edited or patched (and its subagents, which share its folder): as the agent named them,
+    and where they are on this machine."""
+    out, seen = [], set()
+    def add(p):
+        f = _host(a, p)
+        if f is not None and f not in seen:
+            seen.add(f)
+            out.append((p, f))
+    ok = {e["tool_use_id"] for e in a.session.events if e["kind"] == "tool_result" and not e.get("is_error")}
+    for e in a.session.events:
+        if e["kind"] != "assistant":
+            continue
+        for b in e.get("content") or []:
+            if b.get("type") != "tool_use" or b.get("id") not in ok:
+                continue
+            inp = b.get("input") or {}
+            if b["name"] in EDITS and inp.get("file_path"):
+                add(inp["file_path"])
+            elif b["name"] == "ApplyPatch":
+                for m in re.finditer(r"^\*\*\* (?:Add|Update) File: (.+)$|^\*\*\* Move to: (.+)$", inp.get("patch", ""), re.M):
+                    add((m.group(1) or m.group(2)).strip())
+    return out
+
+
+def _host(a, p: str) -> Path | None:
+    cwd = a.session.meta.get("cwd") or str(Path.home())
+    try:
+        if a.sandbox:
+            return a.sandbox.host_path(p, cwd)
+        return Path(cwd, os.path.expanduser(p)).resolve()
+    except Exception:
+        return None
+
+
+def session_file(a, p: str) -> Path | None:
+    """A file this session may show: one it touched, or one in its own folder (its sandbox, or its project's root)."""
+    f = _host(a, p)
+    if f is None:
+        return None
+    if any(f == g for _, g in touched(a)):
+        return f
+    root = a.sandbox.root if a.sandbox else Path(a.session.meta.get("root") or a.session.meta.get("cwd") or "/nonexistent").resolve()
+    return f if root in f.parents else None
 
 
 def _title(text: str) -> str:

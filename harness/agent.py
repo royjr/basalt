@@ -261,10 +261,8 @@ class Agent:
                 self.m.turn_ended(self)
 
     def _model(self) -> str:
-        mid = self.session.meta.get("model")
-        if not mid:
-            mid = self.m.model.default_model()
-        return mid
+        """The model loaded on the server (picked in Basalt+'s top bar): a session never swaps it for another."""
+        return self.m.model.default_model()
 
     def _loop(self):
         model = self._model()

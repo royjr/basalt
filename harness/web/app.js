@@ -35,6 +35,7 @@ const BAgent = (function () {
         </div>
         <span class="grow"></span>
         <div class="ctx" id="ag-ctx" title="Context used"><span class="bar"><i></i></span><span class="n"></span></div>
+        <button class="pill files-btn" id="ag-files-btn" hidden title="The files this session made"><svg viewBox="0 0 16 16"><path d="M4 1.8h5l3.5 3.5v8.9H4z M9 1.8v3.5h3.5"/></svg>Files <b id="ag-files-n"></b></button>
         <button class="ib" id="ag-more" aria-label="Session menu" title="Session menu"><svg viewBox="0 0 20 20"><circle cx="5" cy="10" r="1.3"/><circle cx="10" cy="10" r="1.3"/><circle cx="15" cy="10" r="1.3"/></svg></button>
       </div>
       <div class="log" id="ag-log" tabindex="-1" aria-live="polite"></div>
@@ -48,11 +49,12 @@ const BAgent = (function () {
           <div class="c-row">
             <button type="button" class="ib" id="ag-attach" title="Attach an image" aria-label="Attach an image"><svg viewBox="0 0 20 20"><path d="M13.5 6.5 7.8 12.2a1.6 1.6 0 0 0 2.3 2.3l6-6a3.2 3.2 0 0 0-4.5-4.5l-6 6a4.8 4.8 0 0 0 6.8 6.8l5-5"/></svg></button>
             <input type="file" id="ag-file" accept="image/*" multiple hidden>
-            <button type="button" class="pill" id="ag-mode" title="Permission mode (Shift+Tab)"></button>
-            <select class="pill sel" id="ag-model" title="Model" aria-label="Model"></select>
-            <select class="pill sel" id="ag-effort" title="Reasoning effort" aria-label="Reasoning effort">
-              <option value="">effort: auto</option><option value="low">effort: low</option><option value="medium">effort: medium</option>
-              <option value="high">effort: high</option><option value="max">effort: max</option>
+            <select class="pill sel" id="ag-mode" title="Permission mode (Shift+Tab cycles)" aria-label="Permission mode">
+              <option value="default">Ask first</option><option value="acceptEdits">Accept edits</option><option value="auto">Auto</option><option value="plan">Plan</option>
+            </select>
+            <select class="pill sel" id="ag-effort" title="Thinking: how much the model reasons before it answers" aria-label="Thinking">
+              <option value="">thinking: auto</option><option value="none">thinking: off</option><option value="low">thinking: low</option>
+              <option value="medium">thinking: medium</option><option value="high">thinking: high</option><option value="max">thinking: max</option>
             </select>
             <span class="grow"></span>
             <button type="submit" class="send" id="ag-send" aria-label="Send"><svg viewBox="0 0 20 20"><path d="M10 16V4m0 0-5 5m5-5 5 5"/></svg></button>
@@ -62,6 +64,10 @@ const BAgent = (function () {
         <div class="slash" id="ag-slash" hidden></div>
       </div>
     </section>
+    <aside class="files" id="ag-files" hidden aria-label="Files">
+      <div class="fp-head" id="ag-fp-head"></div>
+      <div class="fp-body" id="ag-fp-body"></div>
+    </aside>
   </div>
 </div>
 
@@ -243,8 +249,7 @@ const BAgent = (function () {
          <button class="start" data-sandbox><span class="ic">${I.box}</span><span><b>Sandbox</b><span>A scratch workspace, isolated from the rest of the machine</span></span></button>`;
   }
   async function newSession(opts) {
-    const model = opts.model || localStorage.getItem("agent.model") || "";
-    const { session } = await api("/agent/api/sessions", { cwd: opts.cwd, sandbox: !!opts.sandbox, mode: opts.mode || localStorage.getItem("agent.mode") || "default", model: model || null });
+    const { session } = await api("/agent/api/sessions", { cwd: opts.cwd, sandbox: !!opts.sandbox, mode: opts.mode || localStorage.getItem("agent.mode") || "default" });
     if (!sessions.some(s => s.id === session.id)) sessions.unshift(session);
     open(session.id, true);
     setTimeout(() => $("#ag-input").focus(), 50);
@@ -259,10 +264,9 @@ const BAgent = (function () {
       </div>
       <p id="ag-nd-sandbox" class="dim" hidden style="margin:0">An empty folder only this session uses, seen as <code>/work</code>. Commands run isolated from the rest of the machine; the network works.</p>
       <div class="row"><label style="flex:1">Mode<select id="ag-nd-mode">${MODE_ORDER.map(m => `<option value="${m}">${MODES[m]}</option>`).join("")}</select></label>
-        <label style="flex:1.4">Model<select id="ag-nd-model">${modelOptions()}</select></label></div>
+</div>
       <div class="acts"><button class="btn" data-close>Cancel</button><button class="btn primary" id="ag-nd-go">Start</button></div>`);
     $("#ag-nd-mode").value = localStorage.getItem("agent.mode") || "default";
-    $("#ag-nd-model").value = localStorage.getItem("agent.model") || "";
     const load = async p => {
       try {
         const r = await api(`/agent/api/fs?path=${encodeURIComponent(p)}`);
@@ -281,24 +285,20 @@ const BAgent = (function () {
       else if (t.dataset.go) load(t.dataset.go);
       else if (t.hasAttribute("data-up")) load(path.replace(/\/[^/]+\/?$/, "") || "/");
       else if (t.id === "ag-nd-go") {
-        localStorage.setItem("agent.mode", $("#ag-nd-mode").value); localStorage.setItem("agent.model", $("#ag-nd-model").value);
+        localStorage.setItem("agent.mode", $("#ag-nd-mode").value);
         $("#ag-dlg").close();
-        newSession({ cwd: path, sandbox, mode: $("#ag-nd-mode").value, model: $("#ag-nd-model").value }).catch(x => toast(x.message));
+        newSession({ cwd: path, sandbox, mode: $("#ag-nd-mode").value }).catch(x => toast(x.message));
       }
     };
     $("#ag-nd-path").onkeydown = e => { if (e.key === "Enter") { e.preventDefault(); load(e.target.value); } };
   }
-  function modelOptions(sel) {
-    return `<option value="">${esc(info.models.length ? "Default model" : "No models")}</option>` +
-      info.models.map(m => `<option value="${esc(m.id)}"${m.id === sel ? " selected" : ""}>${esc(m.id)}</option>`).join("");
-  }
-
   // ---------- opening a session ----------
   function open(id, push) {
     if (S.stream) S.stream.stop();
     Object.assign(S, { id, meta: {}, events: [], last: -1, since: 0, busy: false, live: {} });
     S.els = new Map(); S.cards = new Map(); S.draft = new Map();
     $("#ag-log").innerHTML = "";
+    F.list = []; F.view = null; drawFiles();
     $("#ag-welcome").hidden = !!id; $("#ag-chat").hidden = !id;
     if (push !== false) history.pushState(null, "", id ? `/agent?s=${encodeURIComponent(id)}` : "/agent");
     root.classList.remove("side-open"); $("#ag-scrim").hidden = true;
@@ -325,6 +325,7 @@ const BAgent = (function () {
         setMeta(ev.meta);
         for (const c of ev.changed || []) { const e = S.events.find(x => x.seq === c.seq); if (e) { Object.assign(e, c); redraw(e); } }
         for (const e of ev.events) addEvent(e);
+        F.list = collectFiles(); drawFiles(true);
         clearDraft();
         S.live = ev.live.outputs || {};
         for (const [id, text] of Object.entries(S.live)) liveOutput(id, text, true);
@@ -364,8 +365,7 @@ const BAgent = (function () {
     $("#ag-state").textContent = S.meta.waiting ? "waiting for you" : busy ? ({ thinking: "thinking", tools: "running tools", compacting: "compacting" }[S.meta.state] || S.meta.state) : "";
     $("#ag-state").className = "state" + (S.meta.waiting ? " wait" : "");
     const mode = S.meta.mode || "default";
-    $("#ag-mode").textContent = MODES[mode]; $("#ag-mode").dataset.m = mode;
-    $("#ag-model").innerHTML = modelOptions(S.meta.model || "");
+    $("#ag-mode").value = mode; $("#ag-mode").dataset.m = mode;
     $("#ag-effort").value = S.meta.effort || "";
     drawTodos(S.meta.todos);
     const used = S.meta.context_used || 0, max = ctxMax(S.meta.model);
@@ -378,7 +378,7 @@ const BAgent = (function () {
     drawBusy();
   }
   function ctxMax(model) {
-    const m = info.models.find(x => x.id === model) || info.models.find(x => x.status?.value === "loaded") || {};
+    const m = info.models.find(x => x.status?.value === "loaded") || info.models.find(x => x.id === model) || {};
     return m.context_length || (m.meta && m.meta.n_ctx) || 0;
   }
   function drawBusy() {
@@ -399,6 +399,7 @@ const BAgent = (function () {
     if (e.seq <= S.last && S.events.some(x => x.seq === e.seq)) return;
     S.last = Math.max(S.last, e.seq);
     S.events.push(e);
+    if (e.kind === "tool_result") filesChanged(e);
     const el = render(e);
     if (el) {
       S.els.set(e.seq, el);
@@ -672,6 +673,146 @@ const BAgent = (function () {
   }
   $("#ag-jump").onclick = () => scrollEnd(true);
 
+  // ---------- the files the session made ----------
+  /* Worked out from the log itself: each successful Write, Edit, MultiEdit and ApplyPatch, with the diff it returned
+     (so a file's lines added and removed add up over the session). Opening one fetches it from the agent. */
+  const F = { list: [], view: null, raw: false, queued: false };
+  const filesOpen = () => { try { return localStorage.getItem("agent.files") !== "closed"; } catch (_) { return true; } };
+  function collectFiles() {
+    const calls = new Map(), files = new Map();
+    for (const e of S.events) {
+      if (e.kind === "assistant") for (const b of e.content || []) if (b.type === "tool_use") calls.set(b.id, b);
+      if (e.kind !== "tool_result" || e.is_error) continue;
+      const call = calls.get(e.tool_use_id);
+      if (!call || !["Write", "Edit", "MultiEdit", "ApplyPatch"].includes(call.name)) continue;
+      const diff = (e.display || {}).diff || "";
+      let cur = null;
+      const touch = (path, how) => {
+        const f = files.get(path) || { path, how, add: 0, del: 0, t: e.t };
+        if (how === "new" && f.how !== "new" && !files.has(path)) f.how = "new";
+        if (how === "deleted") f.how = "deleted"; else if (f.how === "deleted") f.how = "edited";
+        f.t = e.t; files.set(path, f); return f;
+      };
+      const lines = diff.split("\n");
+      for (let i = 0; i < lines.length; i++) {
+        const l = lines[i];
+        if (l.startsWith("--- ")) {
+          const plus = lines[i + 1] || "", from = l.slice(4).replace(/^a\//, ""), to = plus.slice(4).replace(/^b\//, "");
+          const gone = to === "/dev/null", fresh = from === "/dev/null" || /^@@ -0,0 /.test(lines[i + 2] || "");
+          cur = touch(gone ? from : to, gone ? "deleted" : fresh ? "new" : "edited");
+          i++;
+        } else if (cur && l[0] === "+") cur.add++;
+        else if (cur && l[0] === "-") cur.del++;
+      }
+      if (!diff && call.input && call.input.file_path) touch(call.input.file_path, call.name === "Write" ? "new" : "edited");
+    }
+    return [...files.values()];
+  }
+  function filesChanged(e) {
+    if (F.queued) return;
+    F.queued = true;
+    requestAnimationFrame(() => {
+      F.queued = false;
+      const before = F.list.length;
+      F.list = collectFiles();
+      if (F.view && e && F.list.some(f => f.path === F.view.path)) openFile(F.view.path, true);   // it changed: fresh
+      drawFiles(before === 0 && F.list.length > 0);
+    });
+  }
+  function common(paths) {
+    if (!paths.length) return "";
+    const parts = paths.map(p => p.split("/").slice(0, -1));
+    const out = [];
+    for (let i = 0; i < parts[0].length; i++) { if (parts.every(x => x[i] === parts[0][i])) out.push(parts[0][i]); else break; }
+    return out.join("/");
+  }
+  function drawFiles(first) {
+    const n = F.list.length, panel = $("#ag-files");
+    $("#ag-files-btn").hidden = !n;
+    $("#ag-files-n").textContent = n || "";
+    const show = n > 0 && (root.classList.contains("files-open") || (first && filesOpen() && innerWidth > 1100));
+    if (first && show) root.classList.add("files-open");
+    panel.hidden = !(n > 0 && root.classList.contains("files-open"));
+    $("#ag-files-btn").setAttribute("aria-pressed", String(!panel.hidden));
+    if (panel.hidden) return;
+    if (F.view) return;                  // the viewer draws itself
+    const base = common(F.list.map(f => f.path));
+    const where = S.meta.sandbox ? base : base.replace(info.home || "\u0000", "~");
+    $("#ag-fp-head").innerHTML = `<b>Files</b><span class="dim" title="${esc(base)}">${esc(where || "/")}</span><span class="grow"></span>
+      <button class="ib" data-f="zip" title="Download all (.zip)" aria-label="Download all"><svg viewBox="0 0 16 16"><path d="M8 2v8m0 0-3-3m3 3 3-3M3 13h10"/></svg></button>
+      <button class="ib" data-f="close" title="Close" aria-label="Close the files">${I.x}</button>`;
+    const order = [...F.list].sort((a, b) => a.path.localeCompare(b.path));
+    $("#ag-fp-body").innerHTML = `<div class="fl">${order.map(f => {
+      const rel = base ? f.path.slice(base.length + 1) : f.path, name = rel.split("/").pop(), dir = rel.slice(0, -name.length);
+      return `<button class="fi ${f.how}" data-open="${esc(f.path)}" ${f.how === "deleted" ? "disabled" : ""} title="${esc(f.path)}">
+        <span class="fh">${f.how === "new" ? "A" : f.how === "deleted" ? "D" : "M"}</span>
+        <span class="fn"><span class="dir">${esc(dir)}</span>${esc(name)}</span>
+        <span class="fc">${f.add ? `<i class="a">+${f.add}</i>` : ""}${f.del ? `<i class="d">−${f.del}</i>` : ""}</span></button>`;
+    }).join("")}</div>`;
+  }
+  const fileUrl = (path, dl) => `/agent/api/sessions/${encodeURIComponent(S.id)}/file?path=${encodeURIComponent(path)}${dl ? "&download=1" : ""}`;
+  async function fetchBlob(url) {
+    const r = await fetch(url, { headers: hdrs(false) });
+    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || `HTTP ${r.status}`);
+    return r.blob();
+  }
+  async function save(url, name) {
+    try {
+      const b = await fetchBlob(url), u = URL.createObjectURL(b);
+      Object.assign(document.createElement("a"), { href: u, download: name }).click();
+      setTimeout(() => URL.revokeObjectURL(u), 4000);
+    } catch (x) { toast(x.message); }
+  }
+  async function openFile(path, quiet) {
+    const name = path.split("/").pop(), md = /\.(md|markdown)$/i.test(name), img = /\.(png|jpe?g|gif|webp|avif|bmp)$/i.test(name);
+    F.view = { path };
+    $("#ag-fp-head").innerHTML = `<button class="ib" data-f="back" title="All files" aria-label="All files"><svg viewBox="0 0 16 16"><path d="M10 3 5 8l5 5"/></svg></button>
+      <b class="vn" title="${esc(path)}">${esc(name)}</b><span class="grow"></span>
+      ${md ? `<button class="pill" data-f="raw" aria-pressed="${F.raw}">${F.raw ? "Preview" : "Source"}</button>` : ""}
+      ${img ? "" : `<button class="ib" data-f="copy" title="Copy" aria-label="Copy"><svg viewBox="0 0 16 16"><rect x="5" y="5" width="8.5" height="8.5" rx="1.5"/><path d="M3 10.5V3.8A1.3 1.3 0 0 1 4.3 2.5H10"/></svg></button>`}
+      <button class="ib" data-f="dl" title="Download" aria-label="Download"><svg viewBox="0 0 16 16"><path d="M8 2v8m0 0-3-3m3 3 3-3M3 13h10"/></svg></button>`;
+    if (!quiet) $("#ag-fp-body").innerHTML = `<p class="dim fp-msg">Loading…</p>`;
+    try {
+      const b = await fetchBlob(fileUrl(path));
+      if (!F.view || F.view.path !== path) return;
+      const body = $("#ag-fp-body"), top = body.scrollTop;
+      if (img) { const u = URL.createObjectURL(b); body.innerHTML = `<div class="fv-img"><img src="${u}" alt="${esc(name)}"></div>`; F.view.text = null; }
+      else {
+        const text = await b.text();
+        F.view.text = text;
+        if (/\u0000/.test(text.slice(0, 4000))) body.innerHTML = `<p class="dim fp-msg">A binary file (${num(b.size)} bytes): download it to open it.</p>`;
+        else if (md && !F.raw) { body.innerHTML = `<div class="fv-md md">${mdRender(text)}</div>`; decorate(body); }
+        else body.innerHTML = `<pre class="fv-code">${esc(text.length > 400000 ? text.slice(0, 400000) + "\n…" : text)}</pre>`;
+      }
+      if (quiet) body.scrollTop = top; else body.scrollTop = 0;
+    } catch (x) { if (F.view && F.view.path === path) $("#ag-fp-body").innerHTML = `<p class="dim fp-msg">${esc(x.message)}</p>`; }
+  }
+  $("#ag-files-btn").onclick = () => {
+    const open = !root.classList.contains("files-open");
+    root.classList.toggle("files-open", open);
+    try { localStorage.setItem("agent.files", open ? "open" : "closed"); } catch (_) {}
+    if (!open) F.view = null;
+    drawFiles();
+  };
+  $("#ag-files").addEventListener("click", e => {
+    const b = e.target.closest("button"); if (!b) return;
+    if (b.dataset.open) { openFile(b.dataset.open); return; }
+    switch (b.dataset.f) {
+      case "close": $("#ag-files-btn").click(); break;
+      case "back": F.view = null; drawFiles(); break;
+      case "zip": save(`/agent/api/sessions/${encodeURIComponent(S.id)}/files.zip`, `${(S.meta.title || "files").replace(/[^\w.-]+/g, "-").slice(0, 60)}.zip`); break;
+      case "dl": save(fileUrl(F.view.path, true), F.view.path.split("/").pop()); break;
+      case "copy": if (F.view.text != null) copy(F.view.text).then(() => toast("Copied")); break;
+      case "raw": F.raw = !F.raw; openFile(F.view.path); break;
+    }
+  });
+  // a file named in the conversation opens in the panel: the path on a tool card
+  $("#ag-log").addEventListener("dblclick", e => {
+    const c = e.target.closest(".tool"); if (!c) return;
+    const p = c._input && c._input.file_path;
+    if (p && F.list.some(f => f.path === p)) { root.classList.add("files-open"); openFile(p); drawFiles(); }
+  });
+
   // ---------- todos ----------
   function drawTodos(todos) {
     const open = (todos || []).some(t => t.status !== "completed" && t.status !== "cancelled");
@@ -709,7 +850,6 @@ const BAgent = (function () {
     ["/new", "A new session (pick a folder)"],
     ["/mode", "Permission mode: default, acceptEdits, auto or plan", "MODE"],
     ["/plan", "Plan mode: investigate and propose before changing anything"],
-    ["/model", "Use another model", "NAME"],
     ["/rename", "Rename this session", "TITLE"],
     ["/stop", "Stop the agent"],
     ["/permissions", "The rules that allow tools without asking"],
@@ -735,11 +875,10 @@ const BAgent = (function () {
     const [cmd, ...rest] = text.trim().split(/\s+/), arg = rest.join(" ");
     switch (cmd) {
       case "/compact": await api(`/agent/api/sessions/${S.id}/compact`, { focus: arg }); toast("Summarizing…"); return true;
-      case "/clear": newSession({ cwd: S.meta.sandbox ? "" : S.meta.cwd, sandbox: S.meta.sandbox, mode: S.meta.mode, model: S.meta.model }); return true;
+      case "/clear": newSession({ cwd: S.meta.sandbox ? "" : S.meta.cwd, sandbox: S.meta.sandbox, mode: S.meta.mode }); return true;
       case "/new": newDialog(); return true;
       case "/plan": await setMode("plan"); return true;
       case "/mode": if (MODES[arg]) await setMode(arg); else toast("Modes: " + MODE_ORDER.join(", ")); return true;
-      case "/model": { const m = info.models.find(x => x.id.toLowerCase().includes(arg.toLowerCase())); if (m) { await api(`/agent/api/sessions/${S.id}/settings`, { model: m.id }); toast(`Model: ${m.id}`); } else toast("Models: " + info.models.map(x => x.id).join(", ")); return true; }
       case "/rename": if (arg) await api(`/agent/api/sessions/${S.id}/settings`, { title: arg }); return true;
       case "/stop": await stop(); return true;
       case "/permissions": permissionsDialog(); return true;
@@ -762,8 +901,7 @@ const BAgent = (function () {
   }
   function cycleMode() { const i = MODE_ORDER.indexOf(S.meta.mode || "default"); setMode(MODE_ORDER[(i + 1) % MODE_ORDER.length]); }
   async function setMode(m) { try { await api(`/agent/api/sessions/${S.id}/settings`, { mode: m }); localStorage.setItem("agent.mode", m); } catch (x) { toast(x.message); } }
-  $("#ag-mode").onclick = () => cycleMode();
-  $("#ag-model").onchange = e => { localStorage.setItem("agent.model", e.target.value); api(`/agent/api/sessions/${S.id}/settings`, { model: e.target.value || null }).catch(x => toast(x.message)); };
+  $("#ag-mode").onchange = e => { e.target.dataset.m = e.target.value; setMode(e.target.value); };
   $("#ag-effort").onchange = e => api(`/agent/api/sessions/${S.id}/settings`, { effort: e.target.value || null }).catch(x => toast(x.message));
   $("#ag-title").addEventListener("change", e => api(`/agent/api/sessions/${S.id}/settings`, { title: e.target.value.trim() || null }).catch(x => toast(x.message)));
   $("#ag-title").addEventListener("keydown", e => { if (e.key === "Enter") e.target.blur(); });
