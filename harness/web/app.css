@@ -1246,3 +1246,11 @@
 .ag #ag-mic.listening svg { stroke: #fff; }
 .ag #ag-mic.listening svg rect { fill: #fff; }
 .ag .vc-mode { margin-bottom: 14px; }
+
+/* the auto-play switch under the message box */
+.ag .pick.voice { padding-right: 10px; background-image: none; }
+.ag .pick.voice .vw { display: none; }
+.ag .pick.voice.on { color: var(--accent); }
+.ag .pick.voice.on .vw { display: inline; }
+.ag .pick.voice.on .vx { display: none; }
+@media (max-width: 520px) { .ag .pick.voice .pv { display: none; } .ag .pick.voice { padding: 0 8px; } }

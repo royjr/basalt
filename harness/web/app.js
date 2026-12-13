@@ -81,6 +81,7 @@ const BAgent = (function () {
                 <option value="">Normal</option><option value="caveman">Caveman</option><option value="ponytail">Ponytail</option><option value="both">Both</option>
               </select>
             </div>
+            <button type="button" class="pick voice" id="ag-autoplay" aria-pressed="false" title="Read replies aloud as they finish"><svg viewBox="0 0 16 16"><path d="M2.5 6h2.2L8 3.2v9.6L4.7 10H2.5z"/><path class="vw" d="M10.6 5.6a3.3 3.3 0 0 1 0 4.8M12.4 3.9a5.7 5.7 0 0 1 0 8.2"/><path class="vx" d="m10.5 6 4 4m0-4-4 4"/></svg><span class="pv">Voice off</span></button>
             <button type="button" class="pick place" id="ag-place" aria-haspopup="menu"><span class="pi"></span><span class="pv"></span></button>
           </div>
         </form>
@@ -2302,6 +2303,22 @@ const BAgent = (function () {
     m.classList.toggle("listening", on); m.classList.toggle("hands", voice.hands());
     m.title = on ? "Stop listening" : voice.hands() ? "Talk (hands-free: sends when you pause)" : "Talk: speak your message";
   }
+  function drawAutoplay() {                    // the auto-play switch under the message box: Settings › Voice › Speak replies
+    const b = $("#ag-autoplay"), on = voice.speak();
+    b.classList.toggle("on", on); b.setAttribute("aria-pressed", on);
+    b.querySelector(".pv").textContent = on ? "Voice on" : "Voice off";
+    b.title = on ? "Replies are read aloud as they finish: tap to stop" : "Read replies aloud as they finish";
+  }
+  if ("speechSynthesis" in window) {
+    drawAutoplay();
+    $("#ag-autoplay").onclick = () => {
+      const on = !voice.speak();
+      localStorage.setItem("ag-speak", on ? "1" : "");
+      if (on) voice.prime(); else tts.stop();
+      drawAutoplay();
+      toast(on ? "Replies will be read aloud" : "Replies won't be read aloud");
+    };
+  } else $("#ag-autoplay").hidden = true;
   if (voice.R) { $("#ag-mic").hidden = false; $("#ag-mic").onclick = () => voice.listen(); drawMic(); }
   // a reply's copy: the text of every message the agent wrote since your message, steps left out
   $("#ag-log").addEventListener("click", async ev => {
@@ -3087,10 +3104,10 @@ const BAgent = (function () {
     };
     $("#ag-rate").oninput = e => { localStorage.setItem("ag-rate", e.target.value); $("#ag-rate-v").textContent = (+e.target.value).toFixed(1) + "×"; };
     $("#ag-voice-test").onclick = () => tts.say("Hi! This is how your replies will sound when read aloud.", null);
-    $("#ag-speak").onchange = e => { localStorage.setItem("ag-speak", e.target.checked ? "1" : ""); voice.prime(); if (!e.target.checked) tts.stop(); };
+    $("#ag-speak").onchange = e => { localStorage.setItem("ag-speak", e.target.checked ? "1" : ""); voice.prime(); if (!e.target.checked) tts.stop(); drawAutoplay(); };
     const h = $("#ag-hands"); if (h) h.onchange = e => {
       localStorage.setItem("ag-hands", e.target.checked ? "1" : "");
-      if (e.target.checked && !voice.speak()) { localStorage.setItem("ag-speak", "1"); $("#ag-speak").checked = true; voice.prime(); }
+      if (e.target.checked && !voice.speak()) { localStorage.setItem("ag-speak", "1"); $("#ag-speak").checked = true; voice.prime(); drawAutoplay(); }
       drawMic();
     };
   }
