@@ -18,6 +18,7 @@ from __future__ import annotations
 import argparse
 import json
 import mimetypes
+import shutil
 import os
 import queue
 import re
@@ -373,6 +374,28 @@ class Handler(BaseHTTPRequestHandler):
             a.session.rewind(seq)
             a.asks.clear()
             return self._json(200, {"ok": True})
+        if act == "branch":                       # a new chat from before one of your messages; this one stays as it is
+            seq = int(body.get("seq", -1))
+            src = a.session
+            if src.meta.get("parent"):
+                return self._json(409, {"error": "This is a subagent's session."})
+            evs = list(src.events)
+            if not (0 <= seq < len(evs)) or evs[seq]["kind"] != "user":
+                raise ValueError("seq: one of your messages")
+            keep = {k: src.meta[k] for k in ("cwd", "root", "sandbox", "mode", "model", "effort", "compact_at") if k in src.meta}
+            s2 = app.store.create(title=f"{src.meta.get('title') or 'Chat'} (branch)", branched_from=src.id, **keep)
+            with s2.lock:                          # the history so far, as it was (seq is each event's place)
+                s2.events = [dict(e) for e in evs[:seq]]
+                with open(s2.dir / "log.jsonl", "w") as f:
+                    for e in s2.events:
+                        f.write(json.dumps(e) + "\n")
+            if src.meta.get("sandbox"):            # and its files, so the branch starts where the chat was
+                from harness.store import HOME
+                old_box = HOME / "sandboxes" / src.id
+                if old_box.is_dir():
+                    shutil.copytree(old_box, HOME / "sandboxes" / s2.id, symlinks=True, dirs_exist_ok=True)
+            app.manager.attach(s2)
+            return self._json(200, {"session": s2.id, "text": evs[seq].get("text") or ""})
         if act == "steer":
             return self._json(200, {"ok": a.steer()})
         if act == "unqueue":

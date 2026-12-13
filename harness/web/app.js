@@ -862,7 +862,7 @@ const BAgent = (function () {
         if (e.brief || (S.meta.parent && !S.events.some(x => x.kind === "user" && x.seq < e.seq)))
           return frag(`<div class="brief"><div class="bh">${I.agent}<b>Brief from ${esc(parentTitle())}</b></div><div class="md">${mdRender(e.text || "")}</div></div>`);
         const imgs = (e.images || []).map(im => `<img src="data:${esc(im.media_type)};base64,${im.data}" alt="">`).join("");
-        const acts = S.meta.parent ? "" : `<button class="ib" data-ma="retry" title="Retry: send it again" aria-label="Retry"><svg viewBox="0 0 16 16"><path d="M3 8a5 5 0 1 0 1.5-3.6M3 2.5v3h3"/></svg></button>`;
+        const acts = S.meta.parent ? "" : `<button class="ib" data-ma="retry" title="Retry: send it again" aria-label="Retry"><svg viewBox="0 0 16 16"><path d="M3 8a5 5 0 1 0 1.5-3.6M3 2.5v3h3"/></svg></button><button class="ib" data-ma="branch" title="Branch: a new chat from here, to take it another way (this one stays)" aria-label="Branch from here"><svg viewBox="0 0 16 16"><circle cx="4.5" cy="3.5" r="1.5"/><circle cx="4.5" cy="12.5" r="1.5"/><circle cx="11.5" cy="5.5" r="1.5"/><path d="M4.5 5v6M11.5 7c0 2.5-2 3-5 4"/></svg></button>`;
         return frag(`<div class="msg user" data-seq="${e.seq}"><div class="bubble">${imgs}${quoted(e.text)}</div><div class="mact">${e.t ? `<time datetime="${new Date(e.t * 1000).toISOString()}" title="${esc(fullTime(e.t))}">${esc(when(e.t))}</time>` : ""}${acts}
           <button class="ib" data-ma="copy" title="Copy" aria-label="Copy"><svg viewBox="0 0 16 16"><rect x="5" y="5" width="8.5" height="8.5" rx="1.5"/><path d="M3 10.5V3.8A1.3 1.3 0 0 1 4.3 2.5H10"/></svg></button></div></div>`);
       }
@@ -1843,6 +1843,15 @@ const BAgent = (function () {
     const images = (e.images || []).map(im => ({ media_type: im.media_type, data: im.data }));
     const act = b.dataset.ma;
     if (act === "copy") { await copy(e.text || ""); copied(b); return; }
+    if (act === "branch") {                      // a new chat with the history before this message; its text in the box
+      try {
+        const r = await api(`/agent/api/sessions/${S.id}/branch`, { seq });
+        await open(r.session, true);
+        input.value = r.text; grow(); input.focus();
+        toast("Branched: change the message and send it, the original chat stays as it was");
+      } catch (x) { toast(x.message); }
+      return;
+    }
     if (S.busy) { toast("The agent is working: stop it first"); return; }
     if (act === "retry") { resend(seq, e.text || "", images); return; }
     if (act === "edit") {                        // in place: the bubble becomes a box to change it in
