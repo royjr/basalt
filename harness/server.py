@@ -50,13 +50,25 @@ def basalt_key() -> str:
 
 
 def addresses(port: int) -> list[str]:
-    """Where the devices on the tailnet open the agent: under /agent on the Basalt server's port."""
+    """Where the devices on the tailnet open the agent: first its tailnet name over HTTPS, when `tailscale serve` passes
+    one to the Basalt server's port (a secure page, so phones can notify), then under /agent on the machine's address."""
+    import subprocess
+    out = []
     try:
-        import subprocess
+        web = json.loads(subprocess.run(["tailscale", "serve", "status", "--json"], capture_output=True, text=True,
+                                        timeout=3).stdout or "{}").get("Web") or {}
+        for hostport, conf in web.items():
+            proxy = ((conf.get("Handlers") or {}).get("/") or {}).get("Proxy") or ""
+            if re.fullmatch(rf"https?://(127\.0\.0\.1|localhost):{port}/?", proxy):
+                host, _, p = hostport.rpartition(":")
+                out.append(f"https://{host}{'' if p == '443' else ':' + p}/agent")
+    except (OSError, subprocess.SubprocessError, ValueError, AttributeError):
+        pass
+    try:
         ips = subprocess.run(["tailscale", "ip", "-4"], capture_output=True, text=True, timeout=3).stdout.split()
     except (OSError, subprocess.SubprocessError):
         ips = []
-    return [f"http://{x}:{port}/agent" for x in ips]
+    return out + [f"http://{x}:{port}/agent" for x in ips]
 
 
 class App:
