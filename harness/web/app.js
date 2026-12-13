@@ -1661,7 +1661,7 @@ const BAgent = (function () {
     ["Permission rules", () => permissionsDialog(), "", "M8 1.8 13 3.6v4c0 3.1-2.1 5.5-5 6.6-2.9-1.1-5-3.5-5-6.6v-4zM5.8 8l1.6 1.6L10.4 6.6"],
     ["New session in this folder", () => command("/clear"), "", "M2 4.2c0-.6.5-1 1-1h3.2l1.4 1.6H13c.6 0 1 .4 1 1v6.8c0 .6-.4 1-1 1H3c-.5 0-1-.4-1-1zM8 7.4v4M6 9.4h4"],
     ["Archive", () => api(`/agent/api/sessions/${S.id}/settings`, { archived: true }).then(() => open(null, true)), "", "M2 3h12v3H2zM3 6v7h10V6M6.5 8.8h3"],
-    ["Delete…", () => { if (confirm("Delete this session and its log? This cannot be undone.")) api(`/agent/api/sessions/${S.id}/delete`, {}).then(() => { sessions = sessions.filter(s => s.id !== S.id); open(null, true); }).catch(x => toast(x.message)); }, "danger", "M2.5 4h11M6 4V2.5h4V4M4 4l.7 9.5h6.6L12 4M6.8 6.5v4.5M9.2 6.5v4.5"],
+    ["Delete", () => { if (confirm("Delete this session and its log? This cannot be undone.")) api(`/agent/api/sessions/${S.id}/delete`, {}).then(() => { sessions = sessions.filter(s => s.id !== S.id); open(null, true); }).catch(x => toast(x.message)); }, "danger", "M2.5 4h11M6 4V2.5h4V4M4 4l.7 9.5h6.6L12 4M6.8 6.5v4.5M9.2 6.5v4.5"],
   ]);
   async function permissionsDialog() {
     let p;
