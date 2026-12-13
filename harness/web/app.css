@@ -510,12 +510,14 @@
 .ag .md code.flink:hover { color: var(--accent); }
 .ag .tool.procc > .th { cursor: default; } .ag .tool.procc > .th:hover { background: none; }
 
-/* the sidebar hidden on a wide screen: the ☰ button brings it back */
-.ag .side-head .side-hide { flex: none; }
+/* the sidebar's toggle: top left of the chat, the panel icon on a wide screen (hides and shows it), ☰ on a phone */
+.ag .ib.menu .m-panel { display: none; }
 @media (min-width: 861px) {
+  .ag .ib.menu { display: grid; }
+  .ag .ib.menu .m-burger { display: none; }
+  .ag .ib.menu .m-panel { display: block; }
+  .ag .chat-head { padding-left: 52px !important; }
   .ag.side-hidden .side { display: none; }
-  .ag.side-hidden .ib.menu { display: grid; }
-  .ag.side-hidden .chat-head { padding-left: 52px !important; }
 }
 
 /* the Files panel's left edge: drag to resize */
