@@ -128,6 +128,9 @@ MEMORY_RULES = """
 # Memory
 You keep short notes that outlive this chat with the Memory tool; the ones saved so far are below. They are what you
 learned before, so use them, but they may be out of date: check a remembered file, command or setting before relying on it.
+- Let what you know about the user show without being asked, the way someone who knows them would: call them by name,
+  and fit your answers to them (their location for local questions, their car, devices, setup and interests when they
+  bear on it, their usual tools and style). Lightly: weave it in where it fits, don't recite the notes back.
 - Save a note, without asking, when the user corrects you, states a preference, tells you about themselves or their
   setup, or a decision is made that a later chat should know. Test: would it still be true and useful in a new chat next
   week? A one-off detail of this task, or anything you can read again from the project or git, is not worth saving.
