@@ -588,7 +588,7 @@ const BAgent = (function () {
       const el = frag(`<div class="ask${pending ? "" : " done"}" data-ask="${esc(e.id)}"><h4>${I.q} A question for you${who}</h4>
         ${qs.map((q, i) => `<div class="q">${esc(q.question)}${q.multiSelect ? ` <span class="dim" style="font-weight:400">(any number)</span>` : ""}</div>
           ${pending ? `<div class="opts" data-q="${i}" data-multi="${q.multiSelect ? 1 : ""}">${(q.options || []).map(o => `<button class="opt" aria-pressed="false" data-v="${esc(o.label)}"><span><b>${esc(o.label)}</b>${o.description ? `<span>${esc(o.description)}</span>` : ""}</span></button>`).join("")}
-            <input class="note" placeholder="Or answer in your own words" data-own="${i}"></div>`
+            <input class="note" placeholder="Or answer in your own words, then Enter" data-own="${i}" enterkeyhint="send"></div>`
           : done(`→ ${(() => { const a = (e.answer || {})[String(i)]; return Array.isArray(a) ? a.join(", ") : a || "no answer"; })()}`)}`).join("")}
         ${pending ? `<div class="acts" style="margin-top:6px"><button class="btn primary sm" data-a="answer">Answer</button></div>` : ""}</div>`);
       return el;
@@ -973,7 +973,19 @@ const BAgent = (function () {
     const a = e.target.closest(".ask [data-a]");
     if (a) answerAsk(a.closest(".ask"), a.dataset.a);
   });
+  $("#ag-log").addEventListener("input", e => {          // words of your own replace a picked option
+    if (e.target.matches(".ask [data-own]") && e.target.value.trim())
+      e.target.closest(".opts").querySelectorAll(".opt").forEach(b => b.setAttribute("aria-pressed", "false"));
+  });
   $("#ag-log").addEventListener("keydown", e => {
+    if (e.key === "Enter" && !e.isComposing && e.target.matches(".ask [data-own]") && e.target.value.trim()) {
+      e.preventDefault();
+      const box = e.target.closest(".ask"), owns = [...box.querySelectorAll("[data-own]")];
+      const next = owns.slice(owns.indexOf(e.target) + 1).find(o => !o.value.trim() &&
+        !o.closest(".opts").querySelector('.opt[aria-pressed="true"]'));
+      if (next) next.focus(); else answerAsk(box, "answer");   // several questions: on to the next unanswered one
+      return;
+    }
     if (e.key === "Enter" && e.target.matches(".ask [data-note]") && e.target.value.trim()) {
       const box = e.target.closest(".ask");
       answerAsk(box, box.querySelector('[data-a="plan-no"]') ? "plan-no" : "deny");
