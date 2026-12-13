@@ -1070,7 +1070,7 @@ const BAgent = (function () {
       case "Agent": return inp.description || "";
       case "BashOutput": return task(inp.bash_id);
       case "KillShell": return task(inp.shell_id);
-      case "TodoWrite": { if (!inp.todos) return inp.advance ? "next step" : "update"; const t = inp.todos; return `${t.filter(x => x.status === "completed").length}/${t.length} done`; }
+      case "TodoWrite": { if (!inp.todos) return inp.advance ? "next step" : "update"; const t = inp.todos; return `${todoStep(t)}/${t.length}`; }
       case "AskUserQuestion": return (inp.questions || [])[0]?.question || "";
       case "Skill": return inp.name || "";
       case "Cd": return inp.path || "";
@@ -1832,6 +1832,8 @@ const BAgent = (function () {
   });
 
   // ---------- todos ----------
+  // the step you're on, counted from 1: the done ones and the one under way (1/3 at the start, 3/3 on the last)
+  const todoStep = t => t.filter(x => x.status === "completed" || x.status === "cancelled").length + (t.some(x => x.status === "in_progress") ? 1 : 0);
   function drawTodos(todos) {
     const open = (todos || []).some(t => t.status !== "completed" && t.status !== "cancelled");
     $("#ag-todos").hidden = !todos || !todos.length || !open;  // a finished list goes away; the step cards in the chat keep it
@@ -1842,7 +1844,7 @@ const BAgent = (function () {
     const shut = localStorage.getItem("agent.todosShut") === "1";
     $("#ag-todos").classList.toggle("shut", shut);
     $("#ag-todos").innerHTML = `<button type="button" class="todo-head" aria-expanded="${!shut}" title="${shut ? "Show the list" : "Fold the list"}">
-      <svg class="chev" viewBox="0 0 16 16"><path d="m4.5 6 3.5 3.5L11.5 6"/></svg><b>Tasks</b><span class="cnt">${done}/${todos.length}</span>${open ? "" : `<span class="fin">✓ Done</span>`}
+      <svg class="chev" viewBox="0 0 16 16"><path d="m4.5 6 3.5 3.5L11.5 6"/></svg><b>Tasks</b><span class="cnt">${todoStep(todos)}/${todos.length}</span>${open ? "" : `<span class="fin">✓ Done</span>`}
       <span class="cur">${shut && open && now ? esc(now.status === "in_progress" && now.activeForm ? now.activeForm : now.content) : ""}</span>
       <span class="bar"><i style="width:${Math.round(100 * done / todos.length)}%"></i></span></button>${shut ? "" : todoList(todos)}`;
     $("#ag-todos .todo-head").onclick = () => { localStorage.setItem("agent.todosShut", shut ? "0" : "1"); drawTodos(todos); };

@@ -392,6 +392,7 @@ class Agent:
     def _turn(self):
         try:
             self._loop()
+            self._finish_todos()
         except Exception as e:                # the loop never dies silently: the user sees why
             self.session.add("error", message=f"{type(e).__name__}: {e}", trace=traceback.format_exc()[-4000:])
         finally:
@@ -504,6 +505,19 @@ class Agent:
         self.session.add("note", text=f"stopped after {MAX_STEPS} steps", to_model=False)
 
     GOAL_MET, GOAL_ASK = re.compile(r"\bGOAL MET\b"), re.compile(r"\bNEED USER\b")
+
+    def _finish_todos(self):
+        """A turn that ended on its own with only the last step still under way did that step: ticked, so the list ends
+        done (and leaves the screen) rather than one short. Not after Stop, nor with steps still pending."""
+        todos = self.session.meta.get("todos") or []
+        if self.kind != "main" or self.cancel.is_set() or not todos:
+            return
+        if any(t.get("status") == "pending" for t in todos):
+            return
+        now = [t for t in todos if t.get("status") == "in_progress"]
+        if len(now) == 1:
+            now[0]["status"] = "completed"
+            self.session.set(todos=[dict(t) for t in todos])
 
     def _todo_nudge(self, calls, step) -> list[str]:
         """Models skip the to-do list the user watches; past a few calls without one, or long without an update, say so.
