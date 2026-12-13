@@ -2228,6 +2228,19 @@ const BAgent = (function () {
       d.querySelectorAll("li, p, h1, h2, h3, h4, tr").forEach(x => x.append(/[.!?:;]\s*$/.test(x.textContent) ? " " : ". "));   // a pause at each line
       return d.textContent.replace(/\s+/g, " ").trim();
     },
+    // a reply read aloud: its key details, which the model says briefly (/api/speak), unless Settings › Voice says
+    // everything; a short reply is read as it is, and if the model can't be asked, its first sentences are
+    read(md, btn, done) {
+      const full = this.plain(md);
+      if (localStorage.getItem("ag-read") === "all" || full.length < 320) return this.say(full, btn, done);
+      this.stop();
+      if (btn) { this.on = btn; btn.classList.add("speaking"); btn.innerHTML = I_STOP; btn.title = "Stop reading"; }
+      const want = this.waiting = {};
+      hum.sync();
+      api("/agent/api/speak", { text: md }).then(r => r.text || this.gist(full), () => this.gist(full))
+        .then(t => { if (this.waiting === want) { this.waiting = null; this.say(t, btn, done); } });
+    },
+    gist(full) { return full.split(/(?<=[.!?])\s+/).slice(0, 3).join(" "); },
     stop() { this.waiting = null; speechSynthesis.cancel(); if (this.on) { this.on.classList.remove("speaking"); this.on.innerHTML = I_SPEAK; this.on.title = "Read aloud"; } this.on = null; },
     say(text, btn, done) {
       this.stop();
@@ -2258,7 +2271,7 @@ const BAgent = (function () {
     if (tts.on === b) return tts.stop();
     const seq = +b.dataset.tts, parts = [], at = S.events.findIndex(x => x.seq === seq);
     if (S.events[at]?.kind === "user") return tts.say(tts.plain(S.events[at].text || ""), b);   // your own message
-    tts.say(tts.plain(replyText(at)), b);
+    tts.read(replyText(at), b);
   });
   function replyText(at) {                     // what the agent wrote, from event `at` back to your last message
     const parts = [];
@@ -2278,12 +2291,12 @@ const BAgent = (function () {
     hands: () => localStorage.getItem("ag-hands") === "1",
     turnEnded() {                              // the chat on screen finished a turn
       if (!this.speak() || !("speechSynthesis" in window) || S.meta.waiting) return;
-      const text = tts.plain(replyText(S.events.length - 1));
+      const md = replyText(S.events.length - 1);
       // the speaker under this reply turns into its stop button while it reads, as when you tap it
       const lastA = [...S.events].reverse().find(x => x.kind === "assistant");
       const btn = lastA ? [...$("#ag-log").querySelectorAll(".meta-line [data-tts]")].find(b => +b.dataset.tts >= lastA.seq)
         || [...$("#ag-log").querySelectorAll(".meta-line [data-tts]")].pop() : null;
-      if (text) tts.say(text, btn || null, () => { if (this.hands() && !this.rec && !input.value.trim()) this.listen(); });
+      if (md.trim()) tts.read(md, btn || null, () => { if (this.hands() && !this.rec && !input.value.trim()) this.listen(); });
     },
     prime() {                                  // iOS speaks without a tap only once the page has spoken from one
       if (this.speak()) hum.unlock();
@@ -3237,6 +3250,7 @@ const BAgent = (function () {
     const chk = (id, on, t, sub) => `<label class="br-opt"><input type="checkbox" id="${id}"${on ? " checked" : ""}><span><b>${t}</b><span class="dim">${sub}</span></span></label>`;
     return `<div class="br-opts vc-mode">${chk("ag-speak", voice.speak(), "Speak replies", "Each reply is read aloud when the agent finishes")}
       ${voice.R ? chk("ag-hands", voice.hands(), "Hands-free", "The mic sends when you pause, and listens again after a reply is read") : ""}</div>
+      <label class="vc-row">Read aloud<select id="ag-read"><option value="">Key details: a short spoken version</option><option value="all">Everything, word for word</option></select></label>
       <label class="vc-row">Sound effects<select id="ag-sfx"><option value="">With Voice on</option><option value="always">Always</option><option value="off">Off</option></select></label>
       <div class="vc-row">Sound set<div class="sfx-sets" role="radiogroup">${Object.entries(sfx.sets).map(([k, v]) =>
         `<button type="button" class="sfx-set${sfx.set() === v ? " on" : ""}" data-sfx-set="${k}" role="radio" aria-checked="${sfx.set() === v}">${v.name}</button>`).join("")}</div>
@@ -3269,6 +3283,8 @@ const BAgent = (function () {
     };
     $("#ag-rate").oninput = e => { localStorage.setItem("ag-rate", e.target.value); $("#ag-rate-v").textContent = (+e.target.value).toFixed(1) + "×"; };
     $("#ag-voice-test").onclick = () => tts.say("Hi! This is how your replies will sound when read aloud.", null);
+    const rd = $("#ag-read"); rd.value = localStorage.getItem("ag-read") || "";
+    rd.onchange = () => localStorage.setItem("ag-read", rd.value);
     const fx = $("#ag-sfx"); fx.value = localStorage.getItem("ag-sfx") || "";
     fx.onchange = () => { localStorage.setItem("ag-sfx", fx.value); hum.unlock(); if (fx.value !== "off") sfx.play("done", true); };
     $(".sfx-sets").onclick = e => {
