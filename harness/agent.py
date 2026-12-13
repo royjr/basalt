@@ -65,6 +65,16 @@ class Repeats:
             return f"{self.reads} reads of {self.path} in a row"
         return ""
 
+# what a model says instead of a guess at the user's next message: "NONE" (nothing follows), or the instruction itself
+# repeated ("Predict next message", "The user's next message")
+_ECHO = re.compile(r"^\W*none\W*$|\b(predict|guess)\w*\b.*\bmessage\b|^\W*(the\s+)?(user'?s?\s+)?next\s+message\W*$"
+                   r"|\bnothing natural\b", re.I)
+
+
+def _not_a_guess(text: str) -> bool:
+    return bool(_ECHO.search(text))
+
+
 class Agent:
     def __init__(self, manager: "Manager", session: Session, *, kind: str = "main", parent: "Agent | None" = None):
         self.m = manager
@@ -822,9 +832,9 @@ class Agent:
             if not msgs or msgs[-1]["role"] != "assistant":
                 return
             msgs.append({"role": "user", "content": [{"type": "text", "text":
-                "[Not from the user: predict the user's next message to you. Reply with ONLY that message, as they would type "
-                "it: their voice, under 12 words, no quotes. If the work is clearly finished and nothing natural follows, "
-                "reply with nothing.]"}]})
+                "[Not from the user: guess what the user will type to you next. Reply with ONLY that message, written as "
+                "they would type it, under 12 words, no quotes or labels. If the conversation is over or nothing natural "
+                "follows, reply with exactly NONE.]"}]})
             system = prompts.system(self.cwd if not self.sandbox else "/sandbox", mode=self.mode, sandbox=bool(self.sandbox),
                                     model=self._model(), kind=self.kind, context=self.m.context_length(self._model()))
             reply = self.m.model.stream(model=self._model(), system=system, messages=msgs,
@@ -835,7 +845,7 @@ class Agent:
                 return
             text = " ".join(b.get("text", "") for b in reply.content if b.get("type") == "text").strip().strip('"\u201c\u201d')
             text = text.splitlines()[0].strip() if text else ""
-            if text and len(text) <= 160 and not text.startswith("["):
+            if text and len(text) <= 160 and not text.startswith("[") and not _not_a_guess(text):
                 self.session.set(suggest=text)
         except Exception:
             pass                                 # a guess is extra: never an error in the chat
