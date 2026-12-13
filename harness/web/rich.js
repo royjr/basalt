@@ -66,9 +66,16 @@ window.BRich = (() => {
       try {
         if (lang && hljs.getLanguage(lang)) c.innerHTML = hljs.highlight(c.textContent, { language: lang, ignoreIllegals: true }).value;
         else if (!lang && c.textContent.length < 20000) {        // no tag: the language is guessed, and named if it's a clear guess
-          const r = hljs.highlightAuto(c.textContent);
-          c.innerHTML = r.value;
-          if (r.language && r.relevance >= 5) c.closest("pre").dataset.lang = r.language;
+          // text art (bar charts, grids, boxes) is no language: a guess that greys most of it as comments, or block and
+          // box-drawing characters, leaves it plain rather than half-dimmed
+          const src = c.textContent, r = hljs.highlightAuto(src), t = document.createElement("div");
+          t.innerHTML = r.value;
+          const greyed = [...t.querySelectorAll(".hljs-comment")].reduce((n, e) => n + e.textContent.length, 0);
+          const art = /[\u2500-\u259F]/.test(src) || greyed > 0.3 * src.replace(/\s/g, "").length;
+          if (!art) {
+            c.innerHTML = r.value;
+            if (r.language && r.relevance >= 5) c.closest("pre").dataset.lang = r.language;
+          }
         }
       } catch (_) {}
       c.classList.add("hljs");
@@ -92,11 +99,12 @@ window.BRich = (() => {
     for (const c of blocks) {
       const pre = c.closest("pre"), src = c.textContent;
       const fig = figure("diagram", src);
-      pre.replaceWith(fig);
       try {
-        const { svg } = await mermaid.render(`bm-${++seq}`, src);
+        const { svg } = await mermaid.render(`bm-${++seq}`, src);   // drawn before it goes in: one swap, no empty box
         fig.querySelector(".rv").innerHTML = svg;
+        pre.replaceWith(fig);
       } catch (e) {
+        pre.replaceWith(fig);
         fig.querySelector(".rv").innerHTML = `<div class="rich-err">This diagram didn't draw: ${esc((e && e.message || String(e)).split("\n")[0])}</div>`;
         fig.classList.add("src-open");
       }
@@ -125,6 +133,7 @@ window.BRich = (() => {
         });
         cfg.options = cfg.options || {};
         cfg.options.responsive = true; cfg.options.maintainAspectRatio = false;
+        cfg.options.animation = false;                 // drawn finished: a reload doesn't replay bars growing in
         Chart.defaults.color = fg2; Chart.defaults.borderColor = line;
         Chart.defaults.font.family = "Geist, Helvetica Neue, Arial, sans-serif";
         const box = document.createElement("div"); box.className = "chart-box";

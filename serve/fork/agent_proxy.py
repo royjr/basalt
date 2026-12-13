@@ -89,7 +89,8 @@ def route(h, path: str) -> bool:
             body = body.replace(b"initial-scale=1, viewport-fit=cover", b"initial-scale=1, maximum-scale=1, viewport-fit=cover", 1)
             # installable on a phone's home screen (where iOS allows push notifications): the agent's own manifest
             body = body.replace(b"</head>", b'<link rel="manifest" href="/agent/app.webmanifest">'
-                                b'<meta name="apple-mobile-web-app-capable" content="yes">'
+                                b'<meta name="mobile-web-app-capable" content="yes">'          # the standard name; iOS
+                                b'<meta name="apple-mobile-web-app-capable" content="yes">'    # still reads the old one
                                 b'<meta name="apple-mobile-web-app-title" content="Agent"></head>', 1)
             h.send_response(200)
             h.send_header("Content-Type", "text/html; charset=utf-8")
