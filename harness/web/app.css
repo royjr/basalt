@@ -819,3 +819,5 @@
 .ag .log.arrive { animation: log-in .32s cubic-bezier(.2,.7,.2,1) both; }
 @keyframes log-in { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .ag .log.arrive { animation: log-fade .15s both; } @keyframes log-fade { from { opacity: 0; } } }
+.ag svg.hero-mark { width: 66px; height: 66px; }
+@media (max-width: 600px) { .ag svg.hero-mark { width: 56px; height: 56px; } }
