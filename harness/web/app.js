@@ -730,7 +730,7 @@ const BAgent = (function () {
         return;
       }
       case "block_start": draftStart(ev.index, ev.block); return;
-      case "delta": draftDelta(ev.index, ev.type, ev.text); return;
+      case "delta": draftDelta(ev.index, ev.type, ev.text); ctxLive(ev.text); return;
       case "block_stop": {               // thinking done, the reply goes on: the card stops its clock
         const x = S.draft.get(ev.index);
         if (x && x.el.classList.contains("think")) {
@@ -742,7 +742,7 @@ const BAgent = (function () {
         }
         return;
       }
-      case "draft_clear": clearDraft(); S.phase = ""; return;
+      case "draft_clear": clearDraft(); S.phase = ""; ctxStream = 0; return;
       case "tool_start": { const c = S.cards.get(ev.id); if (c) setStatus(c, "run"); return; }
       case "tool_output": liveOutput(ev.id, ev.text); return;
       case "tool_done": return;
@@ -2341,7 +2341,7 @@ const BAgent = (function () {
     // at once: what the header already knows (the total), and lines that shimmer where the parts will go
     const used = S.meta.context_used || 0, max = ctxMax(S.meta.model);
     m.innerHTML = `<div class="cx-h"><b>Context</b><span class="dim">${esc(S.meta.model || "")}</span></div>
-      <div class="cx-top"><b>${max ? Math.round(100 * used / max) : 0}% used</b><span class="dim">${kfmt(used)} / ${max ? kfmt(max) : "?"}</span></div>
+      <div class="cx-top"><b>${max ? Math.round(100 * used / max) : 0}% used</b><span class="dim">${num(used)} / ${max ? kfmt(max) : "?"}</span></div>
       <div class="cx-bar"><i style="width:${max ? 100 * used / max : 0}%;background:#4c8ef7"></i></div>
       <div class="cx-skel">${[72, 55, 64, 40, 58, 48].map(w => `<span style="width:${w}%"></span>`).join("")}</div><p class="dim cx-msg" hidden></p>`;
     m._anchor = anchor;
@@ -2358,6 +2358,22 @@ const BAgent = (function () {
     clearTimeout(ctxTimer);
     ctxTimer = setTimeout(() => { const m = root.querySelector(".ctxp"); if (m) fillContext(m); }, 700);
   }
+  /* while a reply streams, the open popup's total and bar grow with it (about 4 characters a token), till the saved
+     reply is counted properly */
+  let ctxStream = 0, ctxLiveQ = 0;
+  function ctxLive(text) {
+    ctxStream += (text || "").length / 4;
+    const m = root.querySelector(".ctxp");
+    if (!m || !m._d || ctxLiveQ) return;
+    ctxLiveQ = requestAnimationFrame(() => {
+      ctxLiveQ = 0;
+      const d = m._d, max = d.max || 0, total = Math.round(d.total + ctxStream);
+      const top = m.querySelector(".cx-top");
+      if (top) top.innerHTML = `<b>${max ? Math.round(100 * total / max) : 0}% used</b><span class="dim">${num(total)} / ${max ? kfmt(max) : "?"}</span>`;
+      const first = m.querySelector(".cx-bar i");             // Messages, the first part of the bar
+      if (first && max && d.messages) first.style.width = `${100 * (d.messages + ctxStream) / max}%`;
+    });
+  }
   async function fillContext(m) {
     if (ctxBusy) { ctxAgain = true; return; }
     ctxBusy = true;
@@ -2367,6 +2383,7 @@ const BAgent = (function () {
     catch (x) { const e = m.querySelector(".cx-msg"); if (e) { e.hidden = false; e.textContent = x.message; m.querySelector(".cx-skel")?.remove(); } return; }
     finally { ctxBusy = false; if (ctxAgain) { ctxAgain = false; setTimeout(() => m.isConnected && fillContext(m), 0); } }
     if (!m.isConnected || id !== S.id) return;
+    m._d = d; ctxStream = 0;
     const opened = new Set([...m.querySelectorAll(".cx-d[open]")].map(x => x.dataset.k)), top = m.scrollTop;
     if (m.contains(document.activeElement) && document.activeElement.tagName === "SELECT") return;   // not under an open picker
     const max = d.max || 0, at = d.compact_at === "off" ? 0 : (parseFloat(d.compact_at) || d.default_compact_at);
@@ -2392,7 +2409,7 @@ const BAgent = (function () {
     const opts = [...new Set([0.5, 0.6, 0.7, 0.9, d.default_compact_at])].sort((a, b) => a - b)
       .map(f => [f === d.default_compact_at ? "" : String(f), `${Math.round(f * 100)}%`]).concat([["off", "Off"]]);
     m.innerHTML = `<div class="cx-h"><b>Context</b><span class="dim">${esc(d.model)}</span></div>
-      <div class="cx-top"><b>${max ? Math.round(100 * d.total / max) : 0}% used</b><span class="dim">${kfmt(d.total)} / ${max ? kfmt(max) : "?"}</span></div>
+      <div class="cx-top"><b>${max ? Math.round(100 * d.total / max) : 0}% used</b><span class="dim">${num(d.total)} / ${max ? kfmt(max) : "?"}</span></div>
       <div class="cx-bar">${bar}</div>
       <label class="cx-at"><span>Auto-compact at</span><select class="pill sel" id="ag-cx-at">${opts.map(([v, l]) => `<option value="${v}"${String(d.compact_at || "") === v ? " selected" : ""}>${l}</option>`).join("")}</select></label>
       <p class="dim cx-help">Lower summarizes older messages sooner, which keeps replies fast; Off never does, until the model runs out of room.</p>
