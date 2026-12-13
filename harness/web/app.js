@@ -1051,8 +1051,9 @@ const BAgent = (function () {
         // in a subagent's session, what the agent that started it sent: its brief (the first message, in older logs)
         if (e.brief || (S.meta.parent && !S.events.some(x => x.kind === "user" && x.seq < e.seq)))
           return frag(`<div class="brief"><div class="bh">${I.agent}<b>Brief from ${esc(parentTitle())}</b></div><div class="md">${mdRender(e.text || "")}</div></div>`);
-        const imgs = (e.images || []).map(im => `<img src="data:${esc(im.media_type)};base64,${esc(im.data)}" alt="">`).join("") +
-          ((e.files || []).some(f => !f.image) ? `<div class="ufiles">${e.files.filter(f => !f.image).map(f => `<a class="ufile" href="/agent/api/sessions/${encodeURIComponent(S.id)}/file?path=${encodeURIComponent(f.path)}" target="_blank" rel="noopener" title="${esc(f.path)}">${I.file || ""}<span class="an">${esc(f.name)}</span><span class="as">${fsize(f.size)}</span></a>`).join("")}</div>` : "");
+        const saved = (e.files || []).filter(f => f.image);        // each picture's saved copy, in order (newer messages)
+        const imgs = (e.images || []).map((im, i) => `<img class="uimg" src="data:${esc(im.media_type)};base64,${esc(im.data)}" alt=""${saved[i] ? ` data-path="${esc(saved[i].path)}"` : ""}>`).join("") +
+          ((e.files || []).some(f => !f.image) ? `<div class="ufiles">${e.files.filter(f => !f.image).map(f => `<a class="ufile" href="/agent/api/sessions/${encodeURIComponent(S.id)}/file?path=${encodeURIComponent(f.path)}" target="_blank" rel="noopener" title="${esc(f.path)}">${fileFace(f.name, f.size)}</a>`).join("")}</div>` : "");
         const acts = S.meta.parent ? "" : `<button class="ib" data-ma="retry" title="Retry: send it again" aria-label="Retry"><svg viewBox="0 0 16 16"><path d="M3 8a5 5 0 1 0 1.5-3.6M3 2.5v3h3"/></svg></button><button class="ib" data-ma="branch" title="Branch: a new chat from here, to take it another way (this one stays)" aria-label="Branch from here"><svg viewBox="0 0 16 16"><circle cx="4.5" cy="3.5" r="1.5"/><circle cx="4.5" cy="12.5" r="1.5"/><circle cx="11.5" cy="5.5" r="1.5"/><path d="M4.5 5v6M11.5 7c0 2.5-2 3-5 4"/></svg></button>`;
         const um = frag(`<div class="msg user" data-seq="${e.seq}"><div class="bubble">${imgs}<div class="md">${mdUserRender(e.text || "")}</div></div><div class="mact">${e.t ? `<time datetime="${new Date(e.t * 1000).toISOString()}" title="${esc(fullTime(e.t))}">${esc(when(e.t))}</time>` : ""}<button class="ib" data-tts="${e.seq}" title="Read aloud" aria-label="Read aloud">${I_SPEAK}</button>${acts}
           <button class="ib" data-ma="copy" title="Copy" aria-label="Copy"><svg viewBox="0 0 16 16"><rect x="5" y="5" width="8.5" height="8.5" rx="1.5"/><path d="M3 10.5V3.8A1.3 1.3 0 0 1 4.3 2.5H10"/></svg></button></div></div>`);
@@ -1839,7 +1840,7 @@ const BAgent = (function () {
       clearTimeout(F.rt); F.rt = setTimeout(() => F.view && F.view.path === path && openFile(path, "now"), 300); return;
     }
     const name = path.split("/").pop(), md = /\.(md|markdown)$/i.test(name), img = /\.(png|jpe?g|gif|webp|avif|bmp|svg)$/i.test(name),
-      html = /\.html?$/i.test(name);
+      html = /\.html?$/i.test(name), pdf = /\.pdf$/i.test(name);
     if (!F.tabs.includes(path)) F.tabs.push(path);
     const body = pane(path);
     const prev = quiet ? body._text : undefined;     // a refresh, or a tab come back to, redraws only what changed
@@ -1852,7 +1853,7 @@ const BAgent = (function () {
       ${md || html ? `<button class="ib" data-f="raw" aria-pressed="${F.raw}" title="${F.raw ? "Show the preview" : "Show the source"}" aria-label="${F.raw ? "Show the preview" : "Show the source"}">${F.raw
         ? `<svg viewBox="0 0 16 16"><path d="M1.5 8S4 3.5 8 3.5 14.5 8 14.5 8 12 12.5 8 12.5 1.5 8 1.5 8z"/><circle cx="8" cy="8" r="2"/></svg>`
         : `<svg viewBox="0 0 16 16"><path d="m5.5 4.5-3.5 3.5 3.5 3.5M10.5 4.5l3.5 3.5-3.5 3.5"/></svg>`}</button>` : ""}
-      ${img ? "" : `<button class="ib" data-f="copy" title="Copy" aria-label="Copy"><svg viewBox="0 0 16 16"><rect x="5" y="5" width="8.5" height="8.5" rx="1.5"/><path d="M3 10.5V3.8A1.3 1.3 0 0 1 4.3 2.5H10"/></svg></button>`}
+      ${img || pdf ? "" : `<button class="ib" data-f="copy" title="Copy" aria-label="Copy"><svg viewBox="0 0 16 16"><rect x="5" y="5" width="8.5" height="8.5" rx="1.5"/><path d="M3 10.5V3.8A1.3 1.3 0 0 1 4.3 2.5H10"/></svg></button>`}
       <button class="ib" data-f="dl" title="Download" aria-label="Download"><svg viewBox="0 0 16 16"><path d="M8 2v8m0 0-3-3m3 3 3-3M3 13h10"/></svg></button>
       <button class="ib" data-f="close" title="Close" aria-label="Close the files">${I.x}</button>`;
     if (!quiet || !body.firstChild) body.innerHTML = `<p class="dim fp-msg">Loading…</p>`;
@@ -1860,7 +1861,11 @@ const BAgent = (function () {
       const b = await fetchBlob(fileUrl(path));
       if (!F.view || F.view.path !== path) return;
       const top = body.scrollTop;
-      if (img) { if (quiet && body.querySelector(".fv-img") && body._size === b.size) return; body._size = b.size;
+      if (pdf) {                         // the browser's own PDF viewer, from the bytes as a PDF (whatever type they came as)
+        if (quiet && body.querySelector(".fv-pdf") && body._size === b.size) return; body._size = b.size;
+        const u = URL.createObjectURL(new Blob([b], { type: "application/pdf" }));
+        body.innerHTML = `<iframe class="fv-pdf" src="${u}" title="${esc(name)}"></iframe>`; body._text = F.view.text = null;
+      } else if (img) { if (quiet && body.querySelector(".fv-img") && body._size === b.size) return; body._size = b.size;
         const u = URL.createObjectURL(b); body.innerHTML = `<div class="fv-img"><img src="${u}" alt="${esc(name)}"></div>`; body._text = F.view.text = null; }
       else {
         const text = await b.text();
@@ -2166,6 +2171,20 @@ const BAgent = (function () {
   }
   $("#ag-log").addEventListener("click", ev => { const b = ev.target.closest("[data-react-pick]"); if (b) reactPicker(b); });
   $("#ag-log").addEventListener("click", ev => { const im = ev.target.closest(".rimg img"); if (im) showFile(im.dataset.img); });
+  $("#ag-log").addEventListener("click", ev => {      // a picture you sent: its saved copy in Files, or (older messages) full screen
+    const im = ev.target.closest(".msg.user img.uimg"); if (!im) return;
+    if (im.dataset.path) { showFile(im.dataset.path); return; }
+    const ov = document.createElement("div");
+    ov.className = "uimg-full"; ov.innerHTML = `<img src="${im.src}" alt="">`;
+    const close = () => { ov.remove(); removeEventListener("keydown", esc_); };
+    const esc_ = k => { if (k.key === "Escape") close(); };
+    ov.onclick = close; addEventListener("keydown", esc_);
+    document.body.append(ov);
+  });
+  $("#ag-log").addEventListener("click", ev => {      // a file sent with a message opens in Files, a new tab with Cmd/Ctrl
+    const f = ev.target.closest(".ufile"); if (!f || ev.metaKey || ev.ctrlKey || ev.shiftKey) return;
+    ev.preventDefault(); showFile(f.title);
+  });
   $("#ag-log").addEventListener("error", ev => {           // a picture that isn't there: say so, in its place
     const im = ev.target; if (!(im instanceof HTMLImageElement) || !im.closest(".rimg")) return;
     im.closest(".rimg").outerHTML = `<span class="rimg-miss">[picture not found: ${esc(im.dataset.img || "")}]</span>`;
@@ -2303,6 +2322,11 @@ const BAgent = (function () {
      read it and the message says where (harness/server.py save_uploads). One message carries up to 28 MB: the request
      limit, less its base64. */
   const SEEN = /^image\/(png|jpeg|gif|webp)$/;
+  /* a file's chip: a badge with its kind (PDF, MD, ZIP…), then its name over its kind and size */
+  function fileFace(name, size) {
+    const ext = (/\.([a-z0-9]{1,5})$/i.exec(name || "") || [, ""])[1].toUpperCase();
+    return `<span class="fb${ext === "PDF" ? " pdf" : ""}">${ext ? esc(ext.slice(0, 4)) : I.file || ""}</span><span class="fmeta"><span class="an">${esc(name)}</span><span class="as">${ext ? esc(ext) + " · " : ""}${fsize(size)}</span></span>`;
+  }
   function fsize(n) { return n < 1024 ? `${n} B` : n < 1048576 ? `${Math.round(n / 1024)} KB` : `${(n / 1048576).toFixed(1)} MB`; }
   function addFiles(files) {
     for (const f of files) {
@@ -2325,7 +2349,7 @@ const BAgent = (function () {
     queueMicrotask(() => drawBusy());
     $("#ag-atts").innerHTML = atts.map((a, i) => a.kind === "image"
       ? `<div class="att"><img src="${a.url}" alt=""><button type="button" data-rm="${i}" aria-label="Remove">×</button></div>`
-      : `<div class="att file" title="${esc(a.name)}">${I.file || ""}<span class="an">${esc(a.name)}</span><span class="as">${fsize(a.size)}</span><button type="button" data-rm="${i}" aria-label="Remove">×</button></div>`).join("");
+      : `<div class="att file" title="${esc(a.name)}">${fileFace(a.name, a.size)}<button type="button" data-rm="${i}" aria-label="Remove">×</button></div>`).join("");
   }
   $("#ag-atts").onclick = e => { const b = e.target.closest("[data-rm]"); if (b) { atts.splice(+b.dataset.rm, 1); drawAtts(); drawBusy(); } };
   $("#ag-attach").onclick = () => $("#ag-file").click();

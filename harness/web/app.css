@@ -1217,12 +1217,25 @@
 [data-theme="light"] .ag .lava { opacity: .07; }
 [data-theme="light"] .ag.no-session .lava { opacity: .55; }
 [data-theme="light"] .ag .scrim { background: rgba(40, 36, 30, .22); }
-/* files sent with a message (not pictures): a chip with the name and size, in the box and in the message */
-.ag .att.file, .ag .ufile { display: flex; align-items: center; gap: 7px; height: 40px; max-width: 240px; padding: 0 12px 0 10px;
-  border: 1px solid var(--line); border-radius: 10px; background: var(--raised); color: var(--fg-2); font-size: 12.5px; }
-.ag .att.file svg, .ag .ufile svg { width: 15px; height: 15px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linejoin: round; }
-.ag :is(.att.file, .ufile) .an { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--fg); }
-.ag :is(.att.file, .ufile) .as { flex: none; color: var(--fg-3); font-size: 11.5px; }
-.ag .ufiles { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
-.ag .ufile { text-decoration: none; background: var(--surface); }
+/* attachments: pictures and files as tiles of one height, one border, one remove button */
+.ag .atts { gap: 10px; margin: 6px 4px 10px; }
+.ag .att img { width: 56px; height: 56px; border-radius: 10px; border: 1px solid var(--line); background: var(--raised); }
+.ag .att button { top: -7px; right: -7px; width: 20px; height: 20px; display: grid; place-items: center; padding: 0;
+  background: var(--surface); border: 1px solid var(--line); color: var(--fg-2); font-size: 13px; opacity: .95; }
+.ag .att button:hover { color: var(--fg); border-color: var(--basalt-500); }
+.ag .att.file, .ag .ufile { display: flex; align-items: center; gap: 10px; height: 56px; width: 232px; max-width: 100%; padding: 0 12px 0 8px;
+  border: 1px solid var(--line); border-radius: 10px; background: var(--raised); color: var(--fg-2); text-decoration: none; box-sizing: border-box; }
+.ag :is(.att.file, .ufile) .fb { flex: none; width: 38px; height: 38px; border-radius: 8px; display: grid; place-items: center;
+  background: var(--surface); border: 1px solid var(--line-soft); color: var(--fg-2); font: 600 10px/1 var(--font-mono); letter-spacing: .3px; }
+.ag :is(.att.file, .ufile) .fb.pdf { color: #f87171; }
+.ag :is(.att.file, .ufile) .fb svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linejoin: round; }
+.ag :is(.att.file, .ufile) .fmeta { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.ag :is(.att.file, .ufile) .an { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--fg); font-size: 13px; line-height: 1.2; }
+.ag :is(.att.file, .ufile) .as { color: var(--fg-3); font-size: 11.5px; line-height: 1.2; }
+.ag .ufiles { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
+.ag .ufile { background: var(--surface); }
 .ag .ufile:hover { border-color: var(--basalt-500); }
+.ag .fv-pdf { display: block; width: 100%; height: 100%; min-height: 70vh; border: 0; background: #525659; }
+.ag .msg.user img.uimg { cursor: zoom-in; }
+.uimg-full { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; padding: 24px; background: rgba(0,0,0,.85); cursor: zoom-out; }
+.uimg-full img { max-width: 100%; max-height: 100%; border-radius: 8px; box-shadow: 0 10px 40px rgba(0,0,0,.5); }
