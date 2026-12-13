@@ -51,7 +51,20 @@ def basalt_key() -> str:
         return ""
 
 
+_ADDR: dict = {}
+
+
 def addresses(port: int) -> list[str]:
+    """addresses_now, asked at most once a minute: /api/info is polled, and each ask runs two tailscale commands."""
+    hit = _ADDR.get(port)
+    if hit and time.time() - hit[0] < 60:
+        return hit[1]
+    out = addresses_now(port)
+    _ADDR[port] = (time.time(), out)
+    return out
+
+
+def addresses_now(port: int) -> list[str]:
     """Where the devices on the tailnet open the agent: first its tailnet name over HTTPS, when `tailscale serve` passes
     one to the Basalt server's port (a secure page, so phones can notify), then under /agent on the machine's address."""
     import subprocess
@@ -549,7 +562,6 @@ class Handler(BaseHTTPRequestHandler):
     def _pump(self, q: queue.Queue):
         """Events as they come, batched a little (deltas arrive hundreds a second); a ping every 15 s keeps proxies and
         phones from dropping the connection."""
-        last = time.time()
         while True:
             try:
                 ev = q.get(timeout=15)
@@ -567,7 +579,6 @@ class Handler(BaseHTTPRequestHandler):
             for e in batch:
                 self._sse(e)
             self.wfile.flush()
-            last = time.time()
 
 
 class NotFound(Exception):
@@ -677,6 +688,13 @@ def running_procs(manager) -> list[dict]:
     return sorted(out, key=lambda x: -x["started"])
 
 
+def clean_title(t: str) -> str:
+    """A model's title reply as a title: no thinking, one line, no quotes or markdown, no "Title:" in front."""
+    t = re.sub(r"<think>.*?</think>", "", t, flags=re.S)
+    t = re.sub(r"\s+", " ", t.strip().splitlines()[0] if t.strip() else "").strip(" \"'`*#.:")
+    return re.sub(r"^(title|session)\s*:\s*", "", t, flags=re.I).strip(" \"'`*#.:")
+
+
 def name_session(model, session, text: str):
     """The session's title, from a one-shot call on what the first message is about; it replaces the stand-in only
     while nobody has renamed the session."""
@@ -685,9 +703,7 @@ def name_session(model, session, text: str):
         t = model.once(TITLE_PROMPT, f"The message:\n\n{text[:4000]}\n\nIts title:", max_tokens=24)
     except Exception:
         return
-    t = re.sub(r"<think>.*?</think>", "", t, flags=re.S)
-    t = re.sub(r"\s+", " ", t.strip().splitlines()[0] if t.strip() else "").strip(" \"'`*#.:")
-    t = re.sub(r"^(title|session)\s*:\s*", "", t, flags=re.I)
+    t = clean_title(t)
     if t and len(t) <= 80 and session.meta.get("title") == stand_in:
         session.set(title=t, auto_title=t)
 
@@ -716,9 +732,7 @@ def rename_session(model, session, said: list[str]):
         t = model.once(RETITLE_PROMPT, f"{msgs}\n\nCurrent title: {title}\n\nYour reply:", max_tokens=24)
     except Exception:
         return
-    t = re.sub(r"<think>.*?</think>", "", t, flags=re.S)
-    t = re.sub(r"\s+", " ", t.strip().splitlines()[0] if t.strip() else "").strip(" \"'`*#.:")
-    t = re.sub(r"^(title|session)\s*:\s*", "", t, flags=re.I)
+    t = clean_title(t)
     if not t or t.upper().startswith("KEEP") or len(t) > 80 or t == title:
         return
     if session.meta.get("title") == title and session.meta.get("auto_title") == title:
@@ -748,9 +762,7 @@ def regen_title(model, session) -> str | None:
         t = model.once(REGEN_PROMPT, "\n\n".join(said) + "\n\nIts title:", max_tokens=24)
     except Exception:
         return None
-    t = re.sub(r"<think>.*?</think>", "", t, flags=re.S)
-    t = re.sub(r"\s+", " ", t.strip().splitlines()[0] if t.strip() else "").strip(" \"'`*#.:")
-    t = re.sub(r"^(title|session)\s*:\s*", "", t, flags=re.I)
+    t = clean_title(t)
     if not t or len(t) > 80:
         return None
     session.set(title=t, auto_title=t)

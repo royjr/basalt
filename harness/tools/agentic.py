@@ -132,8 +132,16 @@ and plain text come back as they are. For docs, issues, APIs. Redirects are foll
             raise ToolError("no credentials in the URL")
         fmt = inp.get("format") or "markdown"
         req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (basalt-agent)", "Accept": "text/html,application/json,text/plain,*/*"})
+        from harness.permissions import private_url
+        public = not private_url(url)
+
+        class Guard(urllib.request.HTTPRedirectHandler):   # a public page may not bounce the fetch onto this machine or the LAN
+            def redirect_request(self, req_, fp, code, msg, headers, newurl):
+                if public and private_url(newurl):
+                    raise ToolError(f"{url} redirects to {newurl}, on this machine or the local network: not followed")
+                return super().redirect_request(req_, fp, code, msg, headers, newurl)
         try:
-            with urllib.request.urlopen(req, timeout=min(max(int(inp.get("timeout") or 30), 1), 120)) as r:
+            with urllib.request.build_opener(Guard).open(req, timeout=min(max(int(inp.get("timeout") or 30), 1), 120)) as r:
                 ctype = r.headers.get("Content-Type", "")
                 data = r.read(5_000_000)
                 final = r.geturl()

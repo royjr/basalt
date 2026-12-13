@@ -27,7 +27,7 @@ _lock = threading.Lock()
 
 SAFE = {("ls",), ("pwd",), ("cat",), ("head",), ("tail",), ("wc",), ("which",), ("echo",), ("date",), ("whoami",),
         ("file",), ("stat",), ("grep",), ("rg",), ("sort",), ("uniq",), ("cut",), ("tr",), ("nl",), ("diff",), ("jq",),
-        ("basename",), ("dirname",), ("column",), ("true",), ("sleep",), ("du",), ("df",), ("tree",), ("uname",), ("env",), ("printenv",), ("realpath",),
+        ("basename",), ("dirname",), ("column",), ("true",), ("sleep",), ("du",), ("df",), ("tree",), ("uname",), ("printenv",), ("realpath",),
         ("git", "status"), ("git", "diff"), ("git", "log"), ("git", "show"), ("git", "branch"), ("git", "remote"),
         ("git", "rev-parse"), ("git", "ls-files"), ("git", "blame"), ("git", "describe"), ("git", "tag")}
 
@@ -104,11 +104,37 @@ def parts(command: str) -> list[list[str]] | None:
     return out
 
 
+# commands that run another command: what matters is the one they run (`env sudo rm` is sudo, not env). Each with the
+# options that take a value, so `timeout 5 rm` and `nice -n 5 rm` reach the rm
+_WRAPPERS = {"env": {"-u", "--unset", "-C", "--chdir", "-S", "--split-string"}, "nice": {"-n", "--adjustment"},
+             "time": {"-f", "--format", "-o", "--output"}, "nohup": set(), "timeout": {"-s", "--signal", "-k", "--kill-after"},
+             "stdbuf": {"-i", "-o", "-e"}, "ionice": {"-c", "-n", "-p"}, "xargs": {"-I", "-n", "-P", "-L", "-d", "-a", "-E", "-s"},
+             "command": set(), "builtin": set(), "exec": {"-a"}, "chronic": set(), "setsid": set(), "unbuffer": set(),
+             "caffeinate": set(), "systemd-run": set(), "flock": {"-w", "-E"}, "watch": {"-n", "-d"}, "taskset": set()}
+_KEYWORDS = {"do", "then", "else", "elif", "if", "while", "until", "!", "{", "}", "(", ")", "done", "fi", "time"}
+
+
 def _plain(words: list[str]) -> list[str]:
-    """The words with leading VAR=value assignments and git's global options (-C dir, -c k=v) left out."""
+    """The words with leading VAR=value assignments, shell keywords (`do rm x` in a loop is rm), wrapper commands (`env`,
+    `nice`, `timeout 5`, `xargs`: the command they run counts) and git's global options (-C dir, -c k=v) left out."""
     w = list(words)
-    while w and re.fullmatch(r"[A-Za-z_]\w*=.*", w[0]):
-        w = w[1:]
+    while w:
+        if re.fullmatch(r"[A-Za-z_]\w*=.*", w[0]) or w[0] in _KEYWORDS:
+            w = w[1:]
+            continue
+        name = os.path.basename(w[0])
+        if name in _WRAPPERS:
+            takes, w = _WRAPPERS[name], w[1:]
+            if name in ("timeout",) and w and not w[0].startswith("-"):
+                w = w[1:] if re.fullmatch(r"[\d.]+[smhd]?", w[0]) else w        # its duration
+            while w and (w[0].startswith("-") or re.fullmatch(r"[A-Za-z_]\w*=.*", w[0])):
+                opt = w.pop(0)
+                if opt in takes and w:
+                    w.pop(0)
+                if name == "timeout" and w and re.fullmatch(r"[\d.]+[smhd]?", w[0]):
+                    w.pop(0)
+            continue
+        break
     if w[:1] == ["git"]:
         rest = w[1:]
         while len(rest) >= 2 and rest[0] in ("-C", "-c"):
@@ -121,6 +147,16 @@ def _plain(words: list[str]) -> list[str]:
 
 def _safe(words: list[str]) -> bool:
     w = _plain(words)
+    if not w:                                    # only a wrapper (`env` alone prints the environment)
+        return bool(words) and os.path.basename(words[0]) in ("env", "time", "true")
+    if w[:2] == ["git", "branch"] and any(a in ("-d", "-D", "--delete", "-m", "-M", "--move", "-c", "-C", "--copy", "-f", "--force",
+                                                "--set-upstream-to", "-u", "--unset-upstream", "--edit-description") for a in w[2:]):
+        return False                             # git branch lists branches; these change them
+    if w[:2] == ["git", "tag"] and any(a in ("-d", "--delete", "-f", "--force") for a in w[2:]):
+        return False
+    if w[:2] == ["git", "tag"] and not any(a in ("-l", "--list") for a in w[2:]) and any(a in ("-d", "--delete", "-f", "--force", "-a", "-s", "-m") or not a.startswith("-") for a in w[2:]
+                                       if a not in ("-l", "--list", "-n", "--sort", "--contains", "--points-at")):
+        return False                             # git tag lists tags; with a name or these it makes or deletes one
     return tuple(w[:1]) in SAFE or tuple(w[:2]) in SAFE
 
 
@@ -179,10 +215,61 @@ def _outside(path: str, cwd: str, sandboxed: bool) -> bool:
         return True
 
 
-def risky(tool, inp: dict, cwd: str, sandboxed: bool = False) -> str:
-    """Why auto mode should still ask about this call, or "" when it may just run."""
+def _substitutions(cmd: str) -> list[str]:
+    """The commands inside $(...), backticks, <(...) and >(...), and the script of `bash -c "..."`: they run too."""
+    out, i = [], 0
+    while i < len(cmd):
+        if cmd.startswith(("$(", "<(", ">("), i) and not cmd.startswith("$((", i):
+            depth, j = 1, i + 2
+            while j < len(cmd) and depth:
+                depth += {"(": 1, ")": -1}.get(cmd[j], 0)
+                j += 1
+            out.append(cmd[i + 2:j - 1])
+            i = j
+        else:
+            i += 1
+    out += re.findall(r"`([^`]*)`", cmd)
+    for w in (parts(cmd) or [_words(p) for p in re.split(r"\|\||&&|[;|&\n]", cmd)]):
+        p = _plain(w)
+        if p and os.path.basename(p[0]) in ("bash", "sh", "zsh", "dash", "ksh") and "-c" in p[1:]:
+            k = p.index("-c", 1)
+            if k + 1 < len(p):
+                out.append(p[k + 1])
+        if p and os.path.basename(p[0]) == "eval":
+            out.append(" ".join(p[1:]))
+    return out
+
+
+def private_url(url: str) -> bool:
+    """True when the URL's host is this machine or the local network (loopback, private, link-local and the like, on any
+    address the name resolves to), or can't be resolved: a fetch there reaches more than the public web."""
+    import ipaddress
+    import socket
+    host = (urlsplit(url).hostname or "").strip("[]").lower()
+    if not host or host == "localhost" or host.endswith((".localhost", ".local", ".internal", ".lan", ".home.arpa")):
+        return True
+    try:
+        addrs = {ai[4][0] for ai in socket.getaddrinfo(host, None)}
+    except (OSError, UnicodeError):
+        return True
+    for a in addrs:
+        ip = ipaddress.ip_address(a.split("%")[0])
+        if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved or ip.is_multicast or ip.is_unspecified \
+                or (ip.version == 4 and ip in ipaddress.ip_network("100.64.0.0/10")):      # carrier-grade NAT: the tailnet
+            return True
+    return False
+
+
+def risky(tool, inp: dict, cwd: str, sandboxed: bool = False, _depth: int = 0) -> str:
+    """Why auto mode should still ask about this call, or "" when it may just run. What a command runs inside $(...),
+    backticks or `bash -c` is checked too, so a risky step can't hide in one."""
     if tool.name == "Bash":
         cmd = inp.get("command", "")
+        if _depth < 4:
+            for inner in _substitutions(cmd):
+                why = risky(tool, {"command": inner}, cwd, sandboxed, _depth + 1)
+                if why:
+                    return why
         if re.search(r"\b(curl|wget)\b[^|]*\|\s*(sudo\s+)?(ba|z|da)?sh\b", cmd):
             return "runs a script straight from the internet"
         ps = parts(cmd) or [_words(p) for p in re.split(r"\|\||&&|[;|&\n]", cmd)]
@@ -204,11 +291,15 @@ def risky(tool, inp: dict, cwd: str, sandboxed: bool = False) -> str:
                     return f"`git {sub}` can throw away uncommitted work"
                 if sub == "branch" and any(a in ("-D", "--delete", "-d") for a in w[2:]):
                     return "`git branch -D` deletes a branch"
+                if sub == "tag" and any(a in ("-d", "--delete") for a in w[2:]):
+                    return "`git tag -d` deletes a tag"
                 if sub == "stash" and any(a in ("drop", "clear") for a in w[2:]):
                     return "`git stash drop` deletes saved work"
             if name in ("rm", "rmdir", "shred", "unlink"):
                 if any(_outside(a, cwd, sandboxed) for a in w[1:] if not a.startswith("-")):
                     return f"`{name}` deletes something outside the project"
+                if not sandboxed and any("$" in a or "`" in a for a in w[1:] if not a.startswith("-")):
+                    return f"`{name}` deletes a path only known when it runs"
                 if name == "rm" and not sandboxed and any(re.fullmatch(r"-[a-zA-Z]*[rR][a-zA-Z]*|--recursive", a) for a in w[1:]) \
                         and any(a in ("*", ".", "./") for a in w[1:]):
                     return "`rm -r` deletes everything here"
@@ -227,6 +318,8 @@ def risky(tool, inp: dict, cwd: str, sandboxed: bool = False) -> str:
                     and w[2] in ("create", "merge", "close", "comment", "delete", "edit", "review", "upload") or (name == "gh" and len(w) > 1 and w[1] == "api" and any(a in ("-X", "--method", "-f", "-F") for a in w)):
                 return "`gh` changes something on GitHub"
         return ""
+    if tool.name == "WebFetch" and private_url(inp.get("url", "")):
+        return "fetches from this machine or the local network"
     if tool.kind == "edit":
         p = inp.get("file_path") or inp.get("path") or ""
         if p and _outside(os.path.expanduser(p), cwd, sandboxed):

@@ -72,13 +72,16 @@ def _git(cwd: str, *args) -> str:
 
 
 def instructions(cwd: str) -> list[tuple[str, str]]:
-    """The project's instruction files, from the home folder down to the working folder (the nearest last)."""
+    """The project's instruction files, from the home folder down to the working folder (the nearest last). A project
+    outside the home folder gets its own folder's files, and the ones between it and its git root."""
     out, seen = [], set()
     p = Path(cwd).resolve()
     chain = [p, *p.parents]
     home = Path.home()
+    top = next((d for d in chain if (d / ".git").exists()), p)     # outside home: up to the repo's root, no further
     for d in reversed(chain):
-        if home not in (d, *d.parents) and d != home:
+        inside_home = home in (d, *d.parents)
+        if not inside_home and not (d == top or top in d.parents):
             continue
         for name in INSTRUCTION_FILES:
             f = d / name
@@ -95,13 +98,16 @@ _TAILNET: list = []
 
 
 def tailnet_ip() -> str:
-    """This machine's Tailscale address, asked once (empty without Tailscale): the user opens pages from other devices."""
+    """This machine's Tailscale address, asked at most every 10 minutes (empty without Tailscale): the user opens pages
+    from other devices, and Tailscale may start or change after the agent did."""
+    if _TAILNET and time.time() - _TAILNET[1] > 600:
+        _TAILNET.clear()
     if not _TAILNET:
         try:
             out = subprocess.run(["tailscale", "ip", "-4"], capture_output=True, text=True, timeout=3).stdout.split()
         except (OSError, subprocess.SubprocessError):
             out = []
-        _TAILNET.append(out[0] if out else "")
+        _TAILNET[:] = [out[0] if out else "", time.time()]
     return _TAILNET[0]
 
 

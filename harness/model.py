@@ -54,8 +54,6 @@ class Model:
         with self._req("/v1/messages/count_tokens", body, timeout=60) as r:
             return int(json.load(r)["input_tokens"])
 
-    _levels: dict = {}
-
     def thinking_levels(self) -> dict:
         """The thinking levels the loaded model really has. The server lists every tier a client may name, aliases
         included (Qwen4's `medium` runs as its `high`), so each is rendered and tiers that make the same prompt are
@@ -66,8 +64,9 @@ class Model:
         if not m:
             return {"model": None, "levels": [], "auto": None, "alias": {}}
         mid = m["id"]
-        if mid in self._levels:
-            return self._levels[mid]
+        cache = self.__dict__.setdefault("_levels", {})       # this Model's own, by model id
+        if mid in cache:
+            return cache[mid]
         tiers = [t for t in ((m.get("reasoning") or {}).get("supported_efforts") or ["none"])]
         def render(effort):
             body = {"model": mid, "messages": [{"role": "user", "content": "hi"}]}
@@ -93,7 +92,7 @@ class Model:
         levels.sort(key=lambda l: ["none", "minimal", "low", "medium", "high", "xhigh", "max"].index(l["value"]))
         out = {"model": mid, "levels": levels, "alias": alias,
                "auto": names.get(auto, "On") if auto else ("On" if auto_prompt != off else "Off")}
-        self._levels[mid] = out
+        cache[mid] = out
         return out
 
     def default_model(self) -> str:

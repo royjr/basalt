@@ -296,6 +296,8 @@ class Agent:
         return answer
 
     def permit(self, ctx: Context, tool, inp: dict) -> tuple[bool, str]:
+        if self.kind == "explore" and tool.name == "WebFetch" and not permissions.private_url(inp.get("url", "")):
+            return True, ""                     # a read-only subagent reads the public web as it searches it: no prompt
         verdict, why = permissions.decide(self.mode, tool, inp, self.cwd if not self.sandbox else "(sandbox)",
                                           sandboxed=bool(self.sandbox))
         if verdict == "allow":
