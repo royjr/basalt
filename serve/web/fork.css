@@ -97,19 +97,25 @@ html.fork-in-view .top .nav a[aria-current]:not([data-fork-view]):hover { color:
 .fm-speed-row { margin: 8px 0 2px; }
 .fm-file .fm-speed { font-size: 12px; margin-right: 10px; }
 
-/* the engine at a glance, in the page's top bar, on every page (fork-engine.js) (the Console's decode, prefill and experts) */
-.top .grow:has(.ag-eng) { flex: 1 1 0; display: flex; justify-content: center; min-width: 0; overflow: hidden; }
-.ag-eng { display: flex; align-items: center; gap: 16px; padding: 2px 12px; border-radius: 10px; color: var(--fg-3);
-  text-decoration: none; border: 1px solid transparent; }
-.ag-eng:hover { border-color: var(--line); background: var(--surface); }
-.ag-eng .eg { display: grid; grid-template-columns: auto auto; grid-template-rows: auto 16px; column-gap: 6px; align-items: baseline; }
+/* the engine at a glance in the page's top bar, on every page (fork-engine.js): the experts map across the whole bar, behind
+   its links (dimmer toward the ends, where they sit), and decode and prefill on a pill in the middle */
+.ag-hexbg { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 0; pointer-events: none; display: block;
+  opacity: 0; transition: opacity .35s;
+  -webkit-mask-image: linear-gradient(90deg, rgba(0,0,0,.4), #000 30%, #000 70%, rgba(0,0,0,.4));
+          mask-image: linear-gradient(90deg, rgba(0,0,0,.4), #000 30%, #000 70%, rgba(0,0,0,.4)); }
+.ag-hexbg.on { opacity: 1; }
+.top:has(.ag-hexbg) > :not(.ag-hexbg):not(.ag-eng) { position: relative; z-index: 1; }
+.ag-eng { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 1; display: flex; gap: 14px;
+  padding: 7px 14px; border-radius: 999px; background: rgba(12,13,15,.8); box-shadow: 0 0 18px 8px rgba(12,13,15,.55);
+  text-decoration: none; white-space: nowrap; opacity: 0; transition: opacity .35s, background .15s; }
+.ag-eng.on { opacity: 1; }
+.ag-eng:hover { background: rgba(28,30,34,.92); }
+.ag-eng .ov { display: contents; }
+.ag-eng .eg { display: flex; align-items: baseline; gap: 6px; }
 .ag-eng .eg .k { font: 500 10px/1 var(--font-mono); letter-spacing: .06em; text-transform: uppercase; color: var(--fg-3); }
-.ag-eng .eg .v { font: 600 13px/1 var(--font-mono); color: var(--fg-2); text-align: right; font-variant-numeric: tabular-nums; }
-.ag-eng .eg .spk { grid-column: 1 / 3; width: 76px; height: 16px; margin-top: 3px; overflow: visible; }
-.ag-eng .eg .spk .l { fill: none; stroke: var(--fg-3); stroke-width: 1.2; vector-effect: non-scaling-stroke; }
-.ag-eng .eg .spk .a { fill: rgba(154,164,173,.08); stroke: none; }
+.ag-eng .eg .v { font: 650 15px/1 var(--font-mono); color: var(--fg-2); font-variant-numeric: tabular-nums; min-width: 3.6ch; text-align: right; }
 .ag-eng .eg.live .v { color: var(--accent); }
-.ag-eng .eg.live .spk .l { stroke: var(--accent); }
-.ag-eng .eg.live .spk .a { fill: rgba(255,122,61,.14); }
-.ag-eng .hexm { display: block; }
-@media (max-width: 900px) { .ag-eng { display: none; } }
+@media (max-width: 1100px) { .ag-eng { display: none; } }
+/* the bar's words over the map: a dark halo keeps them readable on a glowing cell */
+.top:has(.ag-hexbg) :is(.nav a, .nav button, .brand, .wordmark) { text-shadow: 0 0 4px #0b0c0e, 0 0 8px #0b0c0e, 0 0 12px #0b0c0e; }
+.top:has(.ag-hexbg) :is(.mdl, .btn) { background-color: rgba(12,13,15,.85); }

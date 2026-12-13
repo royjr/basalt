@@ -1,37 +1,32 @@
 "use strict";
-/* Basalt+: the engine at a glance in the top bar of every page: decode and prefill with their last minute, and the
-   experts at work drawn the Console's way (serve/web/app.js, actFrame). It reads the state the bar already follows
-   (BTBar.snapshot), twice a second, and puts itself back in the bar's empty middle whenever the bar redraws. Loaded by fork.js. */
+/* Basalt+: the engine at a glance in the top bar of every page: the experts at work drawn the Console's way
+   (serve/web/app.js, actFrame) across the whole bar, behind its links, and decode and prefill on a pill in its middle. It
+   reads the state the bar already follows (BTBar.snapshot) as it lands, and puts itself back whenever the bar redraws.
+   Loaded by fork.js. */
 const BTEngine = (function () {
 const ENG = { timer: 0, heat: null, el: null, watch: null };
-const ENG_HTML = `<a class="ag-eng" href="/" data-view="console" hidden title="The engine now: decode and prefill over the last minute, and the experts at work. Opens the Console.">
-  <span class="eg dec"><span class="k">Decode</span><b class="v"></b><svg class="spk" viewBox="0 0 60 18" preserveAspectRatio="none"><path class="a"/><path class="l"/></svg></span>
-  <span class="eg pre"><span class="k">Prefill</span><b class="v"></b><svg class="spk" viewBox="0 0 60 18" preserveAspectRatio="none"><path class="a"/><path class="l"/></svg></span>
-  <canvas class="hexm" aria-hidden="true"></canvas></a>`;
+const ENG_HTML = `<a class="ag-eng" href="/" data-view="console" hidden title="The engine now: decode and prefill, and the experts at work behind the bar. Opens the Console.">
+  <span class="ov"><span class="eg dec"><span class="k">Decode</span><b class="v"></b></span><span class="eg pre"><span class="k">Prefill</span><b class="v"></b></span></span></a>`;
+const cvs = () => ENG.cv;
 const HEX = { cols: 34, rows: 5, r: 5.4, gap: 1.2 };   // 5 rows fill the 60px bar
-// as many columns as the bar's free middle holds (up to 40), next to the two figures
+// as many columns as span the bar
 function fitCols() {
-  const g = ENG.el.parentNode, cv = ENG.el.querySelector(".hexm");
-  if (!g || !g.clientWidth) return;
-  const nums = [...ENG.el.querySelectorAll(".eg")].reduce((a, e) => a + e.offsetWidth, 0) + 16 * 2 + 26;
-  const cell = Math.sqrt(3) * HEX.r + HEX.gap, cols = Math.min(40, Math.floor((g.clientWidth - nums - cell / 2 - 4) / cell));
-  cv.style.display = cols < 8 ? "none" : "";
-  if (cols >= 8 && cols !== HEX.cols) { HEX.cols = cols; HX.xs = null; }
+  const top = document.getElementById("top"), cv = ENG.cv;
+  if (!top || !top.clientWidth) return;
+  const cell = Math.sqrt(3) * HEX.r + HEX.gap, cols = Math.floor((top.clientWidth - cell / 2 - 2) / cell);
+  // settle on a width: grow only by 2 columns or more (or shrink when it no longer fits), so the bar redrawing a count
+  // or a name never rebuilds the map
+  if (cols >= 8 && (!ENG.fitted || cols < HEX.cols || cols >= HEX.cols + 2)) { HEX.cols = cols; HX.xs = null; }
+  if (!ENG.fitted && cols >= 8) { ENG.fitted = true; requestAnimationFrame(() => { ENG.el.classList.add("on"); cv.classList.add("on"); }); }
 }
-// the strip lives in the page's top bar, in its empty middle; the bar redraws itself, so it is put back each time
+// both live in the page's top bar; the bar redraws itself, so they are put back each time
 function engAttach() {
-  const g = document.querySelector("#top .grow");
-  if (g && ENG.el.parentNode !== g) g.append(ENG.el);
+  const top = document.getElementById("top");
+  if (!top) return;
+  if (ENG.cv.parentNode !== top) top.prepend(ENG.cv);
+  if (ENG.el.parentNode !== top) top.append(ENG.el);
 }
 const kf = n => n >= 10000 ? `${Math.round(n / 1000)}K` : n >= 1000 ? `${(n / 1000).toFixed(1)}K` : String(Math.round(n));
-function spark(el, series, live) {
-  const v = (series || []).slice(-60).map(x => (typeof x === "number" && x > 0 ? x : 0));
-  const max = Math.max(1, ...v), step = 60 / Math.max(1, v.length - 1);
-  const pts = v.map((x, i) => `${(i * step).toFixed(1)},${(17 - (x / max) * 15).toFixed(1)}`);
-  el.querySelector(".l").setAttribute("d", pts.length ? "M" + pts.join("L") : "");
-  el.querySelector(".a").setAttribute("d", pts.length ? `M0,18L${pts.join("L")}L60,18Z` : "");
-  el.classList.toggle("live", live);
-}
 function engTick() {
   const M = typeof BTBar !== "undefined" && BTBar.snapshot ? BTBar.snapshot() : null, box = ENG.el, q = k => box.querySelector(k);
   engAttach();
@@ -47,8 +42,8 @@ function engTick() {
     : lastRead ? ((lastRead.prompt_tokens || 0) - (lastRead.reused || 0)) / (lastRead.prompt_ms / 1000) : null;
   q(".dec .v").textContent = dec ? kf(dec) : "–";
   q(".pre .v").textContent = pre ? kf(pre) : "–";
-  spark(q(".dec"), hist.tok_s, gen);
-  spark(q(".pre"), hist.prefill_tok_s_mean, read);
+  q(".dec").classList.toggle("live", gen);
+  q(".pre").classList.toggle("live", read);
   q(".dec").title = gen ? `${Math.round(dec)} tok/s now` : dec ? `${Math.round(dec)} tok/s, the last request` : "";
   q(".pre").title = read ? `${Math.round(pre)} tok/s now` : pre ? `${Math.round(pre)} tok/s, the last prompt read` : "";
   hexes(M.experts_map);
@@ -72,7 +67,7 @@ function hexGeom(cv) {
   HX.heat = new Float32Array(n); HX.spark = new Float32Array(n);
 }
 function hexes(map) {
-  const cv = ENG.el.querySelector(".hexm"), routed = map && Array.isArray(map.routed) ? map.routed : null;
+  const cv = ENG.cv, routed = map && Array.isArray(map.routed) ? map.routed : null;
   cv.hidden = !routed;
   if (!HX.xs) hexGeom(cv);
   const n = HX.heat.length;
@@ -101,7 +96,7 @@ function hexLoop(now) {
   if (hexFrame(dt)) HX.raf = requestAnimationFrame(hexLoop);
 }
 function hexFrame(dt) {
-  const cv = ENG.el.querySelector(".hexm"), g = cv.getContext("2d"), n = HX.heat.length, R = HEX.r, rate = HX.rate;
+  const cv = ENG.cv, g = cv.getContext("2d"), n = HX.heat.length, R = HEX.r, rate = HX.rate;
   g.clearRect(0, 0, HX.W, HX.H);
   const up = 1 - Math.exp(-dt / .25), down = 1 - Math.exp(-dt / 1.4), fade = Math.exp(-dt / .28);
   const k = rate && HX.spr > 0 ? Math.min(1, 40 / HX.spr) : 0;
@@ -137,7 +132,10 @@ function hexFrame(dt) {
   return busy || HX.rip.length > 0 || (rate != null && HX.spr > 0);
 }
 function engStart() {
-  if (!ENG.el) { const t = document.createElement("template"); t.innerHTML = ENG_HTML; ENG.el = t.content.firstElementChild; }
+  if (!ENG.el) {
+    const t = document.createElement("template"); t.innerHTML = ENG_HTML; ENG.el = t.content.firstElementChild;
+    ENG.cv = Object.assign(document.createElement("canvas"), { className: "ag-hexbg" }); ENG.cv.setAttribute("aria-hidden", "true");
+  }
   const top = document.getElementById("top");
   if (top && !ENG.watch) { ENG.watch = new MutationObserver(engAttach); ENG.watch.observe(top, { childList: true }); }
   if (!ENG.timer) { engTick(); ENG.timer = setInterval(engTick, 150); }
@@ -145,7 +143,7 @@ function engStart() {
 function engStop() {
   clearInterval(ENG.timer); ENG.timer = 0; cancelAnimationFrame(HX.raf); HX.raf = 0;
   if (ENG.watch) { ENG.watch.disconnect(); ENG.watch = null; }
-  if (ENG.el) ENG.el.remove();
+  if (ENG.el) { ENG.el.remove(); ENG.cv.remove(); }
 }
 
 
