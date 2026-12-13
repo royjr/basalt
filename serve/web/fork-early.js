@@ -12,3 +12,36 @@ if (/(^|\/)agent(\/.*)?$/.test(location.pathname)) {      // the agent view's fi
   }
 }
 setTimeout(() => document.documentElement.classList.remove("fork-boot"), 1500);
+
+/* the theme (FORK.md): dark (Basalt's own), light, or the system's, saved per browser; set before the page paints */
+window.BTForkTheme = (() => {
+  const KEY = "basalt.theme", sys = matchMedia("(prefers-color-scheme: light)");
+  const pick = () => { try { return localStorage.getItem(KEY) || "dark"; } catch (_) { return "dark"; } };
+  const apply = () => {
+    const p = pick(), light = p === "light" || (p === "system" && sys.matches);
+    document.documentElement.dataset.theme = light ? "light" : "dark";
+    let m = document.querySelector('meta[name="theme-color"]');
+    if (!m) { m = document.createElement("meta"); m.name = "theme-color"; document.head.append(m); }
+    m.content = light ? "#E4E1DB" : "#090B0D";
+    window.dispatchEvent(new Event("bt-theme"));
+  };
+  apply();
+  sys.addEventListener("change", apply);
+  const NAMES = [["dark", "Dark"], ["light", "Light"], ["system", "Match the system"]];
+  const check = '<svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="m3.5 8.5 3 3 6-7" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>';
+  // the top bar's ... menu draws this section (one hook line in topbar.js); a pick is handled here, the menu stays open
+  const menu = () => '<div class="hr"></div><div class="lab"><span>Theme</span></div><div style="height:6px"></div>' + NAMES.map(([k, n]) =>
+    `<button type="button" class="mi lng" role="menuitemradio" aria-checked="${k === pick()}" data-theme-pick="${k}"><span class="tx">${n}</span>${k === pick() ? check : ""}</button>`).join("");
+  document.addEventListener("click", e => {
+    const b = e.target.closest("[data-theme-pick]"); if (!b) return;
+    try { localStorage.setItem(KEY, b.dataset.themePick); } catch (_) {}
+    apply();
+    for (const x of document.querySelectorAll("[data-theme-pick]")) {
+      const on = x.dataset.themePick === b.dataset.themePick;
+      x.setAttribute("aria-checked", on);
+      x.querySelector(".ic")?.remove();
+      if (on) x.insertAdjacentHTML("beforeend", check);
+    }
+  });
+  return { menu, apply, pick };
+})();

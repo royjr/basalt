@@ -392,7 +392,10 @@ const BAgent = (function () {
       for (let y = 0; y <= 900; y += 30) for (let x = 0; x <= 1600; x += 30) { const v = height(x, y, 0); lo = Math.min(lo, v); hi = Math.max(hi, v); }
       LO = lo; HI = hi + .02;
     }
+    const light = () => document.documentElement.dataset.theme === "light";
     const look = k => { const t = k / LEVELS;
+      if (light()) return t > .8 ? ["rgba(150,96,52,.75)", 1.8] : t > .7 ? ["rgba(214,138,40,.8)", 1.7] : t > .52 && k % 3 === 0 ? ["rgba(222,96,40,.75)", 1.7]
+        : t > .36 && k % 2 === 0 ? ["rgba(190,70,30,.55)", 1.4] : ["rgba(110,118,126,.45)", 1];
       return t > .8 ? ["rgba(232,220,196,.8)", 1.8] : t > .7 ? ["rgba(255,197,102,.75)", 1.7] : t > .52 && k % 3 === 0 ? ["rgba(255,122,61,.7)", 1.7]
         : t > .36 && k % 2 === 0 ? ["rgba(201,70,28,.55)", 1.4] : ["rgba(58,69,80,.5)", 1]; };
     let W = 0, H = 0, raf = 0, last = 0, clock = 0, running = false, slow = 0;
@@ -433,7 +436,7 @@ const BAgent = (function () {
         }
       }
       ctx.clearRect(0, 0, W, H); ctx.lineCap = "round"; ctx.lineJoin = "round";
-      ctx.save(); ctx.translate(0, 4); ctx.strokeStyle = "rgba(7,9,11,.7)"; ctx.lineWidth = 7;   // a shadow under each line
+      ctx.save(); ctx.translate(0, 4); ctx.strokeStyle = light() ? "rgba(255,253,248,.6)" : "rgba(7,9,11,.7)"; ctx.lineWidth = 7;   // a shadow under each line
       for (let l = 1; l < LEVELS; l++) ctx.stroke(paths[l]);
       ctx.restore();
       for (let l = 1; l < LEVELS; l++) { const [col, w] = look(l); ctx.strokeStyle = col; ctx.lineWidth = w; ctx.stroke(paths[l]); }
@@ -450,6 +453,7 @@ const BAgent = (function () {
       raf = requestAnimationFrame(frame);
     }
     new ResizeObserver(() => { if (c.offsetParent) { size(); paint(); } }).observe(c);
+    addEventListener("bt-theme", () => { if (c.offsetParent) paint(); });     // its colours follow the theme
     document.addEventListener("visibilitychange", () => { if (running && !document.hidden && !raf && !still) raf = requestAnimationFrame(frame); });
     let seeded = false;
     return {
