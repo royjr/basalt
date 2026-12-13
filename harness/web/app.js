@@ -1120,7 +1120,9 @@ const BAgent = (function () {
       ["Tool calls", mp.calls], ["Tool results", mp.results], ["Summary of earlier messages", mp.summary]].filter(x => x[1] > 0);
     const list = (title, items, note) => items.length ? `<details class="cx-d" data-k="${esc(title)}"${opened.has(title) ? " open" : ""}><summary><span>${esc(title)}</span><span class="tk">${items.length}</span></summary>
       ${items.map(([n, t]) => `<div class="cx-s"><span class="nm" title="${esc(n)}">${esc(n)}</span><span class="tk">${note ? "~" : ""}${kfmt(t)}</span></div>`).join("")}</details>` : "";
-    const opts = [["", `Auto (${Math.round(d.default_compact_at * 100)}%)`], ["0.5", "50%"], ["0.6", "60%"], ["0.7", "70%"], ["0.9", "90%"], ["off", "Off"]];
+    // the default is one of the percentages, in its place ("" keeps the session on the default)
+    const opts = [...new Set([0.5, 0.6, 0.7, 0.9, d.default_compact_at])].sort((a, b) => a - b)
+      .map(f => [f === d.default_compact_at ? "" : String(f), `${Math.round(f * 100)}%`]).concat([["off", "Off"]]);
     m.innerHTML = `<div class="cx-h"><b>Context</b><span class="dim">${esc(d.model)}</span></div>
       <div class="cx-top"><b>${max ? Math.round(100 * d.total / max) : 0}% used</b><span class="dim">${kfmt(d.total)} / ${max ? kfmt(max) : "?"}</span></div>
       <div class="cx-bar">${bar}</div>
