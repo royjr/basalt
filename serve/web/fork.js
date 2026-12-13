@@ -127,3 +127,5 @@
   // after every deferred script (the shell among them) has run: fork.js runs before shell.js
   if (document.readyState === "complete") ready(); else document.addEventListener("DOMContentLoaded", ready);
 })();
+// the engine at a glance in the top bar, on every page (fork-engine.js)
+document.head.append(Object.assign(document.createElement("script"), { src: "web/fork-engine.js", defer: true }));

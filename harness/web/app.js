@@ -28,11 +28,6 @@ const BAgent = (function () {
           <div class="ch-sub"><span id="ag-where"></span><span id="ag-state" class="state"></span></div>
         </div>
         <span class="grow"></span>
-        <a class="eng" id="ag-eng" href="/" data-view="console" hidden title="The engine now: decode and prefill over the last minute, and the experts at work. Opens the Console.">
-          <span class="eg" id="ag-eg-dec"><span class="k">Decode</span><b class="v"></b><svg class="spk" viewBox="0 0 60 18" preserveAspectRatio="none"><path class="a"/><path class="l"/></svg></span>
-          <span class="eg" id="ag-eg-pre"><span class="k">Prefill</span><b class="v"></b><svg class="spk" viewBox="0 0 60 18" preserveAspectRatio="none"><path class="a"/><path class="l"/></svg></span>
-          <canvas class="hexm" id="ag-hex" width="132" height="36" aria-hidden="true"></canvas>
-        </a>
         <div class="ctx" id="ag-ctx" title="Context used" role="button" tabindex="0" aria-haspopup="dialog"><span class="bar"><i></i></span><span class="n"></span></div>
         <button class="pill files-btn" id="ag-files-btn" hidden title="The files this session made"><svg viewBox="0 0 16 16"><path d="M4 1.8h5l3.5 3.5v8.9H4z M9 1.8v3.5h3.5"/></svg>Files <b id="ag-files-n"></b></button>
         <button class="ib" id="ag-more" aria-label="Session menu" title="Session menu"><svg viewBox="0 0 20 20"><circle cx="5" cy="10" r="1.3"/><circle cx="10" cy="10" r="1.3"/><circle cx="15" cy="10" r="1.3"/></svg></button>
@@ -1499,7 +1494,6 @@ Messages sent while it works join at its next step. Reloading the page, or openi
   function drawn() { if (ready) { const f = ready; ready = null; requestAnimationFrame(() => requestAnimationFrame(f)); } }
   async function start(done) {
     active = true;
-    engStart();
     ready = done || null;
     if (ready) setTimeout(drawn, 1200);
     if (!loaded) loaded = api("/agent/api/info").then(x => {
@@ -1515,72 +1509,12 @@ Messages sent while it works join at its next step. Reloading the page, or openi
     routeFromPath();
   }
   function stop() {               // the view hides: no streams while nobody looks; the agent keeps working
-    engStop();
     active = false;
     listStream?.stop(); listStream = null;
     S.stream?.stop(); S.stream = null;
     root.querySelector(".pop")?.remove();
     if ($("#ag-dlg").open) $("#ag-dlg").close();
   }
-  /* ---- the engine, at a glance: the Console's decode, prefill and experts, from the state the page's top bar already
-     follows (BTBar, the shell's stream), read once a second while this view shows ---- */
-  const ENG = { timer: 0, heat: null };
-  const kf = n => n >= 10000 ? `${Math.round(n / 1000)}K` : n >= 1000 ? `${(n / 1000).toFixed(1)}K` : String(Math.round(n));
-  function spark(el, series, live) {
-    const v = (series || []).slice(-60).map(x => (typeof x === "number" && x > 0 ? x : 0));
-    const max = Math.max(1, ...v), step = 60 / Math.max(1, v.length - 1);
-    const pts = v.map((x, i) => `${(i * step).toFixed(1)},${(17 - (x / max) * 15).toFixed(1)}`);
-    el.querySelector(".l").setAttribute("d", pts.length ? "M" + pts.join("L") : "");
-    el.querySelector(".a").setAttribute("d", pts.length ? `M0,18L${pts.join("L")}L60,18Z` : "");
-    el.classList.toggle("live", live);
-  }
-  function engTick() {
-    const M = typeof BTBar !== "undefined" && BTBar.snapshot ? BTBar.snapshot() : null, box = $("#ag-eng");
-    if (!M || !M.live || !S.id) { box.hidden = true; return; }
-    box.hidden = false;
-    const live = M.live, reqs = M.requests || [], hist = M.history || {};
-    const gen = live.state === "generating" && live.tok_s > 0, read = live.state === "reading" && live.prefill_tok_s_mean > 0;
-    const lastDec = reqs.find(r => r.decode_tok_s > 0), lastRead = reqs.find(r => r.prompt_ms > 0 && (r.prompt_tokens || 0) - (r.reused || 0) >= 512);
-    const dec = gen ? live.tok_s : lastDec?.decode_tok_s, pre = read ? live.prefill_tok_s_mean
-      : lastRead ? ((lastRead.prompt_tokens || 0) - (lastRead.reused || 0)) / (lastRead.prompt_ms / 1000) : null;
-    $("#ag-eg-dec .v").textContent = dec ? kf(dec) : "–";
-    $("#ag-eg-pre .v").textContent = pre ? kf(pre) : "–";
-    spark($("#ag-eg-dec"), hist.tok_s, gen);
-    spark($("#ag-eg-pre"), hist.prefill_tok_s_mean, read);
-    $("#ag-eg-dec").title = gen ? `${Math.round(dec)} tok/s now` : dec ? `${Math.round(dec)} tok/s, the last request` : "";
-    $("#ag-eg-pre").title = read ? `${Math.round(pre)} tok/s now` : pre ? `${Math.round(pre)} tok/s, the last prompt read` : "";
-    hexes(M.experts_map);
-  }
-  // the experts: the Console's 576 cells summed into 66 here (11 a row, 6 rows), each glowing with its lookups,
-  // rising at once and cooling over a few seconds
-  function hexes(map) {
-    const cv = $("#ag-hex"), g = cv.getContext("2d"), cols = 11, rows = 6, n = cols * rows;
-    const routed = map && Array.isArray(map.routed) ? map.routed : null;
-    cv.hidden = !routed;
-    if (!routed) return;
-    const per = Math.ceil(routed.length / n), now = new Array(n).fill(0);
-    routed.forEach((x, i) => { now[Math.min(n - 1, Math.floor(i / per))] += x || 0; });
-    const top = Math.max(...now), low = Math.min(...now), span = top - low;   // between the quietest cell and the busiest
-    ENG.heat = (ENG.heat && ENG.heat.length === n ? ENG.heat : new Array(n).fill(0))
-      .map((h, i) => Math.max(h * 0.7, top > 0 ? (span > 0 ? (now[i] - low) / span : 1) ** 1.5 : 0));
-    const dpr = devicePixelRatio || 1, W = 132, H = 36;
-    if (cv.width !== W * dpr) { cv.width = W * dpr; cv.height = H * dpr; }
-    g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
-    const r = 3.3, w = Math.sqrt(3) * r, accent = getComputedStyle(root).getPropertyValue("--accent").trim() || "#ff7a3d";
-    for (let k = 0; k < n; k++) {
-      const row = Math.floor(k / cols), col = k % cols, h = ENG.heat[k];
-      const x = 4 + col * (w + 1.6) + (row % 2) * (w + 1.6) / 2 + w / 2, y = 4 + row * (r * 1.5 + 1.2) + r;
-      g.beginPath();
-      for (let j = 0; j < 6; j++) { const a = Math.PI / 3 * j + Math.PI / 6; g.lineTo(x + r * Math.cos(a), y + r * Math.sin(a)); }
-      g.closePath();
-      g.globalAlpha = 1; g.fillStyle = "rgba(255,255,255,.06)"; g.fill();
-      if (h > 0.02) { g.globalAlpha = Math.min(1, 0.25 + h * 0.85); g.fillStyle = accent; g.fill(); }
-    }
-    g.globalAlpha = 1;
-  }
-  function engStart() { if (!ENG.timer) { engTick(); ENG.timer = setInterval(engTick, 1000); } }
-  function engStop() { clearInterval(ENG.timer); ENG.timer = 0; }
-
   return { start, stop, route: () => { if (active) routeFromPath(); } };
   }
 

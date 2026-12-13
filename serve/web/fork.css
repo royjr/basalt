@@ -96,3 +96,20 @@ html.fork-in-view .top .nav a[aria-current]:not([data-fork-view]):hover { color:
 .fm-speed.other { color: var(--fg-3, #8a8a93); }
 .fm-speed-row { margin: 8px 0 2px; }
 .fm-file .fm-speed { font-size: 12px; margin-right: 10px; }
+
+/* the engine at a glance, in the page's top bar, on every page (fork-engine.js) (the Console's decode, prefill and experts) */
+.top .grow:has(.ag-eng) { flex: 1 1 0; display: flex; justify-content: center; min-width: 0; overflow: hidden; }
+.ag-eng { display: flex; align-items: center; gap: 16px; padding: 4px 12px; border-radius: 10px; color: var(--fg-3);
+  text-decoration: none; border: 1px solid transparent; }
+.ag-eng:hover { border-color: var(--line); background: var(--surface); }
+.ag-eng .eg { display: grid; grid-template-columns: auto auto; grid-template-rows: auto 16px; column-gap: 6px; align-items: baseline; }
+.ag-eng .eg .k { font: 500 10px/1 var(--font-mono); letter-spacing: .06em; text-transform: uppercase; color: var(--fg-3); }
+.ag-eng .eg .v { font: 600 13px/1 var(--font-mono); color: var(--fg-2); text-align: right; font-variant-numeric: tabular-nums; }
+.ag-eng .eg .spk { grid-column: 1 / 3; width: 76px; height: 16px; margin-top: 3px; overflow: visible; }
+.ag-eng .eg .spk .l { fill: none; stroke: var(--fg-3); stroke-width: 1.2; vector-effect: non-scaling-stroke; }
+.ag-eng .eg .spk .a { fill: rgba(154,164,173,.08); stroke: none; }
+.ag-eng .eg.live .v { color: var(--accent); }
+.ag-eng .eg.live .spk .l { stroke: var(--accent); }
+.ag-eng .eg.live .spk .a { fill: rgba(255,122,61,.14); }
+.ag-eng .hexm { display: block; }
+@media (max-width: 900px) { .ag-eng { display: none; } }
