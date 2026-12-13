@@ -59,7 +59,7 @@ def _allowed(h) -> bool:
     return False
 
 
-SESSION = re.compile(r"\d{8}-\d{6}-[0-9a-f]{6}")            # a session's id: /agent/ID is its page
+SESSION = re.compile(r"\d{8}-\d{6}-[0-9a-f]{6}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")   # a session's id (older, or a UUID): /agent/ID is its page
 
 
 def route(h, path: str) -> bool:

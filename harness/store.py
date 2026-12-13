@@ -15,7 +15,13 @@ HOME = Path(os.environ.get("BASALT_AGENT_HOME") or Path.home() / ".basalt" / "ag
 
 
 def new_id() -> str:
-    return time.strftime("%Y%m%d-%H%M%S-") + secrets.token_hex(3)
+    """A chat's id, and its address (/agent/ID): a UUID, time-ordered (version 7: the first 48 bits are the time in ms),
+    so ids still sort by when they were made. Chats from before keep their older 20261213-131434-9aa82b form."""
+    b = bytearray(int(time.time() * 1000).to_bytes(6, "big") + secrets.token_bytes(10))
+    b[6] = 0x70 | (b[6] & 0x0F)                 # version 7
+    b[8] = 0x80 | (b[8] & 0x3F)                 # the RFC 4122 variant
+    h = b.hex()
+    return f"{h[:8]}-{h[8:12]}-{h[12:16]}-{h[16:20]}-{h[20:]}"
 
 
 class Session:
