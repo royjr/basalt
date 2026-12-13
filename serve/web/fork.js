@@ -64,7 +64,7 @@
     document.documentElement.classList.add("fork-in-models");
     document.title = "Basalt+ · Models";
     mark();
-    FMModels.start();
+    FMModels.start(shown);
     view.focus({ preventScroll: true });
   }
   function leave() {             // give the shell back the view it had, before it switches
@@ -78,8 +78,14 @@
     if (BTViews[cur]) BTViews[cur].start();
     mark();
   }
+  // the body shows once there is something real in it: the first state from the server, or Models drawn
+  const shown = () => document.documentElement.classList.remove("fork-boot");
   function ready() {
-    if (typeof BTShell === "undefined") return;           // a page without the shell
+    if (typeof BTShell === "undefined") { shown(); return; }      // a page without the shell
+    const first = setInterval(() => {
+      if (typeof BTBar !== "undefined" && BTBar.snapshot() && !inModels && !isModels()) { clearInterval(first); requestAnimationFrame(shown); }
+    }, 30);
+    setTimeout(() => clearInterval(first), 1600);
     // capturing listeners run before the shell's own, so it always finds its view where it left it
     document.addEventListener("click", e => {
       if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;

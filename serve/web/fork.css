@@ -7,6 +7,7 @@
 .fork-view { flex: 1; min-height: 0; overflow-y: auto; }
 .fork-view[hidden] { display: none; }
 html.fork-on-models #view-console, html.fork-on-models #foot-console { visibility: hidden; }
+html.fork-boot main, html.fork-boot footer.tail { visibility: hidden; }
 html.fork-in-models .top .nav a[aria-current]:not([data-fork-models]) { color: var(--fg-3); font-weight: 500; }
 html.fork-in-models .top .nav a[aria-current]:not([data-fork-models]):hover { color: var(--fg); }
 .fm-grow { flex: 1; }

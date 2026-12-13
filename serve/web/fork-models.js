@@ -270,9 +270,9 @@ const FMModels = (function () {
     host.addEventListener("click", onClick);
     host.addEventListener("submit", onSubmit);
   }
-  function start() {
+  function start(drawn) {
     running = true;
-    refresh().then(() => { if (first) { first = false; drawHub(); checkUpdates(); } });
+    refresh().then(() => { if (drawn) requestAnimationFrame(drawn); if (first) { first = false; drawHub(); checkUpdates(); } });
   }
   function stop() { running = false; clearTimeout(timer); }
   return { mount, start, stop, refresh };
