@@ -2273,11 +2273,14 @@ const BAgent = (function () {
     if (S.events[at]?.kind === "user") return tts.say(tts.plain(S.events[at].text || ""), b);   // your own message
     tts.read(replyText(at), b);
   });
+  // where a reply begins: your message, or something else that set the agent going without one (a reaction, a
+  // background task ending), so reading or copying a reply never runs on into the one before it
+  function turnStart(x) { return x.kind === "user" || x.kind === "react" || (x.kind === "note" && !!x.background); }
   function replyText(at) {                     // what the agent wrote, from event `at` back to your last message
     const parts = [];
     for (let i = at; i >= 0; i--) {
       const x = S.events[i];
-      if (x.kind === "user") break;
+      if (turnStart(x)) break;
       if (x.kind === "assistant") parts.unshift(...(x.content || []).filter(c => c.type === "text" && c.text).map(c => c.text.trim()));
     }
     return parts.join("\n\n");
@@ -2495,7 +2498,7 @@ const BAgent = (function () {
     const seq = +b.dataset.rc, parts = [];
     for (let i = S.events.findIndex(x => x.seq === seq); i >= 0; i--) {
       const x = S.events[i];
-      if (x.kind === "user") break;
+      if (turnStart(x)) break;
       if (x.kind === "assistant") parts.unshift(...(x.content || []).filter(c => c.type === "text" && c.text).map(c => c.text.trim()));
     }
     await copy(parts.join("\n\n")); copied(b);

@@ -1267,3 +1267,5 @@
 .ag .sfx-set { display: inline-flex; align-items: center; gap: 6px; }
 .ag .sfx-set svg { width: 10px; height: 10px; fill: currentColor; stroke: none; }
 .ag .sfx-set.playing { border-color: var(--accent); color: var(--accent); }
+/* a reply right after another, with no message of yours between (a reaction or a finished task set it going): apart */
+.ag .log > .turn + .turn { margin-top: 26px; }
