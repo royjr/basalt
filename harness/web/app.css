@@ -399,12 +399,23 @@
 .ag .pk { min-width: 250px; padding: 6px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px;
   box-shadow: 0 14px 36px rgba(0, 0, 0, .5); display: grid; gap: 1px; }
 .ag .pk-h { font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--fg-3); padding: 6px 10px 4px; }
-.ag .pk [role=option] { display: flex; align-items: center; gap: 12px; width: 100%; padding: 8px 10px; border-radius: 8px; text-align: left;
+.ag .pk :is([role=option],[role=menuitem]) { display: flex; align-items: center; gap: 12px; width: 100%; padding: 8px 10px; border-radius: 8px; text-align: left;
   background: none; border: 0; color: var(--fg-2); }
-.ag .pk [role=option]:hover, .ag .pk [role=option]:focus-visible { background: var(--raised); color: var(--fg); outline: none; }
+.ag .pk :is([role=option],[role=menuitem]):hover, .ag .pk :is([role=option],[role=menuitem]):focus-visible { background: var(--raised); color: var(--fg); outline: none; }
 .ag .pk .pk-t { flex: 1; min-width: 0; }
 .ag .pk .pk-t b { display: block; font-weight: 550; font-size: 13.5px; color: var(--fg); }
 .ag .pk .pk-t span { display: block; font-size: 12px; color: var(--fg-3); margin-top: 2px; }
 .ag .pk .pk-ok { width: 15px; height: 15px; flex: none; fill: none; stroke: var(--accent); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; visibility: hidden; }
 .ag .pk [aria-selected="true"] .pk-ok { visibility: visible; }
 .ag .pop.pk { position: fixed; }
+
+/* where the session works */
+.ag .pick.place { padding-right: 10px; background-image: none; max-width: 220px; }
+.ag .pick.place .pi { display: grid; }
+.ag .pick.place .pi svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linejoin: round; }
+.ag .pick.place .pv { overflow: hidden; text-overflow: ellipsis; }
+.ag .pk-sep { height: 1px; background: var(--line-soft); margin: 4px 6px; }
+.ag .pk .pk-ic { display: grid; place-items: center; width: 18px; flex: none; color: var(--fg-3); }
+.ag .pk .pk-ic svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linejoin: round; }
+.ag .pk .pk-ic:empty { display: none; }
+@media (max-width: 600px) { .ag .pick.place .pv { display: none; } .ag .pick.place { padding: 0 8px; } }

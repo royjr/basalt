@@ -62,6 +62,7 @@ const BAgent = (function () {
                 <option value="medium">Medium</option><option value="high">High</option><option value="max">Max</option>
               </select>
             </div>
+            <button type="button" class="pick place" id="ag-place" aria-haspopup="menu"><span class="pi"></span><span class="pv"></span></button>
             <span class="grow"></span>
             <button type="submit" class="send" id="ag-send" aria-label="Send"><svg viewBox="0 0 20 20"><path d="M10 16V4m0 0-5 5m5-5 5 5"/></svg></button>
             <button type="button" class="send stop" id="ag-stop" aria-label="Stop" hidden><svg viewBox="0 0 20 20"><rect x="5.5" y="5.5" width="9" height="9" rx="1.5"/></svg></button>
@@ -285,7 +286,7 @@ const BAgent = (function () {
       chip("data-sandbox", !!where.sandbox, I.box, "Sandbox", "isolated scratch space") +
       chip("data-open-folder", folder, I.folder, folder ? base(where.cwd) : "A folder…", folder ? tilde(where.cwd) : "pick a project");
   }
-  function setWhere(w) { where = w; try { localStorage.setItem("agent.where", JSON.stringify(w)); } catch (_) {} drawStarts(); if (matchMedia("(hover: hover)").matches) input.focus(); }
+  function setWhere(w) { where = w; try { localStorage.setItem("agent.where", JSON.stringify(w)); } catch (_) {} drawStarts(); drawPlace(); if (matchMedia("(hover: hover)").matches) input.focus(); }
   async function newSession(opts) {
     const { session } = await api("/agent/api/sessions", { cwd: opts.cwd, sandbox: !!opts.sandbox, mode: opts.mode || localStorage.getItem("agent.mode") || "default",
                                                           effort: opts.effort || null });
@@ -345,7 +346,7 @@ const BAgent = (function () {
     root.classList.remove("side-open"); $("#ag-scrim").hidden = true;
     drawSessions();
     if (!id) {
-      document.title = "Basalt+ · Agent"; drawStarts();
+      document.title = "Basalt+ · Agent"; drawStarts(); drawPlace();
       S.meta = { mode: localStorage.getItem("agent.mode") || "default", effort: localStorage.getItem("agent.effort") || "" };
       $("#ag-mode").value = S.meta.mode; $("#ag-mode-pick").dataset.v = S.meta.mode;
       showEffort(S.meta.effort); loadLevels();
@@ -416,6 +417,7 @@ const BAgent = (function () {
     if (document.activeElement !== $("#ag-title")) $("#ag-title").value = S.meta.title || "New session";
     document.title = `${S.meta.title || "Session"} · Basalt+`;
     $("#ag-where").textContent = S.meta.sandbox ? "sandbox · /work" : (S.meta.cwd || "").replace(info.home, "~");
+    drawPlace();
     $("#ag-state").textContent = S.meta.waiting ? "waiting for you" : busy ? ({ thinking: S.phase || "working", tools: "running tools", compacting: "compacting" }[S.meta.state] || S.meta.state) : "";
     $("#ag-state").className = "state" + (S.meta.waiting ? " wait" : "");
     const mode = S.meta.mode || "default";
@@ -1190,6 +1192,62 @@ const BAgent = (function () {
     });
   }
   picker($("#ag-mode")); picker($("#ag-effort"));
+
+  /* Where the session works, beside the other two: in a session its folder (or the sandbox), with a menu to copy
+     the path or start again there or elsewhere; on the start page the same choice as the cards above. */
+  function placeOf() {
+    if (S.id) return S.meta.sandbox ? { sandbox: true } : { cwd: S.meta.cwd || "" };
+    return where && (where.sandbox || where.cwd) ? where : { sandbox: true };
+  }
+  function drawPlace() {
+    const p = placeOf(), b = $("#ag-place");
+    b.querySelector(".pi").innerHTML = p.sandbox ? I.box : I.folder;
+    b.querySelector(".pv").textContent = p.sandbox ? "Sandbox" : (base(p.cwd) || "/");
+    b.title = p.sandbox ? "Works in a sandbox: an isolated scratch folder, seen as /work" : `Works in ${tilde(p.cwd || "")}`;
+  }
+  function popMenu(anchor, title, items) {
+    if (root.querySelector(".pop.pk")) { const same = root.querySelector(".pop.pk")._anchor === anchor; root.querySelector(".pop.pk").remove(); if (same) return; }
+    document.querySelector(".pop")?.remove();
+    const m = document.createElement("div");
+    m.className = "pop pk"; m.setAttribute("role", "menu"); m._anchor = anchor;
+    m.innerHTML = `<div class="pk-h">${esc(title)}</div>` + items.map((it, i) => it.sep ? `<div class="pk-sep"></div>` :
+      `<button role="menuitem" data-i="${i}" aria-selected="${!!it.on}"><span class="pk-ic">${it.icon || ""}</span><span class="pk-t"><b>${esc(it.label)}</b>${it.sub ? `<span>${esc(it.sub)}</span>` : ""}</span>
+        <svg class="pk-ok" viewBox="0 0 16 16"><path d="m3.5 8.5 3 3 6-7"/></svg></button>`).join("");
+    root.append(m);
+    const r = anchor.getBoundingClientRect();
+    m.style.left = `${Math.max(8, Math.min(r.left, innerWidth - m.offsetWidth - 8))}px`;
+    if (r.top > innerHeight / 2) m.style.bottom = `${innerHeight - r.top + 6}px`; else m.style.top = `${r.bottom + 6}px`;
+    anchor.setAttribute("aria-expanded", "true");
+    const btns = [...m.querySelectorAll("[role=menuitem]")];
+    btns[0]?.focus();
+    const close = refocus => { m.remove(); anchor.setAttribute("aria-expanded", "false"); document.removeEventListener("click", off, true); if (refocus) anchor.focus(); };
+    const off = e => { if (!m.contains(e.target) && !anchor.contains(e.target)) close(); };
+    setTimeout(() => document.addEventListener("click", off, true), 0);
+    m.onclick = e => { const b = e.target.closest("[data-i]"); if (b) { close(true); items[+b.dataset.i].run(); } };
+    m.onkeydown = e => {
+      const i = btns.indexOf(document.activeElement);
+      if (e.key === "ArrowDown") { e.preventDefault(); btns[(i + 1) % btns.length].focus(); }
+      else if (e.key === "ArrowUp") { e.preventDefault(); btns[(i - 1 + btns.length) % btns.length].focus(); }
+      else if (e.key === "Escape" || e.key === "Tab") { e.preventDefault(); close(true); }
+    };
+  }
+  $("#ag-place").onclick = e => {
+    const p = placeOf(), b = e.currentTarget;
+    if (!S.id) {
+      popMenu(b, "Where it works", [
+        { icon: I.box, label: "Sandbox", sub: "Isolated scratch space", on: !!p.sandbox, run: () => setWhere({ sandbox: true }) },
+        ...(!p.sandbox && p.cwd ? [{ icon: I.folder, label: base(p.cwd) || "/", sub: tilde(p.cwd), on: true, run: () => {} }] : []),
+        { icon: I.folder, label: "Choose a folder…", sub: "Work in a project on this machine", run: () => newDialog(p.cwd || info.home, w => setWhere(w)) },
+      ]);
+      return;
+    }
+    const here = p.sandbox ? "/work (sandbox)" : tilde(p.cwd);
+    popMenu(b, p.sandbox ? "Sandbox" : here, [
+      ...(p.sandbox ? [] : [{ icon: I.folder, label: "Copy the path", sub: p.cwd, run: () => copy(p.cwd).then(() => toast("Copied")) }]),
+      { icon: p.sandbox ? I.box : I.folder, label: p.sandbox ? "New sandbox session" : "New session in this folder", run: () => { setWhere(p); open(null, true); } },
+      { icon: I.folder, label: "New session elsewhere…", sub: "Pick a folder or a sandbox", run: () => newDialog(p.cwd || info.home, w => { setWhere(w); open(null, true); }) },
+    ]);
+  };
 
   /* The thinking levels the loaded model really has (the agent renders each tier and merges the ones that make the
      same prompt), so a level that only aliases another, or one the model lacks, is never offered. */
