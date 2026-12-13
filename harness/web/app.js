@@ -346,6 +346,7 @@ const BAgent = (function () {
     if (!id) {
       document.title = "Basalt+ · Agent"; drawStarts(); drawPlace();
       S.meta = { mode: lastMode(), effort: localStorage.getItem("agent.effort") || "" };   // a new session starts as the last one was set
+      drawCrumb();                                       // no parent: the message box back, no agent note or breadcrumb
       $("#ag-mode").value = S.meta.mode; $("#ag-mode-pick").dataset.v = S.meta.mode;
       showEffort(S.meta.effort); loadLevels();
       S.busy = false; drawBusy?.();
