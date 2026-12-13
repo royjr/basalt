@@ -39,9 +39,26 @@ def _read(path: str, size: int) -> dict:
     mf = ModelFile(path)
     meta = json.loads(mf.read("meta"))
     kv = meta.get("gguf_kv") or {}
-    arch = kv.get("general.architecture") or ""
-    a = lambda k: kv.get(f"{arch}.{k}")
-    ckpt = meta.get("checkpoint") or {}
+    arch = kv.get("general.architecture") or meta.get("arch") or ""
+    hf = meta.get("hf_config") if isinstance(meta.get("hf_config"), dict) else {}
+    tc = hf.get("text_config") if isinstance(hf.get("text_config"), dict) else hf
+    hf_keys = {"block_count": "num_hidden_layers", "context_length": "max_position_embeddings",
+               "embedding_length": "hidden_size", "attention.head_count": "num_attention_heads",
+               "attention.head_count_kv": "num_key_value_heads", "expert_count": ("num_experts", "num_local_experts"),
+               "expert_used_count": ("num_experts_per_tok", "top_k_experts"), "expert_feed_forward_length": "moe_intermediate_size"}
+
+    def a(k):          # a shape value: from the GGUF keys, else the Hugging Face config the file carries
+        v = kv.get(f"{arch}.{k}")
+        if v is None and k in hf_keys:
+            names = hf_keys[k] if isinstance(hf_keys[k], tuple) else (hf_keys[k],)
+            v = next((tc.get(n) for n in names if tc.get(n) is not None), None)
+        return v
+    ckpt = meta.get("checkpoint") if isinstance(meta.get("checkpoint"), dict) else {}
+    dd = lambda x: x if isinstance(x, dict) else {}
+
+    def word(x):        # a header value that is a sentence, or an object naming one: its first clause
+        v = x if isinstance(x, str) else dd(x).get("format") or dd(x).get("projections") or dd(x).get("name")
+        return v.split(":")[0].split(" with ")[0].split(", ")[0].strip() if isinstance(v, str) else v
     tensors = meta.get("tensors") or {}
     by_type = Counter()
     for t in tensors.values():
@@ -54,6 +71,9 @@ def _read(path: str, size: int) -> dict:
     if meta.get("mtp") or any(n.startswith("mtp/") for n in sections):
         abilities.append({"name": "MTP drafter", "note": "multi-token prediction speeds up generation",
                           "bytes": sum(v for n, v in sections.items() if n.startswith("mtp/"))})
+    if isinstance(meta.get("assistant"), dict):
+        abilities.append({"name": "Assistant drafter", "note": f"a small {meta['assistant'].get('source') or 'assistant'} model drafts tokens for speed",
+                          "bytes": sum(v for n, v in sections.items() if n.startswith(("assistant", "draft")))})
     if meta.get("dflash2"):
         d = meta["dflash2"]
         abilities.append({"name": "DFlash 2 drafter", "note": f"{d.get('layers')} layers, blocks of {d.get('block')}",
@@ -70,7 +90,7 @@ def _read(path: str, size: int) -> dict:
         "base_org": kv.get("general.base_model.0.organization"),
         "base_url": kv.get("general.base_model.0.repo_url"),
         "architecture": arch,
-        "license": kv.get("general.license") or meta.get("license"),
+        "license": kv.get("general.license") or word(meta.get("license")),
         "tags": kv.get("general.tags"),
         "file_bytes": size,
         "layers": a("block_count"),
@@ -79,14 +99,14 @@ def _read(path: str, size: int) -> dict:
         "heads": a("attention.head_count"), "kv_heads": a("attention.head_count_kv"),
         "experts": a("expert_count"), "experts_used": a("expert_used_count"),
         "expert_ff": a("expert_feed_forward_length"),
-        "vocab": len(kv["tokenizer.ggml.tokens"]) if isinstance(kv.get("tokenizer.ggml.tokens"), list) else None,
-        "quant": {"experts": (ckpt.get("experts") or {}).get("format"),
-                  "dense": (ckpt.get("dense") or {}).get("projections"),
+        "vocab": len(kv["tokenizer.ggml.tokens"]) if isinstance(kv.get("tokenizer.ggml.tokens"), list) else tc.get("vocab_size"),
+        "quant": {"experts": word(ckpt.get("experts")) if a("expert_count") or tc.get("enable_moe_block") is not False else None,
+                  "dense": word(ckpt.get("dense")) or word(ckpt.get("projections")),
                   "tensor_types": dict(by_type.most_common())},
         "abilities": abilities,
         "sampling": sampling_defaults(meta),
         "format": f"{meta.get('format')} v{meta.get('version')}",
-        "converter": (meta.get("converter") or {}).get("tool"),
+        "converter": dd(meta.get("converter")).get("tool"),
         "checkpoint": ckpt.get("dir"),
         "source_files": len(meta.get("sources") or []),
         "tensors": len(tensors),
