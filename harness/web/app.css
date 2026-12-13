@@ -666,3 +666,6 @@
 .ag .bgp-h { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .ag .bgp-all { height: 26px; padding: 0 8px; font-size: 12px; color: var(--err); }
 .ag .bgp-all:hover { border-color: rgba(217, 58, 91, .45); }
+/* only the title sweeps; what it's doing stays still */
+.ag .tool > .th:has(> .st.run) .ts, .ag .think > summary:has(> .st.run) .ts {
+  animation: none; background: none; color: var(--fg-3); -webkit-text-fill-color: currentColor; }
