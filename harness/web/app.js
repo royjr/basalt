@@ -1300,10 +1300,9 @@ const BAgent = (function () {
   }
   function draftStart(i, b) {
     const d = draftBox();
-    d.querySelectorAll(".cursor").forEach(x => x.classList.remove("cursor"));   // the caret is only on text still being written
     let el;
     if (b.type === "thinking") { el = thinkEl(b.thinking || "", true); el.hidden = !(b.thinking || "").trim(); }
-    else if (b.type === "text") { el = frag(`<div class="msg md cursor"></div>`); el._text = b.text || ""; }
+    else if (b.type === "text") { el = frag(`<div class="msg md"></div>`); el._text = b.text || ""; el._shown = 0; }
     else if (b.type === "tool_use") { el = toolCard({ id: b.id, name: b.name, input: {} }); el.querySelector(".ts").textContent = "…"; S.cards.delete(b.id); el._json = b.partial_input || ""; }
     else return;
     S.draft.set(i, { el, b: { ...b } });
@@ -1324,6 +1323,7 @@ const BAgent = (function () {
       const m = x.el._json.match(/"(?:command|file_path|pattern|url|query|description|path)"\s*:\s*"((?:[^"\\]|\\.)*)/);
       const ts = x.el.querySelector(".ts");
       if (m && ts) ts.textContent = m[1].replace(/\\n/g, " ").replace(/\\"/g, '"');
+      growing(x.el);
     }
     scrollEnd();
   }
@@ -1334,11 +1334,51 @@ const BAgent = (function () {
     paintQueued = true;
     requestAnimationFrame(() => {
       paintQueued = false;
-      for (const j of painting) { const x = S.draft.get(j); if (x && x.b.type === "text") x.el.innerHTML = mdRender(x.el._text); }   // only text: the slot may hold a newer step by now
+      for (const j of painting) { const x = S.draft.get(j); if (x && x.b.type === "text") { x.el.innerHTML = mdRender(x.el._text); fresh(x.el); } }   // only text: the slot may hold a newer step by now
       painting.clear();
       scrollEnd();
     });
   }
+  /* the stream's new words fade in where they land, at once (nothing held back): markdown is drawn again each frame, so
+     the text past what was shown last frame is wrapped as it is drawn */
+  function fresh(el) {
+    const now = performance.now(), nodes = [], walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    let total = 0, t;
+    while ((t = walk.nextNode())) { nodes.push([t, total]); total += t.data.length; }
+    // where each frame's new text began and when: a fade goes on across the redraws (each frame draws it all again)
+    const marks = (el._marks || []).filter(m => now - m.t < FADE);
+    if (total > (el._shown || 0)) marks.push({ at: el._shown || 0, t: now });
+    el._shown = total; el._marks = marks;
+    if (!marks.length) return;
+    const from = marks[0].at, cuts = [...new Set(marks.map(m => m.at))].sort((a, b) => a - b);
+    for (const [node, start] of nodes) {
+      const end = start + node.data.length;
+      if (end <= from || node.parentNode?.closest?.("pre, .katex, svg")) continue;
+      let cur = node, pos = start;
+      for (const c of [...cuts.filter(a => a > pos && a < end), end]) {
+        const piece = cur, rest = c < end ? cur.splitText(c - pos) : null;
+        const m = marks.findLast(x => x.at <= pos);
+        if (m && piece.data.trim()) {
+          const sp = document.createElement("span"); sp.className = "fresh"; sp.style.animationDelay = `${Math.round(m.t - now)}ms`;
+          piece.replaceWith(sp); sp.append(piece);
+        }
+        if (!rest) break;
+        cur = rest; pos = c;
+      }
+    }
+  }
+  const FADE = 350;
+  /* a file being written: its size, growing as the model writes it (Write's content, Edit's new text) */
+  function growing(el) {
+    if (!/^(Write|Edit|MultiEdit|ApplyPatch|NotebookEdit)$/.test(el.dataset.name || "")) return;
+    const j = el._json, at = j.search(/"(?:content|new_string|new_source|patch)"\s*:\s*"/);
+    if (at < 0) return;
+    const raw = j.slice(j.indexOf('"', j.indexOf(":", at)) + 1);
+    const lines = (raw.match(/\\n/g) || []).length + 1, chars = raw.length - (raw.match(/\\./g) || []).length;
+    const tm = el.querySelector(".tm");
+    if (tm && !tm._q) { tm._q = 1; requestAnimationFrame(() => { tm._q = 0; tm.textContent = `${lines.toLocaleString()} lines · ${fmtSize(chars)}`; }); }
+  }
+  const fmtSize = n => n < 1000 ? `${n} B` : n < 1e6 ? `${(n / 1000).toFixed(n < 1e4 ? 1 : 0)} KB` : `${(n / 1e6).toFixed(1)} MB`;
   function clearDraft() {          // the saved reply replaces it: the thinking you opened stays open there
     S.keepOpen = [...($("#ag-draft")?.querySelectorAll(".think") || [])].map(t => t.open);
     for (const t of $("#ag-draft")?.querySelectorAll(".tool:not(.stepsum)") || []) if (t.querySelector(":scope > .tbody")?.hidden === false) openCards.add(t.dataset.id);

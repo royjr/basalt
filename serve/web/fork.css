@@ -180,3 +180,8 @@ html.fork-in-view .top .nav a[aria-current]:not([data-fork-view]):hover { color:
 [data-theme="light"] .pp .fld { background: var(--bg); }
 [data-theme="light"] .ag .hb.dots, [data-theme="light"] .ag .hb { background: rgba(214, 210, 203, .9); }
 [data-theme="light"] #chat .tch .ti, [data-theme="light"] #chat .tr { background: var(--basalt-800); }
+/* the home-screen app on a phone: the page runs under the status bar there, so the header starts below it (the page
+   below follows: its height is measured from the header, serve/web/fork.js) */
+@media (display-mode: standalone) and (max-width: 760px) {
+  .top { padding-top: calc(env(safe-area-inset-top, 0px) + 10px) !important; }
+}
