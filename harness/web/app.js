@@ -640,7 +640,14 @@ const BAgent = (function () {
     let d;
     try { d = await api(`/agent/api/sessions/${encodeURIComponent(c.dataset.session)}`); } catch (x) { list.innerHTML = `<div class="dim">${esc(x.message)}</div>`; return; }
     const busy = d.meta.state && d.meta.state !== "idle";
+    // a subagent sent follow-ups has one run per call: this card shows only its own, the nth brief's for the nth card
+    const scope = c.closest(".asb") || $("#ag-log");
+    const nth = [...scope.querySelectorAll(`.tool[data-name="Agent"][data-session="${CSS.escape(c.dataset.session)}"]`)].indexOf(c);
+    const briefs = d.events.filter(e => e.kind === "user").map(e => e.seq);
+    const from = briefs[Math.max(0, nth)] ?? 0, to = briefs[Math.max(0, nth) + 1] ?? Infinity;
+    const live = busy && to === Infinity;
     for (const e of d.events) {
+      if (e.seq < from || e.seq >= to) continue;
       if (e.kind === "assistant") (e.content || []).forEach((b, j) => {
         const key = `${e.seq}.${j}`;
         if (box._seen.has(key)) return;
@@ -648,9 +655,9 @@ const BAgent = (function () {
         else if (b.type === "tool_use") {
           const t = toolCard(b);
           S.cards.delete(b.id);                       // the agent's, not this chat's: its result comes from here
-          setStatus(t, busy ? "run" : "stop");
+          setStatus(t, live ? "run" : "stop");
           box._cards.set(b.id, t); list.append(t);
-        } else if (b.type === "text" && b.text.trim() && e.seq !== lastText(d.events)) {
+        } else if (b.type === "text" && b.text.trim() && e.seq !== lastText(d.events.filter(x => x.seq >= from && x.seq < to))) {
           const m = document.createElement("div"); m.className = "as-text md"; m.innerHTML = mdRender(b.text); list.append(m);
         } else if (b.type !== "text") return;
         box._seen.add(key);
@@ -660,10 +667,10 @@ const BAgent = (function () {
         if (t) { fillCard(t, e); box._seen.add("r" + e.seq); }
       }
     }
-    if (!busy) for (const t of box._cards.values()) if (t.querySelector(".st.run")) setStatus(t, "stop");
-    if (!list.children.length) list.innerHTML = `<div class="dim">${busy ? "Starting…" : "It took no steps."}</div>`;
+    if (!live) for (const t of box._cards.values()) if (t.querySelector(".st.run")) setStatus(t, "stop");
+    if (!list.children.length) list.innerHTML = `<div class="dim">${live ? "Starting…" : "It took no steps."}</div>`;
     else list.querySelector(":scope > .dim")?.remove();
-    if (busy && !body.hidden && c.isConnected) c._stepsT = setTimeout(() => agentSteps(c), 1500);
+    if (live && !body.hidden && c.isConnected) c._stepsT = setTimeout(() => agentSteps(c), 1500);
   }
   const lastText = evs => { for (let i = evs.length - 1; i >= 0; i--) if (evs[i].kind === "assistant" && (evs[i].content || []).some(b => b.type === "text" && b.text.trim())) return evs[i].seq; return -1; };
   const openCards = new Set();
