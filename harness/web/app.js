@@ -1025,7 +1025,7 @@ const BAgent = (function () {
           const t = e.timings || {}, u = e.usage || {};
           const bits = [e.model, t.predicted_per_second ? `${Math.round(t.predicted_per_second)} tok/s` : "", u.output_tokens ? `${num(u.output_tokens)} out` : ""].filter(Boolean);
           if (e.t) bits.unshift(when(e.t));
-          box.append(frag(`<div class="meta-line"><span class="react-slot" data-react="${e.seq}">${reactHtml(e.seq)}</span><button class="ib" data-rc="${e.seq}" title="Copy the reply" aria-label="Copy the reply"><svg viewBox="0 0 16 16"><rect x="5" y="5" width="8.5" height="8.5" rx="1.5"/><path d="M3 10.5V3.8A1.3 1.3 0 0 1 4.3 2.5H10"/></svg></button><span${e.t ? ` title="${esc(fullTime(e.t))}"` : ""}>${esc(bits.join(" · "))}</span></div>`));
+          box.append(frag(`<div class="meta-line"><span class="react-slot" data-react="${e.seq}">${reactHtml(e.seq)}</span><button class="ib" data-tts="${e.seq}" title="Read aloud" aria-label="Read aloud">${I_SPEAK}</button><button class="ib" data-rc="${e.seq}" title="Copy the reply" aria-label="Copy the reply"><svg viewBox="0 0 16 16"><rect x="5" y="5" width="8.5" height="8.5" rx="1.5"/><path d="M3 10.5V3.8A1.3 1.3 0 0 1 4.3 2.5H10"/></svg></button><span${e.t ? ` title="${esc(fullTime(e.t))}"` : ""}>${esc(bits.join(" · "))}</span></div>`));
         }
         return box;
       }
@@ -1062,6 +1062,8 @@ const BAgent = (function () {
       default: return null;
     }
   }
+  const I_SPEAK = `<svg viewBox="0 0 16 16"><path d="M2.5 6h2.2L8 3.2v9.6L4.7 10H2.5z"/><path d="M10.6 5.6a3.3 3.3 0 0 1 0 4.8M12.4 3.9a5.7 5.7 0 0 1 0 8.2"/></svg>`;
+  const I_STOP = `<svg viewBox="0 0 16 16"><rect x="4" y="4" width="8" height="8" rx="1.5" fill="currentColor" stroke="none"/></svg>`;
   const secs = n => n < 60 ? `${Math.max(1, Math.round(n))}s` : `${Math.floor(n / 60)}m ${Math.round(n % 60)}s`;
   const THINK_ICON = `<svg viewBox="0 0 16 16"><path d="M6 12.5h4M6.5 14.5h3M8 1.8a4.4 4.4 0 0 0-2.6 8c.4.3.6.8.6 1.2v.5h4V11c0-.4.2-.9.6-1.2A4.4 4.4 0 0 0 8 1.8z"/></svg>`;
   function thinkEl(text, live, seconds) {
@@ -2071,6 +2073,46 @@ const BAgent = (function () {
     const im = ev.target; if (!(im instanceof HTMLImageElement) || !im.closest(".rimg")) return;
     im.closest(".rimg").outerHTML = `<span class="rimg-miss">[picture not found: ${esc(im.dataset.img || "")}]</span>`;
   }, true);
+  // a reply read aloud, by the browser's own speech (its voice and speed from Settings › Voice, kept on this device)
+  const tts = {
+    on: null,
+    voice() { const v = speechSynthesis.getVoices(), want = localStorage.getItem("ag-voice"); return v.find(x => x.voiceURI === want) || null; },
+    rate() { return +localStorage.getItem("ag-rate") || 1; },
+    plain(md) {                                // what a listener needs: words, not code or link addresses
+      const d = document.createElement("div"); d.innerHTML = mdRender(md);
+      d.querySelectorAll("pre").forEach(p => p.replaceWith(" (code block) "));
+      d.querySelectorAll(".katex, .math").forEach(m => m.replaceWith(" (formula) "));
+      d.querySelectorAll("li, p, h1, h2, h3, h4, tr").forEach(x => x.append(/[.!?:;]\s*$/.test(x.textContent) ? " " : ". "));   // a pause at each line
+      return d.textContent.replace(/\s+/g, " ").trim();
+    },
+    stop() { speechSynthesis.cancel(); if (this.on) { this.on.classList.remove("speaking"); this.on.innerHTML = I_SPEAK; this.on.title = "Read aloud"; } this.on = null; },
+    say(text, btn) {
+      this.stop();
+      // in pieces of a sentence or so: some browsers cut one long utterance off after a few seconds
+      const bits = [];                         // a sentence ends at . ! ? followed by a space: never inside 3.8M or a version
+      for (const sent of text.split(/(?<=[.!?:;])\s+/)) for (let i = 0; i < sent.length; i += 220) bits.push(sent.slice(i, i + 220));
+      const voice = this.voice(), rate = this.rate();
+      if (btn) { this.on = btn; btn.classList.add("speaking"); btn.innerHTML = I_STOP; btn.title = "Stop reading"; }
+      bits.map(t => t.trim()).filter(Boolean).forEach((t, i, all) => {
+        const u = new SpeechSynthesisUtterance(t);
+        if (voice) { u.voice = voice; u.lang = voice.lang; } u.rate = rate;
+        if (i === all.length - 1) u.onend = u.onerror = () => { if (this.on === btn) this.stop(); };
+        speechSynthesis.speak(u);
+      });
+    },
+  };
+  $("#ag-log").addEventListener("click", ev => {
+    const b = ev.target.closest("[data-tts]"); if (!b) return;
+    if (!("speechSynthesis" in window)) return toast("This browser can't read aloud");
+    if (tts.on === b) return tts.stop();
+    const seq = +b.dataset.tts, parts = [];
+    for (let i = S.events.findIndex(x => x.seq === seq); i >= 0; i--) {
+      const x = S.events[i];
+      if (x.kind === "user") break;
+      if (x.kind === "assistant") parts.unshift(...(x.content || []).filter(c => c.type === "text" && c.text).map(c => c.text.trim()));
+    }
+    tts.say(tts.plain(parts.join("\n\n")), b);
+  });
   // a reply's copy: the text of every message the agent wrote since your message, steps left out
   $("#ag-log").addEventListener("click", async ev => {
     const b = ev.target.closest("[data-rc]"); if (!b) return;
@@ -2629,10 +2671,11 @@ const BAgent = (function () {
     try { data = setTab === "memory" ? await api("/agent/api/memory") : setTab === "rules" ? await api("/agent/api/permissions")
       : setTab === "routines" ? await api("/agent/api/routines") : setTab === "notify" ? await pushState()
       : setTab === "browser" ? await api("/agent/api/browser") : null; } catch (x) { return toast(x.message); }
-    const tabs = [["memory", "Memory"], ["routines", "Routines"], ["notify", "Notifications"], ["rules", "Permission rules"], ["browser", "Browser"], ["phone", "Phone"]].map(([k, t]) =>
+    const tabs = [["memory", "Memory"], ["routines", "Routines"], ["notify", "Notifications"], ["rules", "Permission rules"], ["browser", "Browser"], ["voice", "Voice"], ["phone", "Phone"]].map(([k, t]) =>
       `<button class="set-tab${k === setTab ? " on" : ""}" data-tab="${k}" role="tab" aria-selected="${k === setTab}">${t}</button>`).join("");
     dialog(`<div class="set-head"><h3>Settings</h3><button class="ib" data-close aria-label="Close"><svg viewBox="0 0 16 16"><path d="m4 4 8 8M12 4l-8 8"/></svg></button></div>
-      <div class="set-tabs" role="tablist">${tabs}</div><div class="set-body">${setTab === "memory" ? memoryHtml(data) : setTab === "rules" ? rulesHtml(data) : setTab === "routines" ? routinesHtml(data.routines) : setTab === "notify" ? notifyHtml(data) : setTab === "browser" ? browserHtml(data) : phoneHtml()}</div>`);
+      <div class="set-tabs" role="tablist">${tabs}</div><div class="set-body">${setTab === "memory" ? memoryHtml(data) : setTab === "rules" ? rulesHtml(data) : setTab === "routines" ? routinesHtml(data.routines) : setTab === "notify" ? notifyHtml(data) : setTab === "browser" ? browserHtml(data) : setTab === "voice" ? voiceHtml() : phoneHtml()}</div>`);
+    if (setTab === "voice") voiceWire();
     if (setTab === "phone" && $("#ag-qr")) {
       const link = (info.addresses || [])[0];
       $("#ag-qr").innerHTML = typeof QR !== "undefined" ? QR.svg(link) : "";
@@ -2738,6 +2781,27 @@ const BAgent = (function () {
     let mine = null;
     try { const reg = await worker; const sub = reg && reg.pushManager ? await reg.pushManager.getSubscription() : null; mine = sub ? sub.endpoint : null; } catch (_) {}
     return { ...srv, mine, can: !!(window.isSecureContext && "PushManager" in window && "Notification" in window), perm: "Notification" in window ? Notification.permission : "unsupported" };
+  }
+  // ---------- settings: the voice replies are read aloud in (the browser's own voices; kept on this device) ----------
+  function voiceHtml() {
+    if (!("speechSynthesis" in window)) return `<p class="dim set-intro">This browser can't read aloud.</p>`;
+    return `<p class="dim set-intro">The voice the speaker button under a reply reads it in. These are the voices this browser and device offer; the choice is kept on this device.</p>
+      <label class="vc-row">Voice<select id="ag-voice"></select></label>
+      <label class="vc-row">Speed <b id="ag-rate-v">${tts.rate().toFixed(1)}×</b><input type="range" id="ag-rate" min="0.5" max="2" step="0.1" value="${tts.rate()}"></label>
+      <div class="acts"><button type="button" class="btn sm" id="ag-voice-test">Try it</button></div>`;
+  }
+  function voiceWire() {
+    const sel = $("#ag-voice"); if (!sel) return;
+    const fill = () => {
+      const vs = speechSynthesis.getVoices().slice().sort((a, b) => a.lang.localeCompare(b.lang) || a.name.localeCompare(b.name));
+      const want = localStorage.getItem("ag-voice") || "";
+      sel.innerHTML = `<option value="">The browser's default</option>` + vs.map(v =>
+        `<option value="${esc(v.voiceURI)}"${v.voiceURI === want ? " selected" : ""}>${esc(v.name)} · ${esc(v.lang)}${v.localService ? "" : " (online)"}</option>`).join("");
+    };
+    fill(); speechSynthesis.onvoiceschanged = fill;          // some browsers list their voices only after a moment
+    sel.onchange = () => { localStorage.setItem("ag-voice", sel.value); tts.say("This is how replies will sound.", null); };
+    $("#ag-rate").oninput = e => { localStorage.setItem("ag-rate", e.target.value); $("#ag-rate-v").textContent = (+e.target.value).toFixed(1) + "×"; };
+    $("#ag-voice-test").onclick = () => tts.say("Hi! This is how your replies will sound when read aloud.", null);
   }
   function notifyHtml(d) {
     const on = !!d.mine;

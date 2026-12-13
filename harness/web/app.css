@@ -1138,3 +1138,8 @@
 .ag .turn:has(+ .working) > :is(.think, .tool):not(.folded):last-child {
   margin-bottom: 0; border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
 @media (prefers-reduced-motion: reduce) { .ag .working .wt { animation: none; color: var(--fg-2); background: none; } }
+/* the read-aloud button while reading, and the Voice settings */
+.ag .meta-line .ib.speaking { color: var(--accent); }
+.ag .vc-row { display: flex; flex-direction: column; gap: 6px; margin: 0 0 14px; font-size: 13px; color: var(--fg-2); }
+.ag .vc-row select { background: var(--surface); color: var(--fg); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; font: inherit; }
+.ag .vc-row input[type=range] { accent-color: var(--accent); }
