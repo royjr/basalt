@@ -60,6 +60,17 @@ const FMModels = (function () {
 
   let data = null, loaded = {}, updates = {}, open = new Set(), shown = new Set(), timer = null, running = false, host = null, first = true;
 
+  /* icon buttons: the card's and the lists' actions, each named by its tooltip (and for screen readers) */
+  const BTN_ICON = {
+    info: '<circle cx="10" cy="10" r="7"/><path d="M10 9v5M10 6.2v.1"/>',
+    tune: '<path d="M4 6h7M15 6h1M4 14h1M9 14h7"/><circle cx="13" cy="6" r="2"/><circle cx="7" cy="14" r="2"/>',
+    down: '<path d="M10 3.5v9m0 0-3.5-3.5M10 12.5l3.5-3.5M4.5 16.5h11"/>',
+    x: '<path d="m6 6 8 8m0-8-8 8"/>',
+    play: '<path d="M7 5.5v9l7-4.5z"/>',
+    back: '<path d="m12 5-5 5 5 5"/>',
+  };
+  const ib = (icon, label, attrs, cls = "") => `<button class="fm-ib ${cls}" ${attrs} title="${label}" aria-label="${label}"><svg viewBox="0 0 20 20">${BTN_ICON[icon]}</svg></button>`;
+
   /* ---- downloads ---- */
   function drawDownloads() {
     const ds = data.downloads;
@@ -73,8 +84,8 @@ const FMModels = (function () {
         : d.state === "interrupted" ? `stopped at ${gb(d.bytes)} of ${gb(d.size)}`
         : `failed: ${esc(d.error)}`;
       const btns = d.state === "running" || d.state === "verifying"
-        ? `<button class="btn q sm" data-cancel="${esc(d.id)}">Cancel</button>`
-        : `<button class="btn sm" data-resume="${esc(d.id)}">Resume</button><button class="btn q sm" data-cancel="${esc(d.id)}">Cancel</button>`;
+        ? ib("x", "Cancel", `data-cancel="${esc(d.id)}"`)
+        : ib("play", "Resume", `data-resume="${esc(d.id)}"`) + ib("x", "Cancel", `data-cancel="${esc(d.id)}"`);
       return `<div class="fm-dl ${d.state}"><div class="fm-dl-top"><b>${name}</b><span class="dim">${esc(d.repo)}</span><span class="fm-grow"></span>
         <span class="fm-pct">${pct}%</span>${btns}</div>
         <div class="fm-bar"><i style="width:${pct}%"></i></div><div class="dim fm-small">${what}</div></div>`;
@@ -104,19 +115,17 @@ const FMModels = (function () {
       const chosen = [set["max-context"] && `context ${ctx(set["max-context"])}`, set.kv && `KV ${set.kv}`, set["max-running"] && `${set["max-running"]} at once`]
         .filter(Boolean).join(" · ");
       return `<article class="fm-card" data-file="${esc(m.file)}">
-        <div class="fm-card-top" data-details="${esc(m.file)}" title="Details"><span class="fm-dot ${st === "loaded" ? "ok" : st === "loading" ? "warn" : ""}" title="${esc(st || "not running")}"></span>
-          <div class="fm-title"><b>${esc(s.name || m.file)}</b><span class="dim fm-small">${esc(id)}${id !== m.file.replace(/\.basalt$/, "") ? ` · ${esc(m.file)}` : ""}</span></div>
-          <span class="fm-grow"></span><span class="fm-size">${gb(m.bytes)}</span><span class="fm-fit ${m.fit.replace(" ", "")}">${fitText(m.fit)}</span></div>
+        <div class="fm-head"><div class="fm-card-top" data-details="${esc(m.file)}" title="Details"><span class="fm-dot ${st === "loaded" ? "ok" : st === "loading" ? "warn" : ""}" title="${esc(st || "not running")}"></span>
+          <div class="fm-title"><b>${esc(s.name || m.file)}</b><span class="dim fm-small">${esc(id)}${id !== m.file.replace(/\.basalt$/, "") ? ` · ${esc(m.file)}` : ""}</span></div></div>
+          <span class="fm-grow"></span>
+          <div class="fm-acts">${up ? ib("down", "Update: a newer upload of this file is on Hugging Face", `data-update="${esc(m.file)}"`, "hot") : ""}${ib("info", "Details", `data-details="${esc(m.file)}" aria-expanded="${shown.has(m.file)}"`)}${ib("tune", "Settings", `data-settings="${esc(m.file)}" aria-expanded="${open.has(m.file)}"`)}</div></div>
+        <div class="fm-meta"><span class="fm-size">${gb(m.bytes)}</span><span class="fm-fit ${m.fit.replace(" ", "")}">${fitText(m.fit)}</span>${m.speed ? speedChip(m.speed, true) : ""}</div>
         ${m.error ? `<p class="fm-err">${esc(m.error)}</p>` : ""}
         ${s.note ? `<p class="dim fm-small">${esc(s.note)}</p>` : ""}
         <div class="fm-badges">${(s.abilities || []).map(a => `<span class="fm-badge" title="${esc(a.note || "")}${a.bytes ? ` · ${gb(a.bytes)}` : ""}">${esc(BADGE[a.name] || a.name)}</span>`).join("")}</div>
         ${shown.has(m.file) ? `<dl class="fm-facts">${facts.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join("")}</dl>
         <p class="fm-small"><button class="fm-link" data-header="${esc(m.file)}">The whole header…</button></p>` : ""}
-        ${m.speed ? `<div class="fm-small fm-speed-row">${speedChip(m.speed, true)}</div>` : ""}
-        <div class="fm-card-foot"><span class="dim fm-small">${chosen ? `Runs with ${esc(chosen)}` : ""}${m.origin ? ` · from ${esc(m.origin.repo)}` : ""}</span><span class="fm-grow"></span>
-          ${up ? `<button class="btn sm" data-update="${esc(m.file)}" title="A newer upload of this file is on Hugging Face">Update</button>` : ""}
-          <button class="btn q sm" data-details="${esc(m.file)}" aria-expanded="${shown.has(m.file)}">Details</button>
-          <button class="btn q sm" data-settings="${esc(m.file)}" aria-expanded="${open.has(m.file)}">Settings</button></div>
+        ${chosen || m.origin ? `<div class="fm-card-foot dim fm-small">${chosen ? `Runs with ${esc(chosen)}` : ""}${chosen && m.origin ? " · " : ""}${m.origin ? `from ${esc(m.origin.repo)}` : ""}</div>` : ""}
         ${open.has(m.file) ? settingsForm(m) : ""}
       </article>`;
     }).join("");
@@ -209,19 +218,18 @@ const FMModels = (function () {
     try {
       const { files } = await api(`api/fork/hub/files?repo=${encodeURIComponent(repo)}`);
       const m = data.machine;
-      el.innerHTML = `<div class="fm-files-head"><button class="btn q sm" id="hub-back">← Back</button><b>${esc(repo)}</b>
+      el.innerHTML = `<div class="fm-files-head">${ib("back", "Back", 'id="hub-back"')}<b>${esc(repo)}</b>
         <a class="dim fm-small" href="https://huggingface.co/${esc(repo)}" target="_blank" rel="noopener">on Hugging Face ↗</a><span class="fm-grow"></span>
         <span class="dim fm-small">${esc(m.gpu || "no GPU found")} ${gb(m.gpu_bytes)} · ${gb(m.ram_bytes)} RAM · ${gb(data.free)} free</span></div>
         ${files.length ? `<div class="fm-files">${files.map(f => {
           const act = f.download ? `<span class="fm-state">${f.download === "running" ? "downloading…" : esc(f.download)}</span>`
             : f.local === "here" ? `<span class="fm-state ok">on this machine</span>`
-            : f.local === "update" ? `<button class="btn sm" data-get="${esc(f.path)}" data-size="${f.size}" data-fit="${f.fit}">Update</button>`
-            : `<button class="btn sm" data-get="${esc(f.path)}" data-size="${f.size}" data-fit="${f.fit}">Download</button>`;
+            : ib("down", f.local === "update" ? "Update" : "Download", `data-get="${esc(f.path)}" data-size="${f.size}" data-fit="${f.fit}"`, "hot");
           return `<div class="fm-file"><b>${esc(f.path)}</b><span class="fm-grow"></span>${speedChip(f.speed)}<span class="fm-size">${gb(f.size)}</span>
             <span class="fm-fit ${f.fit.replace(" ", "")}">${fitText(f.fit)}</span>${act}</div>`;
         }).join("")}</div>` : `<p class="dim">No .basalt files in this repo.</p>`}`;
       files.forEach(f => { if (f.local === "update") updates[f.path.split("/").pop()] = repo; });
-    } catch (e) { el.innerHTML = `<button class="btn q sm" id="hub-back">← Back</button> <span class="fm-err">${esc(e.message)}</span>`; }
+    } catch (e) { el.innerHTML = `${ib("back", "Back", 'id="hub-back"')} <span class="fm-err">${esc(e.message)}</span>`; }
   }
   async function download(repo, path, size, fit) {
     if (fit !== "fits" && !confirm(`${path} is ${gb(size)}: ${fitText(fit)} (${data.machine.gpu}, ${gb(data.machine.gpu_bytes)}).\nDownload it anyway?`)) return;

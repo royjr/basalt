@@ -12,7 +12,7 @@ html.fork-in-view .top .nav a[aria-current]:not([data-fork-view]) { color: var(-
 html.fork-in-view .top .nav a[aria-current]:not([data-fork-view]):hover { color: var(--fg); }
 .fm-grow { flex: 1; }
 .fm-machine { font: 400 var(--fs-meta)/1 var(--font-mono); color: var(--fg-3); }
-.fm { max-width: 1100px; margin: 0 auto; padding: 24px 28px 80px; display: flex; flex-direction: column; gap: 36px; }
+.fm { width: 100%; max-width: 1320px; box-sizing: border-box; margin: 0 auto; padding: 24px 28px 80px; display: flex; flex-direction: column; gap: 36px; }
 .fm-h { font: 600 var(--fs-label)/1 var(--font-mono); text-transform: uppercase; letter-spacing: .08em; color: var(--fg-2); margin: 0 0 14px; }
 .fm-h .dim { text-transform: none; letter-spacing: 0; font-weight: 400; }
 .fm-small { font-size: var(--fs-meta); }
@@ -110,3 +110,27 @@ html.fork-in-view .top .nav a[aria-current]:not([data-fork-view]):hover { color:
 /* the bar's words over the map: a dark halo keeps them readable on a glowing cell */
 .top:has(.ag-hexbg) :is(.nav a, .nav button, .brand, .wordmark) { text-shadow: 0 0 4px #0b0c0e, 0 0 8px #0b0c0e, 0 0 12px #0b0c0e; }
 .top:has(.ag-hexbg) :is(.mdl, .btn) { background-color: rgba(12,13,15,.85); }
+
+/* Models page, tidier: wide, two cards a row where there's room, actions as icons at each card's top right,
+   features as quiet grey tags, the facts on one line */
+.fm-cards { grid-template-columns: repeat(auto-fill, minmax(min(100%, 520px), 1fr)); align-items: start; }
+.fm-card { padding: 16px 16px 14px 18px; display: flex; flex-direction: column; gap: 10px; }
+.fm-head { display: flex; align-items: flex-start; gap: 10px; }
+.fm-head .fm-card-top { cursor: pointer; min-width: 0; padding-top: 3px; }
+.fm-head .fm-title b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fm-acts { display: flex; gap: 6px; flex: none; }
+.fm-ib { width: 30px; height: 30px; display: grid; place-items: center; flex: none; border: 1px solid var(--line); border-radius: 8px;
+  background: transparent; color: var(--fg-3); cursor: pointer; transition: color .15s, border-color .15s, background .15s; }
+.fm-ib svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.fm-ib:hover { color: var(--fg); border-color: var(--basalt-500); }
+.fm-ib[aria-expanded="true"] { color: var(--fg); background: var(--basalt-800); }
+.fm-ib.hot { color: var(--accent); border-color: var(--accent-line); }
+.fm-meta { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: var(--fs-meta); }
+.fm-meta .fm-size { font-size: var(--fs-meta); }
+.fm-badges { margin: 0; }
+.fm-badges:empty { display: none; }
+.fm-badge { border-color: var(--line); color: var(--fg-2); background: var(--basalt-900, transparent); }
+.fm-card-foot { margin: 0; }
+.fm-facts { margin: 2px 0; }
+.fm-set { margin-top: 4px; }
+.fm-dl-top .fm-ib, .fm-file .fm-ib { width: 28px; height: 28px; }
