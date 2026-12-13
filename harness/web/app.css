@@ -689,3 +689,5 @@
 .ag .chat-head + .empty, .ag .chat-head ~ .log { padding-top: 76px; }
 .ag .chat-head ~ .log { scroll-padding-top: 70px; }
 .ag .ib.menu { z-index: 7; }
+/* clearer glass */
+.ag .chat-head { background: color-mix(in srgb, var(--bg) 35%, transparent); -webkit-backdrop-filter: blur(8px) saturate(1.3); backdrop-filter: blur(8px) saturate(1.3); }
