@@ -15,6 +15,8 @@
 #   basalt set FILE KEY=VALUE...  a model's own setting (max-context, kv, alias...; empty VALUE: back to shared)
 #   basalt downloads [cancel F]   the downloads under way (they run on after basalt closes), or cancel one
 #   basalt key [new|show|off]     the optional API key in ~/.basalt/api_key (clients send it as a Bearer token)
+#   basalt agent [start|stop|restart|status|logs|enable|disable]
+#                                 the coding agent at /agent (its own service, so a server restart never stops a task)
 #   basalt doctor                 the engine's checks against the config
 #   basalt <other>                passed straight to bin/basalt
 #
@@ -33,6 +35,9 @@ MODELS="${BASALT_MODELS:-$(dirname "$BASALT_CONFIG")/models}"
 KEY_FILE="$(dirname "$BASALT_CONFIG")/api_key"
 UNIT=basalt.service
 UNIT_FILE="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/$UNIT"
+AGENT_UNIT=basalt-agent.service
+AGENT_UNIT_FILE="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/$AGENT_UNIT"
+AGENT_LOG="${BASALT_AGENT_LOG:-$(dirname "$LOG")/agent.log}"
 exe="$BASALT_HOME/bin/basalt"
 py="$BASALT_HOME/.venv/bin/python"
 
@@ -160,6 +165,7 @@ for m in rows:
     [[ -n "$ts" ]] && row tailscale "http://$ts:$p/v1"
   fi
   if [[ -s "$KEY_FILE" ]]; then row "api key" "${G}on${R}"; else row "api key" "off  ${D}(basalt key new)${R}"; fi
+  row agent "$(agent_line)"
   upstream_row
   freshness
 }
@@ -344,6 +350,69 @@ disable() {
   say "disabled: basalt no longer starts at boot"
   (( was )) && { say "it was running; starting it again without the service"; start; }
   return 0
+}
+
+# ---- the agent ----------------------------------------------------------------------------------------------------
+# harness/, served by the server at /agent; its own user service, so restarting the server never stops a task under way
+
+agent_unit() {    # (re)write the unit; the agent answers 127.0.0.1 only, the server passes /agent through to it
+  mkdir -p "$(dirname "$AGENT_UNIT_FILE")" "$(dirname "$AGENT_LOG")"
+  local want
+  want=$(cat <<EOF
+[Unit]
+Description=Basalt+ Agent (served by the Basalt server at /agent)
+After=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=$BASALT_HOME
+ExecStart=$py -m harness
+Environment=BASALT_HOME=$BASALT_HOME
+Environment=BASALT_CONFIG=$BASALT_CONFIG
+Environment=BASALT_URL=http://127.0.0.1:$(port)
+Environment=BASALT_PORT=$(port)
+Environment=PATH=$PATH
+StandardOutput=append:$AGENT_LOG
+StandardError=inherit
+TimeoutStopSec=20
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=default.target
+EOF
+)
+  if [[ "$(cat "$AGENT_UNIT_FILE" 2>/dev/null)" != "$want" ]]; then
+    printf '%s\n' "$want" >"$AGENT_UNIT_FILE"; systemctl --user daemon-reload
+  fi
+}
+agent_up() { curl -s --max-time 2 -o /dev/null -w '%{http_code}' "http://127.0.0.1:${BASALT_AGENT_PORT:-8081}/api/info" | grep -q 200; }
+agent_line() {    # one status line
+  local on=""
+  systemctl --user is-enabled --quiet "$AGENT_UNIT" 2>/dev/null && on="  ${D}· starts at boot${R}"
+  if systemctl --user is-active --quiet "$AGENT_UNIT" 2>/dev/null; then
+    printf '%s● running%s  http://127.0.0.1:%s/agent%s' "$G" "$R" "$(port)" "$on"
+  else
+    printf '%s○ stopped%s  %s(basalt agent start)%s%s' "$D" "$R" "$D" "$R" "$on"
+  fi
+}
+agent() {
+  [[ -x "$py" ]] || die "no Python environment at $py (run: basalt build)"
+  case "${1:-status}" in
+    start)   agent_unit; systemctl --user start "$AGENT_UNIT"
+             for _ in $(seq 1 20); do agent_up && break; sleep 0.5; done
+             agent_up || { echo "basalt: the agent did not come up; last log lines:" >&2; tail -n 15 "$AGENT_LOG" >&2; return 1; }
+             say "agent running: http://127.0.0.1:$(port)/agent  (log: $AGENT_LOG)" ;;
+    stop)    systemctl --user stop "$AGENT_UNIT" 2>/dev/null; say "agent stopped" ;;
+    restart) agent_unit; systemctl --user restart "$AGENT_UNIT"; agent start ;;
+    status)  printf 'agent  %s\n' "$(agent_line)" ;;
+    logs)    [[ -f "$AGENT_LOG" ]] || die "no agent log yet at $AGENT_LOG"; exec tail -n 50 -f "$AGENT_LOG" ;;
+    enable)  agent_unit; systemctl --user enable --quiet "$AGENT_UNIT"
+             say "enabled: the agent starts at boot and restarts after a crash"; agent start ;;
+    disable) systemctl --user disable --now --quiet "$AGENT_UNIT" 2>/dev/null; rm -f "$AGENT_UNIT_FILE"
+             systemctl --user daemon-reload; say "disabled: the agent no longer runs" ;;
+    *)       die "usage: basalt agent [start|stop|restart|status|logs|enable|disable]" ;;
+  esac
 }
 
 # ---- models and key -----------------------------------------------------------------------------------------------
@@ -788,6 +857,8 @@ $(status 2>&1)"
     (( nd )) && { items+=("Downloads ($nd)"); acts+=(downloads); }
     items+=("Models here" "Update from upstream" "Build" "API key")
     acts+=(models update build key)
+    if systemctl --user is-active --quiet "$AGENT_UNIT" 2>/dev/null; then items+=("Agent: running (stop)"); acts+=(agent_stop)
+    else items+=("Agent: stopped (start)"); acts+=(agent_start); fi
     if service_on; then items+=("Start at boot: on (turn off)"); acts+=(disable)
     else items+=("Start at boot: off (turn on)"); acts+=(enable); fi
     items+=("Check the setup (doctor)" "Quit"); acts+=(doctor quit)
@@ -816,6 +887,8 @@ $(status 2>&1)"
         case $PICKED in 0) ( key new ) ;; 1) ( key show ) ;; 2) ( key off ) ;; *) continue ;; esac ;;
       serve)
         echo "Ctrl-C stops the server and comes back here."; ( serve serve ) ;;
+      agent_start) ( agent start ) ;;
+      agent_stop) ( agent stop ) ;;
       *) ( "$self" "$act" ) ;;     # the same command as on the command line
     esac
     echo; pause
@@ -844,6 +917,7 @@ case "$cmd" in
   downloads) downloads "$@" ;;
   _download) _download "$@" ;;
   key)     key "$@" ;;
+  agent)   agent "$@" ;;
   serve|doctor) serve "$cmd" "$@" ;;
   help|-h|--help) usage ;;
   *)       need_engine; exec "$exe" "$cmd" "$@" ;;

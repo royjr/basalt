@@ -21,6 +21,8 @@ Settings and models live outside the source tree, in `~/.basalt/`:
 | `~/.basalt/models/` | `.basalt` model files |
 | `~/.basalt/api_key` | the optional API key |
 | `~/.basalt/logs/server.log` | the log of a background server |
+| `~/.basalt/logs/agent.log` | the agent's log |
+| `~/.basalt/agent/` | the agent's sessions, permission rules and skills |
 
 A config that serves every model in the folder, loading each on its first request:
 
@@ -51,6 +53,7 @@ A config that serves every model in the folder, loading each on its first reques
 | `basalt update` | fetches upstream, rebases this branch on it, builds (with the models of the last build), runs the fork tests and restarts a running server; any failure rolls back and leaves the server alone |
 | `basalt enable` / `disable` | a systemd user service: starts at boot, restarts after a crash |
 | `basalt key [new\|show\|off]` | the optional API key; clients send `Authorization: Bearer <key>` |
+| `basalt agent [start\|stop\|restart\|status\|logs\|enable\|disable]` | the agent's own systemd user service (`basalt-agent.service`); `enable` also starts it at boot |
 | `basalt doctor` | the engine's checks against the config |
 
 Downloads run in the background (`curl`, resuming where they stopped, retrying on network errors, with the Hugging Face
@@ -74,6 +77,21 @@ Settings are written as an entry of the model's own in the config (`{"model": "m
 which wins over the folder entry and the `engine` section; the config is checked as the server would read it before it is
 replaced, and the previous one is kept as `basalt_config.before-models-page.json`.
 
+## The agent
+
+`http://HOST:PORT/agent`, a view of the Console's page beside Models: a coding agent on this machine's models, in the
+manner of Claude Code. Each session works in a folder (any folder, or a sandbox: an empty folder seen as `/work`, its
+commands isolated with bubblewrap), with permission modes (ask first, accept edits, auto, plan) and per-project
+"always allow" rules. Its tools: Read, Edit, MultiEdit, ApplyPatch, Write, Glob, Grep, Bash (with background processes,
+BashOutput, KillShell, Wait), TodoWrite, Task (subagents, also in the background), AskUserQuestion, Skill, WebFetch,
+WebSearch, Cd, Worktree, the session tools and ExitPlanMode. Tool calls in one reply run in parallel.
+
+The agent is its own service (`harness/`, `python -m harness`, on 127.0.0.1:8081), so restarting the server never stops
+a task under way; the server passes `/agent/...` through to it, streams included. Sessions live in
+`~/.basalt/agent/sessions/`; a page that reloads, sleeps or loses its connection picks up exactly where it was, the reply
+being written included. Who may use it: with an API key, whoever has the key, as for the Console; without one, this
+machine and the devices on the tailnet only (it runs commands), and never another site's page.
+
 ## Additions and their hooks
 
 Each addition lives in files of its own. Where upstream code has to call it, the hook is a line or two, marked
@@ -85,6 +103,7 @@ Each addition lives in files of its own. Where upstream code has to call it, the
 | The model picker widens to the longest name | `serve/web/fork.css` | `serve/web/index.html`: the `fork.css` stylesheet line |
 | The Models page; a Models link in the Console's top bar; a spinner in place of a model row's power button while it loads | `serve/fork/models_page.py`, `serve/fork/modelinfo.py`, `serve/web/fork-models.js`, `serve/web/fork.js`, `serve/tests/test_fork_models_page.py` | `serve/handler.py`: one line at the top of `do_GET` and one after the key check in `do_POST`; `serve/web/index.html`: the `fork-early.js` and `fork.js` scripts, on the `fork.css` line |
 | `basalt doctor` passes the port when the running Basalt server holds it, naming the process | `serve/fork/doctor_port.py` | `serve/doctor.py`: one line before `settings_problems` returns |
+| The agent: the `/agent` view, its service and the pass-through | `harness/`, `serve/fork/agent_proxy.py`, `serve/web/fork.js` (the view) | none of its own: `serve/fork/models_page.py` routes `/agent` to `agent_proxy.py` behind the Models page's hooks |
 | The `basalt` command | `tools/basalt-ctl.sh` | none |
 
 ## Keeping in step with upstream

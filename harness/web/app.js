@@ -239,9 +239,7 @@ const BAgent = (function () {
     return out;
   }
   function drawStarts() {
-    const rec = [info.home, ...recentFolders().filter(f => f !== info.home)].filter(Boolean).slice(0, 4);
-    $("#ag-starts").innerHTML = rec.map(f => `<button class="start" data-start="${esc(f)}"><span class="ic">${I.folder}</span><span style="min-width:0"><b>${f === info.home ? "Home" : esc(base(f))}</b><span>${f === info.home ? "" : "Recent · "}${esc(f)}</span></span></button>`).join("")
-      + `<button class="start" data-open-folder><span class="ic">${I.folder}</span><span><b>Open a folder…</b><span>Work in a project on this machine</span></span></button>
+    $("#ag-starts").innerHTML = `<button class="start" data-open-folder><span class="ic">${I.folder}</span><span><b>Open a folder…</b><span>Work in a project on this machine</span></span></button>
          <button class="start" data-sandbox><span class="ic">${I.box}</span><span><b>Sandbox</b><span>A scratch workspace, isolated from the rest of the machine</span></span></button>`;
   }
   async function newSession(opts) {
