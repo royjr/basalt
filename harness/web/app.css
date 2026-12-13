@@ -791,11 +791,14 @@
 .ag svg.hero-mark, .ag svg.hero-mark * { stroke: none !important; }
 /* the new-session screen: the contour lines of basaltllm.com behind it, fading out toward the text and the box */
 .ag.no-session .chat { position: relative; isolation: isolate; }
-.ag .lava { display: none; }
-.ag.no-session .lava { display: block; position: absolute; inset: 0; width: 100%; height: 100%; z-index: -1; pointer-events: none; }
+.ag .chat { position: relative; isolation: isolate; }
+.ag .lava { display: block; position: absolute; inset: 0; width: 100%; height: 100%; z-index: -1; pointer-events: none; opacity: .14; transition: opacity .4s; }
+.ag.no-session .lava { opacity: 1; }
 .ag.no-session .chat::after { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
   background: radial-gradient(ellipse 55% 50% at 50% 46%, var(--bg) 25%, transparent 100%),
               linear-gradient(to top, var(--bg) 0, transparent 150px); }
 /* the start screen's line: a quiet subtitle under the name, not a second heading */
 .ag .where-q { font-size: 16px; font-weight: 400; color: var(--fg-3); letter-spacing: 0; margin: 4px 0 26px; }
 @media (max-width: 600px) { .ag .where-q { font-size: 15px; } }
+.ag .lava { opacity: .22; }
+.ag.no-session .lava { opacity: 1; }

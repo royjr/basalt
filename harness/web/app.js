@@ -391,10 +391,14 @@ const BAgent = (function () {
       }
       raf = requestAnimationFrame(frame);
     }
-    new ResizeObserver(() => { if (running) { size(); paint(); } }).observe(c);
+    new ResizeObserver(() => { if (c.offsetParent) { size(); paint(); } }).observe(c);
     document.addEventListener("visibilitychange", () => { if (running && !document.hidden && !raf && !still) raf = requestAnimationFrame(frame); });
+    let seeded = false;
     return {
-      on() { if (running) return; running = true; reseed(); clock = 0; size(); paint(); if (!still && !raf) { last = performance.now(); raf = requestAnimationFrame(frame); } },
+      // the new-session screen: a new ground, flowing
+      on() { if (running) return; running = true; reseed(); seeded = true; clock = 0; size(); paint(); if (!still && !raf) { last = performance.now(); raf = requestAnimationFrame(frame); } },
+      // in a chat: the same ground, dim and still, so it costs nothing while you work
+      dim() { running = false; if (raf) cancelAnimationFrame(raf); raf = 0; if (!seeded) { reseed(); seeded = true; } size(); paint(); },
       off() { running = false; if (raf) cancelAnimationFrame(raf); raf = 0; },
     };
   })();
@@ -464,7 +468,7 @@ const BAgent = (function () {
     F.list = []; F.view = null; F.disk = null; F.tabs = []; $("#ag-fp-body").innerHTML = ""; drawFiles();
     $("#ag-welcome").hidden = !!id; root.classList.toggle("no-session", !id);
     if (!id) { const m = $("#ag-welcome .hero-mark"); m.classList.remove("play"); void m.getBoundingClientRect(); m.classList.add("play"); }   // the mark assembles again
-    if (id) lava.off(); else requestAnimationFrame(() => lava.on());
+    if (id) { lava.off(); requestAnimationFrame(() => lava.dim()); } else requestAnimationFrame(() => lava.on());
     if (push !== false) history.pushState(null, "", id ? `/agent/${encodeURIComponent(id)}` : "/agent");
     root.classList.remove("side-open"); $("#ag-scrim").hidden = true;
     drawSessions();
@@ -2203,7 +2207,7 @@ Messages sent while it works join at its next step. Reloading the page, or openi
   async function start(done) {
     active = true;
     setTimeout(focusInput, 80);
-    if (!S.id) requestAnimationFrame(() => lava.on());
+    requestAnimationFrame(() => S.id ? lava.dim() : lava.on());
     ready = done || null;
     if (ready) setTimeout(drawn, 1200);
     if (!loaded) loaded = api("/agent/api/info").then(x => {
