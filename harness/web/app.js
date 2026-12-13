@@ -290,7 +290,12 @@ const BAgent = (function () {
   const notes = { was: new Map(), unseen: 0, base: "" };
   const canNotify = () => "Notification" in window && window.isSecureContext;
   const worker = window.isSecureContext && "serviceWorker" in navigator
-    ? navigator.serviceWorker.register("/agent/sw.js", { scope: "/agent/" }).catch(() => null) : Promise.resolve(null);
+    ? navigator.serviceWorker.register("/agent/sw.js", { scope: "/agent" }).then(async reg => {
+        // the scope is the home-screen app's (/agent, as in the manifest); an older worker for /agent/ only goes, and
+        // with it its notifications: they are turned on again in Settings
+        for (const r of await navigator.serviceWorker.getRegistrations()) if (r !== reg && r.scope.endsWith("/agent/")) r.unregister();
+        return reg;
+      }).catch(() => null) : Promise.resolve(null);
   function askNotify() { if (canNotify() && Notification.permission === "default") Notification.requestPermission().catch(() => {}); }
   function badge() {
     const t = document.title.replace(/^\(\d+\) /, "");

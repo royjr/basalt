@@ -201,7 +201,8 @@ class Handler(BaseHTTPRequestHandler):
         ctype = mimetypes.guess_type(f.name)[0] or "application/octet-stream"
         if f.suffix == ".webmanifest":
             ctype = "application/manifest+json"
-        self._send(200, f.read_bytes(), ctype + ("; charset=utf-8" if ctype.startswith(("text/", "application/j")) else ""))
+        extra = {"Service-Worker-Allowed": "/agent"} if f.name == "sw.js" else None   # its scope is the app's, /agent, a level up
+        self._send(200, f.read_bytes(), ctype + ("; charset=utf-8" if ctype.startswith(("text/", "application/j")) else ""), extra)
 
     def _session(self, sid: str):
         a = self.app.manager.get(sid)
