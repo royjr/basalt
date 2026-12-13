@@ -836,3 +836,8 @@
 /* on page load the ground fades up to whatever strength the screen gives it */
 .ag .lava { animation: lava-in 1.1s ease-out backwards; }
 @keyframes lava-in { from { opacity: 0; } }
+
+/* the narrow screen's sidebar scrim fades in under it */
+.ag .scrim:not([hidden]) { animation: lava-in .2s ease-out; }
+/* the Files button, open: no orange, just the raised look of a pressed button */
+.ag .files-btn[aria-pressed="true"] { color: var(--fg); border-color: var(--line); background: var(--surface-2, rgba(255,255,255,.06)); }

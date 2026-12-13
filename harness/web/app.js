@@ -1393,7 +1393,9 @@ const BAgent = (function () {
     }
     const show = n > 0 && (root.classList.contains("files-open") || (first && filesOpen() && innerWidth > 1100));
     if (first && show) root.classList.add("files-open");
+    const was = panel.hidden;
     panel.hidden = !(n > 0 && root.classList.contains("files-open"));
+    if (was && !panel.hidden && !first) slide(panel, "right", true);   // opened (not the page's first draw): it slides in
     $("#ag-files-btn").setAttribute("aria-pressed", String(!panel.hidden));
     if (panel.hidden) return;
     if (F.view) return;                  // the viewer draws itself
@@ -1507,6 +1509,13 @@ const BAgent = (function () {
   }
   $("#ag-files-btn").onclick = () => {
     const open = !root.classList.contains("files-open");
+    const fp = $("#ag-files");
+    if (fp._closing) { fp._closing = false; slide(fp, "right", true); return; }   // clicked again mid-close: it comes back
+    if (!open && !fp.hidden) {             // closing: slide out first, then hide
+      fp._closing = true;
+      slide(fp, "right", false, () => { fp._closing = false; root.classList.remove("files-open"); try { localStorage.setItem("agent.files", "closed"); } catch (_) {} F.view = null; drawFiles(); });
+      return;
+    }
     root.classList.toggle("files-open", open);
     try { localStorage.setItem("agent.files", open ? "open" : "closed"); } catch (_) {}
     if (!open) F.view = null;
@@ -2194,7 +2203,33 @@ Messages sent while it works join at its next step. Reloading the page, or openi
   });
   /* on a wide screen the sidebar can be hidden (and stays so); the ☰ button brings it back. On a narrow one it slides over */
   const wide = () => innerWidth > 860;
+  /* a side panel slides in or out from its edge. Beside the chat, its margin goes from minus its width to nothing, so
+     the chat narrows or widens with it; over the chat (a narrow screen), it slides across. Under reduced motion, at once */
+  const calm = matchMedia("(prefers-reduced-motion: reduce)");
+  function slide(el, edge, show, done) {
+    if (el._slide) { el._slide.onfinish = null; el._slide.cancel(); el._slide = null; }   // a quick second click wins
+    if (calm.matches || !el.offsetWidth) { done && done(); return; }
+    const w = el.offsetWidth, over = /absolute|fixed/.test(getComputedStyle(el).position);
+    const out = over ? { transform: `translateX(${edge === "left" ? -100 : 100}%)` } : { [edge === "left" ? "marginLeft" : "marginRight"]: `-${w}px`, opacity: .4 };
+    const at = over ? { transform: "none" } : { [edge === "left" ? "marginLeft" : "marginRight"]: "0px", opacity: 1 };
+    const a = el.animate(show ? [out, at] : [at, out], { duration: 240, easing: "cubic-bezier(.2,.7,.2,1)", fill: show ? "none" : "forwards" });
+    el._slide = a;
+    a.onfinish = () => { el._slide = null; done && done(); if (!show) a.cancel(); };
+  }
   function sideHidden(on) {
+    const side = document.querySelector(".ag .side");
+    if (on && side && !root.classList.contains("side-hidden") && !side._closing) {
+      side._closing = true; slide(side, "left", false, () => { side._closing = false; sideHidden2(true); }); return;
+    }
+    if (!on && side && side._closing) { side._closing = false; slide(side, "left", true); return; }   // reopened mid-close
+    sideHidden2(on);
+    if (!on && side) slide(side, "left", true);
+  }
+  function sideToggle() {          // mid-close counts as hidden: the click brings it back
+    const side = document.querySelector(".ag .side");
+    sideHidden(!(root.classList.contains("side-hidden") || (side && side._closing)));
+  }
+  function sideHidden2(on) {
     root.classList.toggle("side-hidden", on);
     try { localStorage.setItem("agent.side", on ? "hidden" : "shown"); } catch (_) {}
     menuTitle();
@@ -2208,11 +2243,11 @@ Messages sent while it works join at its next step. Reloading the page, or openi
   menuTitle();
   document.addEventListener("keydown", e => {
     if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "b" && active && wide()) {
-      e.preventDefault(); sideHidden(!root.classList.contains("side-hidden"));
+      e.preventDefault(); sideToggle();
     }
   });
   // wide: the sidebar shown or hidden (Ctrl B too); narrow: it slides in over the chat
-  $("#ag-menu").onclick = () => { if (wide()) { sideHidden(!root.classList.contains("side-hidden")); return; } root.classList.add("side-open"); $("#ag-scrim").hidden = false; };
+  $("#ag-menu").onclick = () => { if (wide()) { sideToggle(); return; } root.classList.add("side-open"); $("#ag-scrim").hidden = false; };
   $("#ag-scrim").onclick = () => { root.classList.remove("side-open"); $("#ag-scrim").hidden = true; };
   document.addEventListener("keydown", e => {
     if (!active) return;
