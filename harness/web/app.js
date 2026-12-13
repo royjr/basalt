@@ -216,6 +216,7 @@ const BAgent = (function () {
   // ---------- the top bar ----------
 
   // ---------- the session list ----------
+  let picked = null;              // the row the arrow keys are on, from the search box
   function drawSessions() {
     const f = $("#ag-filter").value.trim().toLowerCase();
     const list = sessions.filter(s => !s.archived && (!f || `${s.title} ${s.cwd} ${s.preview}`.toLowerCase().includes(f)));
@@ -227,7 +228,7 @@ const BAgent = (function () {
     }
     const dot = s => s.state !== "idle" ? (s.waiting ? "wait" : "busy") : "";
     $("#ag-sessions").innerHTML = [...groups].map(([g, ss]) => `<div class="grp" title="${esc(g)}">${g === "Sandbox" ? "Sandbox" : `<span>${esc(base(g))}</span>`}</div>` +
-      ss.map(s => `<button class="si" data-sid="${esc(s.id)}" aria-current="${s.id === S.id}">
+      ss.map(s => `<button class="si${s.id === picked ? " kb" : ""}" data-sid="${esc(s.id)}" aria-current="${s.id === S.id}">
         <span class="dot ${dot(s)}"></span><span class="b"><span class="t">${esc(s.title || "New session")}</span>
         <span class="p">${esc(s.waiting ? "Waiting for you" : s.state !== "idle" ? "Working…" : s.preview || "")}</span></span></button>`).join("")).join("")
       || `<p class="dim" style="padding:10px;font-size:13px">${f ? "No session matches." : "No sessions yet."}</p>`;
@@ -1106,7 +1107,24 @@ Messages sent while it works join at its next step. Reloading the page, or openi
 
   // ---------- the sidebar ----------
   $("#ag-sessions").addEventListener("click", e => { const b = e.target.closest("[data-sid]"); if (b) open(b.dataset.sid, true); });
-  $("#ag-filter").addEventListener("input", drawSessions);
+  $("#ag-filter").addEventListener("input", () => { picked = null; drawSessions(); });
+  $("#ag-filter").addEventListener("keydown", e => {
+    const rows = [...$("#ag-sessions").querySelectorAll("[data-sid]")];
+    const at = rows.findIndex(r => r.dataset.sid === picked);
+    const go = i => {
+      picked = rows.length ? rows[(i + rows.length) % rows.length].dataset.sid : null;
+      rows.forEach(r => r.classList.toggle("kb", r.dataset.sid === picked));
+      rows.find(r => r.dataset.sid === picked)?.scrollIntoView({ block: "nearest" });
+    };
+    if (e.key === "ArrowDown") { e.preventDefault(); go(at < 0 ? 0 : at + 1); }
+    else if (e.key === "ArrowUp") { e.preventDefault(); go(at < 0 ? rows.length - 1 : at - 1); }
+    else if (e.key === "Enter") {
+      e.preventDefault();
+      const id = picked || rows[0]?.dataset.sid;
+      if (id) { picked = null; e.target.value = ""; e.target.blur(); open(id, true); }
+    } else if (e.key === "Escape") { picked = null; e.target.value = ""; drawSessions(); e.target.blur(); }
+  });
+  $("#ag-filter").addEventListener("blur", () => { picked = null; $("#ag-sessions").querySelectorAll(".kb").forEach(r => r.classList.remove("kb")); });
   $("#ag-new").onclick = () => open(null, true);           // the start page: a folder, or a sandbox
   $("#ag-starts").addEventListener("click", e => {
     const b = e.target.closest("button"); if (!b) return;
