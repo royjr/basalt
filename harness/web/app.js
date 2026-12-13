@@ -253,12 +253,16 @@ const BAgent = (function () {
   function drawSessions() {
     const f = $("#ag-filter").value.trim().toLowerCase();
     const list = sessions.filter(s => !s.archived && (!f || `${s.title} ${s.cwd} ${s.preview}`.toLowerCase().includes(f)));
+    // newest first, under when they last changed; each row names its folder
+    const day0 = new Date().setHours(0, 0, 0, 0) / 1000, when = t => t >= day0 ? "Today" : t >= day0 - 86400 ? "Yesterday"
+      : t >= day0 - 6 * 86400 ? "Previous 7 days" : t >= day0 - 29 * 86400 ? "Previous 30 days" : "Older";
     const groups = new Map();
-    for (const s of list) {
-      const g = s.sandbox ? "Sandbox" : s.cwd || "?";
+    for (const s of [...list].sort((a, b) => (b.updated || 0) - (a.updated || 0))) {
+      const g = when(s.updated || 0);
       if (!groups.has(g)) groups.set(g, []);
       groups.get(g).push(s);
     }
+    const where = s => s.sandbox ? "sandbox" : base(s.cwd || "");
     // a dot only for news: a chat that finished, or is waiting for you, since you last had it open
     const dot = s => {
       if (s.id === S.id || s.id === S.meta.parent) { seen(s); return ""; }
@@ -267,10 +271,10 @@ const BAgent = (function () {
       if (local >= s.updated && (s.seen || 0) < s.updated) postSeen(s.id, s.updated);   // read here before the server kept it: tell it
       return s.updated > Math.max(s.seen || 0, local ?? seenFrom) ? (s.waiting ? "wait" : "new") : "";
     };
-    $("#ag-sessions").innerHTML = [...groups].map(([g, ss]) => (g === "Sandbox" ? "" : `<div class="grp" title="${esc(g)}"><span>${esc(base(g))}</span></div>`) +
+    $("#ag-sessions").innerHTML = [...groups].map(([g, ss]) => `<div class="grp"><span>${g}</span></div>` +
       ss.map(s => `<button class="si${s.id === picked ? " kb" : ""}" data-sid="${esc(s.id)}" aria-current="${s.id === S.id || s.id === S.meta.parent}">
         <span class="dot ${dot(s)}"></span><span class="b"><span class="t">${esc(s.title || "New session")}</span>
-        <span class="p">${esc(s.waiting ? "Waiting for you" : s.state !== "idle" ? "Working…" : s.preview || "")}</span></span></button>`).join("")).join("")
+        <span class="p"><span class="fo" title="${esc(s.sandbox ? "Sandbox" : s.cwd || "")}">${esc(where(s))}</span>${esc(s.waiting ? "Waiting for you" : s.state !== "idle" ? "Working…" : s.preview || "")}</span></span></button>`).join("")).join("")
       || (f && found.q === f && found.rows.length ? "" : `<p class="dim" style="padding:10px;font-size:13px">${f ? (found.q === f ? "No session matches." : "Searching…") : "No sessions yet."}</p>`);
     // what the search found inside chats (harness/server.py search_chats), past those already listed by name
     const shown = new Set(list.map(s => s.id)), more = f && found.q === f ? found.rows.filter(r => !shown.has(r.id)) : [];
@@ -1433,26 +1437,41 @@ const BAgent = (function () {
   let stick = true;
   const log = $("#ag-log");
   // only the user's own scrolling lets go of the end: the page's (content growing, swapped, anchored) never does
-  let userScroll = 0;
+  let userScroll = 0, touching = false, lastTop = 0;
   const touched = () => { userScroll = Date.now(); };
+  const userBusy = () => touching || dragging || Date.now() - userScroll < 600;
   ["wheel", "touchmove"].forEach(k => log.addEventListener(k, touched, { passive: true }));
+  // a finger on the chat: nothing moves it under the finger, nor while the scroll it flicked still glides
+  log.addEventListener("touchstart", () => { touching = true; touched(); }, { passive: true });
+  addEventListener("touchend", () => { if (touching) { touching = false; touched(); } }, { passive: true });
+  addEventListener("touchcancel", () => { if (touching) { touching = false; touched(); } }, { passive: true });
   let dragging = false;                         // the scrollbar, held
   log.addEventListener("pointerdown", e => { if (e.target === log && e.offsetX > log.clientWidth) { dragging = true; touched(); } });
   addEventListener("pointerup", () => { dragging = false; });
   log.addEventListener("keydown", e => { if (["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " "].includes(e.key)) touched(); });
   log.addEventListener("scroll", () => {
     const atEnd = log.scrollHeight - log.scrollTop - log.clientHeight < 80;
-    if (atEnd) stick = true;
-    else if (dragging || Date.now() - userScroll < 600) stick = false;
+    const up = log.scrollTop < lastTop - 1;
+    lastTop = log.scrollTop;
+    if (userBusy()) {
+      touched();                               // a glide after the finger lifts is still the user's
+      if (up) stick = false;                   // any pull upward lets go of the end, however near it
+      else if (atEnd) stick = true;            // scrolled back down to the end: follow again
+    }
+    else if (atEnd) stick = true;
     else if (stick) scrollEnd();               // pushed off the end by the page itself: back down
     $("#ag-jump").hidden = stick || log.scrollHeight <= log.clientHeight;
   }, { passive: true });
-  let scrollQueued = false;
+  let scrollQueued = false, scrollLater = 0;
   function scrollEnd(force) {     // once a frame, however many pieces arrive in it
-    if (force) stick = true;
+    if (force) { stick = true; touching = false; userScroll = 0; }
     if (!stick || scrollQueued) return;
+    if (userBusy()) {             // the user's hand is on it: catch up once they let go
+      clearTimeout(scrollLater); scrollLater = setTimeout(() => scrollEnd(), 300);
+      return;
+    }
     scrollQueued = true;
-    requestAnimationFrame(() => { scrollQueued = false; if (stick) log.scrollTop = log.scrollHeight; });
+    requestAnimationFrame(() => { scrollQueued = false; if (stick && !userBusy()) log.scrollTop = log.scrollHeight; });
   }
   $("#ag-jump").onclick = () => scrollEnd(true);
   // opening or closing a step is reading, not following: the line clicked stays where it is and the step opens downward
