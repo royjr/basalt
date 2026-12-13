@@ -674,5 +674,5 @@
 .ag .tool.stepsum > .th:hover .ts { color: var(--fg); }
 /* a failed step: no ✗ badge on its icon */
 .ag .tool > .th > .st.err, .ag .think > summary > .st.err { display: none; }
-/* the folded line's words in white, like a card's title */
-.ag .stepsum > .th .ts { color: var(--fg); }
+/* the folded line: what was done in white, like a card's title, the rest grey */
+.ag .stepsum > .th .ts b { color: var(--fg); font-weight: 500; }

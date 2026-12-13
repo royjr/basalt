@@ -544,7 +544,8 @@ const BAgent = (function () {
       peek: pl(n.peek, "checked a background task", "checked background tasks # times"),
       kill: pl(n.kill, "stopped a background task", "stopped # background tasks"),
       skill: pl(n.skill, "used a skill", "used # skills"), past: "looked through past chats", rename: "named the chat",
-    }[k] || (k.startsWith("tool:") ? `used ${k.slice(5)}` : k))).map((w, i) => i ? w : w[0].toUpperCase() + w.slice(1)).join(" · ");
+    }[k] || (k.startsWith("tool:") ? `used ${k.slice(5)}` : k))).map((w, i) => i ? w : w[0].toUpperCase() + w.slice(1))
+      .map(w => { const k = w.indexOf(" "); return k < 0 ? `<b>${esc(w)}</b>` : `<b>${esc(w.slice(0, k))}</b>${esc(w.slice(k))}`; }).join(" · ");
   }
   function fold() {
     const log = $("#ag-log");
@@ -568,7 +569,7 @@ const BAgent = (function () {
       }
       sum._seen = true; sum._run = run;
       const open = foldOpen.has(first), failed = run.filter(el => el.querySelector(":scope > .th > .st.err")).length;
-      sum.querySelector(".ts").textContent = stepWords(run);
+      sum.querySelector(".ts").innerHTML = stepWords(run);
       sum.querySelector(".tm").textContent = failed ? `${failed} failed` : "";
       sum.classList.toggle("has-err", !!failed);
       sum.querySelector(".th").setAttribute("aria-expanded", String(open));
