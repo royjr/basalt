@@ -1,0 +1,159 @@
+"use strict";
+/* Rich replies (Basalt+ Agent): LaTeX maths, highlighted code, Mermaid diagrams and charts in rendered Markdown.
+   Each library is fetched the first time a reply needs it, from agent/vendor (served by the harness: nothing comes from
+   the web). app.js calls BRich.protect() around marked, so maths survives Markdown, and BRich.enhance() on a finished reply. */
+window.BRich = (() => {
+  const V = "agent/vendor/";
+  const got = {};
+  const script = src => got[src] ||= new Promise((ok, no) => {
+    const s = document.createElement("script"); s.src = V + src;
+    s.onload = ok; s.onerror = () => { delete got[src]; no(new Error(`could not load ${src}`)); };
+    document.head.append(s);
+  });
+  const style = href => got[href] ||= new Promise(ok => {
+    const l = document.createElement("link"); l.rel = "stylesheet"; l.href = V + href; l.onload = ok; l.onerror = ok;
+    document.head.append(l);
+  });
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+  const light = () => document.documentElement.dataset.theme === "light";
+
+  // ---- maths: taken out before Markdown (which eats \ and _), put back as spans KaTeX fills in ----
+  const MATH = [
+    [/\$\$([\s\S]+?)\$\$/g, true], [/\\\[([\s\S]+?)\\\]/g, true],
+    [/\\\(([\s\S]+?)\\\)/g, false],
+    [/(^|[^\\$\w])\$(?![\s\d])([^$\n]+?)(?<![\s\\])\$(?![\w$])/g, false],   // $x$, not "$5 and $10"
+  ];
+  function protect(text) {
+    const found = [];
+    const take = (tex, display) => { found.push([tex, display]); return `${found.length - 1}`; };
+    // code (fenced or inline) keeps its dollars
+    const out = String(text || "").split(/(```[\s\S]*?(?:```|$)|`[^`\n]*`)/g).map((part, i) => {
+      if (i % 2) return part;
+      for (const [re, display] of MATH) {
+        part = part.replace(re, (m, a, b) => typeof b === "string" ? a + take(b, display) : take(a, display));
+      }
+      return part;
+    }).join("");
+    return {
+      text: out,
+      restore: html => found.length ? html.replace(/(\d+)/g, (m, n) => {
+        const [tex, display] = found[+n];
+        return `<span class="math${display ? " display" : ""}" data-tex="${esc(tex.trim())}">${esc(tex)}</span>`;
+      }) : html,
+    };
+  }
+
+  async function maths(root) {
+    const spans = [...root.querySelectorAll("span.math:not(.done)")];
+    if (!spans.length) return;
+    await Promise.all([style("katex/katex.min.css"), script("katex/katex.min.js")]);
+    for (const s of spans) {
+      s.classList.add("done");
+      try { katex.render(s.dataset.tex, s, { displayMode: s.classList.contains("display"), throwOnError: false, output: "html" }); }
+      catch (_) {}
+    }
+  }
+
+  // ---- code: highlighted by language (or guessed for a block that names none) ----
+  async function code(root) {
+    const blocks = [...root.querySelectorAll("pre > code:not(.hljs)")]
+      .filter(c => !/language-(mermaid|chart)\b/.test(c.className));
+    if (!blocks.length) return;
+    await script("hljs/highlight.min.js");
+    for (const c of blocks) {
+      const lang = (c.className.match(/language-([\w+#-]+)/) || [])[1];
+      try {
+        if (lang && hljs.getLanguage(lang)) c.innerHTML = hljs.highlight(c.textContent, { language: lang, ignoreIllegals: true }).value;
+        else if (!lang && c.textContent.length < 20000) {        // no tag: the language is guessed, and named if it's a clear guess
+          const r = hljs.highlightAuto(c.textContent);
+          c.innerHTML = r.value;
+          if (r.language && r.relevance >= 5) c.closest("pre").dataset.lang = r.language;
+        }
+      } catch (_) {}
+      c.classList.add("hljs");
+      if (lang) c.closest("pre").dataset.lang = lang;
+    }
+  }
+
+  // ---- diagrams: ```mermaid blocks drawn as SVG, the source a click away ----
+  let mermaidReady = null, mermaidTheme = "", seq = 0;
+  async function diagrams(root) {
+    const blocks = [...root.querySelectorAll("pre > code.language-mermaid")];
+    if (!blocks.length) return;
+    await script("mermaid.min.js");
+    const theme = light() ? "neutral" : "dark";
+    if (mermaidTheme !== theme) {
+      mermaid.initialize({ startOnLoad: false, securityLevel: "strict", theme, fontFamily: "Geist, Helvetica Neue, Arial, sans-serif",
+        themeVariables: light() ? {} : { background: "transparent", primaryColor: "#1E252B", primaryBorderColor: "#56616C",
+          primaryTextColor: "#E9ECEE", lineColor: "#7E8993", secondaryColor: "#12161A", tertiaryColor: "#0C0F12", edgeLabelBackground: "#0C0F12" } });
+      mermaidTheme = theme;
+    }
+    for (const c of blocks) {
+      const pre = c.closest("pre"), src = c.textContent;
+      const fig = figure("diagram", src);
+      pre.replaceWith(fig);
+      try {
+        const { svg } = await mermaid.render(`bm-${++seq}`, src);
+        fig.querySelector(".rv").innerHTML = svg;
+      } catch (e) {
+        fig.querySelector(".rv").innerHTML = `<div class="rich-err">This diagram didn't draw: ${esc((e && e.message || String(e)).split("\n")[0])}</div>`;
+        fig.classList.add("src-open");
+      }
+    }
+  }
+
+  // ---- charts: a ```chart block of Chart.js JSON ({type, data, options}) ----
+  async function charts(root) {
+    const blocks = [...root.querySelectorAll("pre > code.language-chart")];
+    if (!blocks.length) return;
+    await script("chart.umd.min.js");
+    const css = getComputedStyle(document.documentElement);
+    const fg2 = css.getPropertyValue("--fg-2").trim() || "#A7B0B8", line = css.getPropertyValue("--line").trim() || "#1A2026";
+    const PALETTE = ["#FF7A3D", "#6E9CC9", "#A3B84B", "#E9C341", "#9A86E0", "#D93A5B", "#4FC3A1", "#C2CAD0"];
+    for (const c of blocks) {
+      const pre = c.closest("pre"), src = c.textContent;
+      const fig = figure("chart", src);
+      pre.replaceWith(fig);
+      try {
+        const cfg = JSON.parse(src);
+        (cfg.data?.datasets || []).forEach((d, i) => {
+          const col = PALETTE[i % PALETTE.length];
+          const pie = /^(pie|doughnut|polarArea)$/.test(cfg.type);
+          if (d.backgroundColor === undefined) d.backgroundColor = pie ? (d.data || []).map((_, j) => PALETTE[j % PALETTE.length]) : cfg.type === "line" ? col + "33" : col;
+          if (d.borderColor === undefined) d.borderColor = pie ? "transparent" : col;
+        });
+        cfg.options = cfg.options || {};
+        cfg.options.responsive = true; cfg.options.maintainAspectRatio = false;
+        Chart.defaults.color = fg2; Chart.defaults.borderColor = line;
+        Chart.defaults.font.family = "Geist, Helvetica Neue, Arial, sans-serif";
+        const box = document.createElement("div"); box.className = "chart-box";
+        const cv = document.createElement("canvas"); box.append(cv);
+        fig.querySelector(".rv").append(box);
+        new Chart(cv, cfg);
+      } catch (e) {
+        fig.querySelector(".rv").innerHTML = `<div class="rich-err">This chart didn't draw: ${esc(e.message || e)}</div>`;
+        fig.classList.add("src-open");
+      }
+    }
+  }
+
+  function figure(kind, src) {
+    const fig = document.createElement("figure");
+    fig.className = `rich ${kind}`;
+    fig.innerHTML = `<div class="rv"></div><figcaption><button type="button" class="rich-src">Source</button><button type="button" class="rich-copy">Copy</button></figcaption><pre class="rs"><code>${esc(src)}</code></pre>`;
+    fig.querySelector(".rich-src").onclick = () => fig.classList.toggle("src-open");
+    fig.querySelector(".rich-copy").onclick = e => navigator.clipboard?.writeText(src).then(() => {
+      e.target.textContent = "Copied"; setTimeout(() => { e.target.textContent = "Copy"; }, 1200); });
+    return fig;
+  }
+
+  // a finished reply: everything at once; each part fetches its library only when the reply has one
+  function enhance(root) {
+    if (!root) return;
+    maths(root).catch(() => {});
+    code(root).catch(() => {});
+    diagrams(root).catch(() => {});
+    charts(root).catch(() => {});
+  }
+  return { protect, enhance, maths };
+})();

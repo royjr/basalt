@@ -14,7 +14,7 @@
     models: { path: "models", test: p => /(^|\/)models\/?$/.test(p), title: "Basalt+ · Models", label: "Models",
               files: ["web/fork-models.js"], api: () => (typeof FMModels !== "undefined" ? FMModels : null) },
     agent: { path: "agent", test: p => /(^|\/)agent(\/.*)?$/.test(p), title: "Basalt+ · Agent", label: "Agent",
-             files: ["agent/app.css", "agent/qr.js", "agent/app.js"], api: () => (typeof BAgent !== "undefined" ? BAgent : null) },
+             files: ["agent/app.css", "agent/qr.js", "agent/rich.js", "agent/app.js"], api: () => (typeof BAgent !== "undefined" ? BAgent : null) },
   };
   const which = () => Object.keys(VIEWS).find(k => VIEWS[k].test(location.pathname)) || null;
   if (which()) document.documentElement.classList.add("fork-on-view");   // no flash of the Console before the switch

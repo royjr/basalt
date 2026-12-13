@@ -886,3 +886,50 @@
 .ag .qcard .qt { flex: 1; min-width: 0; font-size: 13.5px; line-height: 1.45; color: var(--fg-2); white-space: pre-wrap; overflow-wrap: anywhere;
   display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .ag .qcard .ib { flex: none; width: 24px; height: 24px; }
+
+/* ---- rich replies (rich.js): highlighted code, maths, diagrams, charts, and a lift for headings, tables and quotes ---- */
+.ag { --hl-kw: #FF8F5E; --hl-str: #B9CC6B; --hl-num: #E9C341; --hl-fn: #7FB2E5; --hl-type: #B59CF0; --hl-com: #6B7680; --hl-attr: #E0A56E; --hl-meta: #8FA3B5; }
+[data-theme="light"] .ag { --hl-kw: #B2400F; --hl-str: #4F6A0E; --hl-num: #8A6200; --hl-fn: #2D5F92; --hl-type: #6B4FC0; --hl-com: #6E767D; --hl-attr: #9A5418; --hl-meta: #4F6475; }
+.ag .md .hljs-keyword, .ag .md .hljs-selector-tag, .ag .md .hljs-built_in, .ag .md .hljs-literal { color: var(--hl-kw); }
+.ag .md .hljs-string, .ag .md .hljs-regexp, .ag .md .hljs-addition, .ag .md .hljs-template-string { color: var(--hl-str); }
+.ag .md .hljs-number, .ag .md .hljs-symbol, .ag .md .hljs-bullet { color: var(--hl-num); }
+.ag .md .hljs-title, .ag .md .hljs-title.function_, .ag .md .hljs-section { color: var(--hl-fn); }
+.ag .md .hljs-type, .ag .md .hljs-title.class_, .ag .md .hljs-class { color: var(--hl-type); }
+.ag .md .hljs-comment, .ag .md .hljs-quote { color: var(--hl-com); font-style: italic; }
+.ag .md .hljs-attr, .ag .md .hljs-attribute, .ag .md .hljs-property, .ag .md .hljs-variable, .ag .md .hljs-params { color: var(--hl-attr); }
+.ag .md .hljs-meta, .ag .md .hljs-tag, .ag .md .hljs-name { color: var(--hl-meta); }
+.ag .md .hljs-deletion { color: var(--err); }
+.ag .md .hljs-emphasis { font-style: italic; } .ag .md .hljs-strong { font-weight: 650; }
+.ag .md pre[data-lang]::before { content: attr(data-lang); position: absolute; top: 6px; right: 62px; font: 11px var(--font-mono); color: var(--fg-3); text-transform: lowercase; }
+
+.ag .md .math.display { display: block; margin: .8em 0; overflow-x: auto; overflow-y: hidden; padding: 4px 0; text-align: center; }
+.ag .md .math:not(.done) { font-family: var(--font-mono); font-size: 13px; color: var(--fg-2); }
+.ag .md .katex { font-size: 1.08em; }
+
+.ag .md figure.rich { margin: .8em 0 1em; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); overflow: hidden; }
+.ag .md figure.rich .rv { padding: 14px; overflow-x: auto; }
+.ag .md figure.diagram .rv { text-align: center; }
+.ag .md figure.diagram svg { width: 100%; height: auto; display: inline-block; }
+.ag .md figure.rich .chart-box { position: relative; height: 300px; }
+.ag .md figure.rich figcaption { display: flex; gap: 4px; justify-content: flex-end; padding: 4px 8px; border-top: 1px solid var(--line-soft); }
+.ag .md figure.rich figcaption button { font: 12px var(--font-sans); color: var(--fg-3); background: none; border: 0; padding: 3px 8px; border-radius: 5px; cursor: pointer; }
+.ag .md figure.rich figcaption button:hover { color: var(--fg); background: var(--raised); }
+.ag .md figure.rich .rs { display: none; margin: 0; border: 0; border-top: 1px solid var(--line-soft); border-radius: 0; }
+.ag .md figure.rich.src-open .rs { display: block; }
+.ag .md .rich-err { font-size: 13px; color: var(--err); }
+
+.ag .msg.md, .ag .as-text.md { line-height: 1.62; }
+.ag .md h1 { font-size: 21px; letter-spacing: -.01em; }
+.ag .md h2 { font-size: 18px; letter-spacing: -.005em; padding-bottom: .25em; border-bottom: 1px solid var(--line-soft); }
+.ag .md h3 { font-size: 16px; }
+.ag .md h4 { font-size: 14.5px; color: var(--fg-2); }
+.ag .md strong { font-weight: 650; color: var(--fg); }
+.ag .md blockquote { border-left: 3px solid var(--accent-line); background: var(--surface); padding: 8px 14px; border-radius: 0 8px 8px 0; }
+.ag .md blockquote > :last-child { margin-bottom: 0; }
+.ag .md table { border-collapse: separate; border-spacing: 0; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.ag .md th, .ag .md td { border: 0; border-bottom: 1px solid var(--line-soft); padding: 7px 12px; }
+.ag .md tr:last-child td { border-bottom: 0; }
+.ag .md tbody tr:nth-child(even) td { background: color-mix(in srgb, var(--surface) 55%, transparent); }
+.ag .md li::marker { color: var(--fg-3); }
+.ag .md ol > li::marker { font-variant-numeric: tabular-nums; }
+.ag .md input[type=checkbox] { accent-color: var(--accent); margin-right: 6px; }

@@ -33,6 +33,11 @@ live from a browser, often on a phone, and can stop or redirect you at any time.
 - Be concise and direct; the user reads on a small screen. Lead with the result. Use Markdown: short paragraphs,
   bullet lists, `code` for names and paths, fenced blocks for code and commands.
 - No preamble ("Great question", "I'll now…") and no recap of what the user can see in the tool calls.
+- The page renders more than Markdown: maths in LaTeX ($x^2$ inline, $$...$$ on its own line), diagrams in a ```mermaid
+  block (flowchart, sequence, class, state, ER, gantt, pie, mindmap, timeline), and charts in a ```chart block holding
+  Chart.js JSON ({"type": "bar"|"line"|"pie"|"doughnut"|"radar"|"scatter", "data": {"labels": [...], "datasets":
+  [{"label": "...", "data": [...]}]}}; colours are added for you). Code blocks are highlighted by their language tag.
+  Use them when they explain better than prose: a formula, a flow, numbers to compare. Not for decoration.
 - When you finish, say what changed and anything left to do, in a few lines."""
 
 PLAN = """

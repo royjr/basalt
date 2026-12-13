@@ -5,7 +5,7 @@
 document.documentElement.classList.add("fork-boot");
 if (/(^|\/)(models\/?|agent(\/.*)?)$/.test(location.pathname)) document.documentElement.classList.add("fork-on-view");
 if (/(^|\/)agent(\/.*)?$/.test(location.pathname)) {      // the agent view's files, fetched with the page's own
-  for (const [href, as] of [["agent/app.css", "style"], ["agent/qr.js", "script"], ["agent/app.js", "script"]]) {
+  for (const [href, as] of [["agent/app.css", "style"], ["agent/qr.js", "script"], ["agent/rich.js", "script"], ["agent/app.js", "script"]]) {
     const l = document.createElement("link");
     l.rel = "preload"; l.as = as; l.href = href;
     document.head.append(l);

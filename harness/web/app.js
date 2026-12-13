@@ -201,9 +201,11 @@ const BAgent = (function () {
         image(t) { return esc(`[image: ${t.text || t.href}]`); } } });
     }
     if (!md) return `<p>${esc(text).replace(/\n/g, "<br>")}</p>`;
-    try { return md.parse(text || ""); } catch (_) { return `<p>${esc(text)}</p>`; }
+    const m = window.BRich ? BRich.protect(text) : { text, restore: h => h };   // maths kept out of Markdown's way (rich.js)
+    try { return m.restore(md.parse(m.text || "")); } catch (_) { return `<p>${esc(text)}</p>`; }
   }
   function decorate(el) {
+    if (window.BRich) BRich.enhance(el);        // maths, highlighting, diagrams and charts (rich.js)
     el.querySelectorAll("pre").forEach(pre => {
       if (pre.querySelector(".copy")) return;
       const b = document.createElement("button");
