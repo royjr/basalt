@@ -48,6 +48,7 @@ const BAgent = (function () {
         <div class="sub-note" id="ag-subnote" hidden></div>
         <form class="composer" id="ag-composer">
           <div class="c-box">
+          <div class="quotes" id="ag-quotes" hidden></div>
           <div class="atts" id="ag-atts" hidden></div>
           <div class="c-main">
             <button type="button" class="ib" id="ag-attach" title="Attach an image" aria-label="Attach an image"><svg viewBox="0 0 20 20"><path d="M13.5 6.5 7.8 12.2a1.6 1.6 0 0 0 2.3 2.3l6-6a3.2 3.2 0 0 0-4.5-4.5l-6 6a4.8 4.8 0 0 0 6.8 6.8l5-5"/></svg></button>
@@ -1613,6 +1614,7 @@ const BAgent = (function () {
     const flush = () => { if (q.length) out.push(`<span class="uq">${q.map(esc).join("\n")}</span>`); q = []; };
     for (const l of String(text || "").split("\n")) {
       if (/^> ?/.test(l)) q.push(l.replace(/^> ?/, ""));
+      else if (!l.trim() && q.length) flush();              // the blank line after a quote: its margin stands in for it
       else { flush(); out.push(esc(l)); }
     }
     flush();
@@ -1643,14 +1645,24 @@ const BAgent = (function () {
   document.addEventListener("selectionchange", () => { clearTimeout(qTimer); qTimer = setTimeout(quoteSpot, 120); });
   $("#ag-log").addEventListener("scroll", () => { qBtn.hidden = true; }, { passive: true });
   qBtn.addEventListener("pointerdown", e => e.preventDefault());   // keep the selection while clicking
+  let quotes = [];                    // quoted passages: cards above the box, sent as "> " lines before the message
+  function drawQuotes() {
+    const box = $("#ag-quotes");
+    box.hidden = !quotes.length;
+    box.innerHTML = quotes.map((q, i) => `<div class="qcard"><div class="qt">${esc(q)}</div><button type="button" class="ib" data-unquote="${i}" aria-label="Remove this quote" title="Remove"><svg viewBox="0 0 16 16"><path d="m4.5 4.5 7 7M11.5 4.5l-7 7"/></svg></button></div>`).join("");
+  }
+  $("#ag-quotes").addEventListener("click", e => {
+    const b = e.target.closest("[data-unquote]"); if (!b) return;
+    quotes.splice(+b.dataset.unquote, 1); drawQuotes(); input.focus();
+  });
+  const withQuotes = text => quotes.length
+    ? quotes.map(q => q.split("\n").map(l => l.trim() ? `> ${l}` : ">").join("\n")).join("\n\n") + (text.trim() ? "\n\n" + text : "")
+    : text;
   qBtn.addEventListener("click", () => {
-    const block = qText.split("\n").map(l => l.trim() ? `> ${l}` : ">").join("\n");
-    const v = input.value.replace(/\s+$/, "");
-    input.value = (v ? v + "\n\n" : "") + block + "\n\n";
+    quotes.push(qText); drawQuotes();
     qBtn.hidden = true;
     getSelection().removeAllRanges();
     input.focus(); input.setSelectionRange(input.value.length, input.value.length);
-    grow();
   });
   function grow() { input.style.height = "auto"; input.style.height = Math.min(input.scrollHeight, innerHeight * .4) + "px"; drawBusy(); slashMenu(); }
   input.addEventListener("input", grow);
@@ -1764,8 +1776,11 @@ const BAgent = (function () {
     }
   });
   async function send() {
-    const text = input.value;
+    const typed = input.value, held = quotes;
+    const text = withQuotes(typed);
     if (!text.trim() && !atts.length) return;
+    quotes = []; drawQuotes();
+    const back = () => { if (!quotes.length) { quotes = held; drawQuotes(); } };   // a failed send puts the quotes back
     askNotify();                                 // the first send asks once whether it may notify
     if (!S.id) {                                 // the start page: the session starts with this message
       if (text.startsWith("/")) { toast("Commands work in a session: send a message first"); return; }
@@ -1776,7 +1791,7 @@ const BAgent = (function () {
         await newSession({ ...w, mode: $("#ag-mode").value, effort: $("#ag-effort").value });
         stick = true;
         await api(`/agent/api/sessions/${S.id}/message`, { text, images });
-      } catch (x) { toast(x.message); if (!S.id) { input.value = text; grow(); } }
+      } catch (x) { toast(x.message); if (!S.id) { input.value = typed; back(); grow(); } }
       return;
     }
     if (text.startsWith("/") && !atts.length) {
@@ -1786,7 +1801,7 @@ const BAgent = (function () {
     input.value = ""; atts = []; drawAtts(); grow();
     stick = true;
     try { await api(`/agent/api/sessions/${S.id}/message`, { text, images }); }
-    catch (x) { toast(x.message); input.value = text; grow(); }
+    catch (x) { toast(x.message); input.value = typed; back(); grow(); }
   }
   function cycleMode() { const i = MODE_ORDER.indexOf(S.meta.mode || "default"); setMode(MODE_ORDER[(i + 1) % MODE_ORDER.length]); }
   /* the permission mode last picked carries to new sessions; plan mode is for one task, so it doesn't */

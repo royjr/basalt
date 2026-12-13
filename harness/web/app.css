@@ -880,4 +880,9 @@
 .quote-btn:hover { border-color: var(--accent-line, #a55); color: var(--accent, #FF7A3D); }
 .quote-btn svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linejoin: round; }
 .quote-btn[hidden] { display: none; }
-.ag .msg.user .uq { display: block; border-left: 2px solid var(--fg-3, #777); padding: 1px 0 1px 10px; margin: 2px 0 8px; color: var(--fg-2); }
+.ag .msg.user .uq { display: block; border-left: 2px solid var(--accent); padding: 1px 0 1px 10px; margin: 2px 0 8px; color: var(--fg-2); }
+.ag .quotes { display: flex; flex-direction: column; gap: 6px; margin: 4px 4px 8px; }
+.ag .qcard { display: flex; align-items: flex-start; gap: 8px; border-left: 2px solid var(--accent); background: var(--surface); border-radius: 4px 8px 8px 4px; padding: 6px 4px 6px 10px; }
+.ag .qcard .qt { flex: 1; min-width: 0; font-size: 13.5px; line-height: 1.45; color: var(--fg-2); white-space: pre-wrap; overflow-wrap: anywhere;
+  display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.ag .qcard .ib { flex: none; width: 24px; height: 24px; }
