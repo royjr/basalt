@@ -2,7 +2,7 @@
   "name": "Basalt+ Agent",
   "short_name": "Agent",
   "start_url": "/agent",
-  "scope": "/agent",
+  "scope": "/",
   "display": "standalone",
   "background_color": "#090B0D",
   "theme_color": "#090B0D",
