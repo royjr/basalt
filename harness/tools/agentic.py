@@ -49,8 +49,8 @@ The user watches the list tick as you work: one step at a time as each finishes,
         dropped = []
         if todos is not None:                    # a new list: the old one's open steps not in it go unseen; said back
             new = {(t.get("content") or "").strip().lower() for t in todos}
-            dropped = [t.get("content", "") for t in ctx.session.meta.get("todos") or []
-                       if t.get("status") not in ("completed", "cancelled") and t.get("content", "").strip().lower() not in new]
+            dropped = [t.get("content") or "" for t in ctx.session.meta.get("todos") or []
+                       if t.get("status") not in ("completed", "cancelled") and (t.get("content") or "").strip().lower() not in new]
         if todos is None:
             if not (inp.get("advance") or inp.get("done") or inp.get("start")):
                 raise ToolError("send todos (the whole list), or advance: true, or done/start")
@@ -576,7 +576,7 @@ def _search_all(q: str, n: int):
         try:
             g = _chrome_google(q, max(n, 10))
             if g:
-                got["google"] = g
+                got["chrome_google"] = g      # by the function's name, as the merge below looks them up
                 engines = [_chrome_google] + engines
         except Exception as e:
             errors.append(f"google: {e}")

@@ -163,9 +163,9 @@ window.BRich = (() => {
   // running KaTeX and highlight.js over every equation and block each time
   const liveCache = new Map();
   const cached = (key, make) => {
-    if (liveCache.has(key)) return liveCache.get(key);
+    if (liveCache.has(key)) { const v = liveCache.get(key); liveCache.delete(key); liveCache.set(key, v); return v; }   // least recently used goes first
     const v = make();
-    if (liveCache.size > 400) liveCache.delete(liveCache.keys().next().value);
+    if (liveCache.size >= 400) liveCache.delete(liveCache.keys().next().value);
     liveCache.set(key, v); return v;
   };
   function live(root) {

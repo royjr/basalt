@@ -52,8 +52,12 @@ def main():
                     c = state["client"]
                     if "id" in m:
                         to = state["ids"].pop(m["id"], None)
-                        if not to or to[0] is not c:
-                            continue                         # for an agent that has gone
+                        if not to or to[0] is not c:         # for an agent that has gone: a tab it was opening is closed
+                            tid = (m.get("result") or {}).get("targetId")
+                            if to and to[2] == "Target.createTarget" and tid:
+                                state["n"] += 1
+                                ws.send(json.dumps({"id": state["n"], "method": "Target.closeTarget", "params": {"targetId": tid}}))
+                            continue
                         m["id"] = to[1]
                         if to[2] == "Target.createTarget" and (m.get("result") or {}).get("targetId"):
                             state["tabs"].setdefault(c, set()).add(m["result"]["targetId"])   # closed if the agent dies
@@ -78,7 +82,14 @@ def main():
     threading.Thread(target=from_chrome, daemon=True).start()
     print("connected", flush=True)
     def serve(c):
-        buf = b""
+        buf, took = b"", False
+        def take():                          # its first message: this agent takes over (a probe that only connects never does)
+            old, state["client"] = state["client"], c
+            if old is not None and old is not c:
+                try:
+                    old.shutdown(socket.SHUT_RDWR)           # the newest agent wins: the old one is gone or going
+                except OSError:
+                    pass
         try:
             while True:
                 try:
@@ -95,7 +106,9 @@ def main():
                     except ValueError:
                         continue
                     with lock:
-                        if state["client"] is not c:
+                        if not took:
+                            take(); took = True
+                        elif state["client"] is not c:
                             return                           # a newer agent took over
                         state["n"] += 1
                         if "id" in m:
@@ -110,7 +123,8 @@ def main():
             with lock:
                 if state["client"] is c:
                     state["client"] = None
-                state["ids"] = {k: v for k, v in state["ids"].items() if v[0] is not c}
+                state["ids"] = {k: (v if v[0] is not c else (None, v[1], v[2])) for k, v in state["ids"].items()
+                                if v[0] is not c or v[2] == "Target.createTarget"}   # a tab still opening: closed when it answers
                 for t in state["tabs"].pop(c, ()):            # tabs it left open (it crashed, or was killed): closed now
                     state["n"] += 1
                     try:
@@ -122,16 +136,9 @@ def main():
             except OSError:
                 pass
 
-    while True:                              # each agent in a thread of its own: a new one takes over at once
+    while True:                              # each agent in a thread of its own; it takes over with its first message
         c, _ = srv.accept()
         c.settimeout(10)                     # for sends: one that can't finish in 10 s drops that agent, not the relay
-        with lock:
-            old, state["client"] = state["client"], c
-        if old is not None:
-            try:
-                old.shutdown(socket.SHUT_RDWR)               # the newest agent wins: the old one is gone or going
-            except OSError:
-                pass
         threading.Thread(target=serve, args=(c,), daemon=True).start()
 
 

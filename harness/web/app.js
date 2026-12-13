@@ -241,8 +241,9 @@ const BAgent = (function () {
       const id = ytId(a.href);
       if (!/^[\w-]{6,20}$/.test(id) || done.has(id) || a.closest(".yt, pre, code")) return;
       done.add(id);
-      const t = new URL(a.href).searchParams.get("t") || "";
-      const start = parseInt(t, 10) || 0, short = a.href.includes("/shorts/");
+      const u = new URL(a.href), t = u.searchParams.get("t") || u.searchParams.get("start") || (u.hash.match(/[#&]t=([^&]+)/) || [])[1] || "";
+      const hms = String(t).match(/^(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s?)?$/);   // 90, 90s or 1m30s
+      const start = hms ? (+hms[1] || 0) * 3600 + (+hms[2] || 0) * 60 + (+hms[3] || 0) : 0, short = a.href.includes("/shorts/");
       const host = a.closest("p, li") || a;
       if (host.nextElementSibling?.classList?.contains("yt")) return;
       const card = document.createElement("div");
@@ -1245,6 +1246,8 @@ const BAgent = (function () {
     s.className = "st " + st;
     s.innerHTML = st === "ok" ? I.check : st === "err" || st === "stop" ? I.x : st === "wait" ? I.pause : st === "run" ? LOGO_SPIN : "";
     s.title = { ok: "Done", err: "Failed", stop: "Did not finish", wait: "Not run", run: "Running" }[st] || "";
+    const tn = c.querySelector(":scope > .th > .tn");
+    if (tn && c.dataset.name === "Wait") tn.textContent = st === "run" ? "Wait" : "Waited";   // its name says when it's over
   }
   function liveOutput(id, text, replace) {
     const c = S.cards.get(id);
@@ -1317,7 +1320,7 @@ const BAgent = (function () {
       <div class="btw-q"><b>By the way</b> ${esc(e.question)}</div><div class="md btw-a${e.is_error ? " err" : ""}"></div>
       <div class="btw-f dim">Not kept in the conversation</div></div>`);
     const box = el.querySelector(".btw") || el, a = box.querySelector(".btw-a");
-    if (e.answer) a.innerHTML = mdRender(e.answer); else a.innerHTML = `<span class="dim">Thinking…</span>`;
+    if (e.answer) { a.innerHTML = mdRender(e.answer); decorate(a); } else a.innerHTML = `<span class="dim">Thinking…</span>`;
     box._text = "";
     return el;
   }
@@ -1325,7 +1328,7 @@ const BAgent = (function () {
     const box = document.querySelector(`#ag-log .btw.live[data-btw="${CSS.escape(id)}"]`); if (!box) return;
     box._text += text;
     const a = box.querySelector(".btw-a");
-    if (!box._q) { box._q = 1; requestAnimationFrame(() => { box._q = 0; a.innerHTML = mdRender(box._text); fresh(a); scrollEnd(); }); }
+    if (!box._q) { box._q = 1; requestAnimationFrame(() => { box._q = 0; a.innerHTML = mdRender(box._text); window.BRich?.live?.(a); fresh(a); scrollEnd(); }); }
   }
   function askEl(e) {
     const p = e.payload || {}, pending = e.status === "pending";

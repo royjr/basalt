@@ -469,9 +469,11 @@ class Gaps(unittest.TestCase):
     def test_fourth_review_gaps(self):
         for cmd in ("GIT_SEQUENCE_EDITOR=evil git rebase -i HEAD~2", "GIT_INDEX_FILE=x git status",
                     "GIT_PAGER=x sh -c 'git log'", "GIT_PAGER=x bash -c 'git log'", "env GIT_DIR=/x git log",
-                    "git --exec-path=/x status", "git --exec-path /x status"):
+                    "git --exec-path=/x status", "git --exec-path /x status", "export GIT_PAGER=x; git log",
+                    "export GIT_SSH_COMMAND=evil && git fetch", "declare -x GIT_DIR=/x; git log", "bash -c 'export GIT_PAGER=x; git log'",
+                    "git --git-dir=/x log", "git --work-tree /x status"):
             self.assertTrue(self.risky({"command": cmd}), cmd)
-        for cmd in ("git log", "git status", "FOO=1 git log", "sh -c 'git log'", "cp -tv src b"):
+        for cmd in ("git log", "git status", "FOO=1 git log", "sh -c 'git log'", "cp -tv src b", "export FOO=1; git log"):
             self.assertFalse(self.risky({"command": cmd}), cmd)
 
     def test_routine_retry_keeps_each_routine(self):

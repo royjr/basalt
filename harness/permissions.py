@@ -406,6 +406,9 @@ def risky(tool, inp: dict, cwd: str, sandboxed: bool = False, _depth: int = 0) -
         if re.search(r"\b(curl|wget)\b[^|]*\|\s*(sudo\s+|xargs\s+(-\S+\s+)*)?['\"]?((ba|z|da|k)?sh|python[\d.]*|node|perl|ruby|php|deno|bun)\b", cmd):
             return "runs a script straight from the internet"
         ps = parts(cmd) or [_words(p) for p in re.split(r"\|\||&&|[;|&\n]", cmd)]
+        for p in ps:                             # a git setting exported for the rest of the line: `export GIT_SSH_COMMAND=x && git fetch`
+            if p and os.path.basename(p[0]) in ("export", "declare", "typeset", "readonly", "local") and any(re.match(r"GIT_\w+=", a) for a in p[1:]):
+                return "exports git settings, which can make git run a program"
         for p in ps:
             w = _plain(p)
             if not w:
@@ -419,11 +422,13 @@ def risky(tool, inp: dict, cwd: str, sandboxed: bool = False, _depth: int = 0) -
             lead = list(itertools.takewhile(lambda a: re.fullmatch(r"[A-Za-z_]\w*=.*", a) or os.path.basename(a) in _WRAPPERS
                                             or a.startswith("-"), p))
             if any(re.match(r"GIT_\w+=", a) for a in lead) or name == "git" and any(re.match(r"GIT_\w+=", a) for a in p):
-                # git settings from the environment (any of them: several make git run a program), in front of git or of a
-                # shell that runs it: `GIT_PAGER=x sh -c 'git log'`
+                # git settings from the environment (any of them: several make git run a program), in front of any command,
+                # since it may run git (`GIT_PAGER=x sh -c 'git log'`), or anywhere in a git command
                 return "sets git settings from the environment, which can make git run a program"
             if name == "git" and any(a.startswith("--exec-path") for a in p):
                 return "`git --exec-path` makes git run its helpers from another folder"
+            if name == "git" and any(re.match(r"--(git-dir|work-tree)(=|$)", a) for a in p):
+                return "git pointed at another repository, whose settings can make it run a program"
             if name == "git" and any(a == "-c" and i + 1 < len(p) and re.match(_GITCFG, p[i + 1], re.I) or a.startswith("--config-env")
                                      for i, a in enumerate(p)):          # the raw words: -c is cut from w as a global option
                 return "`git -c` sets something that sends data or runs a program"
