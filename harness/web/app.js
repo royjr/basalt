@@ -199,7 +199,14 @@ const BAgent = (function () {
       md.use({ renderer: { html(t) { return esc(t.text || t.raw || ""); },
         link(t) { const href = esc(t.href || ""); const safe = /^(https?:|mailto:|#|\/)/i.test(t.href || "");
           return safe ? `<a href="${href}" target="_blank" rel="noopener noreferrer">${this.parser.parseInline(t.tokens)}</a>` : this.parser.parseInline(t.tokens); },
-        image(t) { return esc(`[image: ${t.text || t.href}]`); } } });
+        // a picture from the chat's own files shows inline (a tap opens it in Files); one on the web is only a link, so
+        // the page never loads anything from another site
+        image(t) {
+          const h = (t.href || "").trim(), alt = esc(t.text || "");
+          if (!h || /^(data:|javascript:)/i.test(h)) return alt;
+          if (/^(https?:)?\/\//i.test(h)) return `<a href="${esc(h)}" target="_blank" rel="noopener noreferrer">[picture: ${alt || esc(h)}]</a>`;
+          return `<span class="rimg"><img src="${esc(fileUrl(h))}" alt="${alt}" loading="lazy" data-img="${esc(h)}">${alt ? `<span class="cap">${alt}</span>` : ""}</span>`;
+        } } });
     }
     if (!md) return `<p>${esc(text).replace(/\n/g, "<br>")}</p>`;
     const m = window.BRich ? BRich.protect(text) : { text, restore: h => h };   // maths kept out of Markdown's way (rich.js)
@@ -1812,6 +1819,11 @@ const BAgent = (function () {
     } catch (x) { toast(x.message); return false; }
   }
   $("#ag-log").addEventListener("click", ev => { const b = ev.target.closest("[data-react-pick]"); if (b) reactPicker(b); });
+  $("#ag-log").addEventListener("click", ev => { const im = ev.target.closest(".rimg img"); if (im) showFile(im.dataset.img); });
+  $("#ag-log").addEventListener("error", ev => {           // a picture that isn't there: say so, in its place
+    const im = ev.target; if (!(im instanceof HTMLImageElement) || !im.closest(".rimg")) return;
+    im.closest(".rimg").outerHTML = `<span class="rimg-miss">[picture not found: ${esc(im.dataset.img || "")}]</span>`;
+  }, true);
   // a reply's copy: the text of every message the agent wrote since your message, steps left out
   $("#ag-log").addEventListener("click", async ev => {
     const b = ev.target.closest("[data-rc]"); if (!b) return;
