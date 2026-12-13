@@ -34,7 +34,7 @@ const BAgent = (function () {
       </div>
       <section class="empty" id="ag-welcome">
         <img src="/agent/lib/mark.svg" alt="" class="hero-mark">
-        <h1>Basalt+ Agent</h1>
+        <h1>Basalt<span class="plus">+</span> Agent</h1>
         <p class="where-q">Where should it work?</p>
         <div class="where" id="ag-starts" role="radiogroup" aria-label="Where the session works"></div>
       </section>

@@ -390,3 +390,4 @@
 .ag .wh b { display: block; font-weight: 550; font-size: 13.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ag .wh b + span { display: block; font-size: 12px; color: var(--fg-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (max-width: 600px) { .ag .where { grid-template-columns: 1fr; } }
+.ag .empty h1 .plus { color: var(--accent); -webkit-text-fill-color: var(--accent); margin-left: 1px; }
