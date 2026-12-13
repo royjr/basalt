@@ -128,6 +128,8 @@ class Agent:
     def send(self, text: str, images: list | None = None):
         """A message from the user: starts a turn, or joins the one under way at its next step."""
         msg = {"text": text, "images": images or []}
+        if self.busy and not images and self.reply_to_ask(text):   # the agent is waiting on a prompt: this answers it
+            return
         with self.lock:
             if self.busy:
                 self.inbox.append(msg)
@@ -207,6 +209,8 @@ class Agent:
             if not (0 <= i < len(mine)):
                 return None
             self.inbox.remove(mine[i])
+            if not any("text" in m for m in self.inbox):   # nothing left to steer with: a steer asked for earlier is off
+                self.steering.clear()
             self._queued()
             return mine[i]
 
@@ -227,6 +231,24 @@ class Agent:
         for child in self.m.children_of(self):
             child.stop()
 
+    def reply_to_ask(self, text: str) -> bool:
+        """A message sent while a prompt waits (a question, a plan, a permission): it answers the prompt instead of
+        waiting in the queue behind it, where it could never be reached. True when it did."""
+        open_ = [(k, a) for k, a in list(self.asks.items()) if a.get("answer") is None]
+        if not open_ or not text.strip():
+            return False
+        said = f"(the user replied in chat instead of choosing) {text.strip()}"
+        for k, a in open_:
+            kind = (a.get("payload") or {}).get("type")
+            if kind == "question":
+                ans = {str(i): said for i in range(len(a["payload"].get("questions") or [1]))}
+            elif kind == "plan":
+                ans = {"approve": False, "message": said}
+            else:                                  # a permission: not given; the model hears what the user said
+                ans = {"allow": False, "message": said}
+            self.answer(k, ans)
+        return True
+
     def answer(self, ask_id: str, answer: dict) -> bool:
         a = self.asks.get(ask_id)
         if not a:
@@ -244,7 +266,7 @@ class Agent:
             root = root.parent
         ask_id = "ask_" + secrets.token_hex(4)
         ev = threading.Event()
-        rec = {"event": ev, "answer": None}
+        rec = {"event": ev, "answer": None, "payload": payload}
         root.asks[ask_id] = rec
         label = None if root is self else self.session.meta.get("title")
         logged = root.session.add("ask", id=ask_id, payload=payload, status="pending", subagent=label)
@@ -412,6 +434,7 @@ class Agent:
                     queued = self.inbox[:]
                     self.inbox.clear()
                     self.wake.clear()
+                    self.steering.clear()       # always: a flag left on would cut every later reply at once
                 self.session.add("note", text="the user interrupted your reply with a new message; act on it", to_model=True)
                 self._drain(queued)
                 continue
