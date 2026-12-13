@@ -669,3 +669,5 @@
 /* only the title sweeps; what it's doing stays still */
 .ag .tool > .th:has(> .st.run) .ts, .ag .think > summary:has(> .st.run) .ts {
   animation: none; background: none; color: var(--fg-3); -webkit-text-fill-color: currentColor; }
+/* running: the icon stays grey, the sweeping title says it's under way */
+.ag .tool > .th:has(> .st.run) > .tic, .ag .think > summary:has(> .st.run) > .tic { color: var(--fg-3); stroke: var(--fg-3); }
