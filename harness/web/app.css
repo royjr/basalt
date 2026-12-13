@@ -647,3 +647,8 @@
 .ag .meta-line .ib { width: 26px; height: 26px; margin-left: -6px; color: var(--fg-3); }
 .ag .meta-line .ib:hover { color: var(--fg); background: var(--raised); }
 .ag .meta-line .ib svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
+/* your message's footer: the same size, type and color as a reply's */
+.ag .msg.user .mact { gap: 0; }
+.ag .msg.user .mact time { font: 11px/1 var(--font-mono); color: var(--fg-3); opacity: .8; margin-right: 4px; }
+.ag .msg.user .mact .ib { width: 26px; height: 26px; }
+.ag .msg.user .mact .ib svg { width: 14px; height: 14px; }
