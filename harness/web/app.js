@@ -1055,10 +1055,11 @@ const BAgent = (function () {
     const order = [...F.list].sort((a, b) => a.path.localeCompare(b.path));
     $("#ag-fp-body").innerHTML = `<div class="fl">${order.map(f => {
       const rel = base ? f.path.slice(base.length + 1) : f.path, name = rel.split("/").pop(), dir = rel.slice(0, -name.length);
-      return `<button class="fi ${f.how}" data-open="${esc(f.path)}" ${f.how === "deleted" ? "disabled" : ""} title="${esc(f.path)}">
+      return `<div class="fr"><button class="fi ${f.how}" data-open="${esc(f.path)}" ${f.how === "deleted" ? "disabled" : ""} title="${esc(f.path)}">
         <span class="fh">${f.how === "new" ? "A" : f.how === "deleted" ? "D" : "M"}</span>
         <span class="fn"><span class="dir">${esc(dir)}</span>${esc(name)}</span>
-        <span class="fc">${f.add ? `<i class="a">+${f.add}</i>` : ""}${f.del ? `<i class="d">−${f.del}</i>` : ""}</span></button>`;
+        <span class="fc">${f.add ? `<i class="a">+${f.add}</i>` : ""}${f.del ? `<i class="d">−${f.del}</i>` : ""}</span></button>${f.how === "deleted" ? "" :
+        `<button class="ib fdl" data-dl="${esc(f.path)}" title="Download ${esc(name)}" aria-label="Download ${esc(name)}"><svg viewBox="0 0 16 16"><path d="M8 2v8m0 0-3-3m3 3 3-3M3 13h10"/></svg></button>`}</div>`;
     }).join("")}</div>`;
   }
   const fileUrl = (path, dl) => `/agent/api/sessions/${encodeURIComponent(S.id)}/file?path=${encodeURIComponent(path)}${dl ? "&download=1" : ""}`;
@@ -1146,6 +1147,7 @@ const BAgent = (function () {
   $("#ag-files").addEventListener("click", e => {
     const b = e.target.closest("button"); if (!b) return;
     if (b.dataset.open) { openFile(b.dataset.open); return; }
+    if (b.dataset.dl) { save(fileUrl(b.dataset.dl, true), b.dataset.dl.split("/").pop()); return; }
     switch (b.dataset.f) {
       case "close": $("#ag-files-btn").click(); break;
       case "back": F.view = null; drawFiles(); break;
