@@ -1737,11 +1737,7 @@ const BAgent = (function () {
       try {
         const r = await api(`/agent/api/sessions/${encodeURIComponent(id)}/files`);
         if (id !== S.id) return;
-        // a page that just turned up there (a subagent's, or one a command made) opens in Files, as one the agent wrote does
-        const had = F.disk && new Set(F.disk.map(d => d.path)), fresh = F.fresh;
-        F.fresh = false;
         F.disk = r.files;
-        const page = had && fresh && innerWidth >= 1000 && r.files.filter(d => d.exists && !had.has(d.path) && /\.(html?|svg)$/i.test(d.path)).pop();
         const before = F.list.length;
         F.list = collectFiles();
         restoreTabs();
@@ -1749,12 +1745,10 @@ const BAgent = (function () {
         if (F.view) openFile(F.view.path, true);
         drawFiles(before === 0 && F.list.length > 0);
         if (F.front) { const p = F.front; F.front = null; if (root.classList.contains("files-open") && !F.view) openFile(p, "tab"); }
-        if (page && !(F.view && F.view.path === page.path)) showFile(page.path);
       } catch (_) {}
     }, soon ? 0 : 400);
   }
   function filesChanged(e) {
-    if (e && e.t && Math.abs(Date.now() / 1000 - e.t) < 30) F.fresh = true;
     checkDisk();
     if (F.queued) return;
     F.queued = true;
@@ -1763,19 +1757,8 @@ const BAgent = (function () {
       const before = F.list.length;
       F.list = collectFiles();
       if (F.view && e && F.list.some(f => f.path === F.view.path)) openFile(F.view.path, true);   // it changed: fresh
-      drawFiles(before === 0 && F.list.length > 0);
-      const shown = e && freshPage(e);
-      if (shown) showFile(shown);
+      drawFiles(before === 0 && F.list.length > 0);   // listed only: a file opens when you pick it, never by itself
     });
-  }
-  /* a page or picture the agent just wrote (not one replayed from the log) opens in Files by itself, on a screen wide
-     enough to keep the chat beside it; on a phone its name in the reply is a link to it instead */
-  function freshPage(e) {
-    if (e.is_error || !e.t || Math.abs(Date.now() / 1000 - e.t) > 30 || innerWidth < 1000) return null;
-    let call = null;
-    for (const x of S.events) if (x.kind === "assistant") for (const b of x.content || []) if (b.type === "tool_use" && b.id === e.tool_use_id) call = b;
-    const path = call && ["Write", "Edit", "MultiEdit"].includes(call.name) && call.input && call.input.file_path;
-    return path && /\.(html?|svg|png|jpe?g|gif|webp)$/i.test(path) ? path : null;
   }
   function showFile(path) {
     if (!root.classList.contains("files-open")) { root.classList.add("files-open"); try { localStorage.setItem("agent.files", "open"); } catch (_) {} }
@@ -1808,8 +1791,7 @@ const BAgent = (function () {
       $("#ag-files-btn").hidden = !n;
       $("#ag-files-n").textContent = F.list.filter(f => f.how !== "deleted").length || "";
     }
-    const show = n > 0 && (root.classList.contains("files-open") || (first && filesOpen() && innerWidth > 1100));
-    if (first && show) root.classList.add("files-open");
+    const show = n > 0 && root.classList.contains("files-open");   // opened by you (the Files button, a file's name), never by a new file
     const was = panel.hidden;
     panel.hidden = !(n > 0 && root.classList.contains("files-open"));
     if (was && !panel.hidden && !first) slide(panel, "right", true);   // opened (not the page's first draw): it slides in
