@@ -1143,3 +1143,6 @@
 .ag .vc-row { display: flex; flex-direction: column; gap: 6px; margin: 0 0 14px; font-size: 13px; color: var(--fg-2); }
 .ag .vc-row select { background: var(--surface); color: var(--fg); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; font: inherit; }
 .ag .vc-row input[type=range] { accent-color: var(--accent); }
+/* a step's icon the size of the folded row's: drawn at 14px, centered in its 16px place */
+.ag .tool > .th > .tic { display: grid; place-items: center; flex: none; }
+.ag .tool:not(.stepsum) > .th > .tic svg { width: 14px; height: 14px; }
