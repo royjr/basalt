@@ -495,7 +495,7 @@ const BAgent = (function () {
       if (el.classList.contains("think")) { add("think"); thought += +el.dataset.secs || 0; continue; }
       if (el.classList.contains("procc")) { add("bg"); continue; }
       const name = el.dataset.name || "", what = el.querySelector(".ts")?.textContent || "";
-      if (/^(Edit|Write|MultiEdit|NotebookEdit)$/.test(name)) { files.edit.add(what); add("edit", 0); }
+      if (/^(Edit|Write|MultiEdit|NotebookEdit|ApplyPatch)$/.test(name)) { files.edit.add(what); add("edit", 0); }
       else if (name === "Read") { files.read.add(what); add("read", 0); }
       else if (name === "Bash") add("bash");
       else if (name === "Grep" || name === "Glob") add("search");
@@ -503,6 +503,13 @@ const BAgent = (function () {
       else if (name === "WebFetch") add("fetch");
       else if (name === "Agent") add("agent");
       else if (name === "TodoWrite") add("todo");
+      else if (name === "AskUserQuestion") add("ask");
+      else if (name === "ExitPlanMode") add("plan");
+      else if (name === "BashOutput") add("peek");
+      else if (name === "KillShell") add("kill");
+      else if (name === "Skill") add("skill");
+      else if (name === "SessionSearch" || name === "SessionRead") add("past");
+      else if (name === "RenameSession") add("rename");
       else add("tool:" + name);
     }
     const pl = (k, one, many) => k === 1 ? one : many.replace("#", k);
@@ -512,6 +519,10 @@ const BAgent = (function () {
       bash: pl(n.bash, "ran a command", "ran # commands"), search: pl(n.search, "searched once", "searched # times"),
       web: pl(n.web, "searched the web", "searched the web # times"), fetch: pl(n.fetch, "read a web page", "read # web pages"),
       agent: pl(n.agent, "ran an agent", "ran # agents"), todo: "updated the to-dos",
+      ask: pl(n.ask, "asked you", "asked you # times"), plan: "proposed a plan",
+      peek: pl(n.peek, "checked a background command", "checked background commands # times"),
+      kill: pl(n.kill, "stopped a background command", "stopped # background commands"),
+      skill: pl(n.skill, "used a skill", "used # skills"), past: "looked through past chats", rename: "named the chat",
     }[k] || (k.startsWith("tool:") ? `used ${k.slice(5)}` : k))).map((w, i) => i ? w : w[0].toUpperCase() + w.slice(1)).join(" · ");
   }
   function fold() {
