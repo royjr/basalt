@@ -22,7 +22,7 @@ window.BTForkTheme = (() => {
     document.documentElement.dataset.theme = light ? "light" : "dark";
     let m = document.querySelector('meta[name="theme-color"]');
     if (!m) { m = document.createElement("meta"); m.name = "theme-color"; document.head.append(m); }
-    m.content = light ? "#E4E1DB" : "#090B0D";
+    m.content = light ? "#CDC9C2" : "#090B0D";
     window.dispatchEvent(new Event("bt-theme"));
   };
   apply();

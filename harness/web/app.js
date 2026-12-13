@@ -436,7 +436,7 @@ const BAgent = (function () {
         }
       }
       ctx.clearRect(0, 0, W, H); ctx.lineCap = "round"; ctx.lineJoin = "round";
-      ctx.save(); ctx.translate(0, 4); ctx.strokeStyle = light() ? "rgba(255,253,248,.6)" : "rgba(7,9,11,.7)"; ctx.lineWidth = 7;   // a shadow under each line
+      ctx.save(); ctx.translate(0, 4); ctx.strokeStyle = light() ? "rgba(245,242,236,.3)" : "rgba(7,9,11,.7)"; ctx.lineWidth = 7;   // a shadow under each line
       for (let l = 1; l < LEVELS; l++) ctx.stroke(paths[l]);
       ctx.restore();
       for (let l = 1; l < LEVELS; l++) { const [col, w] = look(l); ctx.strokeStyle = col; ctx.lineWidth = w; ctx.stroke(paths[l]); }
