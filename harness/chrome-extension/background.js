@@ -12,11 +12,11 @@ async function job(j) {
   if (j.cmd === "open") {
     const t = await chrome.tabs.create({ url: "about:blank", active: false });
     tabs.add(t.id);
-    try {                                // the agent's tabs sit together, in a group named for it
+    try {                                // the agent's tabs sit together, in a group named Basalt
       if (groupId !== null) await chrome.tabs.group({ groupId, tabIds: [t.id] });
       else {
         groupId = await chrome.tabs.group({ tabIds: [t.id] });
-        await chrome.tabGroups.update(groupId, { title: "Agent", color: "orange", collapsed: true });
+        await chrome.tabGroups.update(groupId, { title: "Basalt", color: "orange", collapsed: true });
       }
     } catch (_) { groupId = null; }
     await chrome.debugger.attach({ tabId: t.id }, "1.3");

@@ -1,10 +1,32 @@
 {
   "manifest_version": 3,
   "name": "Basalt Agent",
-  "version": "1.0",
+  "version": "1.1",
   "description": "Lets the Basalt+ agent on this computer browse in tabs of its own, without Chrome asking each time.",
-  "permissions": ["debugger", "tabs", "tabGroups", "alarms"],
-  "host_permissions": ["http://127.0.0.1:8081/*"],
-  "background": { "service_worker": "background.js" },
-  "action": { "default_title": "Basalt Agent", "default_popup": "popup.html" }
+  "permissions": [
+    "debugger",
+    "tabs",
+    "tabGroups",
+    "alarms"
+  ],
+  "host_permissions": [
+    "http://127.0.0.1:8081/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_title": "Basalt Agent",
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "32": "icons/icon32.png"
+    }
+  },
+  "icons": {
+    "16": "icons/icon16.png",
+    "32": "icons/icon32.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  }
 }
