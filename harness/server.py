@@ -269,6 +269,8 @@ class Handler(BaseHTTPRequestHandler):
             queued = a.busy
             a.send(text, images)
             return self._json(200, {"ok": True, "queued": queued})
+        if act == "steer":
+            return self._json(200, {"ok": a.steer()})
         if act == "stop":
             a.stop()
             return self._json(200, {"ok": True})

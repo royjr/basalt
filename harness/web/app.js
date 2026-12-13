@@ -21,14 +21,7 @@ const BAgent = (function () {
 
   <div class="main" id="ag-main">
     <button class="ib menu" id="ag-menu" aria-label="Sessions" title="Sessions"><svg viewBox="0 0 20 20"><path d="M3 5.5h14M3 10h14M3 14.5h14"/></svg></button>
-    <section class="empty" id="ag-welcome">
-      <img src="/agent/lib/mark.svg" alt="" class="hero-mark">
-      <h1>Basalt+ Agent</h1>
-      <p>A coding agent on your own machine, on your local models. Open a folder, or work in a sandbox.</p>
-      <div class="starts" id="ag-starts"></div>
-    </section>
-
-    <section class="chat" id="ag-chat" hidden>
+    <section class="chat" id="ag-chat">
       <div class="chat-head">
         <div class="ch-title">
           <input id="ag-title" class="title-in" aria-label="Session title" spellcheck="false">
@@ -39,6 +32,12 @@ const BAgent = (function () {
         <button class="pill files-btn" id="ag-files-btn" hidden title="The files this session made"><svg viewBox="0 0 16 16"><path d="M4 1.8h5l3.5 3.5v8.9H4z M9 1.8v3.5h3.5"/></svg>Files <b id="ag-files-n"></b></button>
         <button class="ib" id="ag-more" aria-label="Session menu" title="Session menu"><svg viewBox="0 0 20 20"><circle cx="5" cy="10" r="1.3"/><circle cx="10" cy="10" r="1.3"/><circle cx="15" cy="10" r="1.3"/></svg></button>
       </div>
+      <section class="empty" id="ag-welcome">
+        <img src="/agent/lib/mark.svg" alt="" class="hero-mark">
+        <h1>Basalt+ Agent</h1>
+        <p class="where-q">Where should it work?</p>
+        <div class="where" id="ag-starts" role="radiogroup" aria-label="Where the session works"></div>
+      </section>
       <div class="log" id="ag-log" tabindex="-1" aria-live="polite"></div>
       <button class="jump" id="ag-jump" hidden>↓ Latest</button>
       <div class="dock">
@@ -252,17 +251,27 @@ const BAgent = (function () {
     for (const s of sessions) if (!s.sandbox && s.cwd && !seen.has(s.cwd)) { seen.add(s.cwd); out.push(s.cwd); }
     return out;
   }
+  /* Where a session started from the start page works: a sandbox (the default) or a folder picked; the last
+     choice is kept. Sending the first message makes the session there. */
+  let where = (() => { try { return JSON.parse(localStorage.getItem("agent.where")) || null; } catch (_) { return null; } })();
+  const tilde = p => info.home && p.startsWith(info.home) ? "~" + p.slice(info.home.length) : p;
   function drawStarts() {
-    $("#ag-starts").innerHTML = `<button class="start" data-open-folder><span class="ic">${I.folder}</span><span><b>Open a folder…</b><span>Work in a project on this machine</span></span></button>
-         <button class="start" data-sandbox><span class="ic">${I.box}</span><span><b>Sandbox</b><span>A scratch workspace, isolated from the rest of the machine</span></span></button>`;
+    if (!where || (!where.sandbox && !where.cwd)) where = { sandbox: true };
+    const folder = !where.sandbox;
+    const chip = (attr, on, ic, label, sub) => `<button class="wh" ${attr} role="radio" aria-checked="${on}"><span class="ic">${ic}</span><span><b>${esc(label)}</b><span>${esc(sub)}</span></span></button>`;
+    $("#ag-starts").innerHTML =
+      chip("data-sandbox", !!where.sandbox, I.box, "Sandbox", "isolated scratch space") +
+      chip("data-open-folder", folder, I.folder, folder ? base(where.cwd) : "A folder…", folder ? tilde(where.cwd) : "pick a project");
   }
+  function setWhere(w) { where = w; try { localStorage.setItem("agent.where", JSON.stringify(w)); } catch (_) {} drawStarts(); if (matchMedia("(hover: hover)").matches) input.focus(); }
   async function newSession(opts) {
-    const { session } = await api("/agent/api/sessions", { cwd: opts.cwd, sandbox: !!opts.sandbox, mode: opts.mode || localStorage.getItem("agent.mode") || "default" });
+    const { session } = await api("/agent/api/sessions", { cwd: opts.cwd, sandbox: !!opts.sandbox, mode: opts.mode || localStorage.getItem("agent.mode") || "default",
+                                                          effort: opts.effort || null });
     if (!sessions.some(s => s.id === session.id)) sessions.unshift(session);
     open(session.id, true);
     setTimeout(() => $("#ag-input").focus(), 50);
   }
-  function newDialog(startPath) {
+  function newDialog(startPath, onPick) {
     let path = startPath || info.home, sandbox = false;
     dialog(`<h3>New session</h3>
       <div class="seg"><button data-k="folder" aria-pressed="true">Folder</button><button data-k="sandbox" aria-pressed="false">Sandbox</button></div>
@@ -295,6 +304,7 @@ const BAgent = (function () {
       else if (t.id === "ag-nd-go") {
         localStorage.setItem("agent.mode", $("#ag-nd-mode").value);
         $("#ag-dlg").close();
+        if (onPick) { onPick(sandbox ? { sandbox: true } : { cwd: path }); return; }
         newSession({ cwd: path, sandbox, mode: $("#ag-nd-mode").value }).catch(x => toast(x.message));
       }
     };
@@ -306,12 +316,21 @@ const BAgent = (function () {
     Object.assign(S, { id, meta: {}, events: [], last: -1, since: 0, busy: false, live: {} });
     S.els = new Map(); S.cards = new Map(); S.draft = new Map();
     $("#ag-log").innerHTML = "";
+    stick = true; $("#ag-jump").hidden = true;      // a new log starts at its end
     F.list = []; F.view = null; F.disk = null; drawFiles();
-    $("#ag-welcome").hidden = !!id; $("#ag-chat").hidden = !id;
+    $("#ag-welcome").hidden = !!id; root.classList.toggle("no-session", !id);
     if (push !== false) history.pushState(null, "", id ? `/agent?s=${encodeURIComponent(id)}` : "/agent");
     root.classList.remove("side-open"); $("#ag-scrim").hidden = true;
     drawSessions();
-    if (!id) { document.title = "Basalt+ · Agent"; drawStarts(); return; }
+    if (!id) {
+      document.title = "Basalt+ · Agent"; drawStarts();
+      S.meta = { mode: localStorage.getItem("agent.mode") || "default", effort: localStorage.getItem("agent.effort") || "" };
+      $("#ag-mode").value = S.meta.mode; $("#ag-mode-pick").dataset.v = S.meta.mode;
+      $("#ag-effort").value = S.meta.effort; $("#ag-effort-pick").dataset.v = S.meta.effort;
+      S.busy = false; drawBusy?.();
+      setTimeout(() => { if (!S.id && matchMedia("(hover: hover)").matches) input.focus(); }, 30);
+      return;
+    }
     stick = true;
     S.stream = stream(() => `/agent/api/sessions/${id}/stream?after=${S.last}${S.since ? `&since=${S.since}` : ""}`, onEvent,
       ok => { $("#ag-conn").hidden = ok; $("#ag-conn").textContent = ok ? "" : "reconnecting…"; });
@@ -357,7 +376,8 @@ const BAgent = (function () {
       case "tool_start": { const c = S.cards.get(ev.id); if (c) setStatus(c, "run"); return; }
       case "tool_output": liveOutput(ev.id, ev.text); return;
       case "tool_done": return;
-      case "queued": $("#ag-queued").hidden = !ev.count; $("#ag-queued").textContent = ev.count ? `${ev.count} message${ev.count > 1 ? "s" : ""} queued: the agent reads ${ev.count > 1 ? "them" : "it"} at its next step` : ""; return;
+      case "queued": $("#ag-queued").hidden = !ev.count; $("#ag-queued").innerHTML = ev.count ? `<span>${ev.count} message${ev.count > 1 ? "s" : ""} queued: the agent reads ${ev.count > 1 ? "them" : "it"} at its next step</span>
+          <button class="btn sm" data-steer title="Stop the reply being written and go on from your message now">Steer now</button>` : ""; return;
       case "subagent": { const c = S.cards.get(ev.id); if (c) c.dataset.session = ev.session; return; }
       default:
         if (typeof ev.seq === "number") addEvent(ev);
@@ -675,7 +695,7 @@ const BAgent = (function () {
   const log = $("#ag-log");
   log.addEventListener("scroll", () => {
     stick = log.scrollHeight - log.scrollTop - log.clientHeight < 80;
-    $("#ag-jump").hidden = stick;
+    $("#ag-jump").hidden = stick || log.scrollHeight <= log.clientHeight;
   }, { passive: true });
   function scrollEnd(force) {
     if (force) stick = true;
@@ -921,7 +941,19 @@ const BAgent = (function () {
   }
   async function send() {
     const text = input.value;
-    if (!S.id || (!text.trim() && !atts.length)) return;
+    if (!text.trim() && !atts.length) return;
+    if (!S.id) {                                 // the start page: the session starts with this message
+      if (text.startsWith("/")) { toast("Commands work in a session: send a message first"); return; }
+      const images = atts.map(a => ({ media_type: a.type, data: a.data }));
+      const w = where && (where.sandbox || where.cwd) ? where : { sandbox: true };
+      input.value = ""; atts = []; drawAtts(); grow();
+      try {
+        await newSession({ ...w, mode: $("#ag-mode").value, effort: $("#ag-effort").value });
+        stick = true;
+        await api(`/agent/api/sessions/${S.id}/message`, { text, images });
+      } catch (x) { toast(x.message); if (!S.id) { input.value = text; grow(); } }
+      return;
+    }
     if (text.startsWith("/") && !atts.length) {
       try { if (await command(text)) { input.value = ""; grow(); return; } } catch (x) { toast(x.message); return; }
     }
@@ -932,9 +964,9 @@ const BAgent = (function () {
     catch (x) { toast(x.message); input.value = text; grow(); }
   }
   function cycleMode() { const i = MODE_ORDER.indexOf(S.meta.mode || "default"); setMode(MODE_ORDER[(i + 1) % MODE_ORDER.length]); }
-  async function setMode(m) { try { await api(`/agent/api/sessions/${S.id}/settings`, { mode: m }); localStorage.setItem("agent.mode", m); } catch (x) { toast(x.message); } }
+  async function setMode(m) { if (!S.id) { localStorage.setItem("agent.mode", m); return; } try { await api(`/agent/api/sessions/${S.id}/settings`, { mode: m }); localStorage.setItem("agent.mode", m); } catch (x) { toast(x.message); } }
   $("#ag-mode").onchange = e => { $("#ag-mode-pick").dataset.v = e.target.value; setMode(e.target.value); };
-  $("#ag-effort").onchange = e => (($("#ag-effort-pick").dataset.v = e.target.value), api(`/agent/api/sessions/${S.id}/settings`, { effort: e.target.value || null }).catch(x => toast(x.message)));
+  $("#ag-effort").onchange = e => (($("#ag-effort-pick").dataset.v = e.target.value), localStorage.setItem("agent.effort", e.target.value), !S.id || api(`/agent/api/sessions/${S.id}/settings`, { effort: e.target.value || null }).catch(x => toast(x.message)));
   $("#ag-title").addEventListener("change", e => api(`/agent/api/sessions/${S.id}/settings`, { title: e.target.value.trim() || null }).catch(x => toast(x.message)));
   $("#ag-title").addEventListener("keydown", e => { if (e.key === "Enter") e.target.blur(); });
 
@@ -974,6 +1006,11 @@ const BAgent = (function () {
     }
     const a = e.target.closest(".ask [data-a]");
     if (a) answerAsk(a.closest(".ask"), a.dataset.a);
+  });
+  $("#ag-queued").addEventListener("click", e => {
+    const b = e.target.closest("[data-steer]"); if (!b) return;
+    b.disabled = true; b.textContent = "Steering…";
+    api(`/agent/api/sessions/${encodeURIComponent(S.id)}/steer`, {}).then(r => { if (!r.ok) toast("Nothing to steer with: the agent already has it"); }).catch(x => toast(x.message));
   });
   $("#ag-log").addEventListener("input", e => {          // words of your own replace a picked option
     if (e.target.matches(".ask [data-own]") && e.target.value.trim())
@@ -1159,9 +1196,9 @@ Messages sent while it works join at its next step. Reloading the page, or openi
   $("#ag-new").onclick = () => open(null, true);           // the start page: a folder, or a sandbox
   $("#ag-starts").addEventListener("click", e => {
     const b = e.target.closest("button"); if (!b) return;
-    if (b.dataset.start) newSession({ cwd: b.dataset.start }).catch(x => toast(x.message));
-    else if (b.hasAttribute("data-open-folder")) newDialog();
-    else if (b.hasAttribute("data-sandbox")) newSession({ sandbox: true }).catch(x => toast(x.message));
+    if (b.hasAttribute("data-sandbox")) setWhere({ sandbox: true });
+    else if (b.hasAttribute("data-open-folder")) newDialog(where && where.cwd ? where.cwd : info.home, w => {
+      setWhere(w); $("#ag-mode").value = localStorage.getItem("agent.mode") || "default"; $("#ag-mode-pick").dataset.v = $("#ag-mode").value; });
   });
   $("#ag-menu").onclick = () => { root.classList.add("side-open"); $("#ag-scrim").hidden = false; };
   $("#ag-scrim").onclick = () => { root.classList.remove("side-open"); $("#ag-scrim").hidden = true; };

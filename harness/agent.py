@@ -34,6 +34,7 @@ class Agent:
         self.lock = threading.RLock()
         self.thread: threading.Thread | None = None
         self.cancel = threading.Event()
+        self.steering = threading.Event()     # the user's queued message goes in now: the reply being written stops
         self.inbox: list[dict] = []          # user messages and notices that arrive while a turn runs
         self.wake = threading.Event()         # set when something arrives: Wait returns
         self.asks: dict[str, dict] = {}
@@ -109,6 +110,7 @@ class Agent:
             else:
                 self.session.add("user", text=m["text"], images=m["images"])
         if any("text" in m for m in items):
+            self.steering.clear()
             self.session.emit("queued", {"count": 0})
 
     def take_notices(self) -> list[dict]:
@@ -119,6 +121,16 @@ class Agent:
             if not self.inbox:
                 self.wake.clear()
             return got
+
+    def steer(self) -> bool:
+        """The queued messages, now: a reply being written is cut where it is and the agent goes on from them; a
+        tool that is running finishes first."""
+        with self.lock:
+            if not self.busy or not any("text" in m for m in self.inbox):
+                return False
+            self.steering.set()
+            self.wake.set()
+            return True
 
     def stop(self):
         self.cancel.set()
@@ -280,15 +292,28 @@ class Agent:
                 tools=[t.declaration() for t in self.tools()],
                 max_tokens=int(self.session.meta.get("max_tokens") or 32000),
                 on_event=lambda kind, d: self.session.emit(kind, d),
-                cancelled=self.cancel.is_set,
+                cancelled=lambda: self.cancel.is_set() or self.steering.is_set(),
                 extra=self._extra())
             self.session.emit("draft_clear", {})
+            steered = reply.stop_reason == "cancelled" and not self.cancel.is_set() and self.steering.is_set()
+            if steered:                         # keep what was written; a call cut off mid-way never runs
+                reply.content = [b for b in reply.content if b.get("type") != "tool_use"] or \
+                    [{"type": "text", "text": "(interrupted by the user)"}]
+                reply.stop_reason = "steered"
             self.session.add("assistant", content=reply.content, usage=reply.usage, timings=reply.timings,
                              stop_reason=reply.stop_reason, model=model)
             self._account(reply)
             if reply.stop_reason == "cancelled":
                 self.session.add("note", text="stopped by the user", to_model=True)
                 return
+            if steered:
+                with self.lock:
+                    queued = self.inbox[:]
+                    self.inbox.clear()
+                    self.wake.clear()
+                self.session.add("note", text="the user interrupted your reply with a new message; act on it", to_model=True)
+                self._drain(queued)
+                continue
             calls = [b for b in reply.content if b.get("type") == "tool_use"]
             if not calls:
                 if reply.stop_reason == "max_tokens":
