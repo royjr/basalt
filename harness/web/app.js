@@ -649,7 +649,7 @@ const BAgent = (function () {
     const cmd = name === "Bash" && c._input.command ? `<div class="cmd">${esc(c._input.command)}</div>` : "";
     body.innerHTML = cmd + html;
     decorate(body);
-    const open = e.is_error || name === "TodoWrite" || (name === "Task" && !e.is_error) || (d.diff && !touch && d.diff.split("\n").length < 40);
+    const open = name === "TodoWrite" || (name === "Task" && !e.is_error) || (d.diff && !touch && d.diff.split("\n").length < 40);
     body.hidden = !open;
     c.querySelector(".th").setAttribute("aria-expanded", String(open));
   }

@@ -202,7 +202,7 @@
 .ag .error pre { font-size: 11px; white-space: pre-wrap; color: var(--fg-3); max-height: 200px; overflow: auto; }
 .ag .compact { margin: 14px auto; border: 1px dashed var(--line); border-radius: 9px; padding: 8px 12px; color: var(--fg-3); font-size: 13px; }
 .ag .compact summary { cursor: pointer; }
-.ag .proc { margin: 6px auto; display: flex; gap: 10px; align-items: center; font: 12px/1.4 var(--font-mono); color: var(--fg-2); padding: 7px 11px; border: 1px solid var(--line); border-radius: 9px; }
+.ag .proc { margin: 6px auto; background: var(--surface); display: flex; gap: 10px; align-items: center; font: 12px/1.4 var(--font-mono); color: var(--fg-2); padding: 7px 11px; border: 1px solid var(--line); border-radius: 9px; }
 .ag .proc .pid { color: var(--fg-3); }
 .ag .proc .ps { flex: none; }
 .ag .proc .ps.running { color: var(--accent); }
@@ -434,16 +434,18 @@
 @media (max-width: 600px) { .ag .pick.place .pv { display: none; } .ag .pick.place { padding: 0 8px; } }
 
 /* steps taken back to back (thinking, tool calls, answered permissions) join into one stack, within a reply
-   and across replies: a step's top joins the step before it, its bottom the step after */
+   and across replies, background processes among them: a step's top joins the step before it, its bottom the step after */
 .ag :is(.think, .tool) + :is(.think, .tool),
-.ag .turn:has(> :is(.think, .tool):last-child) + .tool.perm,
+.ag :is(.tool.perm, .proc) + :is(.tool.perm, .proc),
+.ag .turn:has(> :is(.think, .tool):last-child) + :is(.tool.perm, .proc),
 .ag .turn:has(> :is(.think, .tool):last-child) + .turn > :is(.think, .tool):first-child,
-.ag .tool.perm + .turn > :is(.think, .tool):first-child {
+.ag :is(.tool.perm, .proc) + .turn > :is(.think, .tool):first-child {
   margin-top: -1px; border-top-left-radius: 0; border-top-right-radius: 0; }
 .ag :is(.think, .tool):has(+ :is(.think, .tool)),
-.ag .turn:has(+ .tool.perm) > :is(.think, .tool):last-child,
+.ag :is(.tool.perm, .proc):has(+ :is(.tool.perm, .proc)),
+.ag .turn:has(+ :is(.tool.perm, .proc)) > :is(.think, .tool):last-child,
 .ag .turn:has(+ .turn > :is(.think, .tool):first-child) > :is(.think, .tool):last-child,
-.ag .tool.perm:has(+ .turn > :is(.think, .tool):first-child) {
+.ag :is(.tool.perm, .proc):has(+ .turn > :is(.think, .tool):first-child) {
   margin-bottom: 0; border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
 
 /* an answered permission: one line among the steps */
