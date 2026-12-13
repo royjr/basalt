@@ -802,3 +802,9 @@
 @media (max-width: 600px) { .ag .where-q { font-size: 15px; } }
 .ag .lava { opacity: .22; }
 .ag.no-session .lava { opacity: 1; }
+/* the start screen's mark: bigger, and once assembled it breathes, slowly in and out */
+.ag svg.hero-mark { width: 84px; height: 84px; transform-origin: center; }
+.ag svg.hero-mark.play { animation: hm-breathe 4.8s ease-in-out 1.3s infinite; }
+@keyframes hm-breathe { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.06); } }
+@media (max-width: 600px) { .ag svg.hero-mark { width: 68px; height: 68px; } }
+@media (prefers-reduced-motion: reduce) { .ag svg.hero-mark.play { animation: none; } }
