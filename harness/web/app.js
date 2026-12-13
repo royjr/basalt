@@ -298,7 +298,7 @@ const BAgent = (function () {
     Object.assign(S, { id, meta: {}, events: [], last: -1, since: 0, busy: false, live: {} });
     S.els = new Map(); S.cards = new Map(); S.draft = new Map();
     $("#ag-log").innerHTML = "";
-    F.list = []; F.view = null; drawFiles();
+    F.list = []; F.view = null; F.disk = null; drawFiles();
     $("#ag-welcome").hidden = !!id; $("#ag-chat").hidden = !id;
     if (push !== false) history.pushState(null, "", id ? `/agent?s=${encodeURIComponent(id)}` : "/agent");
     root.classList.remove("side-open"); $("#ag-scrim").hidden = true;
@@ -325,7 +325,7 @@ const BAgent = (function () {
         setMeta(ev.meta);
         for (const c of ev.changed || []) { const e = S.events.find(x => x.seq === c.seq); if (e) { Object.assign(e, c); redraw(e); } }
         for (const e of ev.events) addEvent(e);
-        F.list = collectFiles(); drawFiles(true);
+        F.list = collectFiles(); drawFiles(true); checkDisk(true);
         clearDraft();
         S.live = ev.live.outputs || {};
         for (const [id, text] of Object.entries(S.live)) liveOutput(id, text, true);
@@ -676,7 +676,7 @@ const BAgent = (function () {
   // ---------- the files the session made ----------
   /* Worked out from the log itself: each successful Write, Edit, MultiEdit and ApplyPatch, with the diff it returned
      (so a file's lines added and removed add up over the session). Opening one fetches it from the agent. */
-  const F = { list: [], view: null, raw: false, queued: false };
+  const F = { list: [], view: null, raw: false, queued: false, disk: null, timer: 0 };
   const filesOpen = () => { try { return localStorage.getItem("agent.files") !== "closed"; } catch (_) { return true; } };
   function collectFiles() {
     const calls = new Map(), files = new Map();
@@ -706,9 +706,31 @@ const BAgent = (function () {
       }
       if (!diff && call.input && call.input.file_path) touch(call.input.file_path, call.name === "Write" ? "new" : "edited");
     }
+    if (F.disk) {
+      const disk = new Map(F.disk.map(d => [d.path, d]));
+      for (const f of files.values()) { const d = disk.get(f.path); if (d && !d.exists) f.how = "deleted"; }
+      for (const d of F.disk) if (d.extra && !files.has(d.path)) files.set(d.path, { path: d.path, how: "new", add: 0, del: 0, made: true });
+    }
     return [...files.values()];
   }
+  function checkDisk(soon) {              // where the files stand on disk: a command may have made, changed or deleted them
+    clearTimeout(F.timer);
+    const id = S.id;
+    F.timer = setTimeout(async () => {
+      try {
+        const r = await api(`/agent/api/sessions/${encodeURIComponent(id)}/files`);
+        if (id !== S.id) return;
+        F.disk = r.files;
+        const before = F.list.length;
+        F.list = collectFiles();
+        if (F.view && !F.list.some(f => f.path === F.view.path && f.how !== "deleted")) F.view = null;
+        else if (F.view) openFile(F.view.path, true);
+        drawFiles(before === 0 && F.list.length > 0);
+      } catch (_) {}
+    }, soon ? 0 : 400);
+  }
   function filesChanged(e) {
+    checkDisk();
     if (F.queued) return;
     F.queued = true;
     requestAnimationFrame(() => {
@@ -729,7 +751,7 @@ const BAgent = (function () {
   function drawFiles(first) {
     const n = F.list.length, panel = $("#ag-files");
     $("#ag-files-btn").hidden = !n;
-    $("#ag-files-n").textContent = n || "";
+    $("#ag-files-n").textContent = F.list.filter(f => f.how !== "deleted").length || "";
     const show = n > 0 && (root.classList.contains("files-open") || (first && filesOpen() && innerWidth > 1100));
     if (first && show) root.classList.add("files-open");
     panel.hidden = !(n > 0 && root.classList.contains("files-open"));

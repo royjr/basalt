@@ -198,9 +198,11 @@ class Handler(BaseHTTPRequestHandler):
             a = self._session(m.group(1))
             s = a.session
             return self._json(200, {"meta": s.meta, "events": s.events, "busy": a.busy})
-        m = re.fullmatch(r"/api/sessions/([\w-]+)/(file|files\.zip)", path)
+        m = re.fullmatch(r"/api/sessions/([\w-]+)/(file|files|files\.zip)", path)
         if m:
             a = self._session(m.group(1))
+            if m.group(2) == "files":
+                return self._json(200, {"files": files_now(a)})
             if m.group(2) == "file":
                 return self._file(a, q.get("path", ""), bool(q.get("download")))
             return self._zip(a)
@@ -406,6 +408,29 @@ def touched(a) -> list[tuple[str, Path]]:
             elif b["name"] == "ApplyPatch":
                 for m in re.finditer(r"^\*\*\* (?:Add|Update) File: (.+)$|^\*\*\* Move to: (.+)$", inp.get("patch", ""), re.M):
                     add((m.group(1) or m.group(2)).strip())
+    return out
+
+
+def files_now(a) -> list[dict]:
+    """Where the session's files stand now: each it wrote or edited (gone, if a command deleted it), and in a sandbox,
+    which is the session's own, every file there, so what its commands made shows too."""
+    out, seen = [], set()
+    for shown, f in touched(a):
+        seen.add(f)
+        st = f.stat() if f.is_file() else None
+        out.append({"path": shown, "exists": st is not None, "size": st.st_size if st else 0})
+    if a.sandbox:
+        n = 0
+        for dirpath, dirs, names in os.walk(a.sandbox.root):
+            dirs[:] = sorted(d for d in dirs if not d.startswith(".") and d not in ("node_modules", "__pycache__", "venv", ".venv"))
+            for name in sorted(names):
+                f = Path(dirpath, name)
+                if f in seen or name.startswith("."):
+                    continue
+                n += 1
+                if n > 400:
+                    return out
+                out.append({"path": a.sandbox.inside_path(f), "exists": True, "size": f.stat().st_size, "extra": True})
     return out
 
 
