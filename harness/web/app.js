@@ -1298,7 +1298,8 @@ const BAgent = (function () {
         ${paged ? `<div class="qdots">${qs.map((q, i) => `<button class="qdot" data-go="${i}" title="${esc(q.header || q.question)}">${esc(q.header || `${i + 1}`)}</button>`).join("")}</div>` : ""}
         ${qs.map((q, i) => `<div class="qpage" data-p="${i}"><div class="q">${esc(q.question)}${q.multiSelect ? ` <span class="dim" style="font-weight:400">(pick any)</span>` : ""}</div>
           ${pending ? `<div class="opts" data-q="${i}" data-multi="${q.multiSelect ? 1 : ""}">${(q.options || []).map(o => `<button class="opt" aria-pressed="false" data-v="${esc(o.label)}"><span><b>${esc(o.label)}</b>${o.description ? `<span>${esc(o.description)}</span>` : ""}</span></button>`).join("")}
-            <input class="note" placeholder="Or answer in your own words, then Enter" data-own="${i}" enterkeyhint="send"></div>`
+            <div class="own" data-ownbox="${i}" aria-pressed="false"><button type="button" class="own-ck" data-ownck="${i}" aria-label="Send my own answer"></button>
+              <input class="note" placeholder="${q.multiSelect ? "Add your own answer" : "Or answer in your own words"}, then Enter" data-own="${i}" enterkeyhint="send"></div></div>`
           : done(`→ ${(() => { const a = (e.answer || {})[String(i)]; return Array.isArray(a) ? a.join(", ") : a || "no answer"; })()}`)}</div>`).join("")}
         ${paged ? `<div class="acts qnav"><button class="btn sm" data-back>Back</button><span class="grow"></span>
             <button class="btn sm" data-next>Next</button><button class="btn primary sm" data-a="answer">Submit answers</button></div>`
@@ -1317,7 +1318,9 @@ const BAgent = (function () {
     return null;
   }
   // several questions: one page each, with Back/Next and the dots to jump; Submit sends them all
-  const qAnswered = (box, i) => !!(box.querySelector(`[data-own="${i}"]`)?.value.trim() || box.querySelector(`.opts[data-q="${i}"] .opt[aria-pressed="true"]`));
+  // your own words count when their box is ticked (typing ticks it; its tick turns it off and on, keeping the words)
+  const ownWords = (box, i) => box.querySelector(`[data-ownbox="${i}"]`)?.getAttribute("aria-pressed") === "true" ? box.querySelector(`[data-own="${i}"]`).value.trim() : "";
+  const qAnswered = (box, i) => !!(ownWords(box, i) || box.querySelector(`.opts[data-q="${i}"] .opt[aria-pressed="true"]`));
   function qPage(box, n) {
     const pages = box.querySelectorAll(".qpage"), last = pages.length - 1;
     n = Math.max(0, Math.min(last, n));
@@ -1339,7 +1342,7 @@ const BAgent = (function () {
     else if (a === "answer") {
       answer = {};
       el.querySelectorAll(".opts").forEach(o => {
-        const i = o.dataset.q, own = el.querySelector(`[data-own="${i}"]`).value.trim();
+        const i = o.dataset.q, own = ownWords(el, i);
         const picked = [...o.querySelectorAll('.opt[aria-pressed="true"]')].map(b => b.dataset.v);
         // several picks keep the typed words too, as one more answer; one pick or words: whichever was given
         answer[i] = o.dataset.multi ? (own ? [...picked, own] : picked) : own || picked[0] || "";
@@ -2130,10 +2133,23 @@ const BAgent = (function () {
     }
     const sub = e.target.closest("[data-sub]");
     if (sub) { open(sub.dataset.sub, true); return; }
+    const ck = e.target.closest(".ask [data-ownck]");
+    if (ck && !ck.disabled) {                        // your own answer's tick: on and off, the words stay
+      const own = ck.closest(".own"), input = own.querySelector("[data-own]"), opts = own.closest(".opts");
+      if (!input.value.trim()) { input.focus(); return; }
+      const on = own.getAttribute("aria-pressed") !== "true";
+      own.setAttribute("aria-pressed", on);
+      if (on && !opts.dataset.multi) opts.querySelectorAll(".opt").forEach(b => b.setAttribute("aria-pressed", "false"));
+      const pg = own.closest(".ask.paged"); if (pg) qPage(pg, +pg.dataset.page);
+      return;
+    }
     const opt = e.target.closest(".ask .opt");
     if (opt && !opt.disabled) {
       const box = opt.parentElement;
-      if (!box.dataset.multi) box.querySelectorAll(".opt").forEach(b => b.setAttribute("aria-pressed", b === opt));
+      if (!box.dataset.multi) {
+        box.querySelectorAll(".opt").forEach(b => b.setAttribute("aria-pressed", b === opt));
+        box.querySelector(".own")?.setAttribute("aria-pressed", "false");   // one choice: the option, not your words (kept in the box)
+      }
       else opt.setAttribute("aria-pressed", opt.getAttribute("aria-pressed") !== "true");
       const ask = opt.closest(".ask.paged");
       if (ask) {                                     // a single pick moves on to the next question
@@ -2181,9 +2197,12 @@ const BAgent = (function () {
     b.disabled = true; b.classList.add("busy");
     api(`/agent/api/sessions/${encodeURIComponent(S.id)}/steer`, {}).then(r => { if (!r.ok) toast("Nothing to steer with: the agent already has it"); }).catch(x => toast(x.message));
   });
-  $("#ag-log").addEventListener("input", e => {          // words of your own replace a picked option
-    if (e.target.matches(".ask [data-own]") && e.target.value.trim())
-      e.target.closest(".opts").querySelectorAll(".opt").forEach(b => b.setAttribute("aria-pressed", "false"));
+  $("#ag-log").addEventListener("input", e => {          // typing ticks your own answer; with one choice, it replaces a picked option
+    if (e.target.matches(".ask [data-own]")) {
+      const on = !!e.target.value.trim(), opts = e.target.closest(".opts");
+      e.target.closest(".own").setAttribute("aria-pressed", on);
+      if (on && !opts.dataset.multi) opts.querySelectorAll(".opt").forEach(b => b.setAttribute("aria-pressed", "false"));
+    }
     const pg = e.target.closest(".ask.paged");
     if (pg && e.target.matches("[data-own]")) qPage(pg, +pg.dataset.page);
   });
@@ -2377,8 +2396,8 @@ const BAgent = (function () {
     const list = m._only ? procs.filter(p => p.root === S.id) : procs;
     m.innerHTML = `<div class="pk-h bgp-h"><span>${m._only ? "Running in this session" : "Running in the background"}</span>${list.length > 1 ? `<button class="btn ghost bgp-all">Stop all</button>` : ""}</div>`
       + (list.length ? list.map((p, i) => `<div class="bgp-row">
-          <div class="bgp-t"><code title="${esc(p.command)}">${esc(p.command)}</code>
-            <span>${m._only ? "" : `<a href="/agent/${esc(p.root)}" data-go="${esc(p.root)}">${esc(p.title)}</a> · `}${esc(p.id)} · started ${esc(procAgo(p.started))}${p.sandbox ? " · sandbox" : ""}</span></div>
+          <div class="bgp-t">${p.kind === "agent" ? `<b class="bgp-ag">Subagent</b> ${esc(p.command)}` : `<code title="${esc(p.command)}">${esc(p.command)}</code>`}
+            <span>${m._only ? "" : `<a href="/agent/${esc(p.root)}" data-go="${esc(p.root)}">${esc(p.title)}</a> · `}${p.kind === "agent" ? "working" : esc(p.id)} · started ${esc(procAgo(p.started))}${p.sandbox ? " · sandbox" : ""}</span></div>
           <button class="btn ghost bgp-stop" data-k="${i}">Stop</button></div>`).join("")
       : `<div class="bgp-none">Nothing running.</div>`);
     m.querySelectorAll("[data-go]").forEach(a => a.onclick = e => { e.preventDefault(); m._close(); open(a.dataset.go, true); });
@@ -2386,7 +2405,8 @@ const BAgent = (function () {
     m.querySelectorAll(".bgp-row").forEach((r, i) => r.onclick = e => {
       if (e.target.closest("button, a")) return;
       const p = list[i]; m._close();
-      if (p && p.root !== S.id) open(p.root, true);
+      if (p?.kind === "agent") open(p.session, true);            // a subagent: its own chat, to watch it work
+      else if (p && p.root !== S.id) open(p.root, true);
     });
     const all = m.querySelector(".bgp-all");
     if (all) all.onclick = async () => {
@@ -2394,7 +2414,7 @@ const BAgent = (function () {
       all.disabled = true; all.textContent = "Stopping…";
       let n = 0;
       for (const p of list) {
-        try { procs = (await api("/agent/api/procs/kill", { session: p.session, id: p.id })).procs || []; n++; } catch (x) { toast(x.message); }
+        try { procs = (await api("/agent/api/procs/kill", { session: p.session, id: p.id, kind: p.kind })).procs || []; n++; } catch (x) { toast(x.message); }
       }
       toast(`Stopped ${n} background task${n === 1 ? "" : "s"}`);
       drawProcs();
@@ -2402,7 +2422,7 @@ const BAgent = (function () {
     m.querySelectorAll("[data-k]").forEach(b => b.onclick = async () => {
       const p = list[+b.dataset.k];
       b.disabled = true; b.textContent = "Stopping…";
-      try { procs = (await api("/agent/api/procs/kill", { session: p.session, id: p.id })).procs || []; toast(`Stopped ${p.id}`); }
+      try { procs = (await api("/agent/api/procs/kill", { session: p.session, id: p.id, kind: p.kind })).procs || []; toast(`Stopped ${p.kind === "agent" ? "the subagent" : p.id}`); }
       catch (x) { toast(x.message); }
       drawProcs();
     });

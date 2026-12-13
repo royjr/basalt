@@ -1073,3 +1073,14 @@
 .ag .ask .opts[data-multi="1"] .opt[aria-pressed="true"]::before { background: var(--accent); border-color: var(--accent); }
 .ag .ask .opts[data-multi="1"] .opt[aria-pressed="true"]::after { right: auto; left: 16.5px; width: 7px; height: 3.5px; margin-top: -4.5px;
   border-color: #1A0C05; border-width: 0 0 2px 2px; }
+/* your own answer: a choice row like the options, with its own tick */
+.ag .ask .own { position: relative; display: flex; align-items: center; margin-top: 2px; }
+.ag .ask .own .note { margin-top: 0; padding-left: 36px; }
+.ag .ask .own[aria-pressed="true"] .note { border-color: var(--fg-2); }
+.ag .ask .own-ck { position: absolute; left: 11px; top: 50%; width: 16px; height: 16px; margin-top: -8px; padding: 0; z-index: 1;
+  border: 1.5px solid var(--fg-3); border-radius: 50%; background: none; cursor: pointer; }
+.ag .ask .opts[data-multi="1"] .own-ck { border-radius: 4px; width: 14px; height: 14px; margin-top: -7px; left: 13px; }
+.ag .ask .own[aria-pressed="true"] .own-ck { background: var(--accent); border-color: var(--accent); }
+.ag .ask .own[aria-pressed="true"] .own-ck::after { content: ""; position: absolute; left: 50%; top: 50%; width: 6px; height: 3px;
+  margin: -2.5px 0 0 -3.5px; border: solid #1A0C05; border-width: 0 0 2px 2px; transform: rotate(-45deg); }
+.ag .bgp-ag { font-weight: 600; font-size: 12px; color: var(--accent); margin-right: 4px; }

@@ -308,6 +308,9 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(200, {"session": s.summary()})
         if method == "POST" and path == "/api/procs/kill":     # {session, id}: one background process, from any page
             a = self._session(str(body.get("session") or ""))
+            if body.get("kind") == "agent":                     # a background subagent: stopped like its chat's Stop
+                a.stop()
+                return self._json(200, {"ok": True, "text": "stopped", "procs": running_procs(app.manager)})
             res = a.procs.kill(str(body.get("id") or ""))
             return self._json(200, {"ok": True, "text": res.content, "procs": running_procs(app.manager)})
         if method == "POST" and path in ("/api/push/subscribe", "/api/push/unsubscribe", "/api/push/test"):
@@ -717,6 +720,12 @@ def running_procs(manager) -> list[dict]:
                         "id": item["id"], "command": item["command"], "description": item["description"],
                         "pid": item["p"].pid, "started": item.get("started") or 0,
                         "sandbox": bool(item["sandbox"])})
+        if a.parent and a.busy and a.cancel is not a.parent.cancel:     # a subagent working in the background
+            m = a.session.meta
+            out.append({"session": a.session.id, "root": root.session.id, "title": root.session.meta.get("title") or "Session",
+                        "id": a.session.id, "kind": "agent", "command": m.get("title") or "Subagent",
+                        "description": m.get("title") or "", "started": m.get("created") or 0,
+                        "sandbox": bool(m.get("sandbox"))})
     return sorted(out, key=lambda x: -x["started"])
 
 
