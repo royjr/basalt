@@ -256,18 +256,24 @@ const BAgent = (function () {
   let where = (() => { try { return JSON.parse(localStorage.getItem("agent.where")) || null; } catch (_) { return null; } })();
   const tilde = p => info.home && p.startsWith(info.home) ? "~" + p.slice(info.home.length) : p;
   // a line for the time of day, picked afresh each time the start page shows
-  const NIGHT = ["Late night. Where should it work?", "Burning the midnight oil? Where to?", "Night shift. What's the task?"];
+  const NIGHT = ["Late night. Where should it work?", "Burning the midnight oil? Where to?", "Night shift. What's the task?", "The house is quiet. What are we building?", "Can't sleep? Let's make something.", "Midnight hacking session?", "Everyone's asleep. Perfect time to ship.", "Owl mode on. What's next?", "The GPU doesn't sleep either. Where to?", "One more thing before bed?", "Moonlight and merge conflicts. Where to?", "Dark mode, dark sky. What are we doing?", "Quiet hours, loud ideas. Where to?", "It's late. Let's keep it short and sharp.", "Nobody's watching. Try the wild idea?", "The best bugs come out at night. Hunting?", "Still up? Let's make it count.", "3 am thoughts welcome. Where to?"];
   const GREET = [
     [5, NIGHT],
-    [8, ["Early start. Where should it work?", "Up before the sun. What are we building?", "Quiet hours. Where to?"]],
-    [12, ["Good morning. Where should it work?", "Morning. What's first today?", "Fresh start. Where should we begin?"]],
-    [17, ["Good afternoon. Where should it work?", "Afternoon. What's next?", "Back at it. Where to?"]],
-    [21, ["Good evening. Where should it work?", "Evening. What are we making?", "Winding down, or just getting going?"]],
+    [8, ["Early start. Where should it work?", "Up before the sun. What are we building?", "Quiet hours. Where to?", "Coffee's brewing. What's first?", "First light. What's the plan?", "Early bird. What's on the list?", "Dawn patrol. Where should it work?", "Before the inbox wakes up. What's the task?", "Fresh mind, clean slate. Where to?", "Sun's barely up. What are we making?", "An early win before breakfast?", "Head start on the day. Where to?", "Quiet morning, big plans?", "The day hasn't happened yet. Shape it.", "Rise and build."]],
+    [12, ["Good morning. Where should it work?", "Morning. What's first today?", "Fresh start. Where should we begin?", "What are we tackling this morning?", "Morning! What's the plan?", "New day, new diff. Where to?", "Second coffee? Let's get going.", "What would make today a good day?", "Morning momentum. What's next?", "Let's knock out the hard thing first.", "Inbox later. Building now?", "Bright and early-ish. What are we making?", "Good morning. What needs fixing?", "Clear head, clear task. Where to?", "Ready when you are.", "What's the one thing to finish before lunch?", "Let's make the morning count."]],
+    [17, ["Good afternoon. Where should it work?", "Afternoon. What's next?", "Back at it. Where to?", "Post-lunch push. What's the task?", "Afternoon. Picking up where you left off?", "Halfway through the day. What's left?", "What can we ship before evening?", "Afternoon slump? Hand it over.", "Let's get the afternoon moving.", "Ideas from lunch? Let's try one.", "Steady progress. What's next on the list?", "Second wind. Where to?", "Afternoon. Something big or something quick?", "Let's turn the afternoon into a commit.", "What's blocking you? Let's clear it.", "Tea time, build time.", "Good afternoon. What are we refining?"]],
+    [21, ["Good evening. Where should it work?", "Evening. What are we making?", "Winding down, or just getting going?", "Evening session. What's the plan?", "Day job done? Side project time.", "Golden hour. What are we building?", "One last thing before dinner?", "Evening. Let's wrap something up.", "Sunset and a fresh session. Where to?", "Time for the fun project?", "Let's close out the day with a win.", "Evening. Something new or something finished?", "The evening is young. What's next?", "Unwind by building?", "Good evening. Tidy up, or start fresh?", "Feet up, ideas out. Where to?", "What did today leave unfinished?"]],
     [24, NIGHT],
   ];
+  const DAYS = {"1": ["Monday. Let's set the tone for the week.", "New week, new branch.", "Monday. What's the big thing this week?"], "3": ["Midweek. How's the list looking?", "Hump day. Let's push it over."], "5": ["Friday! What can we ship before the weekend?", "Friday. Finish strong?", "It's Friday. Small, safe changes only?"], "6": ["Weekend project time.", "Saturday. Build something just for fun?", "No meetings today. What are we making?"], "0": ["Sunday. Slow build or big idea?", "Lazy Sunday, curious mind. Where to?", "Sunday. Getting ahead of the week?"]};     // a day's own lines join that day's (not at night)
+  let lastGreet = "";
   function greeting() {
-    const h = new Date().getHours(), lines = (GREET.find(([end]) => h < end) || GREET[0])[1];
-    return lines[Math.floor(Math.random() * lines.length)];
+    const now = new Date(), h = now.getHours();
+    let lines = (GREET.find(([end]) => h < end) || GREET[0])[1];
+    if (h >= 5 && h < 21) lines = lines.concat(DAYS[now.getDay()] || []);
+    let pick;
+    do pick = lines[Math.floor(Math.random() * lines.length)]; while (pick === lastGreet && lines.length > 1);
+    return (lastGreet = pick);
   }
   function drawStarts() {
     $("#ag-where-q").textContent = greeting();
