@@ -20,13 +20,49 @@ ENV = {"PAGER": "cat", "GIT_PAGER": "cat", "TERM": "dumb", "NO_COLOR": "1", "CLI
 TAIL = 4000                         # characters of a finished background process's output in the notice
 
 
-def _argv(ctx: Context, command: str, cwd_file: str, cwd: str) -> list[str]:
-    if ctx.sandbox:              # the file is written from inside: its folder is mounted there, where the command sees it
-        inner = f"/run/agent/{os.path.basename(cwd_file)}"
-        script = f"{command}\n__basalt_rc=$?\n{{ pwd > {inner}; }} 2>/dev/null\nexit $__basalt_rc\n"
-        return ctx.sandbox.wrap(["bash", "-c", script], cwd, binds=[(os.path.dirname(cwd_file), "/run/agent")])
-    script = f"{command}\n__basalt_rc=$?\n{{ pwd > {cwd_file}; }} 2>/dev/null\nexit $__basalt_rc\n"
-    return ["bash", "-c", script]
+TAG = "BASALT_AGENT_TASK"           # in every command's environment, with its id: what it starts carries it too
+
+
+def _script(command: str, tag: str, cwd_file: str, rc_file: str) -> str:
+    """The command, then: note the folder it left; and if it left processes running (`cmd &`, `nohup`, `setsid`: they
+    keep the tag), write its exit code where the agent looks and stay until they end. In a sandbox that keeps them
+    alive (the sandbox closes when this shell ends); everywhere it keeps them in a task the user sees and can stop."""
+    return (f"{command}\n__basalt_rc=$?\n{{ pwd > {cwd_file}; }} 2>/dev/null\n"
+            "__basalt_left() { local d v e; for d in /proc/[0-9]*; do [[ ${d#/proc/} == @($$|1) ]] && continue\n"
+            "  mapfile -d '' -t e 2>/dev/null < \"$d/environ\" || continue\n"
+            f"  for v in \"${{e[@]}}\"; do [[ $v == {TAG}={tag} ]] && return 0; done; done; return 1; }}\n"
+            f"if __basalt_left; then echo $__basalt_rc > {rc_file}; while __basalt_left; do sleep 2; done; fi\n"
+            "exit $__basalt_rc\n")
+
+
+def _argv(ctx: Context, command: str, tag: str, cwd_file: str, rc_file: str, cwd: str) -> list[str]:
+    if ctx.sandbox:              # the files are written from inside: their folder is mounted there, where the command sees it
+        at = lambda f: f"/run/agent/{os.path.basename(f)}"
+        return ctx.sandbox.wrap(["bash", "-c", _script(command, tag, at(cwd_file), at(rc_file))], cwd,
+                                binds=[(os.path.dirname(cwd_file), "/run/agent")])
+    return ["bash", "-c", _script(command, tag, cwd_file, rc_file)]
+
+
+def _tagged(tag: str) -> list[int]:
+    """The processes a command started that are still running, wherever they went (their own session, nohup)."""
+    want, out = f"{TAG}={tag}".encode(), []
+    for d in os.listdir("/proc"):
+        if d.isdigit():
+            try:
+                with open(f"/proc/{d}/environ", "rb") as f:
+                    if want in f.read().split(b"\0"):
+                        out.append(int(d))
+            except OSError:
+                pass
+    return out
+
+
+def _cmdline(pid: int) -> str:
+    try:
+        with open(f"/proc/{pid}/cmdline", "rb") as f:
+            return f.read().replace(b"\0", b" ").decode("utf-8", "replace").strip()
+    except OSError:
+        return ""
 
 
 # Every command starts from this one thread, which lives as long as the agent. bwrap's --die-with-parent asks the kernel to
@@ -39,15 +75,25 @@ def _popen(*args, **kw) -> subprocess.Popen:
     return _SPAWN.submit(subprocess.Popen, *args, **kw).result()
 
 
-def _kill(p: subprocess.Popen):
-    try:
-        os.killpg(p.pid, signal.SIGTERM)
+def _kill(p: subprocess.Popen, tag: str = ""):
+    """Stop a command: its process group, and what it started that left the group (found by its tag)."""
+    def signal_all(sig):
         try:
-            p.wait(3)
-        except subprocess.TimeoutExpired:
-            os.killpg(p.pid, signal.SIGKILL)
-    except ProcessLookupError:
+            os.killpg(p.pid, sig)
+        except ProcessLookupError:
+            pass
+        for pid in _tagged(tag) if tag else ():
+            try:
+                os.kill(pid, sig)
+            except ProcessLookupError:
+                pass
+    signal_all(signal.SIGTERM)
+    try:
+        p.wait(3)
+    except subprocess.TimeoutExpired:
         pass
+    if p.poll() is None or (tag and _tagged(tag)):
+        signal_all(signal.SIGKILL)
 
 
 def _exit_text(rc: int | None) -> str:
@@ -102,8 +148,26 @@ several Bash calls in one reply; they run at the same time. Quote paths with spa
             if item["p"].poll() is not None:
                 pos = self._pump(ctx, item, pos)
                 break
+            if os.path.exists(item["rc_file"]):           # it ended, and left processes running
+                time.sleep(0.05)
+                pos = self._pump(ctx, item, pos)
+                item["read"] = pos
+                try:
+                    rc = int(open(item["rc_file"]).read().strip() or 0)
+                except (OSError, ValueError):
+                    rc = 0
+                procs.carry_cwd(item)
+                left = [c for c in (_cmdline(x) for x in _tagged(item["id"])) if c and c != "sleep 2" and not c.startswith(("bash -c", "bwrap "))]
+                procs.background(ctx, item)
+                head = self._text(item)
+                names = "; ".join(c[:120] for c in left[:4]) or "something it started"
+                return Result(f"{head}\n[The command finished ({_exit_text(rc)}) but left this running: {names}. It is "
+                              f"kept alive as background task {item['id']}, still running, and the user sees it with their "
+                              f"background tasks. KillShell {item['id']} stops it; you will be told if it ends. Don't start "
+                              "it again.]",
+                              display={"background": item["id"], "exit": rc, "seconds": round(time.time() - start, 1)})
             if ctx.cancelled.is_set():
-                _kill(item["p"])
+                _kill(item["p"], item["id"])
                 self._pump(ctx, item, pos)
                 procs.finish(item, quiet=True)
                 return Result(self._text(item) + "\n[stopped by the user]", is_error=True,
@@ -159,13 +223,13 @@ class Procs:
         out.mkdir(exist_ok=True)
         log = out / f"{pid_}.log"
         f = open(log, "wb")
-        cwd_file = str(out / f".cwd-{pid_}")
-        p = _popen(_argv(ctx, command, cwd_file, cwd), cwd=cwd if not ctx.sandbox else None, stdout=f,
+        cwd_file, rc_file = str(out / f".cwd-{pid_}"), str(out / f".rc-{pid_}")
+        p = _popen(_argv(ctx, command, pid_, cwd_file, rc_file, cwd), cwd=cwd if not ctx.sandbox else None, stdout=f,
                              stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, start_new_session=True,
-                             env={**os.environ, **ENV})
+                             env={**os.environ, **ENV, TAG: pid_})
         f.close()
         return {"id": pid_, "p": p, "log": log, "read": 0, "seq": None, "started": time.time(), "command": command, "description": description,
-                "cwd_file": cwd_file, "keep_cwd": keep_cwd, "session": ctx.session, "sandbox": ctx.sandbox,
+                "cwd_file": cwd_file, "rc_file": rc_file, "keep_cwd": keep_cwd, "session": ctx.session, "sandbox": ctx.sandbox,
                 "killed": False, "notified": False}
 
     def background(self, ctx: Context, item: dict):
@@ -176,13 +240,21 @@ class Procs:
             self.items[item["id"]] = item
         threading.Thread(target=self._wait, args=(item,), daemon=True).start()
 
-    def finish(self, item: dict, quiet: bool):
-        """The command ended: carry its working folder over, and record the end of a background one."""
+    def carry_cwd(self, item: dict):
+        """The folder the command left its shell in becomes the working folder (once)."""
         try:
             new_cwd = open(item["cwd_file"]).read().strip()
             os.unlink(item["cwd_file"])
             if item["keep_cwd"] and new_cwd and not item["sandbox"] and os.path.isdir(new_cwd) and new_cwd != self.agent.cwd:
                 self.agent.set_cwd(new_cwd)
+        except OSError:
+            pass
+
+    def finish(self, item: dict, quiet: bool):
+        """The command ended: carry its working folder over, and record the end of a background one."""
+        self.carry_cwd(item)
+        try:
+            os.unlink(item["rc_file"])
         except OSError:
             pass
         rc = item["p"].returncode
@@ -235,7 +307,7 @@ class Procs:
         item = self.get(pid_)
         if item["p"].poll() is None:
             item["killed"] = True
-            _kill(item["p"])
+            _kill(item["p"], item["id"])
             return Result(f"Stopped {pid_}.")
         return Result(f"{pid_} had already ended ({_exit_text(item['p'].returncode)}).")
 
@@ -243,7 +315,7 @@ class Procs:
         for item in list(self.items.values()):
             if item["p"].poll() is None:
                 item["killed"] = True
-                _kill(item["p"])
+                _kill(item["p"], item["id"])
 
 
 class BashOutput(Tool):
