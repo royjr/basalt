@@ -35,30 +35,26 @@
   const MODE_ORDER = ["default", "acceptEdits", "auto", "plan"];
 
   // ---------- the key and the API ----------
-  (function takeKey() {
-    const m = location.hash.match(/key=([\w-]+)/);
-    if (m) {
-      try { localStorage.setItem("agent.key", m[1]); } catch (_) {}
-      history.replaceState(null, "", location.pathname + location.search);
-    }
-  })();
-  const key = () => { try { return localStorage.getItem("agent.key") || ""; } catch (_) { return ""; } };
+  /* The agent is served by the Basalt server under /agent, so it uses the Console's key when the server has one (the
+     same per-tab store as the Console's lock); without one, this machine and the tailnet get in with none. */
+  const key = () => { try { return sessionStorage.getItem("basalt.key") || localStorage.getItem("basalt.agent.key") || ""; } catch (_) { return ""; } };
   const hdrs = (json) => ({ ...(json ? { "Content-Type": "application/json" } : {}), ...(key() ? { Authorization: `Bearer ${key()}` } : {}) });
-  async function api(path, body, method) {
-    const r = await fetch(path, { method: method || (body === undefined ? "GET" : "POST"), headers: hdrs(body !== undefined),
+  async function api(path, body) {
+    const r = await fetch(path, { method: body === undefined ? "GET" : "POST", headers: hdrs(body !== undefined),
       body: body === undefined ? undefined : JSON.stringify(body) });
-    if (r.status === 401) { askKey(); throw new Error("this device needs the key"); }
+    if (r.status === 401) { askKey(); throw new Error("this needs the Basalt API key"); }
     const j = await r.json().catch(() => ({}));
-    if (!r.ok) throw new Error(j.error || `HTTP ${r.status}`);
+    if (!r.ok) throw new Error((j.error && (j.error.message || j.error)) || `HTTP ${r.status}`);
     return j;
   }
   function askKey() {
     if ($("#dlg").open) return;
-    dialog(`<h3>Pair this device</h3>
-      <p class="dim" style="margin:0">This agent asks other devices for a key (it was started with <code>--require-key</code>). Open the pairing link from the machine running Basalt+ (its <b>Open on another device</b> button), or paste the key from <code>~/.basalt/agent/key</code>.</p>
-      <input type="text" id="k" placeholder="Key" autocomplete="off" spellcheck="false">
+    dialog(`<h3>API key</h3>
+      <p class="dim" style="margin:0">This Basalt server has an API key; the agent needs it too.</p>
+      <input type="password" id="k" placeholder="Key" autocomplete="off" spellcheck="false">
       <div class="acts"><button class="btn primary" id="k-ok">Connect</button></div>`);
-    $("#k-ok").onclick = () => { try { localStorage.setItem("agent.key", $("#k").value.trim()); } catch (_) {} location.reload(); };
+    $("#k-ok").onclick = () => { const k = $("#k").value.trim();
+      try { sessionStorage.setItem("basalt.key", k); localStorage.setItem("basalt.agent.key", k); } catch (_) {} location.reload(); };
   }
 
   /* A server-sent event stream over fetch (so the key can go in a header), reconnecting by itself: `url()` is asked
@@ -71,6 +67,7 @@
         try {
           const r = await fetch(url(), { headers: hdrs(false), signal: ctrl.signal, cache: "no-store" });
           if (r.status === 401) { askKey(); return; }
+          if (r.status === 403) { const j = await r.json().catch(() => ({})); toast((j.error && j.error.message) || "Not allowed"); return; }
           if (!r.ok || !r.body) throw new Error(`HTTP ${r.status}`);
           tries = 0;
           onState && onState(true);
@@ -140,8 +137,7 @@
 
   // ---------- the top bar ----------
   function drawNav() {
-    const b = `${location.protocol}//${location.hostname}:8080/`;
-    $("#nav").innerHTML = `<a href="${b}">Console</a><a href="${b}api-monitor">Requests</a><a href="${b}models">Models</a><a href="./" aria-current="page">Agent</a>`;
+    $("#nav").innerHTML = `<a href="/">Console</a><a href="/api-monitor">Requests</a><a href="/models">Models</a><a href="/agent/" aria-current="page">Agent</a>`;
   }
 
   // ---------- the session list ----------
@@ -181,8 +177,8 @@
     return out;
   }
   function drawStarts() {
-    const rec = recentFolders().slice(0, 4);
-    $("#starts").innerHTML = rec.map(f => `<button class="start" data-start="${esc(f)}"><span class="ic">${I.folder}</span><span style="min-width:0"><b>${esc(base(f))}</b><span>${esc(f)}</span></span></button>`).join("")
+    const rec = [info.home, ...recentFolders().filter(f => f !== info.home)].filter(Boolean).slice(0, 4);
+    $("#starts").innerHTML = rec.map(f => `<button class="start" data-start="${esc(f)}"><span class="ic">${I.folder}</span><span style="min-width:0"><b>${f === info.home ? "Home" : esc(base(f))}</b><span>${esc(f)}</span></span></button>`).join("")
       + `<button class="start" data-open-folder><span class="ic">${I.folder}</span><span><b>Open a folder…</b><span>Work in a project on this machine</span></span></button>
          <button class="start" data-sandbox><span class="ic">${I.box}</span><span><b>Sandbox</b><span>A scratch workspace, isolated from the rest of the machine</span></span></button>`;
   }
@@ -194,7 +190,7 @@
     setTimeout(() => $("#input").focus(), 50);
   }
   function newDialog(startPath) {
-    let path = startPath || recentFolders()[0] || info.home, sandbox = false;
+    let path = startPath || info.home, sandbox = false;
     dialog(`<h3>New session</h3>
       <div class="seg"><button data-k="folder" aria-pressed="true">Folder</button><button data-k="sandbox" aria-pressed="false">Sandbox</button></div>
       <div id="nd-folder" style="display:flex;flex-direction:column;gap:10px;min-height:0">
@@ -244,7 +240,7 @@
     S.els = new Map(); S.cards = new Map(); S.draft = new Map();
     $("#log").innerHTML = "";
     $("#welcome").hidden = !!id; $("#chat").hidden = !id;
-    if (push !== false) history.pushState(null, "", id ? `/s/${id}` : "/");
+    if (push !== false) history.pushState(null, "", id ? `/agent/s/${id}` : "/agent/");
     document.body.classList.remove("side-open"); $("#scrim").hidden = true;
     drawSessions();
     if (!id) { document.title = "Basalt+ Agent"; drawStarts(); return; }
@@ -771,7 +767,7 @@
     ["Permission rules", () => permissionsDialog()],
     ["New session in this folder", () => command("/clear")],
     ["Archive", () => api(`api/sessions/${S.id}/settings`, { archived: true }).then(() => open(null, true))],
-    ["Delete…", () => { if (confirm("Delete this session and its log? This cannot be undone.")) api(`api/sessions/${S.id}`, undefined, "DELETE").then(() => { sessions = sessions.filter(s => s.id !== S.id); open(null, true); }).catch(x => toast(x.message)); }, "danger"],
+    ["Delete…", () => { if (confirm("Delete this session and its log? This cannot be undone.")) api(`api/sessions/${S.id}/delete`, {}).then(() => { sessions = sessions.filter(s => s.id !== S.id); open(null, true); }).catch(x => toast(x.message)); }, "danger"],
   ]);
   async function permissionsDialog() {
     let p;
@@ -807,19 +803,14 @@ Messages sent while it works join at its next step. Reloading the page, or openi
     }
     return out.join("\n");
   }
-  $("#pair").onclick = async () => {
-    const k = info.key_required ? info.key : "";
-    const links = (info.addresses || []).map(a => `${a}/` + (k ? `#key=${k}` : ""));
-    const need = info.key_required && !k;
+  $("#pair").onclick = () => {
+    const links = info.addresses || [];
     dialog(`<h3>Open on another device</h3>
-      ${need ? `<p class="dim">Open this from the machine running Basalt+ to see the pairing link.</p><div class="acts"><button class="btn" data-close>Close</button></div>`
-      : `<p class="dim" style="margin:0">${k ? "Scan with your phone, or open the link on a device in your tailnet. It pairs that device once; keep the link private."
-          : "Scan with your phone, or open the link on any device in your tailnet: Tailscale lets it in, no pairing needed."}</p>
-      <div class="qr" id="qr"></div>${links.map(l => `<div class="pair-link">${esc(l)}</div>`).join("") || `<p class="dim">No address found.</p>`}
-      <div class="acts"><button class="btn" id="pair-copy">Copy link</button><button class="btn" data-close>Close</button></div>`}`);
-    if (!need && links[0]) {
+      <p class="dim" style="margin:0">Scan with your phone, or open the link on any device in your tailnet.${info.key_required ? " It asks for the Basalt API key." : ""}</p>
+      ${links[0] ? `<div class="qr" id="qr"></div>` : ""}${links.map(l => `<div class="pair-link">${esc(l)}</div>`).join("") || `<p class="dim">This machine has no Tailscale address.</p>`}
+      <div class="acts">${links[0] ? `<button class="btn" id="pair-copy">Copy link</button>` : ""}<button class="btn" data-close>Close</button></div>`);
+    if (links[0]) {
       $("#qr").innerHTML = typeof QR !== "undefined" ? QR.svg(links[0]) : "";
-      $("#qr").hidden = typeof QR === "undefined";
       $("#pair-copy").onclick = () => copy(links[0]).then(() => toast("Copied"));
     }
   };

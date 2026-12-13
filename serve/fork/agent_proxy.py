@@ -1,0 +1,108 @@
+"""Basalt+ fork: the agent under /agent on the Basalt server's own port.
+
+The agent is its own service (harness/, on 127.0.0.1:8081 by default) so a Basalt restart, which the Models page does
+often, never stops a turn under way. The Basalt server passes /agent/... through to it, streams included.
+
+Who may use it: the agent runs commands on this machine, so it is stricter than the model API. With a Basalt API key
+every request needs that key (the Console's own lock); without one, only this machine and devices on the tailnet get in.
+route(handler, path) returns False for any path outside /agent."""
+from __future__ import annotations
+
+import http.client
+import ipaddress
+import os
+
+AGENT = (os.environ.get("BASALT_AGENT_HOST", "127.0.0.1"), int(os.environ.get("BASALT_AGENT_PORT", 8081)))
+LOCAL = {"127.0.0.1", "::1", "::ffff:127.0.0.1"}
+TAILNET = [ipaddress.ip_network("100.64.0.0/10"), ipaddress.ip_network("fd7a:115c:a1e0::/48")]
+PASS = ("Content-Type", "Authorization", "Origin", "Accept", "Last-Event-ID")
+DOWN = """<!DOCTYPE html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Basalt+ Agent</title><body style="background:#090B0D;color:#E9ECEE;font:15px/1.6 system-ui,sans-serif;display:grid;
+place-items:center;height:100vh;margin:0"><div style="max-width:440px;padding:24px"><h2 style="margin:0 0 8px">The agent is
+not running</h2><p style="color:#A7B0B8">Start it on the Basalt+ machine with <code>basalt agent start</code> (or
+<code>basalt agent enable</code> to start it with the machine), then reload this page.</p>
+<p><a href="/" style="color:#FF7A3D">Back to the Console</a></p></div>"""
+
+
+def _tailnet(addr: str) -> bool:
+    try:
+        ip = ipaddress.ip_address(addr)
+    except ValueError:
+        return False
+    if getattr(ip, "ipv4_mapped", None):
+        ip = ip.ipv4_mapped
+    return any(ip in n for n in TAILNET)
+
+
+def _has_key(h) -> bool:
+    router = getattr(h.server, "router", None)
+    return bool(router is not None and router.shared.api_key)
+
+
+def _allowed(h) -> bool:
+    if _has_key(h):
+        return h._authorized()             # answers 401 itself
+    if h.client_address[0] in LOCAL or _tailnet(h.client_address[0]):
+        return True
+    h._json(403, {"error": {"message": "the agent is open to this machine and your tailnet only (or start Basalt "
+                                       "with an API key to open it to devices that have the key)"}})
+    return False
+
+
+def route(h, path: str) -> bool:
+    if path != "/agent" and not path.startswith("/agent/"):
+        return False
+    if h.path.split("?")[0] == "/agent":                     # the app lives under /agent/
+        h.send_response(308)
+        h.send_header("Location", "/agent/")
+        h.send_header("Content-Length", "0")
+        h.end_headers()
+        return True
+    api = path.startswith("/agent/api/")
+    if api and not _allowed(h):
+        return True
+    target = h.path[len("/agent"):] or "/"
+    body = None
+    if h.command == "POST":
+        n = int(h.headers.get("Content-Length") or 0)
+        if n > 40_000_000:
+            h._json(413, {"error": {"message": "too large"}})
+            return True
+        body = h.rfile.read(n) if n else b""
+    headers = {k: h.headers[k] for k in PASS if h.headers.get(k)}
+    headers["Host"] = h.headers.get("Host", "")             # the agent compares Origin with the Host the browser used
+    headers["X-Forwarded-For"] = h.client_address[0]
+    try:
+        conn = http.client.HTTPConnection(*AGENT, timeout=None if target.endswith("/stream") or "/stream?" in target else 120)
+        conn.request(h.command, target, body=body, headers=headers)
+        r = conn.getresponse()
+    except OSError:
+        if api:
+            h._json(502, {"error": "the agent service is not running (basalt agent start)"})
+        else:
+            page = DOWN.encode()
+            h.send_response(502)
+            h.send_header("Content-Type", "text/html; charset=utf-8")
+            h.send_header("Content-Length", str(len(page)))
+            h.end_headers()
+            h.wfile.write(page)
+        return True
+    try:
+        h.send_response(r.status)
+        for k, v in r.getheaders():
+            if k.lower() not in ("connection", "transfer-encoding", "server", "date", "keep-alive"):
+                h.send_header(k, v)
+        h.end_headers()
+        if h.command == "HEAD":
+            return True
+        while True:                        # as it comes: a stream sends small pieces for as long as the page watches
+            chunk = r.read1(65536)
+            if not chunk:
+                break
+            h.wfile.write(chunk)
+            h.wfile.flush()
+    except (BrokenPipeError, ConnectionResetError, OSError):
+        pass                               # the page went away; closing our side ends the agent's stream too
+    finally:
+        conn.close()
+    return True

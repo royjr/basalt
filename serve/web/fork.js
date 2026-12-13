@@ -21,6 +21,7 @@
         nav.insertAdjacentHTML("beforeend", `<a href="models" data-fork-models>Models</a>`);
         a = nav.querySelector("[data-fork-models]");
       }
+      if (!nav.querySelector("[data-fork-agent]")) nav.insertAdjacentHTML("beforeend", `<a href="agent/" data-fork-agent>Agent</a>`);
       // the bar's own links keep their attributes (it redraws only what it changed); while Models shows, a class on the
       // page dims the one it marks
       if (inModels && a.getAttribute("aria-current") !== "page") a.setAttribute("aria-current", "page");

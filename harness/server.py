@@ -1,29 +1,26 @@
-"""The Basalt+ Agent service: `python -m harness` (port 8081). It serves the web app and its API:
+"""The Basalt+ Agent service: `python -m harness`, on 127.0.0.1:8081. The Basalt server serves it under /agent on its
+own port (serve/fork/agent_proxy.py, which also decides who may use it); this service answers this machine only.
+It serves the web app and its API:
 
   GET  /api/info                         models, defaults, the machine
   GET  /api/sessions                     the sessions;  POST: a new one {cwd | sandbox, mode, model, title}
   GET  /api/sessions/ID                  one session: its settings and whole log
   POST /api/sessions/ID/message          {text, images}: starts a turn, or joins the one under way
   POST /api/sessions/ID/stop | answer {ask_id, answer} | settings {mode, model, title, effort, archived} | compact
-  DELETE /api/sessions/ID
+  POST /api/sessions/ID/delete
   GET  /api/sessions/ID/stream?after=N   server-sent events: the log after event N, what is under way right now, then
                                          everything as it happens; a reload or a dropped phone reconnects with its last N
   GET  /api/stream                       server-sent events: the session list as it changes
   GET  /api/fs?path=                     folders, for the folder picker
-  GET  /api/permissions; POST /api/permissions/remove {rule, project}
-
-Anything not from this machine needs the key (~/.basalt/agent/key) as `Authorization: Bearer KEY`; the web app takes
-it once from a pairing link (#key=...) and keeps it."""
+  GET  /api/permissions; POST /api/permissions/remove {rule, project}"""
 from __future__ import annotations
 
 import argparse
-import ipaddress
 import json
 import mimetypes
 import os
 import queue
 import re
-import secrets
 import socket
 import sys
 import threading
@@ -43,28 +40,6 @@ SHARED = {"/fonts/geist-latin-wght.woff2": "fonts/geist-latin-wght.woff2",
           "/fonts/geist-mono-latin-wght.woff2": "fonts/geist-mono-latin-wght.woff2",
           "/lib/mark.svg": "mark.svg", "/lib/marked.js": "marked.js"}
 LOCAL = {"127.0.0.1", "::1", "::ffff:127.0.0.1"}
-TAILNET = [ipaddress.ip_network("100.64.0.0/10"), ipaddress.ip_network("fd7a:115c:a1e0::/48")]   # Tailscale's addresses
-
-
-def tailnet(addr: str) -> bool:
-    try:
-        ip = ipaddress.ip_address(addr)
-    except ValueError:
-        return False
-    if getattr(ip, "ipv4_mapped", None):
-        ip = ip.ipv4_mapped
-    return any(ip in n for n in TAILNET)
-
-
-def agent_key() -> str:
-    f = HOME / "key"
-    if not f.is_file():
-        HOME.mkdir(parents=True, exist_ok=True)
-        f.write_text(secrets.token_urlsafe(24) + "\n")
-        f.chmod(0o600)
-    return f.read_text().strip()
-
-
 def basalt_key() -> str:
     cfg = Path(os.environ.get("BASALT_CONFIG") or Path.home() / ".basalt" / "basalt_config.json")
     f = cfg.parent / "api_key"
@@ -75,30 +50,19 @@ def basalt_key() -> str:
 
 
 def addresses(port: int) -> list[str]:
-    """Where other devices reach this service: the Tailscale address first."""
-    out = []
+    """Where the devices on the tailnet open the agent: under /agent on the Basalt server's port."""
     try:
         import subprocess
-        ip = subprocess.run(["tailscale", "ip", "-4"], capture_output=True, text=True, timeout=3).stdout.split()
-        out += [f"http://{x}:{port}" for x in ip]
+        ips = subprocess.run(["tailscale", "ip", "-4"], capture_output=True, text=True, timeout=3).stdout.split()
     except (OSError, subprocess.SubprocessError):
-        pass
-    try:
-        host = socket.gethostname()
-        for info in socket.getaddrinfo(host, None, socket.AF_INET):
-            u = f"http://{info[4][0]}:{port}"
-            if u not in out and not info[4][0].startswith("127."):
-                out.append(u)
-    except OSError:
-        pass
-    return out
+        ips = []
+    return [f"http://{x}:{port}/agent/" for x in ips]
 
 
 class App:
-    def __init__(self, basalt_url: str, port: int, require_key: bool = False):
+    def __init__(self, basalt_url: str, port: int):
         self.port = port
-        self.require_key = require_key
-        self.key = agent_key()
+        self.public_port = int(os.environ.get("BASALT_PORT", 8080))   # the Basalt server's, which serves /agent
         self.model = Model(basalt_url, basalt_key())
         self.store = Store()
         self.manager = Manager(self.store, self.model)
@@ -137,15 +101,7 @@ class Handler(BaseHTTPRequestHandler):
         return self.client_address[0] in LOCAL
 
     def _authorized(self) -> bool:
-        """This machine always; by default also any device on the tailnet (Tailscale already vouches for it), and
-        nothing else. With --require-key every other device needs the key, wherever it is."""
-        if self._local():
-            return True
-        if not self.app.require_key:
-            return tailnet(self.client_address[0])
-        h = self.headers.get("Authorization", "")
-        got = h[7:].strip() if h.startswith("Bearer ") else ""
-        return bool(got) and secrets.compare_digest(got, self.app.key)
+        return self._local()                 # the Basalt server, passing /agent through, or a script on this machine
 
     def _body(self) -> dict:
         n = int(self.headers.get("Content-Length") or 0)
@@ -169,7 +125,7 @@ class Handler(BaseHTTPRequestHandler):
         if not path.startswith("/api/"):
             return self._static(path)
         if not self._authorized():
-            return self._error(401, "the key is needed")
+            return self._error(403, "this service answers this machine only; open it at /agent on the Basalt server")
         try:
             self._get(path, q)
         except (BrokenPipeError, ConnectionResetError):
@@ -180,13 +136,11 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         self._write("POST")
 
-    def do_DELETE(self):
-        self._write("DELETE")
 
     def _write(self, method):
         path = urllib.parse.urlsplit(self.path).path
         if not self._authorized():
-            return self._error(401, "the key is needed")
+            return self._error(403, "this service answers this machine only; open it at /agent on the Basalt server")
         origin = self.headers.get("Origin")
         if origin and urllib.parse.urlsplit(origin).netloc != self.headers.get("Host"):
             return self._error(403, "another site may not do this")
@@ -230,9 +184,8 @@ class Handler(BaseHTTPRequestHandler):
             else:
                 err = None
             return self._json(200, {"models": models, "models_error": err, "home": str(Path.home()),
-                                    "modes": list(permissions.MODES), "addresses": addresses(app.port),
-                                    "local": self._local(), "key": app.key if self._local() and app.require_key else None,
-                                    "key_required": app.require_key,
+                                    "modes": list(permissions.MODES), "addresses": addresses(app.public_port),
+                                    "key_required": bool(basalt_key()),
                                     "host": socket.gethostname()})
         if path == "/api/sessions":
             return self._json(200, {"sessions": app.store.list()})
@@ -283,7 +236,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._error(404, "no such API")
         sid, act = m.group(1), m.group(2)
         a = self._session(sid)
-        if method == "DELETE" and not act:
+        if act == "delete":
             a.stop()
             a.procs.kill_all()
             app.store.delete(sid)
@@ -409,22 +362,18 @@ class Server(ThreadingHTTPServer):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="basalt agent", description="The Basalt+ Agent service")
-    ap.add_argument("--host", default=os.environ.get("BASALT_AGENT_HOST", "0.0.0.0"))
+    ap.add_argument("--host", default=os.environ.get("BASALT_AGENT_HOST", "127.0.0.1"),
+                    help="the Basalt server passes /agent through to here; keep it on this machine")
     ap.add_argument("--port", type=int, default=int(os.environ.get("BASALT_AGENT_PORT", 8081)))
     ap.add_argument("--basalt", default=os.environ.get("BASALT_URL", "http://127.0.0.1:8080"),
                     help="the Basalt server the agent's models run on")
-    ap.add_argument("--require-key", action="store_true", default=os.environ.get("BASALT_AGENT_REQUIRE_KEY") == "1",
-                    help="other devices need the pairing key (~/.basalt/agent/key); by default this machine and the "
-                         "devices on your tailnet get in without one, and nothing else does")
     a = ap.parse_args(argv)
-    app = App(a.basalt, a.port, a.require_key)
+    app = App(a.basalt, a.port)
     Handler.app = app
     srv = Server((a.host, a.port), Handler)
-    print(f"Basalt+ Agent on http://{a.host}:{a.port} (models from {a.basalt})", flush=True)
-    for u in addresses(a.port):
-        print(f"  {u}/" + (f"#key={app.key}" if app.require_key else ""), flush=True)
-    if not app.require_key:
-        print("  open to this machine and your tailnet; --require-key asks other devices for a key", flush=True)
+    print(f"Basalt+ Agent on http://{a.host}:{a.port}; open it at /agent on the Basalt server", flush=True)
+    for u in addresses(app.public_port):
+        print(f"  {u}", flush=True)
     try:
         srv.serve_forever()
     except KeyboardInterrupt:

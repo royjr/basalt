@@ -348,6 +348,9 @@ def _send(h, code: int, body: bytes, ctype: str):
 
 
 def route(h, path: str) -> bool:
+    if path == "/agent" or path.startswith("/agent/"):          # the agent, passed through (agent_proxy.py)
+        from serve.fork import agent_proxy
+        return agent_proxy.route(h, path)
     # the shell, inert without the data like the Console's; /models is also upstream's model list (an alias of
     # /v1/models), so only a browser asking for a page gets the page and every API client still gets the list
     if path == "/models" and h.command == "GET" and "text/html" in (h.headers.get("Accept") or ""):
