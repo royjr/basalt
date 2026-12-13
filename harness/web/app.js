@@ -498,9 +498,15 @@ const BAgent = (function () {
   function thinkEl(text, live) {
     const d = document.createElement("details");
     d.className = "think" + (live ? " live" : "");
-    d.innerHTML = `<summary><span class="lbl">${live ? "Thinking" : "Thought"}</span></summary><div class="tb"></div>`;
+    d.innerHTML = `<summary><span class="st ${live ? "run" : "ok"}">${live ? "" : `<svg viewBox="0 0 16 16"><path d="m3.5 8.5 3 3 6-7"/></svg>`}</span>
+      <svg class="tic" viewBox="0 0 16 16"><path d="M6 12.5h4M6.5 14.5h3M8 1.8a4.4 4.4 0 0 0-2.6 8c.4.3.6.8.6 1.2v.5h4V11c0-.4.2-.9.6-1.2A4.4 4.4 0 0 0 8 1.8z"/></svg>
+      <span class="tn lbl">${live ? "Thinking" : "Thought"}</span><span class="ts"></span><svg class="chev" viewBox="0 0 16 16"><path d="m6 4 4 4-4 4"/></svg></summary><div class="tb"></div>`;
     d.querySelector(".tb").textContent = text;
+    thinkPreview(d);
     return d;
+  }
+  function thinkPreview(d) {          // the first line of the thinking, beside the label, as a tool card shows its input
+    d.querySelector(".ts").textContent = (d.querySelector(".tb").textContent.trim().split("\n")[0] || "").slice(0, 200);
   }
 
   // ---------- tool cards ----------
@@ -684,7 +690,7 @@ const BAgent = (function () {
   function setPhase(p) { if (S.phase !== p) { S.phase = p; drawBusy(); } }
   function draftDelta(i, type, text) {
     const x = S.draft.get(i); if (!x) return;
-    if (type === "thinking") { const tb = x.el.querySelector(".tb"); tb.textContent += text; if (x.el.hidden && tb.textContent.trim()) { x.el.hidden = false; setPhase("thinking"); } if (x.el.open) tb.scrollTop = tb.scrollHeight; }
+    if (type === "thinking") { const tb = x.el.querySelector(".tb"); tb.textContent += text; if (tb.textContent.length < 400) thinkPreview(x.el); if (x.el.hidden && tb.textContent.trim()) { x.el.hidden = false; setPhase("thinking"); } if (x.el.open) tb.scrollTop = tb.scrollHeight; }
     else if (type === "text") { x.el._text += text; paint(i); }
     else if (type === "input") {
       x.el._json += text;
