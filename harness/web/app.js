@@ -355,6 +355,15 @@ const BAgent = (function () {
     };
     $("#ag-nd-path").onkeydown = e => { if (e.key === "Enter") { e.preventDefault(); load(e.target.value); } };
   }
+  /* the message box takes the keys: on opening a chat or the page, with a mouse (a phone's keyboard would jump up), and
+     when nothing else that takes typing has them */
+  function focusInput() {
+    if (!matchMedia("(hover: hover)").matches || input.disabled || input.closest("[hidden]")) return;
+    const a = document.activeElement;
+    if (a && a !== document.body && a !== input && a.matches("input, textarea, select, [contenteditable], dialog *")) return;
+    if (String(getSelection()).length) return;
+    input.focus({ preventScroll: true });
+  }
   // ---------- opening a session ----------
   function open(id, push) {
     if (S.stream) S.stream.stop();
@@ -378,6 +387,7 @@ const BAgent = (function () {
       return;
     }
     stick = true;
+    setTimeout(focusInput, 60);
     S.stream = stream(() => `/agent/api/sessions/${id}/stream?after=${S.last}${S.since ? `&since=${S.since}` : ""}`, onEvent,
       ok => { $("#ag-conn").hidden = ok; $("#ag-conn").textContent = ok ? "" : "reconnecting…"; },
       () => { if (S.id !== id) return; toast("That session no longer exists"); sessions = sessions.filter(x => x.id !== id); open(null, false); history.replaceState(null, "", "/agent"); });
@@ -2100,6 +2110,7 @@ Messages sent while it works join at its next step. Reloading the page, or openi
   function drawn() { if (ready) { const f = ready; ready = null; requestAnimationFrame(() => requestAnimationFrame(f)); } }
   async function start(done) {
     active = true;
+    setTimeout(focusInput, 80);
     ready = done || null;
     if (ready) setTimeout(drawn, 1200);
     if (!loaded) loaded = api("/agent/api/info").then(x => {
