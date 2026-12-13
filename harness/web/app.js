@@ -52,7 +52,7 @@ const BAgent = (function () {
             <div class="pick" id="ag-mode-pick" title="Permissions: what the agent may do without asking (Shift+Tab cycles)">
               <svg viewBox="0 0 16 16"><path d="M8 1.8 13 3.6v4c0 3.2-2.2 5.6-5 6.6-2.8-1-5-3.4-5-6.6v-4z"/></svg>
               <select id="ag-mode" aria-label="Permissions">
-                <option value="default">Ask first</option><option value="acceptEdits">Accept edits</option><option value="auto">Auto</option><option value="plan">Plan</option>
+                <option value="plan">Plan</option><option value="default">Ask first</option><option value="acceptEdits">Accept edits</option><option value="auto">Auto</option>
               </select>
             </div>
             <div class="pick" id="ag-effort-pick" title="Thinking: how much the model reasons before it answers">
@@ -109,7 +109,7 @@ const BAgent = (function () {
     TodoWrite: "list", AskUserQuestion: "q", ExitPlanMode: "list", Skill: "gear", Cd: "folder", Worktree: "folder",
     SessionSearch: "search", SessionRead: "file", RenameSession: "edit" };
   const MODES = { default: "Ask first", acceptEdits: "Accept edits", auto: "Auto", plan: "Plan" };
-  const MODE_ORDER = ["default", "acceptEdits", "auto", "plan"];
+  const MODE_ORDER = ["plan", "default", "acceptEdits", "auto"];      // least to most the agent may do alone
 
   // ---------- the key and the API ----------
   /* The agent is served by the Basalt server under /agent, so it uses the Console's key when the server has one (the
