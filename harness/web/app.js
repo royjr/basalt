@@ -2609,6 +2609,17 @@ Messages sent while it works join at its next step. Reloading the page, or openi
     root.querySelector(".pop")?.remove();
     if ($("#ag-dlg").open) $("#ag-dlg").close();
   }
+  // a phone's browser scrolls the whole page to show the box when the keyboard opens, and does not always scroll it back:
+  // the view, sized to the screen, then leaves a strip of nothing under it. With the keyboard down, put the page back.
+  const kbdUp = () => window.visualViewport && visualViewport.height < innerHeight - 120;
+  let settleT = 0;
+  function settle() {
+    clearTimeout(settleT);
+    settleT = setTimeout(() => { if (active && !kbdUp() && (scrollY || document.documentElement.scrollTop)) scrollTo(0, 0); }, 120);
+  }
+  addEventListener("scroll", settle, { passive: true });
+  window.visualViewport?.addEventListener("resize", settle);
+  document.addEventListener("focusout", settle);
   return { start, stop, route: () => { if (active) routeFromPath(); } };
   }
 
