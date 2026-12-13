@@ -1972,6 +1972,15 @@ const BAgent = (function () {
   });
   function grow() { input.style.height = "auto"; input.style.height = Math.min(input.scrollHeight, innerHeight * .4) + "px"; sendState(); slashMenu(); }
   input.addEventListener("input", grow);
+  // the suggestion by touch: the first tap opens the box to type, a second tap on it (still empty) takes the suggestion
+  let tapFocused = false;
+  input.addEventListener("pointerdown", () => { tapFocused = document.activeElement === input; });
+  input.addEventListener("click", () => {
+    if (tapFocused && !input.value && input.placeholder && S.meta.suggest && !S.busy) {
+      input.value = S.meta.suggest; input.setSelectionRange(input.value.length, input.value.length);
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+  });
   input.addEventListener("keydown", e => {
     if (e.key === "ArrowRight" && !input.value && input.placeholder && S.meta.suggest && !S.busy) {
       e.preventDefault();                       // the suggestion becomes your text, to send or change
