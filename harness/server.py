@@ -198,9 +198,11 @@ class Handler(BaseHTTPRequestHandler):
             a = self._session(m.group(1))
             s = a.session
             return self._json(200, {"meta": s.meta, "events": s.events, "busy": a.busy})
-        m = re.fullmatch(r"/api/sessions/([\w-]+)/(file|files|files\.zip)", path)
+        m = re.fullmatch(r"/api/sessions/([\w-]+)/(file|files|files\.zip|context)", path)
         if m:
             a = self._session(m.group(1))
+            if m.group(2) == "context":
+                return self._json(200, a.context_report())
             if m.group(2) == "files":
                 return self._json(200, {"files": files_now(a)})
             if m.group(2) == "file":
@@ -276,14 +278,14 @@ class Handler(BaseHTTPRequestHandler):
         if act == "settings":
             if "mode" in body:
                 a.set_mode(body["mode"])
-            upd = {k: body[k] for k in ("model", "title", "effort", "archived", "pinned") if k in body}
+            upd = {k: body[k] for k in ("model", "title", "effort", "archived", "pinned", "compact_at") if k in body}
             if upd:
                 a.session.set(**upd)
             return self._json(200, {"meta": a.session.meta})
         if act == "compact":
             if a.busy:
                 raise ValueError("the agent is working; stop it first")
-            threading.Thread(target=lambda: a.compact(a._model(), body.get("focus") or ""), daemon=True).start()
+            threading.Thread(target=a.compact_now, args=(body.get("focus") or "",), daemon=True).start()
             return self._json(200, {"ok": True})
         self._error(404, "no such action")
 

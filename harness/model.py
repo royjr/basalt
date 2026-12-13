@@ -46,6 +46,12 @@ class Model:
             out = json.load(r)
         return "".join(b.get("text", "") for b in out.get("content") or [] if b.get("type") == "text").strip()
 
+    def count(self, *, model: str, system: str, messages: list, tools: list, extra: dict | None = None) -> int:
+        """The prompt's size in tokens, as the server renders it (nothing generated)."""
+        body = {"model": model, "system": system, "messages": messages, **({"tools": tools} if tools else {}), **(extra or {})}
+        with self._req("/v1/messages/count_tokens", body, timeout=60) as r:
+            return int(json.load(r)["input_tokens"])
+
     def default_model(self) -> str:
         ms = self.models()
         for m in ms:

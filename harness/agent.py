@@ -411,10 +411,88 @@ class Agent:
         return text, err
 
     # ---- a long conversation ----
+    def context_report(self) -> dict:
+        """What fills the context, measured by the server's own tokenizer: each part is what the prompt loses
+        without it, so a template that drops old thinking shows it as nothing."""
+        model = self._model()
+        count = lambda system, messages, tools: self.m.model.count(model=model, system=system, messages=messages,
+                                                                    tools=tools, extra=self._extra())
+        system = prompts.system(self.cwd if not self.sandbox else "/work", mode=self.mode, sandbox=bool(self.sandbox),
+                                model=model, kind=self.kind)
+        i_sk, i_in = system.find("\n# Skills\n"), system.find("\n# Project instructions from ")
+        cut = [x for x in (i_sk, i_in) if x >= 0]
+        base = system[:min(cut)] if cut else system
+        with_skills = system[:i_in] if i_in >= 0 else system
+        decl = [t.declaration() for t in self.tools()]
+        one = [{"role": "user", "content": "."}]
+        c_base = count(base, one, [])
+        c_skills = count(with_skills, one, []) - c_base
+        c_sys = count(system, one, [])
+        c_tools_all = count(system, one, decl)
+        tools = sorted(({"name": d["name"], "tokens": max(0, count(system, one, [d]) - c_sys)} for d in decl),
+                       key=lambda x: -x["tokens"])
+        skill_rows = []
+        if i_sk >= 0:
+            for line in with_skills[i_sk:].splitlines():
+                if line.startswith("- ") and ":" in line:
+                    skill_rows.append({"name": line[2:].split(":", 1)[0], "tokens": max(1, len(line) // 4)})
+        instr_rows = []
+        if i_in >= 0:
+            for chunk in system[i_in:].split("\n# Project instructions from ")[1:]:
+                path = chunk.split("\n", 1)[0]
+                instr_rows.append({"name": path, "tokens": max(1, len(chunk) // 4)})
+        msgs = self.messages()
+        total = count(system, msgs, decl) if msgs else c_tools_all
+        c_msgs = max(0, total - c_tools_all)
+
+        def without(drop):          # the messages with one kind of content emptied
+            out = []
+            for m in msgs:
+                blocks = []
+                for b in m["content"] if isinstance(m["content"], list) else [{"type": "text", "text": m["content"]}]:
+                    nb = drop(m["role"], b)
+                    if nb is not None:
+                        blocks.append(nb)
+                out.append({"role": m["role"], "content": blocks or [{"type": "text", "text": "."}]})
+            return out
+        summary = lambda b: b.get("type") == "text" and (b.get("text") or "").startswith("[Summary of the conversation so far]")
+        kinds = {
+            "user": lambda r, b: {**b, "text": "."} if r == "user" and b["type"] == "text" and not summary(b) else b,
+            "images": lambda r, b: None if b["type"] == "image" else b,
+            "replies": lambda r, b: {**b, "text": "."} if r == "assistant" and b["type"] == "text" else b,
+            "thinking": lambda r, b: None if b["type"] == "thinking" else b,
+            "calls": lambda r, b: {**b, "input": {}} if b["type"] == "tool_use" else b,
+            "results": lambda r, b: {**b, "content": ""} if b["type"] == "tool_result" else b,
+            "summary": lambda r, b: {**b, "text": "."} if summary(b) else b,
+        }
+        parts = {}
+        if msgs:
+            for k, f in kinds.items():
+                parts[k] = max(0, total - count(system, without(f), decl))
+        last = next((e for e in reversed(self.session.events) if e["kind"] == "compact"), None)
+        limit = self.m.context_length(model)
+        at = self.session.meta.get("compact_at")
+        return {"model": model, "max": limit, "total": total, "compact_at": at or "", "default_compact_at": COMPACT_AT,
+                "system": c_base, "skills": c_skills, "instructions": max(0, c_sys - c_base - c_skills),
+                "tools": max(0, c_tools_all - c_sys), "messages": c_msgs, "message_parts": parts,
+                "tool_rows": tools, "skill_rows": skill_rows, "instruction_rows": instr_rows,
+                "compacted": last["t"] if last else None, "max_reply": int(self.session.meta.get("max_tokens") or 32000)}
+
+    def compact_now(self, focus: str = ""):
+        """/compact between turns: the state goes back to idle however it ends, and a failure says why."""
+        try:
+            self.compact(self._model(), focus)
+        except Exception as e:
+            self.session.add("error", message=f"Could not summarize the conversation: {e}")
+        finally:
+            if not self.busy:
+                self._state("idle")
+
     def maybe_compact(self, model: str):
         limit = self.m.context_length(model)
         used = self.session.meta.get("context_used") or 0
-        if not limit or used < limit * COMPACT_AT:
+        at = self.session.meta.get("compact_at")
+        if at == "off" or not limit or used < limit * (float(at) if at else COMPACT_AT):
             return
         self.compact(model)
 
