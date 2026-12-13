@@ -1067,7 +1067,7 @@ const BAgent = (function () {
     const d = document.createElement("details");
     d.className = "think" + (live ? " live" : "");
     if (seconds != null) d.dataset.secs = seconds;
-    d.innerHTML = `<summary><span class="st ${live ? "run" : "ok"}">${live ? "" : `<svg viewBox="0 0 16 16"><path d="m3.5 8.5 3 3 6-7"/></svg>`}</span>
+    d.innerHTML = `<summary><span class="st ${live ? "run" : "ok"}">${live ? LOGO_SPIN : `<svg viewBox="0 0 16 16"><path d="m3.5 8.5 3 3 6-7"/></svg>`}</span>
       <svg class="tic" viewBox="0 0 16 16"><path d="M6 12.5h4M6.5 14.5h3M8 1.8a4.4 4.4 0 0 0-2.6 8c.4.3.6.8.6 1.2v.5h4V11c0-.4.2-.9.6-1.2A4.4 4.4 0 0 0 8 1.8z"/></svg>
       <span class="tn lbl">${live ? "Thinking" : "Thought"}</span><span class="ts"></span><span class="tm">${seconds != null ? secs(seconds) : ""}</span></summary><div class="tb"></div>`;
     d.querySelector(".tb").textContent = text;
@@ -1224,7 +1224,7 @@ const BAgent = (function () {
     if (b.name === "Task") b = { ...b, name: "Agent" };    // its name before it was renamed, in older sessions
     const c = document.createElement("div");
     c.className = "tool"; c.dataset.id = b.id; c.dataset.name = b.name;
-    c.innerHTML = `<button class="th" type="button" aria-expanded="false"><span class="st run"></span><span class="tic">${I[TOOL_ICON[b.name] || "gear"]}</span>
+    c.innerHTML = `<button class="th" type="button" aria-expanded="false"><span class="st run">${LOGO_SPIN}</span><span class="tic">${I[TOOL_ICON[b.name] || "gear"]}</span>
       <span class="tn">${esc(TOOL_LABEL[b.name] || b.name)}</span><span class="ts">${esc(summary(b.name, b.input))}</span><span class="tm"></span></button><div class="tbody" hidden></div>`;
     c._input = b.input || {};
     S.cards.set(b.id, c);

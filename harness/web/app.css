@@ -1125,3 +1125,16 @@
 .ag .tool > .th:has(> .st.run) > .tic, .ag .think > summary:has(> .st.run) > .tic, .ag .tool.ag-live > .th > .tic { visibility: hidden; }
 .ag .live-logo { position: absolute; left: 11px; top: 50%; margin-top: -8px; width: 16px; height: 16px; display: grid; }
 .ag .tool > .th:has(> .live-logo) > .st { display: none; }
+/* "Reading… / Thinking…" is a step of its own: a card row, joined to the steps above it like any other step */
+.ag .working { max-width: var(--measure); margin: 6px auto; border: 1px solid var(--line); border-radius: 9px; background: var(--surface);
+  padding: 7px 11px; min-height: 36px; box-sizing: border-box; gap: 9px; font-size: 13.5px; }
+.ag .working .logo-spin { width: 16px; height: 16px; }
+.ag .working .wt { color: transparent; background: linear-gradient(90deg, var(--fg-3) 0%, var(--fg-3) 40%, var(--fg) 50%, var(--fg-3) 60%, var(--fg-3) 100%);
+  background-size: 250% 100%; -webkit-background-clip: text; background-clip: text; animation: shimmer 1.8s linear infinite; font: 600 12.5px/1 var(--font-mono); }
+.ag :is(.think, .tool, .procc):not(.folded) + .working,
+.ag .turn:has(> :is(.think, .tool):not(.folded):last-child) + .working {
+  margin-top: -1px; border-top-left-radius: 0; border-top-right-radius: 0; }
+.ag :is(.think, .tool, .procc):not(.folded):has(+ .working),
+.ag .turn:has(+ .working) > :is(.think, .tool):not(.folded):last-child {
+  margin-bottom: 0; border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
+@media (prefers-reduced-motion: reduce) { .ag .working .wt { animation: none; color: var(--fg-2); background: none; } }
