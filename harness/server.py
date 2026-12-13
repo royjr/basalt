@@ -275,6 +275,9 @@ class Handler(BaseHTTPRequestHandler):
                 a.session.set(title=_title(text))      # for now: the model names it in a moment
                 if text.strip():
                     threading.Thread(target=name_session, args=(app.model, a.session, text), daemon=True).start()
+            elif text.strip() and retitle_due(a.session):   # the 2nd and 3rd: a better title, if a "hi" began it
+                said = [e.get("text") or "" for e in a.session.events if e["kind"] == "user" and not e.get("subagent")]
+                threading.Thread(target=rename_session, args=(app.model, a.session, said + [text]), daemon=True).start()
             queued = a.busy
             a.send(text, images)
             return self._json(200, {"ok": True, "queued": queued})
@@ -493,7 +496,40 @@ def name_session(model, session, text: str):
     t = re.sub(r"\s+", " ", t.strip().splitlines()[0] if t.strip() else "").strip(" \"'`*#.:")
     t = re.sub(r"^(title|session)\s*:\s*", "", t, flags=re.I)
     if t and len(t) <= 80 and session.meta.get("title") == stand_in:
-        session.set(title=t)
+        session.set(title=t, auto_title=t)
+
+
+RETITLE_PROMPT = ("You name chat sessions. Below are the user's first messages in a conversation and its current title. "
+                  "If the title still says what the conversation is about, reply exactly KEEP. If it does not (say the "
+                  "first message was only a greeting, a test or small talk, and a later one says what they want), reply "
+                  "with a better title: 3 to 6 words, in the messages' language, sentence case, about the real subject. "
+                  "No quotes, no punctuation at the end, nothing else.")
+
+
+def retitle_due(session) -> bool:
+    """A 2nd or 3rd message, and the title is still the one the model gave (nobody, the agent included, renamed it)."""
+    m = session.meta
+    if m.get("titled") or not m.get("auto_title") or m.get("title") != m.get("auto_title"):
+        return False
+    users = sum(1 for e in session.events if e["kind"] == "user" and not e.get("subagent"))
+    return 1 <= users <= 2
+
+
+def rename_session(model, session, said: list[str]):
+    """The title again, from the first few messages: KEEP leaves it; a new one replaces it while still the model's."""
+    title = session.meta.get("title")
+    msgs = "\n\n".join(f"Message {i + 1}:\n{t[:1500]}" for i, t in enumerate(said[:3]))
+    try:
+        t = model.once(RETITLE_PROMPT, f"{msgs}\n\nCurrent title: {title}\n\nYour reply:", max_tokens=24)
+    except Exception:
+        return
+    t = re.sub(r"<think>.*?</think>", "", t, flags=re.S)
+    t = re.sub(r"\s+", " ", t.strip().splitlines()[0] if t.strip() else "").strip(" \"'`*#.:")
+    t = re.sub(r"^(title|session)\s*:\s*", "", t, flags=re.I)
+    if not t or t.upper().startswith("KEEP") or len(t) > 80 or t == title:
+        return
+    if session.meta.get("title") == title and session.meta.get("auto_title") == title:
+        session.set(title=t, auto_title=t)
 
 
 def _title(text: str) -> str:
