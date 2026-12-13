@@ -997,3 +997,15 @@
 .ag .todo-head .bar { width: 56px; height: 4px; flex: none; border-radius: 2px; background: var(--line); overflow: hidden; }
 .ag .todo-head .bar i { display: block; height: 100%; background: var(--accent); border-radius: 2px; }
 .ag .todos.shut .todo-head { padding-bottom: 7px; }
+.ag .todo-head .fin { color: var(--ok); font-size: 12.5px; font-weight: 600; }
+.ag .todos.all-done .todo-head .bar i { background: var(--ok); }
+.ag .todos.all-done .todo-list .ck { color: var(--ok); }
+/* the to-do list: the same tab as the queue, sitting on the input box's top edge */
+.ag .dock > .todos { width: calc(100% - 28px); max-width: calc(var(--measure) - 28px); margin: 0 auto; border: 1px solid var(--accent-line); border-bottom: 0;
+  border-radius: 12px 12px 0 0; background: color-mix(in srgb, var(--accent) 5%, var(--surface)); position: relative; z-index: 1; }
+.ag .dock > .todos .todo-head { background: color-mix(in srgb, var(--accent) 5%, var(--surface)); border-radius: 12px 12px 0 0; padding-left: 12px; }
+.ag .dock > .todos .todo-list { padding: 0 12px 2px 34px; }
+.ag .dock > .todos.all-done { border-color: color-mix(in srgb, var(--ok) 40%, transparent); background: color-mix(in srgb, var(--ok) 4%, var(--surface)); }
+.ag .dock > .todos.all-done .todo-head { background: color-mix(in srgb, var(--ok) 4%, var(--surface)); }
+/* with the queue under it, the two read as one tab: the queue's top edge is the line between them */
+.ag .todos:not([hidden]) + .queued:not([hidden]) { border-radius: 0; }
