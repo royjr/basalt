@@ -93,7 +93,7 @@ follows (`serve/web/fork-engine.js`, loaded by `fork.js`).
 manner of Claude Code. Each session works in a folder (any folder, or a sandbox: an empty folder seen as `/work`, its
 commands isolated with bubblewrap), with permission modes (ask first, accept edits, auto, plan) and per-project
 "always allow" rules. Its tools: Read, Edit, MultiEdit, ApplyPatch, Write, Glob, Grep, Bash (with background processes,
-BashOutput, KillShell, Wait), TodoWrite, Task (subagents, also in the background), AskUserQuestion, Skill, WebFetch,
+BashOutput, KillShell, Wait), TodoWrite, Agent (subagents, also in the background), AskUserQuestion, Skill, WebFetch,
 WebSearch, Cd, Worktree, the session tools and ExitPlanMode. Tool calls in one reply run in parallel.
 
 The agent is its own service (`harness/`, `python -m harness`, on 127.0.0.1:8081), so restarting the server never stops
