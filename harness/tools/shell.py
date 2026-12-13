@@ -172,6 +172,15 @@ several Bash calls in one reply; they run at the same time. Quote paths with spa
                 cd = procs.finish(item, quiet=True)
                 return Result(self._text(item) + (f"\n{cd}" if cd else "") + "\n[stopped by the user]", is_error=True,
                               display={"stopped": "user", "seconds": round(time.time() - start, 1)})
+            steer = getattr(ctx.agent, "steering", None)
+            if steer is not None and steer.is_set():     # the user steered: their message goes in now, the command goes on
+                item["read"] = pos
+                procs.background(ctx, item)
+                head = self._text(item)
+                return Result(f"{head}\n[the user steered while this ran, so it was moved to the background as {item['id']} "
+                              f"and is still running; BashOutput {item['id']} reads what it prints next, KillShell stops "
+                              "it, and you will be told when it ends. Read the user's message that follows first.]",
+                              display={"background": item["id"], "seconds": round(time.time() - start, 1)})
             if time.time() - start > timeout:
                 item["read"] = pos
                 procs.background(ctx, item)

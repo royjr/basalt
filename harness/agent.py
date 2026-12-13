@@ -238,7 +238,7 @@ class Agent:
 
     def steer(self) -> bool:
         """The queued messages, now: a reply being written is cut where it is and the agent goes on from them; a
-        tool that is running finishes first."""
+        command that is running moves to the background (tools/shell.py) and keeps going; other tools finish first."""
         with self.lock:
             if not self.busy or not any("text" in m for m in self.inbox):
                 return False

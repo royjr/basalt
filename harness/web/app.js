@@ -1612,6 +1612,15 @@ const BAgent = (function () {
   new MutationObserver(ms => { for (const m of ms) for (const n of m.addedNodes) if (n.nodeType === 1) grown.observe(n); })
     .observe(log, { childList: true });
   [...log.children].forEach(n => grown.observe(n));
+  // the dock under the log growing (a queued message, the task list) pushes the conversation up by as much, so its end
+  // isn't left behind the dock; shrinking gives the room back
+  let dockH = 0;
+  new ResizeObserver(([e]) => {
+    const h = e.borderBoxSize?.[0]?.blockSize ?? e.target.offsetHeight, d = h - dockH;
+    dockH = h;
+    if (!d) return;
+    log.scrollTop += d;                           // at once, in step with the dock: at the end, it stays at the end
+  }).observe(document.querySelector("#view-agent .dock") || $("#ag-queued").parentElement);
 
   // ---------- the files the session made ----------
   /* Worked out from the log itself: each successful Write, Edit, MultiEdit and ApplyPatch, with the diff it returned
