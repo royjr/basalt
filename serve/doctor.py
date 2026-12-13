@@ -112,6 +112,7 @@ def settings_problems(argv: list[str]) -> tuple[list[str], list[str]]:
         problems.append(line)
     else:
         passes.append(f"port {a.port} on {a.host} is free")
+    __import__("serve.fork.doctor_port").fork.doctor_port.explain(a.host, a.port, line, problems, passes)   # fork hook: a running Basalt server holds its port (FORK.md)
     return problems, passes
 
 
