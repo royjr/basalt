@@ -202,7 +202,13 @@ class Agent:
         if ans.get("allow"):
             return True, ""
         note = (ans.get("message") or "").strip()
-        return False, "the user denied this" + (f": {note}" if note else "; ask them, or do something else")
+        if note:                            # a denial with a note: the model hears it and carries on
+            return False, f"the user denied this: {note}"
+        root = self                         # a plain denial stops the turn, as Stop does: the user takes over
+        while root.parent:
+            root = root.parent
+        root.stop()
+        return False, "the user denied this and stopped the turn"
 
     # ---- the conversation for the model ----
     def messages(self) -> list[dict]:
