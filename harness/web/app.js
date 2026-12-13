@@ -1007,7 +1007,7 @@ const BAgent = (function () {
           return frag(`<div class="brief"><div class="bh">${I.agent}<b>Brief from ${esc(parentTitle())}</b></div><div class="md">${mdRender(e.text || "")}</div></div>`);
         const imgs = (e.images || []).map(im => `<img src="data:${esc(im.media_type)};base64,${esc(im.data)}" alt="">`).join("");
         const acts = S.meta.parent ? "" : `<button class="ib" data-ma="retry" title="Retry: send it again" aria-label="Retry"><svg viewBox="0 0 16 16"><path d="M3 8a5 5 0 1 0 1.5-3.6M3 2.5v3h3"/></svg></button><button class="ib" data-ma="branch" title="Branch: a new chat from here, to take it another way (this one stays)" aria-label="Branch from here"><svg viewBox="0 0 16 16"><circle cx="4.5" cy="3.5" r="1.5"/><circle cx="4.5" cy="12.5" r="1.5"/><circle cx="11.5" cy="5.5" r="1.5"/><path d="M4.5 5v6M11.5 7c0 2.5-2 3-5 4"/></svg></button>`;
-        const um = frag(`<div class="msg user" data-seq="${e.seq}"><div class="bubble">${imgs}<div class="md">${mdUserRender(e.text || "")}</div></div><div class="mact">${e.t ? `<time datetime="${new Date(e.t * 1000).toISOString()}" title="${esc(fullTime(e.t))}">${esc(when(e.t))}</time>` : ""}${acts}
+        const um = frag(`<div class="msg user" data-seq="${e.seq}"><div class="bubble">${imgs}<div class="md">${mdUserRender(e.text || "")}</div></div><div class="mact">${e.t ? `<time datetime="${new Date(e.t * 1000).toISOString()}" title="${esc(fullTime(e.t))}">${esc(when(e.t))}</time>` : ""}<button class="ib" data-tts="${e.seq}" title="Read aloud" aria-label="Read aloud">${I_SPEAK}</button>${acts}
           <button class="ib" data-ma="copy" title="Copy" aria-label="Copy"><svg viewBox="0 0 16 16"><rect x="5" y="5" width="8.5" height="8.5" rx="1.5"/><path d="M3 10.5V3.8A1.3 1.3 0 0 1 4.3 2.5H10"/></svg></button></div></div>`);
         decorate(um);                    // maths, code colours, a copy button on code
         return um;
@@ -2105,8 +2105,9 @@ const BAgent = (function () {
     const b = ev.target.closest("[data-tts]"); if (!b) return;
     if (!("speechSynthesis" in window)) return toast("This browser can't read aloud");
     if (tts.on === b) return tts.stop();
-    const seq = +b.dataset.tts, parts = [];
-    for (let i = S.events.findIndex(x => x.seq === seq); i >= 0; i--) {
+    const seq = +b.dataset.tts, parts = [], at = S.events.findIndex(x => x.seq === seq);
+    if (S.events[at]?.kind === "user") return tts.say(tts.plain(S.events[at].text || ""), b);   // your own message
+    for (let i = at; i >= 0; i--) {
       const x = S.events[i];
       if (x.kind === "user") break;
       if (x.kind === "assistant") parts.unshift(...(x.content || []).filter(c => c.type === "text" && c.text).map(c => c.text.trim()));

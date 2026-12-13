@@ -1137,3 +1137,4 @@
 .ag .tool:not(.stepsum) > .th > .tic svg { width: 14px; height: 14px; }
 /* the Thought lightbulb at the steps' icon size (14px, its 16px place kept) */
 .ag .think > summary > .tic { width: 14px; height: 14px; margin: 0 1px; }
+.ag .msg.user .mact .ib.speaking { color: var(--accent); }
