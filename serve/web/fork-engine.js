@@ -8,7 +8,7 @@ const ENG_HTML = `<a class="ag-eng" href="/" data-view="console" hidden title="T
   <span class="eg dec"><span class="k">Decode</span><b class="v"></b><svg class="spk" viewBox="0 0 60 18" preserveAspectRatio="none"><path class="a"/><path class="l"/></svg></span>
   <span class="eg pre"><span class="k">Prefill</span><b class="v"></b><svg class="spk" viewBox="0 0 60 18" preserveAspectRatio="none"><path class="a"/><path class="l"/></svg></span>
   <canvas class="hexm" aria-hidden="true"></canvas></a>`;
-const HEX = { cols: 34, rows: 3, r: 6.4, gap: 1.6 };
+const HEX = { cols: 34, rows: 5, r: 5.4, gap: 1.2 };   // 5 rows fill the 60px bar
 // as many columns as the bar's free middle holds (up to 40), next to the two figures
 function fitCols() {
   const g = ENG.el.parentNode, cv = ENG.el.querySelector(".hexm");
