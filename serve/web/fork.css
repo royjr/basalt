@@ -114,3 +114,4 @@ html.fork-in-view .top .nav a[aria-current]:not([data-fork-view]):hover { color:
 :root:has(#view-agent:not([hidden])) .brand::after { content: "Harness"; font: 500 22px/1 var(--font-sans); letter-spacing: -.035em; color: var(--fg-2, #B7BEC4); margin-left: 6px; }
 @media (max-width: 640px) { :root:has(#view-agent:not([hidden])) .brand::after { display: none; } }
 :root:has(#view-agent:not([hidden])) .brand::after { margin-left: -5px; }
+:root:has(#view-agent:not([hidden])) .brand::after { color: var(--fg, #E9ECEE); font-weight: 700; }
