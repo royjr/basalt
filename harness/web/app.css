@@ -620,7 +620,6 @@
 .ag .stepsum > .th .tic { display: grid; color: var(--fg-3); }
 .ag .stepsum > .th .tic svg { width: 16px; height: 16px; }
 .ag .stepsum.has-err > .th .tm { color: var(--err); }
-.ag .stepsum > .th[aria-expanded="true"] .ts { color: var(--fg); }
 /* a question for you: the app's own greys, the choice picked in white, Answer the one solid button */
 .ag .ask { border-color: var(--line); background: var(--surface); padding: 14px 16px; }
 .ag .ask h4 svg { color: var(--accent); }
@@ -675,7 +674,6 @@
 .ag .tool.stepsum { border-color: transparent; background: none; }
 .ag .tool.stepsum > .th { padding-left: 4px; }
 .ag .tool.stepsum > .th:hover { background: none; }
-.ag .tool.stepsum > .th:hover .ts { color: var(--fg); }
 .ag .tool.stepsum + :is(.think, .tool):not(.folded) { margin-top: 2px; border-top-left-radius: 9px; border-top-right-radius: 9px; }
 .ag .tool.stepsum:has(+ :is(.think, .tool):not(.folded)) { margin-bottom: 0; }
 /* a failed step: no ✗ badge on its icon */
@@ -685,4 +683,4 @@
 .ag .tool.stepsum > .th { padding-left: 0; }
 /* the folded line, quieter: dimmer text, brighter on hover */
 .ag .tool.stepsum > .th .ts { color: var(--fg-3); }
-.ag .tool.stepsum > .th:hover .ts, .ag .tool.stepsum > .th[aria-expanded="true"] .ts { color: var(--fg-2); }
+.ag .tool.stepsum > .th:hover .ts { color: var(--fg-2); }
