@@ -2316,7 +2316,7 @@ const BAgent = (function () {
       localStorage.setItem("ag-speak", on ? "1" : "");
       if (on) voice.prime(); else tts.stop();
       drawAutoplay();
-      toast(on ? "Replies will be read aloud" : "Replies won't be read aloud");
+      if (on) toast("Replies will be read aloud");
     };
   } else $("#ag-autoplay").hidden = true;
   if (voice.R) { $("#ag-mic").hidden = false; $("#ag-mic").onclick = () => voice.listen(); drawMic(); }
