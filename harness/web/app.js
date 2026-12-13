@@ -35,7 +35,7 @@ const BAgent = (function () {
       <section class="empty" id="ag-welcome">
         <img src="/agent/lib/mark.svg" alt="" class="hero-mark">
         <h1>Basalt<span class="plus">+</span> Agent</h1>
-        <p class="where-q">Where should it work?</p>
+        <p class="where-q" id="ag-where-q">Where should it work?</p>
         <div class="where" id="ag-starts" role="radiogroup" aria-label="Where the session works"></div>
       </section>
       <div class="log" id="ag-log" tabindex="-1" aria-live="polite"></div>
@@ -255,7 +255,20 @@ const BAgent = (function () {
      choice is kept. Sending the first message makes the session there. */
   let where = (() => { try { return JSON.parse(localStorage.getItem("agent.where")) || null; } catch (_) { return null; } })();
   const tilde = p => info.home && p.startsWith(info.home) ? "~" + p.slice(info.home.length) : p;
+  // a line for the time of day, picked afresh each time the start page shows
+  const GREET = [
+    [5, ["Early start. Where should it work?", "Up before the sun. What are we building?", "Quiet hours. Where to?"]],
+    [12, ["Good morning. Where should it work?", "Morning. What's first today?", "Fresh start. Where should we begin?"]],
+    [17, ["Good afternoon. Where should it work?", "Afternoon. What's next?", "Back at it. Where to?"]],
+    [21, ["Good evening. Where should it work?", "Evening. What are we making?", "Winding down, or just getting going?"]],
+    [24, ["Late night. Where should it work?", "Burning the midnight oil? Where to?", "Night shift. What's the task?"]],
+  ];
+  function greeting() {
+    const h = new Date().getHours(), lines = (GREET.find(([end]) => h < end) || GREET[4])[1];
+    return lines[Math.floor(Math.random() * lines.length)];
+  }
   function drawStarts() {
+    $("#ag-where-q").textContent = greeting();
     if (!where || (!where.sandbox && !where.cwd)) where = { sandbox: true };
     const folder = !where.sandbox;
     const chip = (attr, on, ic, label, sub) => `<button class="wh" ${attr} role="radio" aria-checked="${on}"><span class="ic">${ic}</span><span><b>${esc(label)}</b><span>${esc(sub)}</span></span></button>`;
