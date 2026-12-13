@@ -15,7 +15,7 @@ const BAgent = (function () {
       <button class="new-btn" id="ag-new" title="New session" aria-label="New session"><svg viewBox="0 0 20 20"><path d="M10 4v12M4 10h12"/></svg></button>
     </div>
     <nav class="sessions" id="ag-sessions" aria-label="Sessions"></nav>
-    <div class="side-foot"><button class="btn ghost wide" id="ag-pair"><svg viewBox="0 0 20 20"><rect x="6" y="2.5" width="8" height="15" rx="1.8"/><path d="M9 14.5h2"/></svg>Open on your phone</button><span class="conn" id="ag-conn" hidden></span></div>
+    <div class="side-foot"><button class="btn ghost wide bg-btn" id="ag-bg" hidden aria-haspopup="dialog" title="Commands still running in the background, in every session"><span class="bg-dot"></span>Background <b id="ag-bg-n"></b></button><button class="btn ghost wide" id="ag-pair"><svg viewBox="0 0 20 20"><rect x="6" y="2.5" width="8" height="15" rx="1.8"/><path d="M9 14.5h2"/></svg>Open on your phone</button><span class="conn" id="ag-conn" hidden></span></div>
   </aside>
   <div class="scrim" id="ag-scrim" hidden></div>
 
@@ -29,6 +29,7 @@ const BAgent = (function () {
         </div>
         <span class="grow"></span>
         <div class="ctx" id="ag-ctx" title="Context used" role="button" tabindex="0" aria-haspopup="dialog"><span class="bar"><i></i></span><span class="n"></span></div>
+        <button class="pill bg-pill" id="ag-bg-here" hidden aria-haspopup="dialog" title="This session's commands still running in the background"><span class="bg-dot"></span><b></b> running</button>
         <button class="pill files-btn" id="ag-files-btn" hidden title="The files this session made"><svg viewBox="0 0 16 16"><path d="M4 1.8h5l3.5 3.5v8.9H4z M9 1.8v3.5h3.5"/></svg>Files <b id="ag-files-n"></b></button>
         <button class="ib" id="ag-more" aria-label="Session menu" title="Session menu"><svg viewBox="0 0 20 20"><circle cx="5" cy="10" r="1.3"/><circle cx="10" cy="10" r="1.3"/><circle cx="15" cy="10" r="1.3"/></svg></button>
       </div>
@@ -177,7 +178,7 @@ const BAgent = (function () {
   }
 
   // ---------- state ----------
-  let info = { models: [] }, sessions = [], current = null, listStream = null, infoTimer = null;
+  let info = { models: [] }, sessions = [], current = null, listStream = null, infoTimer = null, procTimer = null;
   // the session on screen
   const S = { id: null, meta: {}, events: [], last: -1, els: new Map(), cards: new Map(), draft: new Map(), live: {}, stream: null, busy: false };
 
@@ -1318,6 +1319,59 @@ const BAgent = (function () {
     b.querySelector(".pv").textContent = p.sandbox ? "Sandbox" : (base(p.cwd) || "/");
     b.title = p.sandbox ? "Works in a sandbox: an isolated scratch folder, seen as /work" : `Works in ${tilde(p.cwd || "")}`;
   }
+  /* ---- background processes: every session's commands still running (servers, watchers), so one left in an old session
+     isn't forgotten; each can be stopped from here ---- */
+  let procs = [];
+  const procAgo = t => { const s = Math.max(0, Date.now() / 1000 - t); return s < 60 ? "just now" : s < 3600 ? `${Math.round(s / 60)} min` : s < 86400 ? `${Math.round(s / 3600)} h` : `${Math.round(s / 86400)} d`; };
+  async function loadProcs() {
+    try { procs = (await api("/agent/api/procs")).procs || []; } catch { return; }
+    drawProcs();
+  }
+  function drawProcs() {
+    $("#ag-bg").hidden = !procs.length;
+    $("#ag-bg-n").textContent = procs.length || "";
+    const here = procs.filter(p => p.root === S.id);
+    $("#ag-bg-here").hidden = !here.length;
+    $("#ag-bg-here b").textContent = here.length;
+    const pop = root.querySelector(".pop.bgp");
+    if (pop && pop._key !== procKey()) fillProcs(pop);        // only on a change: a redraw under a finger loses the tap
+  }
+  const procKey = () => procs.map(p => p.session + p.id).join();
+  function fillProcs(m) {
+    m._key = procKey();
+    const list = m._only ? procs.filter(p => p.root === S.id) : procs;
+    m.innerHTML = `<div class="pk-h">${m._only ? "Running in this session" : "Running in the background"}</div>`
+      + (list.length ? list.map((p, i) => `<div class="bgp-row">
+          <div class="bgp-t"><code title="${esc(p.command)}">${esc(p.command)}</code>
+            <span>${m._only ? "" : `<a href="/agent/${esc(p.root)}" data-go="${esc(p.root)}">${esc(p.title)}</a> · `}${esc(p.id)} · started ${esc(procAgo(p.started))}${p.sandbox ? " · sandbox" : ""}</span></div>
+          <button class="btn ghost bgp-stop" data-k="${i}">Stop</button></div>`).join("")
+      : `<div class="bgp-none">Nothing running.</div>`);
+    m.querySelectorAll("[data-go]").forEach(a => a.onclick = e => { e.preventDefault(); m._close(); open(a.dataset.go, true); });
+    m.querySelectorAll("[data-k]").forEach(b => b.onclick = async () => {
+      const p = list[+b.dataset.k];
+      b.disabled = true; b.textContent = "Stopping…";
+      try { procs = (await api("/agent/api/procs/kill", { session: p.session, id: p.id })).procs || []; toast(`Stopped ${p.id}`); }
+      catch (x) { toast(x.message); }
+      drawProcs();
+    });
+  }
+  function procsPanel(anchor, only) {
+    const was = root.querySelector(".pop.bgp");
+    if (was) { was._close(); if (was._anchor === anchor) return; }
+    const m = document.createElement("div");
+    m.className = "pop pk bgp"; m.setAttribute("role", "dialog"); m._anchor = anchor; m._only = only;
+    fillProcs(m); root.append(m);
+    const r = anchor.getBoundingClientRect();
+    m.style.left = `${Math.max(8, Math.min(r.left, innerWidth - m.offsetWidth - 8))}px`;
+    if (r.top > innerHeight / 2) m.style.bottom = `${innerHeight - r.top + 6}px`; else m.style.top = `${r.bottom + 6}px`;
+    const off = e => { if (!m.contains(e.target) && !anchor.contains(e.target)) m._close(); };
+    m._close = () => { m.remove(); document.removeEventListener("click", off, true); };
+    setTimeout(() => document.addEventListener("click", off, true), 0);
+    loadProcs();
+  }
+  $("#ag-bg").onclick = e => procsPanel(e.currentTarget, false);
+  $("#ag-bg-here").onclick = e => procsPanel(e.currentTarget, true);
+
   function popMenu(anchor, title, items) {
     if (root.querySelector(".pop.pk")) { const same = root.querySelector(".pop.pk")._anchor === anchor; root.querySelector(".pop.pk").remove(); if (same) return; }
     document.querySelector(".pop")?.remove();
@@ -1505,6 +1559,8 @@ Messages sent while it works join at its next step. Reloading the page, or openi
       if (S.id) setMeta(S.meta); else drawStarts();       // the parts that needed it: model names, the home folder
     }, x => toast(x.message));
     if (!listStream) followList();                         // all at once: the list, the session and the info
+    loadProcs();
+    if (!procTimer) procTimer = setInterval(() => { if (active && !document.hidden) loadProcs(); }, 5000);
     if (!infoTimer) infoTimer = setInterval(() => {       // a model reloaded with another context shows it
       if (!active || document.hidden) return;
       api("/agent/api/info").then(x => { info = x; if (S.id) setMeta(S.meta); }, () => {});

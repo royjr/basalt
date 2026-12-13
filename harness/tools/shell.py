@@ -164,7 +164,7 @@ class Procs:
                              stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, start_new_session=True,
                              env={**os.environ, **ENV})
         f.close()
-        return {"id": pid_, "p": p, "log": log, "read": 0, "seq": None, "command": command, "description": description,
+        return {"id": pid_, "p": p, "log": log, "read": 0, "seq": None, "started": time.time(), "command": command, "description": description,
                 "cwd_file": cwd_file, "keep_cwd": keep_cwd, "session": ctx.session, "sandbox": ctx.sandbox,
                 "killed": False, "notified": False}
 

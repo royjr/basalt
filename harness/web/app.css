@@ -476,3 +476,21 @@
 .ag .think .ts.swap { animation: ts-in .25s ease; }
 @keyframes ts-in { from { opacity: 0; transform: translateY(3px); } to { opacity: 1; transform: none; } }
 .ag .think .tm { font: 400 11.5px/1 var(--font-mono); color: var(--fg-3); flex: none; }
+
+/* background processes: the sidebar's Background button, the session's "N running" pill and their list */
+.ag .bg-btn, .ag .bg-pill { display: inline-flex; align-items: center; gap: 8px; }
+.ag .bg-btn b, .ag .bg-pill b { font-weight: 600; }
+.ag .bg-btn b { margin-left: auto; color: var(--fg-3); font-size: 12px; }
+.ag .bg-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--ok, #4cc38a); flex: none;
+  box-shadow: 0 0 0 0 rgba(76,195,138,.5); animation: bg-pulse 2s infinite; }
+@keyframes bg-pulse { 70% { box-shadow: 0 0 0 6px rgba(76,195,138,0); } 100% { box-shadow: 0 0 0 0 rgba(76,195,138,0); } }
+@media (prefers-reduced-motion: reduce) { .ag .bg-dot { animation: none; } }
+.ag .pop.bgp { width: 380px; max-width: calc(100vw - 16px); max-height: 60vh; overflow: auto; padding-bottom: 6px; }
+.ag .bgp-row { box-sizing: border-box; width: 100%; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-top: 1px solid var(--line-soft); }
+.ag .bgp-t { flex: 1 1 0; min-width: 0; overflow: hidden; display: flex; flex-direction: column; gap: 3px; }
+.ag .bgp-t code { display: block; max-width: 100%; font: 12px/1.35 var(--font-mono); color: var(--fg); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ag .bgp-t span { display: block; max-width: 100%; font-size: 12px; color: var(--fg-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ag .bgp-t a { color: var(--fg-2); text-decoration: none; }
+.ag .bgp-t a:hover { text-decoration: underline; }
+.ag .bgp-stop { flex: none; padding: 4px 10px; }
+.ag .bgp-none { padding: 10px 12px 6px; color: var(--fg-3); font-size: 13px; }

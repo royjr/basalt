@@ -223,6 +223,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._stream_session(a, int(q.get("after", -1)), float(q.get("since") or 0))
         if path == "/api/stream":
             return self._stream_list()
+        if path == "/api/procs":
+            return self._json(200, {"procs": running_procs(app.manager)})
         if path == "/api/fs":
             return self._json(200, folders(q.get("path") or str(Path.home())))
         if path == "/api/permissions":
@@ -251,6 +253,10 @@ class Handler(BaseHTTPRequestHandler):
                                  model=body.get("model") or None, effort=body.get("effort") or None)
             app.manager.attach(s)
             return self._json(200, {"session": s.summary()})
+        if method == "POST" and path == "/api/procs/kill":     # {session, id}: one background process, from any page
+            a = self._session(str(body.get("session") or ""))
+            res = a.procs.kill(str(body.get("id") or ""))
+            return self._json(200, {"ok": True, "text": res.content, "procs": running_procs(app.manager)})
         if method == "POST" and path == "/api/permissions/remove":
             permissions.remove_rule(body["rule"], body.get("project"))
             return self._json(200, permissions._load())
@@ -482,6 +488,22 @@ def session_file(a, p: str) -> Path | None:
 TITLE_PROMPT = ("You name chat sessions. Reply with a title for the conversation that starts with the user's message: "
                 "3 to 6 words, in the message's language, sentence case, saying what it is about. No quotes, no "
                 "punctuation at the end, nothing else.")
+
+
+def running_procs(manager) -> list[dict]:
+    """Every background process still running, in every session (a subagent's under the session the user sees), newest
+    first: what the page's Background list shows, so a server left running in an old session isn't forgotten."""
+    out = []
+    for a in list(manager.agents.values()):
+        root = a
+        while root.parent:
+            root = root.parent
+        for item in a.procs.running():
+            out.append({"session": a.session.id, "root": root.session.id, "title": root.session.meta.get("title") or "Session",
+                        "id": item["id"], "command": item["command"], "description": item["description"],
+                        "pid": item["p"].pid, "started": item.get("started") or 0,
+                        "sandbox": bool(item["sandbox"])})
+    return sorted(out, key=lambda x: -x["started"])
 
 
 def name_session(model, session, text: str):
