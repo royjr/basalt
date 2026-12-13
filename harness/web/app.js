@@ -452,6 +452,7 @@ const BAgent = (function () {
     return m.context_length || (m.meta && m.meta.n_ctx) || 0;
   }
   function drawBusy() {
+    regroup();
     if (!S.busy) $("#ag-log").querySelectorAll(".tool .st.run").forEach(st => setStatus(st.closest(".tool"), "stop"));  // cut off
     $("#ag-stop").hidden = !S.busy;
     const empty = !$("#ag-input").value.trim() && !atts.length;
@@ -468,6 +469,83 @@ const BAgent = (function () {
     drawSessions();
   }
 
+  /* steps taken back to back, folded into one line ("Thought · ran 2 commands · edited 1 file") that opens them; the run
+     under way stays open. "Show every step" in the menu turns it off */
+  let condense = (() => { try { return localStorage.getItem("agent.condense") !== "off"; } catch (_) { return true; } })();
+  const foldOpen = new WeakSet();               // runs opened by a click, known by their first step
+  let foldQ = 0;
+  function regroup() { if (!foldQ) foldQ = requestAnimationFrame(() => { foldQ = 0; fold(); }); }
+  const isStep = el => el.matches(".think, .tool, .procc") && !el.classList.contains("stepsum") && !el.classList.contains("perm");
+  function stepRuns() {
+    const runs = []; let run = [];
+    const end = () => { if (run.length) runs.push(run); run = []; };
+    for (const top of $("#ag-log").children) {
+      for (const el of top.classList.contains("turn") ? top.children : [top]) {
+        if (el.classList.contains("stepsum") || el.hidden || el.classList.contains("perm")) continue;
+        if (isStep(el)) run.push(el); else end();
+      }
+    }
+    end();
+    return runs;
+  }
+  function stepWords(run) {
+    const n = {}, files = { edit: new Set(), read: new Set() }, order = [];
+    const add = (k, v = 1) => { if (!(k in n)) { order.push(k); n[k] = 0; } n[k] += v; };
+    for (const el of run) {
+      if (el.classList.contains("think")) { add("think"); continue; }
+      if (el.classList.contains("procc")) { add("bg"); continue; }
+      const name = el.dataset.name || "", what = el.querySelector(".ts")?.textContent || "";
+      if (/^(Edit|Write|MultiEdit|NotebookEdit)$/.test(name)) { files.edit.add(what); add("edit", 0); }
+      else if (name === "Read") { files.read.add(what); add("read", 0); }
+      else if (name === "Bash") add("bash");
+      else if (name === "Grep" || name === "Glob") add("search");
+      else if (name === "WebSearch") add("web");
+      else if (name === "WebFetch") add("fetch");
+      else if (name === "Agent") add("agent");
+      else if (name === "TodoWrite") add("todo");
+      else add("tool:" + name);
+    }
+    const pl = (k, one, many) => k === 1 ? one : many.replace("#", k);
+    return order.map(k => ({
+      think: "Thought", bg: pl(n.bg, "ran a background command", "ran # background commands"),
+      edit: pl(files.edit.size, "edited 1 file", "edited # files"), read: pl(files.read.size, "read 1 file", "read # files"),
+      bash: pl(n.bash, "ran a command", "ran # commands"), search: pl(n.search, "searched once", "searched # times"),
+      web: pl(n.web, "searched the web", "searched the web # times"), fetch: pl(n.fetch, "read a web page", "read # web pages"),
+      agent: pl(n.agent, "ran an agent", "ran # agents"), todo: "updated the to-dos",
+    }[k] || (k.startsWith("tool:") ? `used ${k.slice(5)}` : k))).map((w, i) => i ? w : w[0].toUpperCase() + w.slice(1)).join(" · ");
+  }
+  function fold() {
+    const log = $("#ag-log");
+    log.querySelectorAll(":scope .stepsum").forEach(x => x._seen = false);
+    const runs = condense ? stepRuns() : [];
+    runs.forEach((run, i) => {
+      const live = S.busy && i === runs.length - 1;       // the steps under way: open, to watch
+      const first = run[0];
+      let sum = first.previousElementSibling?.classList.contains("stepsum") ? first.previousElementSibling : null;
+      if (run.length < 2 || live) { run.forEach(el => el.classList.remove("folded")); return; }
+      if (!sum) {
+        sum = document.createElement("div");
+        sum.className = "tool stepsum";
+        sum.innerHTML = `<button class="th" type="button" aria-expanded="false"><span class="tic"><svg viewBox="0 0 16 16"><path d="M3 4.5h10M3 8h10M3 11.5h6"/></svg></span><span class="ts"></span><span class="tm"></span></button>`;
+        sum.querySelector(".th").onclick = () => {
+          const f = sum._run?.[0]; if (!f) return;
+          if (foldOpen.has(f)) foldOpen.delete(f); else foldOpen.add(f);
+          stick = false; touched?.(); fold();
+        };
+        first.before(sum);
+      }
+      sum._seen = true; sum._run = run;
+      const open = foldOpen.has(first), failed = run.filter(el => el.querySelector(":scope > .th > .st.err")).length;
+      sum.querySelector(".ts").textContent = stepWords(run);
+      sum.querySelector(".tm").textContent = failed ? `${failed} failed` : "";
+      sum.classList.toggle("has-err", !!failed);
+      sum.querySelector(".th").setAttribute("aria-expanded", String(open));
+      run.forEach(el => el.classList.toggle("folded", !open));
+    });
+    log.querySelectorAll(":scope .stepsum").forEach(x => { if (!x._seen) { (x._run || []).forEach(el => el.classList.remove("folded")); x.remove(); } });
+    if (!condense) log.querySelectorAll(".folded").forEach(el => el.classList.remove("folded"));
+  }
+  new MutationObserver(ms => { if (ms.some(m => !(m.target.closest?.(".stepsum")))) regroup(); }).observe($("#ag-log"), { childList: true, subtree: true, attributes: true, attributeFilter: ["class", "hidden"] });
   function addEvent(e) {
     if (e.seq <= S.last && S.events.some(x => x.seq === e.seq)) return;
     S.last = Math.max(S.last, e.seq);
@@ -1372,7 +1450,7 @@ const BAgent = (function () {
   $("#ag-log").addEventListener("click", e => {
     const link = e.target.closest(".ag-open");
     if (link) { e.preventDefault(); open(link.dataset.sub, true); return; }
-    const th = e.target.closest(".tool:not(.perm) > .th");
+    const th = e.target.closest(".tool:not(.perm):not(.stepsum) > .th");
     if (th) {
       const c = th.parentElement, body = c.querySelector(":scope > .tbody");
       body.hidden = !body.hidden; th.setAttribute("aria-expanded", String(!body.hidden));
@@ -1721,6 +1799,8 @@ const BAgent = (function () {
     setTimeout(() => document.addEventListener("click", function off(e) { if (!m.contains(e.target)) { m.remove(); document.removeEventListener("click", off); } }), 0);
   }
   $("#ag-more").onclick = e => menu(e.currentTarget, [
+    [condense ? "Show every step" : "Condense steps", () => { condense = !condense; try { localStorage.setItem("agent.condense", condense ? "on" : "off"); } catch (_) {} fold(); }, "",
+      condense ? "M3 4h10M3 8h10M3 12h10" : "M3 4.5h10M3 8h10M3 11.5h6"],
     ["Copy as Markdown", () => command("/export"), "", "M5.5 5.5V3.2c0-.4.3-.7.7-.7h6.6c.4 0 .7.3.7.7v6.6c0 .4-.3.7-.7.7h-2.3M3.2 5.5h6.6c.4 0 .7.3.7.7v6.6c0 .4-.3.7-.7.7H3.2c-.4 0-.7-.3-.7-.7V6.2c0-.4.3-.7.7-.7z"],
     ["Permission rules", () => permissionsDialog(), "", "M8 1.8 13 3.6v4c0 3.1-2.1 5.5-5 6.6-2.9-1.1-5-3.5-5-6.6v-4zM5.8 8l1.6 1.6L10.4 6.6"],
     ["New session in this folder", () => command("/clear"), "", "M2 4.2c0-.6.5-1 1-1h3.2l1.4 1.6H13c.6 0 1 .4 1 1v6.8c0 .6-.4 1-1 1H3c-.5 0-1-.4-1-1zM8 7.4v4M6 9.4h4"],
