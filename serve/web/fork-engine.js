@@ -1,12 +1,9 @@
 "use strict";
 /* Basalt+: the engine at a glance in the top bar of every page: the experts at work drawn the Console's way
-   (serve/web/app.js, actFrame) across the whole bar, behind its links, and decode and prefill on a pill in its middle. It
-   reads the state the bar already follows (BTBar.snapshot) as it lands, and puts itself back whenever the bar redraws.
+   (serve/web/app.js, actFrame) across the whole bar, behind its links. It reads the state the bar already follows (BTBar.snapshot) as it lands, and puts itself back whenever the bar redraws.
    Loaded by fork.js. */
 const BTEngine = (function () {
-const ENG = { timer: 0, heat: null, el: null, watch: null };
-const ENG_HTML = `<a class="ag-eng" href="/" data-view="console" hidden title="The engine now: decode and prefill, and the experts at work behind the bar. Opens the Console.">
-  <span class="ov"><span class="eg dec"><span class="k">Decode</span><b class="v"></b></span><span class="eg pre"><span class="k">Prefill</span><b class="v"></b></span></span></a>`;
+const ENG = { timer: 0, heat: null, cv: null, watch: null };
 const cvs = () => ENG.cv;
 const HEX = { cols: 34, rows: 5, r: 5.4, gap: 1.2 };   // 5 rows fill the 60px bar
 // as many columns as span the bar
@@ -17,36 +14,21 @@ function fitCols() {
   // settle on a width: grow only by 2 columns or more (or shrink when it no longer fits), so the bar redrawing a count
   // or a name never rebuilds the map
   if (cols >= 8 && (!ENG.fitted || cols < HEX.cols || cols >= HEX.cols + 2)) { HEX.cols = cols; HX.xs = null; }
-  if (!ENG.fitted && cols >= 8) { ENG.fitted = true; requestAnimationFrame(() => { ENG.el.classList.add("on"); cv.classList.add("on"); }); }
+  if (!ENG.fitted && cols >= 8) { ENG.fitted = true; requestAnimationFrame(() => cv.classList.add("on")); }
 }
-// both live in the page's top bar; the bar redraws itself, so they are put back each time
+// it lives in the page's top bar; the bar redraws itself, so it is put back each time
 function engAttach() {
   const top = document.getElementById("top");
   if (!top) return;
   if (ENG.cv.parentNode !== top) top.prepend(ENG.cv);
-  if (ENG.el.parentNode !== top) top.append(ENG.el);
 }
-const kf = n => n >= 10000 ? `${Math.round(n / 1000)}K` : n >= 1000 ? `${(n / 1000).toFixed(1)}K` : String(Math.round(n));
 function engTick() {
-  const M = typeof BTBar !== "undefined" && BTBar.snapshot ? BTBar.snapshot() : null, box = ENG.el, q = k => box.querySelector(k);
+  const M = typeof BTBar !== "undefined" && BTBar.snapshot ? BTBar.snapshot() : null;
   engAttach();
   if (M && M === ENG.seen) return;          // checked often; drawn once per new state, as it lands
   ENG.seen = M;
   fitCols();
-  if (!M || !M.live) { box.hidden = true; return; }
-  box.hidden = false;
-  const live = M.live, reqs = M.requests || [], hist = M.history || {};
-  const gen = live.state === "generating" && live.tok_s > 0, read = live.state === "reading" && live.prefill_tok_s_mean > 0;
-  const lastDec = reqs.find(r => r.decode_tok_s > 0), lastRead = reqs.find(r => r.prompt_ms > 0 && (r.prompt_tokens || 0) - (r.reused || 0) >= 512);
-  const dec = gen ? live.tok_s : lastDec?.decode_tok_s, pre = read ? live.prefill_tok_s_mean
-    : lastRead ? ((lastRead.prompt_tokens || 0) - (lastRead.reused || 0)) / (lastRead.prompt_ms / 1000) : null;
-  q(".dec .v").textContent = dec ? kf(dec) : "–";
-  q(".pre .v").textContent = pre ? kf(pre) : "–";
-  // the map shows only while the engine works: it fades out once a request ends (after its cells have cooled)
-  q(".dec").classList.toggle("live", gen);
-  q(".pre").classList.toggle("live", read);
-  q(".dec").title = gen ? `${Math.round(dec)} tok/s now` : dec ? `${Math.round(dec)} tok/s, the last request` : "";
-  q(".pre").title = read ? `${Math.round(pre)} tok/s now` : pre ? `${Math.round(pre)} tok/s, the last prompt read` : "";
+  if (!M || !M.live) return;
   hexes(M.experts_map);
 }
 /* the experts, drawn the Console's way (serve/web/app.js, actFrame) on a strip of its map: each cell's lookups a second
@@ -90,7 +72,7 @@ function hexPath(g, x, y, R) {
 function hexKick() { if (!HX.raf && ENG.timer) { HX.last = performance.now(); HX.raf = requestAnimationFrame(hexLoop); } }
 function hexLoop(now) {
   HX.raf = 0;
-  if (!ENG.timer || !ENG.el || !ENG.el.isConnected) return;
+  if (!ENG.timer || !ENG.cv || !ENG.cv.isConnected) return;
   const dt = Math.min(.1, (now - HX.last) / 1000);
   if (document.hidden || dt < .022) { if (document.hidden) HX.last = now; HX.raf = requestAnimationFrame(hexLoop); return; }
   HX.last = now;
@@ -145,8 +127,7 @@ function engResume() {
 }
 document.addEventListener("visibilitychange", engResume);
 function engStart() {
-  if (!ENG.el) {
-    const t = document.createElement("template"); t.innerHTML = ENG_HTML; ENG.el = t.content.firstElementChild;
+  if (!ENG.cv) {
     ENG.cv = Object.assign(document.createElement("canvas"), { className: "ag-hexbg" }); ENG.cv.setAttribute("aria-hidden", "true");
   }
   const top = document.getElementById("top");
@@ -156,7 +137,7 @@ function engStart() {
 function engStop() {
   clearInterval(ENG.timer); ENG.timer = 0; cancelAnimationFrame(HX.raf); HX.raf = 0;
   if (ENG.watch) { ENG.watch.disconnect(); ENG.watch = null; }
-  if (ENG.el) { ENG.el.remove(); ENG.cv.remove(); }
+  if (ENG.cv) ENG.cv.remove();
 }
 
 

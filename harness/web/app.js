@@ -411,7 +411,7 @@ const BAgent = (function () {
       case "tool_done": return;
       case "queued": $("#ag-queued").hidden = !ev.count; $("#ag-queued").innerHTML = ev.count ? `<span>${ev.count} message${ev.count > 1 ? "s" : ""} queued: the agent reads ${ev.count > 1 ? "them" : "it"} at its next step</span>
           <button class="btn sm" data-steer title="Stop the reply being written and go on from your message now">Steer now</button>` : ""; return;
-      case "subagent": { const c = S.cards.get(ev.id); if (c) { c.dataset.session = ev.session; agentLink(c, ev.session); } return; }
+      case "subagent": { const c = S.cards.get(ev.id); if (c) { agentLink(c, ev.session); if (!c.querySelector(":scope > .tbody").hidden) agentSteps(c); } return; }
       default:
         if (typeof ev.seq === "number") addEvent(ev);
     }
@@ -530,6 +530,7 @@ const BAgent = (function () {
     }
   }
   const secs = n => n < 60 ? `${Math.max(1, Math.round(n))}s` : `${Math.floor(n / 60)}m ${Math.round(n % 60)}s`;
+  const THINK_ICON = `<svg viewBox="0 0 16 16"><path d="M6 12.5h4M6.5 14.5h3M8 1.8a4.4 4.4 0 0 0-2.6 8c.4.3.6.8.6 1.2v.5h4V11c0-.4.2-.9.6-1.2A4.4 4.4 0 0 0 8 1.8z"/></svg>`;
   function thinkEl(text, live, seconds) {
     const d = document.createElement("details");
     d.className = "think" + (live ? " live" : "");
@@ -592,6 +593,7 @@ const BAgent = (function () {
   /* an Agent card's way into the subagent's own session, on its header line (the card stays collapsed): what it read,
      ran and wrote, step by step */
   function agentLink(c, id) {
+    c.dataset.session = id;
     if (c.querySelector(".ag-open")) return;
     const a = document.createElement("a");
     a.className = "ag-open"; a.href = `/agent/${id}`; a.dataset.sub = id; a.title = "Open this agent's own session: every step it took";
@@ -617,6 +619,49 @@ const BAgent = (function () {
     c.title = "Back to the chat that started this agent";
   }
   $("#ag-crumb").onclick = e => { e.preventDefault(); open($("#ag-crumb").dataset.sub, true); };
+  /* an open Agent card shows the subagent's own steps, the same cards as the chat's (each opens), set apart in a box of
+     its own so they read as the agent's, not this chat's; added to as it works */
+  async function agentSteps(c) {
+    const body = c.querySelector(":scope > .tbody");
+    let box = body.querySelector(":scope > .ag-steps");
+    if (!box) {
+      box = document.createElement("div"); box.className = "ag-steps";
+      box.innerHTML = `<div class="asb"></div>`;
+      box._seen = new Set(); box._cards = new Map();
+      body.prepend(box);
+    }
+    const list = box.querySelector(".asb");
+    clearTimeout(c._stepsT);
+    let d;
+    try { d = await api(`/agent/api/sessions/${encodeURIComponent(c.dataset.session)}`); } catch (x) { list.innerHTML = `<div class="dim">${esc(x.message)}</div>`; return; }
+    const busy = d.meta.state && d.meta.state !== "idle";
+    for (const e of d.events) {
+      if (e.kind === "assistant") (e.content || []).forEach((b, j) => {
+        const key = `${e.seq}.${j}`;
+        if (box._seen.has(key)) return;
+        if (b.type === "thinking" && (b.thinking || "").trim()) list.append(thinkEl(b.thinking, false, (e.think_seconds || {})[j]));
+        else if (b.type === "tool_use") {
+          const t = toolCard(b);
+          S.cards.delete(b.id);                       // the agent's, not this chat's: its result comes from here
+          setStatus(t, busy ? "run" : "stop");
+          box._cards.set(b.id, t); list.append(t);
+        } else if (b.type === "text" && b.text.trim() && e.seq !== lastText(d.events)) {
+          const m = document.createElement("div"); m.className = "as-text md"; m.innerHTML = mdRender(b.text); list.append(m);
+        } else if (b.type !== "text") return;
+        box._seen.add(key);
+      });
+      if (e.kind === "tool_result" && !box._seen.has("r" + e.seq)) {
+        const t = box._cards.get(e.tool_use_id);
+        if (t) { fillCard(t, e); box._seen.add("r" + e.seq); }
+      }
+    }
+    if (!busy) for (const t of box._cards.values()) if (t.querySelector(".st.run")) setStatus(t, "stop");
+    if (!list.children.length) list.innerHTML = `<div class="dim">${busy ? "Starting…" : "It took no steps."}</div>`;
+    else list.querySelector(":scope > .dim")?.remove();
+    if (busy && !body.hidden && c.isConnected) c._stepsT = setTimeout(() => agentSteps(c), 1500);
+  }
+  const lastText = evs => { for (let i = evs.length - 1; i >= 0; i--) if (evs[i].kind === "assistant" && (evs[i].content || []).some(b => b.type === "text" && b.text.trim())) return evs[i].seq; return -1; };
+  const openCards = new Set();
   function toolCard(b) {
     if (b.name === "Task") b = { ...b, name: "Agent" };    // its name before it was renamed, in older sessions
     const c = document.createElement("div");
@@ -628,6 +673,11 @@ const BAgent = (function () {
     const body = c.querySelector(".tbody");
     if (b.name === "Bash" && c._input.command) body.innerHTML = `<div class="cmd">${esc(c._input.command)}</div>`;
     if (b.name === "TodoWrite") { body.innerHTML = todoList(c._input.todos); body.hidden = false; }
+    // opened while the reply was still streaming in: stays open now that it's saved
+    const drafted = $(`#ag-draft .tool[data-id="${CSS.escape(b.id)}"]`);
+    if (openCards.has(b.id) || (drafted && !drafted.querySelector(":scope > .tbody").hidden)) {
+      openCards.delete(b.id); body.hidden = false; c.querySelector(".th").setAttribute("aria-expanded", "true");
+    }
     const pending = S.live[b.id];
     if (pending) liveOutput(b.id, pending, true);
     return c;
@@ -683,7 +733,6 @@ const BAgent = (function () {
     if (d.diff) html = diffHtml(d.diff);
     else if (name === "TodoWrite") html = todoList(c._input.todos);
     else if (name === "Agent" && !e.is_error) html = `<div class="sub md">${mdRender(text.replace(/\n\n\[subagent [\w-]+;[^\]]*\]$/, ""))}</div>`;
-    if (name === "Agent" && (d.session || c.dataset.session)) agentLink(c, d.session || c.dataset.session);
     else if (Array.isArray(e.content) && e.content.some(b => b.type === "image")) html = `<div class="img">${e.content.filter(b => b.type === "image").map(b => `<img src="data:${esc(b.source.media_type)};base64,${b.source.data}" alt="">`).join("")}</div>`;
     else if (name === "AskUserQuestion" && d.answers) html = `<div class="qa">${(c._input.questions || []).map((q, i) => {
         const a = d.answers[String(i)], shown = Array.isArray(a) ? a.join(", ") : a;
@@ -691,11 +740,14 @@ const BAgent = (function () {
     else if (name === "WebSearch" && !e.is_error) html = `<div class="sub md">${mdRender(text)}</div>`;
     else html = `<pre class="out${e.is_error ? " err" : ""}">${esc(text.length > 40000 ? text.slice(0, 40000) + "\n…" : text)}</pre>`;
     const cmd = name === "Bash" && c._input.command ? `<div class="cmd">${esc(c._input.command)}</div>` : "";
+    const was = !body.hidden;
     body.innerHTML = cmd + html;
     decorate(body);
-    const open = name === "TodoWrite" || (d.diff && !touch && d.diff.split("\n").length < 40);
+    if (name === "Agent" && (d.session || c.dataset.session)) agentLink(c, d.session || c.dataset.session);
+    const open = name === "TodoWrite" || (name === "Agent" && was) || (d.diff && !touch && d.diff.split("\n").length < 40);
     body.hidden = !open;
     c.querySelector(".th").setAttribute("aria-expanded", String(open));
+    if (open && name === "Agent" && c.dataset.session) agentSteps(c);
   }
 
   // ---------- prompts: permission, questions, the plan ----------
@@ -825,6 +877,7 @@ const BAgent = (function () {
   }
   function clearDraft() {          // the saved reply replaces it: the thinking you opened stays open there
     S.keepOpen = [...($("#ag-draft")?.querySelectorAll(".think") || [])].map(t => t.open);
+    for (const t of $("#ag-draft")?.querySelectorAll(".tool") || []) if (!t.querySelector(":scope > .tbody").hidden) openCards.add(t.dataset.id);
     $("#ag-draft")?.remove(); S.draft.clear(); drawBusy();
   }
 
@@ -854,6 +907,14 @@ const BAgent = (function () {
     requestAnimationFrame(() => { scrollQueued = false; if (stick) log.scrollTop = log.scrollHeight; });
   }
   $("#ag-jump").onclick = () => scrollEnd(true);
+  // opening or closing a step is reading, not following: the line clicked stays where it is and the step opens downward
+  log.addEventListener("click", e => {
+    const h = e.target.closest(".tool > .th, summary");
+    if (!h || !log.contains(h)) return;
+    const top = h.getBoundingClientRect().top;
+    stick = false; touched();
+    requestAnimationFrame(() => { log.scrollTop += h.getBoundingClientRect().top - top; });
+  }, true);
   // whatever grows in the log (a reply laid out, a card opened, an image loaded) keeps the end in view while following
   const grown = new ResizeObserver(() => { if (stick) scrollEnd(); });
   new MutationObserver(ms => { for (const m of ms) for (const n of m.addedNodes) if (n.nodeType === 1) grown.observe(n); })
@@ -1232,7 +1293,15 @@ const BAgent = (function () {
     const link = e.target.closest(".ag-open");
     if (link) { e.preventDefault(); open(link.dataset.sub, true); return; }
     const th = e.target.closest(".tool:not(.perm) > .th");
-    if (th) { const body = th.nextElementSibling; body.hidden = !body.hidden; th.setAttribute("aria-expanded", String(!body.hidden)); return; }
+    if (th) {
+      const c = th.parentElement, body = c.querySelector(":scope > .tbody");
+      body.hidden = !body.hidden; th.setAttribute("aria-expanded", String(!body.hidden));
+      if (!body.hidden && c.dataset.name === "Agent") {
+        if (c.dataset.session) agentSteps(c);
+        else if (!body.querySelector(".ag-steps")) body.insertAdjacentHTML("afterbegin", `<div class="ag-steps"><div class="asb"><div class="dim">Starting…</div></div></div>`);
+      }
+      return;
+    }
     const sub = e.target.closest("[data-sub]");
     if (sub) { open(sub.dataset.sub, true); return; }
     const opt = e.target.closest(".ask .opt");

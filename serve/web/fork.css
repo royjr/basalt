@@ -104,18 +104,9 @@ html.fork-in-view .top .nav a[aria-current]:not([data-fork-view]):hover { color:
   -webkit-mask-image: linear-gradient(90deg, rgba(0,0,0,.4), #000 28%, #000 72%, rgba(0,0,0,.4));
           mask-image: linear-gradient(90deg, rgba(0,0,0,.4), #000 28%, #000 72%, rgba(0,0,0,.4)); }
 .ag-hexbg.on { opacity: .72; }   /* a glow behind the bar; its words keep their halo */
-.top:has(.ag-hexbg) > :not(.ag-hexbg):not(.ag-eng) { position: relative; z-index: 1; }
-.ag-eng { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 1; display: flex; gap: 14px;
+.top:has(.ag-hexbg) > :not(.ag-hexbg) { position: relative; z-index: 1; }
   padding: 7px 14px; border-radius: 999px; background: rgba(12,13,15,.8); box-shadow: 0 0 18px 8px rgba(12,13,15,.55);
   text-decoration: none; white-space: nowrap; opacity: 0; transition: opacity .35s, background .15s; }
-.ag-eng.on { opacity: 1; }
-.ag-eng:hover { background: rgba(28,30,34,.92); }
-.ag-eng .ov { display: contents; }
-.ag-eng .eg { display: flex; align-items: baseline; gap: 6px; }
-.ag-eng .eg .k { font: 500 10px/1 var(--font-mono); letter-spacing: .06em; text-transform: uppercase; color: var(--fg-3); }
-.ag-eng .eg .v { font: 650 15px/1 var(--font-mono); color: var(--fg-2); font-variant-numeric: tabular-nums; min-width: 3.6ch; text-align: right; }
-.ag-eng .eg.live .v { color: var(--accent); }
-@media (max-width: 1100px) { .ag-eng { display: none; } }
 /* the bar's words over the map: a dark halo keeps them readable on a glowing cell */
 .top:has(.ag-hexbg) :is(.nav a, .nav button, .brand, .wordmark) { text-shadow: 0 0 4px #0b0c0e, 0 0 8px #0b0c0e, 0 0 12px #0b0c0e; }
 .top:has(.ag-hexbg) :is(.mdl, .btn) { background-color: rgba(12,13,15,.85); }
