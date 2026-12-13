@@ -23,6 +23,37 @@ MAX_STEPS = 400                       # model calls in one turn, a guard against
 COMPACT_AT = 0.80                     # of the model's context: summarize the older part of the conversation
 
 
+
+class Repeats:
+    """Identical tool calls in a row in one turn, and reads of one file in a row whatever their ranges: a local model
+    stuck in a loop gets told so (at the 3rd identical call, firmly at the 5th and from the 8th; at the 4th, 6th and 8th+
+    read). Calls that only keep the session's own records, or wait by design, neither count nor break a run."""
+    UNTRACKED = {"TodoWrite", "Wait"}
+
+    def __init__(self):
+        self.key, self.n, self.path, self.reads = None, 0, None, 0
+
+    def see(self, call: dict) -> str:
+        name = call.get("name")
+        if name in self.UNTRACKED:
+            return ""
+        key = name + "\0" + json.dumps(call.get("input") or {}, sort_keys=True)
+        self.n = self.n + 1 if key == self.key else 1
+        self.key = key
+        path = (call.get("input") or {}).get("file_path") if name == "Read" else None
+        self.reads = self.reads + 1 if path and path == self.path else (1 if path else 0)
+        self.path = path
+        if self.n == 3 or self.n == 5 or self.n >= 8:
+            firm = self.n >= 5
+            return (f"that is {self.n} {name} calls in a row with the same arguments, and each gives the same result. Do "
+                    "something different: change the arguments, use another tool, or answer with what you have."
+                    + (" Calling it again will not change anything. If you are waiting on something, end your turn: what "
+                       "you wait for arrives as a new message." if firm else ""))
+        if path and (self.reads in (4, 6) or self.reads >= 8):
+            return (f"that is {self.reads} reads of {path} in a row. To see more of the file, ask for more lines in one "
+                    "read. Anything you are waiting on arrives as a message.")
+        return ""
+
 class Agent:
     def __init__(self, manager: "Manager", session: Session, *, kind: str = "main", parent: "Agent | None" = None):
         self.m = manager
@@ -283,10 +314,12 @@ class Agent:
 
     @staticmethod
     def _close_calls(put, open_calls):
-        """A call that never got its result (the turn was stopped, or the service restarted) is answered as such."""
+        """A call that never got its result is answered as such. A stop by the user still logs each call's result, so one
+        without is a call the agent was running when it stopped (a restart): it may have done some or all of its work."""
         for cid in open_calls:
-            put("user", [{"type": "tool_result", "tool_use_id": cid, "is_error": True,
-                          "content": [{"type": "text", "text": "not run: the turn was interrupted"}]}])
+            put("user", [{"type": "tool_result", "tool_use_id": cid, "is_error": True, "content": [{"type": "text", "text":
+                "outcome unknown: the agent restarted while this call was running, so it may have done some or all of its "
+                "work. Check what it changed before running it again."}]}])
         open_calls.clear()
 
     # ---- one turn ----
@@ -318,10 +351,15 @@ class Agent:
 
     def _loop(self):
         model = self._model()
+        guard = Repeats()
         for step in range(MAX_STEPS):
             if self.cancel.is_set():
                 self.session.add("note", text="stopped by the user", to_model=True)
                 return
+            last = step == MAX_STEPS - 1
+            if last:                            # the last step: an answer from what it has, no more tools
+                self.session.add("note", to_model=True, text=f"this turn has used all its {MAX_STEPS} steps: answer now "
+                                 "with what you have found, and say what is left undone")
             self._state("thinking", model=model)
             self.maybe_compact(model)
             reply = self.m.model.stream(
@@ -329,7 +367,7 @@ class Agent:
                 system=prompts.system(self.cwd if not self.sandbox else "/sandbox", mode=self.mode, sandbox=bool(self.sandbox),
                                       model=model, kind=self.kind, context=self.m.context_length(model)),
                 messages=self.messages(),
-                tools=[t.declaration() for t in self.tools()],
+                tools=[] if last else [t.declaration() for t in self.tools()],
                 max_tokens=int(self.session.meta.get("max_tokens") or 32000),
                 on_event=lambda kind, d: self.session.emit(kind, d),
                 cancelled=lambda: self.cancel.is_set() or self.steering.is_set(),
@@ -367,14 +405,21 @@ class Agent:
                     return
                 self._drain(queued)
                 continue
+            if last:                            # no steps left to run them in
+                for c in calls:
+                    self.session.add("tool_result", tool_use_id=c["id"], name=c["name"], is_error=True,
+                                     content="not run: this turn has used all its steps", display={})
+                break
             self._state("tools")
             self._run_calls(calls)
+            for warn in filter(None, map(guard.see, calls)):   # the same call again and again: say so
+                self.session.add("note", text=warn, to_model=True)
             with self.lock:                     # what the user sent, or what finished, meanwhile joins the next step
                 queued = self.inbox[:]
                 self.inbox.clear()
                 self.wake.clear()
             self._drain(queued)
-        self.session.add("note", text=f"stopped after {MAX_STEPS} steps", to_model=True)
+        self.session.add("note", text=f"stopped after {MAX_STEPS} steps", to_model=False)
 
     def _extra(self) -> dict:
         effort = self.session.meta.get("effort")
