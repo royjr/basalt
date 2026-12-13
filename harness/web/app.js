@@ -347,7 +347,7 @@ const BAgent = (function () {
       document.title = "Basalt+ · Agent"; drawStarts();
       S.meta = { mode: localStorage.getItem("agent.mode") || "default", effort: localStorage.getItem("agent.effort") || "" };
       $("#ag-mode").value = S.meta.mode; $("#ag-mode-pick").dataset.v = S.meta.mode;
-      $("#ag-effort").value = S.meta.effort; $("#ag-effort-pick").dataset.v = S.meta.effort;
+      showEffort(S.meta.effort); loadLevels();
       S.busy = false; drawBusy?.();
       setTimeout(() => { if (!S.id && matchMedia("(hover: hover)").matches) input.focus(); }, 30);
       return;
@@ -416,7 +416,7 @@ const BAgent = (function () {
     $("#ag-state").className = "state" + (S.meta.waiting ? " wait" : "");
     const mode = S.meta.mode || "default";
     $("#ag-mode").value = mode; $("#ag-mode-pick").dataset.v = mode;
-    $("#ag-effort").value = S.meta.effort || ""; $("#ag-effort-pick").dataset.v = S.meta.effort || "";
+    showEffort(S.meta.effort || "");
     drawTodos(S.meta.todos);
     const used = S.meta.context_used || 0, max = ctxMax(S.meta.model);
     const pct = max ? Math.min(100, used * 100 / max) : 0;
@@ -1132,8 +1132,8 @@ const BAgent = (function () {
   const PICK_INFO = {
     "ag-mode": { title: "Permissions", d: { default: "Asks before edits and commands", acceptEdits: "Edits run; commands still ask",
       auto: "Everything runs without asking", plan: "Reads only, then proposes a plan" } },
-    "ag-effort": { title: "Thinking", d: { "": "The model decides", none: "Answers straight away; fastest", low: "A quick think first",
-      medium: "Thinks it through", high: "Thinks hard", max: "Thinks longest; slowest" } },
+    "ag-effort": { title: "Thinking", d: { "": "The model's default", none: "Answers straight away; fastest", minimal: "Barely thinks",
+      low: "A quick think first", medium: "Thinks it through", high: "Thinks hard", max: "Thinks longest; slowest" } },
   };
   const nativeValue = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value");
   function picker(sel) {
@@ -1183,6 +1183,32 @@ const BAgent = (function () {
     });
   }
   picker($("#ag-mode")); picker($("#ag-effort"));
+
+  /* The thinking levels the loaded model really has (the agent renders each tier and merges the ones that make the
+     same prompt), so a level that only aliases another, or one the model lacks, is never offered. */
+  let levels = null;
+  function showEffort(v) {
+    const sel = $("#ag-effort");
+    v = v || "";
+    if (levels && v) v = levels.alias[v] || (levels.levels.some(l => l.value === v) ? v : "");
+    if (![...sel.options].some(o => o.value === v)) v = "";
+    sel.value = v; $("#ag-effort-pick").dataset.v = v;
+  }
+  async function loadLevels() {
+    try {
+      const r = await api("/agent/api/thinking");
+      if (!r.levels || !r.levels.length) return;
+      levels = r;
+      const sel = $("#ag-effort");
+      sel.innerHTML = `<option value="">Auto${r.auto ? ` (${esc(r.auto)})` : ""}</option>` +
+        r.levels.map(l => `<option value="${esc(l.value)}">${esc(l.label)}</option>`).join("");
+      PICK_INFO["ag-effort"].d[""] = `${r.model}'s default${r.auto ? `: ${r.auto.toLowerCase()}` : ""}`;
+      showEffort(S.id ? S.meta.effort : localStorage.getItem("agent.effort"));
+      $("#ag-effort-pick").hidden = r.levels.length < 2 && r.auto === "Off";       // a model that cannot think
+    } catch (_) {}
+  }
+  $("#ag-effort-pick").addEventListener("pointerdown", loadLevels);   // the model may have changed meanwhile
+  loadLevels();
 
   // ---------- menus and dialogs ----------
   function menu(anchor, items) {

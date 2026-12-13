@@ -180,6 +180,11 @@ class Handler(BaseHTTPRequestHandler):
 
     def _get(self, path: str, q: dict):
         app = self.app
+        if path == "/api/thinking":
+            try:
+                return self._json(200, app.model.thinking_levels())
+            except (ModelError, OSError, ValueError) as e:
+                return self._json(200, {"model": None, "levels": [], "auto": None, "alias": {}, "error": str(e)})
         if path == "/api/info":
             try:
                 models = app.model.models()

@@ -52,6 +52,48 @@ class Model:
         with self._req("/v1/messages/count_tokens", body, timeout=60) as r:
             return int(json.load(r)["input_tokens"])
 
+    _levels: dict = {}
+
+    def thinking_levels(self) -> dict:
+        """The thinking levels the loaded model really has. The server lists every tier a client may name, aliases
+        included (Qwen4's `medium` runs as its `high`), so each is rendered and tiers that make the same prompt are
+        one level, named by the highest. Auto is the level a request naming none gets. Only the loaded model is
+        asked: rendering for another would load it."""
+        ms = self.models()
+        m = next((x for x in ms if (x.get("status") or {}).get("value") == "loaded"), None)
+        if not m:
+            return {"model": None, "levels": [], "auto": None, "alias": {}}
+        mid = m["id"]
+        if mid in self._levels:
+            return self._levels[mid]
+        tiers = [t for t in ((m.get("reasoning") or {}).get("supported_efforts") or ["none"])]
+        def render(effort):
+            body = {"model": mid, "messages": [{"role": "user", "content": "hi"}]}
+            if effort is not None:
+                body["reasoning_effort"] = effort
+            with self._req("/apply-template", body, timeout=30) as r:
+                return json.load(r).get("prompt", "")
+        names = {"max": "Max", "xhigh": "Max", "high": "High", "medium": "Medium", "low": "Low", "minimal": "Minimal", "none": "Off"}
+        off = render("none")
+        groups: dict[str, str] = {}           # prompt -> the tier that names it
+        alias: dict[str, str] = {}
+        for t in [x for x in ("max", "xhigh", "high", "medium", "low", "minimal") if x in tiers] + ["none"]:
+            p = off if t == "none" else render(t)
+            if p == off:
+                alias[t] = "none"
+                groups.setdefault(p, "none")
+                continue
+            groups.setdefault(p, t)
+            alias[t] = groups[p]
+        auto_prompt = render(None)
+        auto = groups.get(auto_prompt)
+        levels = [{"value": t, "label": names.get(t, t.title())} for t in dict.fromkeys(groups.values())]
+        levels.sort(key=lambda l: ["none", "minimal", "low", "medium", "high", "xhigh", "max"].index(l["value"]))
+        out = {"model": mid, "levels": levels, "alias": alias,
+               "auto": names.get(auto, "On") if auto else ("On" if auto_prompt != off else "Off")}
+        self._levels[mid] = out
+        return out
+
     def default_model(self) -> str:
         ms = self.models()
         for m in ms:
