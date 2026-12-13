@@ -545,9 +545,9 @@
 .ag .brief .bh svg { fill: none; stroke: currentColor; stroke-width: 1.4; }
 .ag.is-sub .chat-head > .grow { display: none; }   /* the breadcrumb takes the room */
 
-/* an open Agent card: the subagent's own cards, in a box of their own */
-.ag .ag-steps { margin: 8px 10px 4px; border: 1px solid var(--line-soft); border-radius: 8px; background: var(--bg); overflow: hidden; }
-.ag .ag-steps .asb { padding: 8px; }
+/* an open Agent card: the subagent's own cards, above its report */
+.ag .ag-steps { margin: 0; }
+.ag .ag-steps .asb { padding: 8px 10px 4px; }
 .ag .ag-steps .asb > :is(.tool, .think) { margin: 0 auto; }
 .ag .ag-steps .asb > .dim { font-size: 12px; color: var(--fg-3); padding: 2px 4px; }
 .ag .ag-steps .as-text { font-size: 13px; padding: 8px 4px; color: var(--fg-2); }
