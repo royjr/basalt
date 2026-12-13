@@ -676,3 +676,6 @@
 .ag .tool > .th > .st.err, .ag .think > summary > .st.err { display: none; }
 /* the folded line: what was done in white, like a card's title, the rest grey */
 .ag .stepsum > .th .ts b { color: var(--fg); font-weight: 500; }
+/* the folded line, styled like a Thought card: what was done as the card's title (bold mono, white), the rest as its grey text */
+.ag .stepsum > .th .ts, .ag .stepsum > .th[aria-expanded="true"] .ts, .ag .tool.stepsum > .th:hover .ts { font: 400 12.5px/1.35 var(--font-sans, inherit); color: var(--fg-3); }
+.ag .stepsum > .th .ts b { font: 600 12.5px/1 var(--font-mono); color: var(--fg); }
