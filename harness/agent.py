@@ -38,7 +38,8 @@ class Agent:
         self.inbox: list[dict] = []          # user messages and notices that arrive while a turn runs
         self.wake = threading.Event()         # set when something arrives: Wait returns
         self.asks: dict[str, dict] = {}
-        self.sandbox = Sandbox(session.id) if session.meta.get("sandbox") else None
+        # a subagent works in its parent chat's sandbox: one folder per chat, whatever ran in it
+        self.sandbox = Sandbox(session.meta.get("parent") or session.id) if session.meta.get("sandbox") else None
         if self.sandbox and not session.meta.get("cwd"):
             session.set(cwd=str(self.sandbox.root))
 

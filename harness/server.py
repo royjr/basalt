@@ -217,6 +217,9 @@ class Handler(BaseHTTPRequestHandler):
             if m.group(2) == "file":
                 return self._file(a, q.get("path", ""), bool(q.get("download")))
             return self._zip(a)
+        m = re.fullmatch(r"/api/sessions/([\w-]+)/view(/.+)", path)
+        if m:                                     # a page in Files, at an address: its relative links find the files beside it
+            return self._view(self._session(m.group(1)), urllib.parse.unquote(m.group(2)))
         m = re.fullmatch(r"/api/sessions/([\w-]+)/stream", path)
         if m:
             a = self._session(m.group(1))
@@ -265,11 +268,14 @@ class Handler(BaseHTTPRequestHandler):
             return self._error(404, "no such API")
         sid, act = m.group(1), m.group(2)
         a = self._session(sid)
-        if act == "delete":
-            a.stop()
-            a.procs.kill_all()
-            app.store.delete(sid)
-            app.manager.agents.pop(sid, None)
+        if act == "delete":                       # a chat goes with the subagents it started, and its sandbox
+            for k in [sid] + app.store.children(sid):
+                b = app.manager.agents.get(k)
+                if b:
+                    b.stop()
+                    b.procs.kill_all()
+                app.store.delete(k)
+                app.manager.agents.pop(k, None)
             return self._json(200, {"ok": True})
         if act == "message":
             if a.session.meta.get("parent"):      # a subagent answers to the agent that started it, not the user
@@ -329,6 +335,25 @@ class Handler(BaseHTTPRequestHandler):
         self._send(200, f.read_bytes(), ctype, {
             "Content-Security-Policy": "sandbox; default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'",
             "Content-Disposition": f"{'attachment' if download else 'inline'}; filename*=UTF-8''{name}"})
+
+    def _view(self, a, path: str):
+        """A file of the session served as itself, for the Files viewer's frame: a page with its styles, scripts and
+        pictures. It runs walled off: sandboxed with no origin of its own (CSP sandbox, no allow-same-origin), so it
+        can't read this app or call its API, even opened in a tab of its own."""
+        if any(part.startswith(".") for part in path.split("/")):
+            return self._error(404, "no such file in this session")       # .git, .env and the like stay out of view
+        f = session_file(a, path)
+        if f is None or not f.is_file():
+            return self._error(404, "no such file in this session")
+        if f.stat().st_size > 50_000_000:
+            return self._error(413, "too large to show here")
+        ctype = mimetypes.guess_type(f.name)[0] or "application/octet-stream"
+        if ctype.startswith("text/") or ctype in ("application/javascript", "application/json", "image/svg+xml"):
+            ctype += "; charset=utf-8"
+        self._send(200, f.read_bytes(), ctype, {
+            "Content-Security-Policy": "sandbox allow-scripts allow-popups allow-forms allow-modals; "
+                                       "default-src * data: blob: 'unsafe-inline' 'unsafe-eval'",
+            "Referrer-Policy": "no-referrer"})
 
     def _zip(self, a):
         import io

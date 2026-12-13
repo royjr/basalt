@@ -188,12 +188,20 @@ class Store:
     def get(self, sid: str) -> Session | None:
         return self.sessions.get(sid)
 
+    def children(self, sid: str) -> list[str]:
+        """The subagent sessions a chat started, and theirs."""
+        out = [k for k, s in list(self.sessions.items()) if s.meta.get("parent") == sid]
+        return out + [g for k in out for g in self.children(k)]
+
     def delete(self, sid: str):
         import shutil
         with self.lock:
             s = self.sessions.pop(sid, None)
         if s:
             shutil.rmtree(s.dir, ignore_errors=True)
+            box = HOME / "sandboxes" / sid           # its sandbox goes with it; a subagent's is its parent's, kept
+            if s.meta.get("sandbox") and not s.meta.get("parent") and box.parent == HOME / "sandboxes" and box.is_dir():
+                shutil.rmtree(box, ignore_errors=True)
             self._send({"kind": "deleted", "id": sid})
 
     def list(self, hidden: bool = False) -> list[dict]:

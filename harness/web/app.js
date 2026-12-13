@@ -1070,6 +1070,7 @@ const BAgent = (function () {
         `<button class="ib fdl" data-dl="${esc(f.path)}" title="Download ${esc(name)}" aria-label="Download ${esc(name)}"><svg viewBox="0 0 16 16"><path d="M8 2v8m0 0-3-3m3 3 3-3M3 13h10"/></svg></button>`}</div>`;
     }).join("")}</div>`;
   }
+  const viewUrl = path => `/agent/api/sessions/${encodeURIComponent(S.id)}/view${path.split("/").map(encodeURIComponent).join("/")}?t=${Date.now()}`;
   const fileUrl = (path, dl) => `/agent/api/sessions/${encodeURIComponent(S.id)}/file?path=${encodeURIComponent(path)}${dl ? "&download=1" : ""}`;
   async function fetchBlob(url) {
     const r = await fetch(url, { headers: hdrs(false) });
@@ -1104,12 +1105,15 @@ const BAgent = (function () {
         F.view.text = text;
         if (/\u0000/.test(text.slice(0, 4000))) body.innerHTML = `<p class="dim fp-msg">A binary file (${num(b.size)} bytes): download it to open it.</p>`;
         else if (md && !F.raw) { body.innerHTML = `<div class="fv-md md">${mdRender(text)}</div>`; decorate(body); }
-        // a page the agent made, drawn as it is: in a frame of its own origin ("allow-scripts" without "allow-same-origin"),
-        // so its scripts run but reach nothing of this page, the agent's API or the key. Files it links to by a relative
-        // path don't load (it has no folder to resolve them in); pages with their files inline (charts as data: URLs) do
+        // a page the agent made, drawn as it is: in a frame with no origin of its own ("allow-scripts" without
+        // "allow-same-origin"), so its scripts run but reach nothing of this page, the agent's API or the key. It loads
+        // from its address in the session's folder, so the styles, scripts and pictures it links to by a relative path
+        // load too. With a key the frame can't send it, so the page is given as text (its own files inline only)
         else if (html && !F.raw) {
-          body.innerHTML = `<iframe class="fv-html" sandbox="allow-scripts allow-popups" referrerpolicy="no-referrer" title="${esc(name)}"></iframe>`;
-          body.querySelector("iframe").srcdoc = text;
+          body.innerHTML = `<iframe class="fv-html" sandbox="allow-scripts allow-popups allow-forms allow-modals" referrerpolicy="no-referrer" title="${esc(name)}"></iframe>`;
+          const fr = body.querySelector("iframe");
+          if (key()) fr.srcdoc = text;
+          else fr.src = viewUrl(path);
         }
         else body.innerHTML = `<pre class="fv-code">${esc(text.length > 400000 ? text.slice(0, 400000) + "\n…" : text)}</pre>`;
       }
