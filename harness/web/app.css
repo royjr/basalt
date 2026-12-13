@@ -436,16 +436,16 @@
 /* steps taken back to back (thinking, tool calls, answered permissions) join into one stack, within a reply
    and across replies, background processes among them: a step's top joins the step before it, its bottom the step after */
 .ag :is(.think, .tool) + :is(.think, .tool),
-.ag :is(.tool.perm, .proc) + :is(.tool.perm, .proc),
-.ag .turn:has(> :is(.think, .tool):last-child) + :is(.tool.perm, .proc),
+.ag .procc + .procc,
+.ag .turn:has(> :is(.think, .tool):last-child) + .procc,
 .ag .turn:has(> :is(.think, .tool):last-child) + .turn > :is(.think, .tool):first-child,
-.ag :is(.tool.perm, .proc) + .turn > :is(.think, .tool):first-child {
+.ag .procc + .turn > :is(.think, .tool):first-child {
   margin-top: -1px; border-top-left-radius: 0; border-top-right-radius: 0; }
 .ag :is(.think, .tool):has(+ :is(.think, .tool)),
-.ag :is(.tool.perm, .proc):has(+ :is(.tool.perm, .proc)),
-.ag .turn:has(+ :is(.tool.perm, .proc)) > :is(.think, .tool):last-child,
+.ag .procc:has(+ .procc),
+.ag .turn:has(+ .procc) > :is(.think, .tool):last-child,
 .ag .turn:has(+ .turn > :is(.think, .tool):first-child) > :is(.think, .tool):last-child,
-.ag :is(.tool.perm, .proc):has(+ .turn > :is(.think, .tool):first-child) {
+.ag .procc:has(+ .turn > :is(.think, .tool):first-child) {
   margin-bottom: 0; border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
 
 /* an answered permission: one line among the steps */
