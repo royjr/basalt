@@ -303,10 +303,7 @@ const BAgent = (function () {
         <div class="fs"><div class="fs-path"><button class="ib" data-up title="Up">↑</button><input id="ag-nd-path" spellcheck="false"></div><div class="fs-list" id="ag-nd-list"></div></div>
       </div>
       <p id="ag-nd-sandbox" class="dim" hidden style="margin:0">An empty folder only this session uses, seen as <code>/work</code>. Commands run isolated from the rest of the machine; the network works.</p>
-      <div class="row"><label style="flex:1">Mode<select id="ag-nd-mode">${MODE_ORDER.map(m => `<option value="${m}">${MODES[m]}</option>`).join("")}</select></label>
-</div>
       <div class="acts"><button class="btn" data-close>Cancel</button><button class="btn primary" id="ag-nd-go">Start</button></div>`);
-    $("#ag-nd-mode").value = localStorage.getItem("agent.mode") || "default";
     const load = async p => {
       try {
         const r = await api(`/agent/api/fs?path=${encodeURIComponent(p)}`);
@@ -325,10 +322,9 @@ const BAgent = (function () {
       else if (t.dataset.go) load(t.dataset.go);
       else if (t.hasAttribute("data-up")) load(path.replace(/\/[^/]+\/?$/, "") || "/");
       else if (t.id === "ag-nd-go") {
-        localStorage.setItem("agent.mode", $("#ag-nd-mode").value);
         $("#ag-dlg").close();
         if (onPick) { onPick(sandbox ? { sandbox: true } : { cwd: path }); return; }
-        newSession({ cwd: path, sandbox, mode: $("#ag-nd-mode").value }).catch(x => toast(x.message));
+        newSession({ cwd: path, sandbox, mode: $("#ag-mode").value }).catch(x => toast(x.message));
       }
     };
     $("#ag-nd-path").onkeydown = e => { if (e.key === "Enter") { e.preventDefault(); load(e.target.value); } };
@@ -1366,7 +1362,7 @@ Messages sent while it works join at its next step. Reloading the page, or openi
     const b = e.target.closest("button"); if (!b) return;
     if (b.hasAttribute("data-sandbox")) setWhere({ sandbox: true });
     else if (b.hasAttribute("data-open-folder")) newDialog(where && where.cwd ? where.cwd : info.home, w => {
-      setWhere(w); $("#ag-mode").value = localStorage.getItem("agent.mode") || "default"; $("#ag-mode-pick").dataset.v = $("#ag-mode").value; });
+      setWhere(w); });
   });
   $("#ag-menu").onclick = () => { root.classList.add("side-open"); $("#ag-scrim").hidden = false; };
   $("#ag-scrim").onclick = () => { root.classList.remove("side-open"); $("#ag-scrim").hidden = true; };
