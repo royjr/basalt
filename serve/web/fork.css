@@ -111,6 +111,10 @@ html.fork-in-view .top .nav a[aria-current]:not([data-fork-view]):hover { color:
   .top:has(.ag-hexbg) > .dd { position: static; z-index: auto; }
   .top:has(.ag-hexbg) > .dd > button { position: relative; z-index: 1; }
   .top .dd:has(> [data-k="share"]) { display: none; }
+  .top .dd:first-of-type { order: 2; flex: 1 1 0; min-width: 0; display: flex; }
+  .top .dd:first-of-type > button { min-width: 0; max-width: 100%; }
+  .top .dd:first-of-type .mn { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .top .grow { display: none; }
 }
 /* the bar's words over the map: a dark halo keeps them readable on a glowing cell */
 .top:has(.ag-hexbg) :is(.nav a, .nav button, .brand, .wordmark) { text-shadow: 0 0 4px #0b0c0e, 0 0 8px #0b0c0e, 0 0 12px #0b0c0e; }
