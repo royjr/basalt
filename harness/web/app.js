@@ -403,7 +403,7 @@ const BAgent = (function () {
         const x = S.draft.get(ev.index);
         if (x && x.el.classList.contains("think")) {
           x.el._stopClock?.();
-          if (ev.seconds != null) x.el.querySelector(".tm").textContent = secs(ev.seconds);
+          if (ev.seconds != null) { x.el.querySelector(".tm").textContent = secs(ev.seconds); x.el.dataset.secs = ev.seconds; }
           x.el.classList.remove("live"); x.el.querySelector(".lbl").textContent = "Thought";
           const st = x.el.querySelector(".st"); st.className = "st ok"; st.innerHTML = `<svg viewBox="0 0 16 16"><path d="m3.5 8.5 3 3 6-7"/></svg>`;
           thinkPreview(x.el);
@@ -489,10 +489,10 @@ const BAgent = (function () {
     return runs;
   }
   function stepWords(run) {
-    const n = {}, files = { edit: new Set(), read: new Set() }, order = [];
+    const n = {}, files = { edit: new Set(), read: new Set() }, order = []; let thought = 0;
     const add = (k, v = 1) => { if (!(k in n)) { order.push(k); n[k] = 0; } n[k] += v; };
     for (const el of run) {
-      if (el.classList.contains("think")) { add("think"); continue; }
+      if (el.classList.contains("think")) { add("think"); thought += +el.dataset.secs || 0; continue; }
       if (el.classList.contains("procc")) { add("bg"); continue; }
       const name = el.dataset.name || "", what = el.querySelector(".ts")?.textContent || "";
       if (/^(Edit|Write|MultiEdit|NotebookEdit)$/.test(name)) { files.edit.add(what); add("edit", 0); }
@@ -507,7 +507,7 @@ const BAgent = (function () {
     }
     const pl = (k, one, many) => k === 1 ? one : many.replace("#", k);
     return order.map(k => ({
-      think: "Thought", bg: pl(n.bg, "ran a background command", "ran # background commands"),
+      think: thought > 0 ? `thought for ${secs(thought)}` : "thought", bg: pl(n.bg, "ran a background command", "ran # background commands"),
       edit: pl(files.edit.size, "edited 1 file", "edited # files"), read: pl(files.read.size, "read 1 file", "read # files"),
       bash: pl(n.bash, "ran a command", "ran # commands"), search: pl(n.search, "searched once", "searched # times"),
       web: pl(n.web, "searched the web", "searched the web # times"), fetch: pl(n.fetch, "read a web page", "read # web pages"),
@@ -632,6 +632,7 @@ const BAgent = (function () {
   function thinkEl(text, live, seconds) {
     const d = document.createElement("details");
     d.className = "think" + (live ? " live" : "");
+    if (seconds != null) d.dataset.secs = seconds;
     d.innerHTML = `<summary><span class="st ${live ? "run" : "ok"}">${live ? "" : `<svg viewBox="0 0 16 16"><path d="m3.5 8.5 3 3 6-7"/></svg>`}</span>
       <svg class="tic" viewBox="0 0 16 16"><path d="M6 12.5h4M6.5 14.5h3M8 1.8a4.4 4.4 0 0 0-2.6 8c.4.3.6.8.6 1.2v.5h4V11c0-.4.2-.9.6-1.2A4.4 4.4 0 0 0 8 1.8z"/></svg>
       <span class="tn lbl">${live ? "Thinking" : "Thought"}</span><span class="ts"></span><span class="tm">${seconds != null ? secs(seconds) : ""}</span></summary><div class="tb"></div>`;
