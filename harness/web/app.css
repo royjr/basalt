@@ -213,7 +213,8 @@
 .ag .working .spin { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--raised); border-top-color: var(--accent); animation: spin .8s linear infinite; }
 .ag .dock { flex: none; padding: 0 22px calc(14px + var(--safe-b)); position: relative; }
 .ag .dock > * { max-width: var(--measure); margin-left: auto; margin-right: auto; }
-.ag .todos { border: 1px solid var(--line); border-bottom: 0; border-radius: 10px 10px 0 0; background: var(--surface); padding: 6px 0 4px; max-height: 30vh; overflow: auto; margin-bottom: -1px; }
+.ag .todos { border: 1px solid var(--line); border-bottom: 0; border-radius: 10px 10px 0 0; background: var(--surface); padding: 0 0 4px; max-height: 30vh; overflow: auto; margin-bottom: -1px; }
+.ag .todos.shut { padding-bottom: 0; }
 .ag .todos .todo-list { padding: 2px 14px; }
 .ag .queued { font-size: 12.5px; color: var(--fg-3); padding: 6px 4px; }
 /* the composer: one box with attach, the message and send on a line; its settings under it, quiet */
@@ -984,3 +985,15 @@
 .react-pop button:hover, .react-pop button:focus-visible { background: var(--raised, #2a2f35); transform: scale(1.15); }
 .react-pop button.on { background: var(--accent-soft, rgba(255,120,40,.15)); }
 .react-pop button.rm { font-size: 14px; }
+
+/* the pinned to-do list's header: folds it to the step under way */
+.ag .todo-head { display: flex; align-items: center; gap: 8px; width: 100%; border: 0; background: none; color: var(--fg-2); font: inherit; font-size: 13px; padding: 7px 14px 5px; cursor: pointer; text-align: left; position: sticky; top: 0; background: var(--surface); z-index: 1; }
+.ag .todo-head:hover { color: var(--fg); }
+.ag .todo-head .chev { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; transition: transform .15s; }
+.ag .todos.shut .todo-head .chev { transform: rotate(-90deg); }
+.ag .todo-head b { font-weight: 600; color: var(--fg); }
+.ag .todo-head .cnt { font: 12px var(--font-mono); color: var(--fg-3); }
+.ag .todo-head .cur { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--fg); }
+.ag .todo-head .bar { width: 56px; height: 4px; flex: none; border-radius: 2px; background: var(--line); overflow: hidden; }
+.ag .todo-head .bar i { display: block; height: 100%; background: var(--accent); border-radius: 2px; }
+.ag .todos.shut .todo-head { padding-bottom: 7px; }

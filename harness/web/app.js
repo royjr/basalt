@@ -1657,7 +1657,16 @@ const BAgent = (function () {
   function drawTodos(todos) {
     const open = (todos || []).some(t => t.status !== "completed" && t.status !== "cancelled");
     $("#ag-todos").hidden = !todos || !todos.length || !open;
-    if (!$("#ag-todos").hidden) $("#ag-todos").innerHTML = todoList(todos);
+    if ($("#ag-todos").hidden) return;
+    // a header that folds the list to one line (the step under way); the choice is kept for every chat
+    const done = todos.filter(t => t.status === "completed").length, now = todos.find(t => t.status === "in_progress") || todos.find(t => t.status === "pending");
+    const shut = localStorage.getItem("agent.todosShut") === "1";
+    $("#ag-todos").classList.toggle("shut", shut);
+    $("#ag-todos").innerHTML = `<button type="button" class="todo-head" aria-expanded="${!shut}" title="${shut ? "Show the list" : "Fold the list"}">
+      <svg class="chev" viewBox="0 0 16 16"><path d="m4.5 6 3.5 3.5L11.5 6"/></svg><b>Tasks</b><span class="cnt">${done}/${todos.length}</span>
+      <span class="cur">${shut && now ? esc(now.status === "in_progress" && now.activeForm ? now.activeForm : now.content) : ""}</span>
+      <span class="bar"><i style="width:${Math.round(100 * done / todos.length)}%"></i></span></button>${shut ? "" : todoList(todos)}`;
+    $("#ag-todos .todo-head").onclick = () => { localStorage.setItem("agent.todosShut", shut ? "0" : "1"); drawTodos(todos); };
   }
 
   // ---------- the composer ----------
