@@ -2,7 +2,8 @@
 
   default      reads run; edits and commands ask
   acceptEdits  reads and edits run; commands ask
-  auto         everything runs
+  auto         everything runs, except a step that is hard to undo or reaches past this machine (see `risky`): it asks
+  bypass       everything runs, never asking
   plan         reads only: edits and commands are refused until the plan is approved (ExitPlanMode)
 
 Rules let a call through without asking: "Bash(git status:*)" (a command starting with these words), "Bash(npm test)"
@@ -20,7 +21,7 @@ from urllib.parse import urlsplit
 
 from harness.store import HOME
 
-MODES = ("default", "acceptEdits", "auto", "plan")
+MODES = ("default", "acceptEdits", "auto", "bypass", "plan")
 FILE = HOME / "permissions.json"
 _lock = threading.Lock()
 
@@ -149,13 +150,108 @@ def _matches(rule: str, name: str, inp: dict, part: list[str] | None = None) -> 
     return False
 
 
+# ---- auto mode: what still asks ----
+# a step that is hard to undo, reaches past this machine, or touches the system rather than the work. Matched on the
+# command's words, so it errs toward asking; Bypass is there for when that's in the way
+_RISKY_CMD = [
+    (re.compile(r"^(sudo|su|doas|pkexec)$"), "runs as another user"),
+    (re.compile(r"^(apt|apt-get|dpkg|dnf|yum|pacman|zypper|snap|flatpak|brew)$"), "changes the system's packages"),
+    (re.compile(r"^(systemctl|service|shutdown|reboot|poweroff|halt|crontab|mkfs(\..*)?|fdisk|parted|dd|mount|umount)$"), "changes the system"),
+    (re.compile(r"^(pkill|killall)$"), "stops processes by name, maybe not its own"),
+    (re.compile(r"^(ssh|scp|sftp|rsync|ftp|nc|ncat|telnet)$"), "reaches another machine"),
+]
+_GIT_RISKY = {"push": "sends commits off this machine", "clean": "deletes untracked files for good",
+              "filter-branch": "rewrites history", "reflog": None}
+_UPLOAD = re.compile(r"^(-d|--data.*|-F|--form.*|-T|--upload-file|-X|--request|--post-data|--post-file|--json)$")
+
+
+def _outside(path: str, cwd: str, sandboxed: bool) -> bool:
+    if sandboxed:
+        return False                    # the sandbox holds it
+    if path in ("/", "~", "*", "..", ".") or path.startswith(("~", "../")) or path == "$HOME":
+        return path != "."
+    if not path.startswith("/"):
+        return False
+    try:
+        c = os.path.realpath(cwd)
+        return os.path.commonpath([os.path.realpath(path), c]) != c
+    except ValueError:
+        return True
+
+
+def risky(tool, inp: dict, cwd: str, sandboxed: bool = False) -> str:
+    """Why auto mode should still ask about this call, or "" when it may just run."""
+    if tool.name == "Bash":
+        cmd = inp.get("command", "")
+        if re.search(r"\b(curl|wget)\b[^|]*\|\s*(sudo\s+)?(ba|z|da)?sh\b", cmd):
+            return "runs a script straight from the internet"
+        ps = parts(cmd) or [_words(p) for p in re.split(r"\|\||&&|[;|&\n]", cmd)]
+        for p in ps:
+            w = _plain(p)
+            if not w:
+                continue
+            name = os.path.basename(w[0])
+            for pat, why in _RISKY_CMD:
+                if pat.match(name):
+                    return f"`{name}` {why}"
+            if name == "git" and len(w) > 1:
+                sub = w[1]
+                if _GIT_RISKY.get(sub):
+                    return f"`git {sub}` {_GIT_RISKY[sub]}"
+                if sub == "reset" and "--hard" in w:
+                    return "`git reset --hard` throws away uncommitted work"
+                if sub in ("checkout", "restore") and any(a in (".", "--") for a in w[2:]) and "-b" not in w:
+                    return f"`git {sub}` can throw away uncommitted work"
+                if sub == "branch" and any(a in ("-D", "--delete", "-d") for a in w[2:]):
+                    return "`git branch -D` deletes a branch"
+                if sub == "stash" and any(a in ("drop", "clear") for a in w[2:]):
+                    return "`git stash drop` deletes saved work"
+            if name in ("rm", "rmdir", "shred", "unlink"):
+                if any(_outside(a, cwd, sandboxed) for a in w[1:] if not a.startswith("-")):
+                    return f"`{name}` deletes something outside the project"
+                if name == "rm" and not sandboxed and any(re.fullmatch(r"-[a-zA-Z]*[rR][a-zA-Z]*|--recursive", a) for a in w[1:]) \
+                        and any(a in ("*", ".", "./") for a in w[1:]):
+                    return "`rm -r` deletes everything here"
+            if name in ("chmod", "chown", "chgrp", "mv", "cp", "ln") and any(_outside(a, cwd, sandboxed) for a in w[2:] if not a.startswith("-")) \
+                    and name in ("chmod", "chown", "chgrp", "mv"):
+                return f"`{name}` changes something outside the project"
+            if name in ("curl", "wget", "http", "https") and any(_UPLOAD.match(a) for a in w[1:]):
+                return f"`{name}` sends data off this machine"
+            if name in ("npm", "pnpm", "yarn") and any(a in ("-g", "--global", "publish") for a in w[1:]):
+                return f"`{name}` changes the system or publishes"
+            if name in ("pip", "pip3", "uv", "pipx", "cargo", "gem") and "publish" in w or (name in ("twine",) and "upload" in w):
+                return f"`{name}` publishes a package"
+            if name in ("pip", "pip3") and "install" in w and ("--break-system-packages" in w or "--user" in w):
+                return "`pip install` outside a virtual environment"
+            if name == "gh" and len(w) > 2 and w[1] in ("pr", "issue", "release", "repo", "api") \
+                    and w[2] in ("create", "merge", "close", "comment", "delete", "edit", "review", "upload") or (name == "gh" and len(w) > 1 and w[1] == "api" and any(a in ("-X", "--method", "-f", "-F") for a in w)):
+                return "`gh` changes something on GitHub"
+        return ""
+    if tool.kind == "edit":
+        p = inp.get("file_path") or inp.get("path") or ""
+        if p and _outside(os.path.expanduser(p), cwd, sandboxed):
+            return "edits a file outside the project"
+    return ""
+
+
 def decide(mode: str, tool, inp: dict, cwd: str, sandboxed: bool = False) -> tuple[str, str]:
-    """("allow" | "ask" | "deny", why)."""
+    """("allow" | "ask" | "deny", why). An "ask" with a why is auto mode's: the step looked risky."""
     if tool.kind in ("read", "meta"):
         return "allow", ""
     if mode == "plan":
         return "deny", "plan mode: only reading until the plan is approved (present it with ExitPlanMode)"
-    if mode == "auto" or (sandboxed and mode != "default"):
+    if mode == "bypass":
+        return "allow", ""
+    if mode == "auto":
+        why = risky(tool, inp, cwd, sandboxed)
+        if not why:
+            return "allow", ""
+        for r in rules_for(cwd):                       # a rule you added says yes to it already
+            if _matches(r, tool.name, inp) or (tool.name == "Bash" and parts(inp.get("command", "")) and all(
+                    _safe(p) or _matches(r, "Bash", inp, p) for p in parts(inp.get("command", "")))):
+                return "allow", r
+        return "ask", why
+    if sandboxed and mode != "default":
         return "allow", ""
     if tool.kind == "edit" and mode == "acceptEdits":
         return "allow", ""

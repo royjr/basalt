@@ -60,13 +60,13 @@ const BAgent = (function () {
             <div class="pick" id="ag-mode-pick" title="Permissions: what the agent may do without asking (Shift+Tab cycles)">
               <svg viewBox="0 0 16 16"><path d="M8 1.8 13 3.6v4c0 3.2-2.2 5.6-5 6.6-2.8-1-5-3.4-5-6.6v-4z"/></svg>
               <select id="ag-mode" aria-label="Permissions">
-                <option value="plan">Plan</option><option value="default">Ask first</option><option value="acceptEdits">Accept edits</option><option value="auto">Auto</option>
+                <option value="plan">Plan</option><option value="default">Ask first</option><option value="acceptEdits">Accept edits</option><option value="auto">Auto</option><option value="bypass">Bypass</option>
               </select>
             </div>
             <div class="pick" id="ag-effort-pick" title="Thinking: how much the model reasons before it answers">
               <svg viewBox="0 0 16 16"><path d="M6 12.5h4M6.5 14.5h3M8 1.8a4.4 4.4 0 0 0-2.6 8c.4.3.6.8.6 1.2v.5h4V11c0-.4.2-.9.6-1.2A4.4 4.4 0 0 0 8 1.8z"/></svg>
               <select id="ag-effort" aria-label="Thinking">
-                <option value="">Auto</option><option value="none">Off</option><option value="low">Low</option>
+                <option value="">Default</option><option value="none">Off</option><option value="low">Low</option>
                 <option value="medium">Medium</option><option value="high">High</option><option value="max">Max</option>
               </select>
             </div>
@@ -116,8 +116,8 @@ const BAgent = (function () {
     Bash: "term", BashOutput: "term", KillShell: "term", Wait: "pause", WebFetch: "globe", WebSearch: "globe", Agent: "agent",
     TodoWrite: "list", AskUserQuestion: "q", ExitPlanMode: "list", Skill: "gear", Cd: "folder", Worktree: "folder",
     SessionSearch: "search", SessionRead: "file", RenameSession: "edit" };
-  const MODES = { default: "Ask first", acceptEdits: "Accept edits", auto: "Auto", plan: "Plan" };
-  const MODE_ORDER = ["plan", "default", "acceptEdits", "auto"];      // least to most the agent may do alone
+  const MODES = { default: "Ask first", acceptEdits: "Accept edits", auto: "Auto", bypass: "Bypass", plan: "Plan" };
+  const MODE_ORDER = ["plan", "default", "acceptEdits", "auto", "bypass"];      // least to most the agent may do alone
 
   // ---------- the key and the API ----------
   /* The agent is served by the Basalt server under /agent, so it uses the Console's key when the server has one (the
@@ -656,7 +656,7 @@ const BAgent = (function () {
       case "ask": return askEl(e);
       case "note": {
         // a permission-mode change: said plainly; a run of them shows only the last (older chats kept every one)
-        const m = e.mode || ({ "plan mode": "plan", "ask first": "default", "accept edits": "acceptEdits", "auto": "auto" })[(/^The user changed the permission mode to ([a-z ]+):/.exec(e.text || "") || [])[1]];
+        const m = e.mode || ({ "plan mode": "plan", "ask first": "default", "accept edits": "acceptEdits", "auto": "auto", "bypass": "bypass" })[(/^The user changed the permission mode to ([a-z ]+):/.exec(e.text || "") || [])[1]];
         if (m) return frag(`<div class="note-line modenote" title="${esc(e.text)}">Mode changed to ${esc(MODES[m] || m)}</div>`);
         return frag(`<div class="note-line${e.background ? " bg" : ""}">${esc(e.background ? (e.background === "proc" ? "background process finished" : "subagent finished") : e.text)}</div>`);
       }
@@ -928,7 +928,7 @@ const BAgent = (function () {
         : p.tool === "Write" ? (p.input.content || "").slice(0, 3000) : p.tool === "ApplyPatch" ? p.input.patch : "";
       if (!pending) return null;    // answered: the call itself shows it, done as usual, or failed when denied
       const el = frag(`<div class="ask${pending ? "" : " done"}" data-ask="${esc(e.id)}"><h4>${I.q} ${esc(p.tool)} needs your OK${who}</h4>
-        <div class="what">${esc(what)}</div>${preview && pending ? `<details><summary class="dim" style="font-size:13px;cursor:pointer">Preview</summary><div class="what">${esc(preview)}</div></details>` : ""}
+        ${p.why ? `<div class="why">Auto mode asks: ${esc(p.why)}</div>` : ""}<div class="what">${esc(what)}</div>${preview && pending ? `<details><summary class="dim" style="font-size:13px;cursor:pointer">Preview</summary><div class="what">${esc(preview)}</div></details>` : ""}
         ${pending ? `<div class="acts"><button class="btn primary sm" data-a="allow">Allow</button>
           ${p.rule ? `<button class="btn sm" data-a="always" title="Allow ${esc(p.rule)} in this project from now on">Always allow <code style="font-size:11px">${esc(p.rule)}</code></button>` : ""}
           <button class="btn sm" data-a="mode" title="Allow this, and stop asking about edits">Allow, accept edits</button>
@@ -1445,7 +1445,7 @@ const BAgent = (function () {
     ["/compact", "Summarize the conversation to free context", "[focus]"],
     ["/clear", "A new session in the same folder"],
     ["/new", "A new session (pick a folder)"],
-    ["/mode", "Permission mode: default, acceptEdits, auto or plan", "MODE"],
+    ["/mode", "Permission mode: default, acceptEdits, auto, bypass or plan", "MODE"],
     ["/plan", "Plan mode: investigate and propose before changing anything"],
     ["/rename", "Rename this session", "TITLE"],
     ["/stop", "Stop the agent"],
@@ -1630,14 +1630,26 @@ const BAgent = (function () {
     q.hidden = !ev.count;
     if (!ev.count) { q.innerHTML = ""; return; }
     const items = texts.length ? texts : Array(ev.count).fill("");
-    q.innerHTML = `<div class="qd-h"><svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="6"/><path d="M8 4.8V8l2.2 1.4"/></svg>
-        <span>${ev.count > 1 ? `${ev.count} messages wait` : "Waiting"} for the agent's next step</span>
-        <button class="btn sm" data-steer title="Stop the reply being written and go on from your message now">Steer now</button></div>
-      ${items.map(t => t ? `<div class="qd-m">${esc(t)}</div>` : "").join("")}`;
+    const steer = `<button class="ib qd-steer" data-steer title="Steer now: stop the reply being written and go on from ${ev.count > 1 ? "these" : "this"} now" aria-label="Steer now"><svg viewBox="0 0 16 16"><path d="M9 2 4 9h4l-1 5 5-7H8z"/></svg></button>`;
+    // compact: one line a message, each with edit and cancel; steer (all of them, now) on the first
+    q.innerHTML = items.map((t, i) => `<div class="qd-r"><svg class="qd-clock" viewBox="0 0 16 16" aria-label="Waiting for the agent's next step"><title>Waiting for the agent's next step</title><circle cx="8" cy="8" r="6"/><path d="M8 4.8V8l2.2 1.4"/></svg>
+        <div class="qd-m">${t ? esc(t) : "A message"}</div>
+        ${t ? `<button class="ib" data-qedit="${i}" title="Edit: back into the box" aria-label="Edit"><svg viewBox="0 0 16 16"><path d="M11 2.5 13.5 5 6 12.5H3.5V10z"/></svg></button>
+        <button class="ib" data-qcancel="${i}" title="Cancel: don't send it" aria-label="Cancel">${I.x}</button>` : ""}${i === 0 ? steer : `<span class="qd-pad"></span>`}</div>`).join("");
   }
   $("#ag-queued").addEventListener("click", e => {
+    const q = e.target.closest("[data-qedit], [data-qcancel]");
+    if (q) {
+      const editing = q.dataset.qedit != null;
+      q.disabled = true;
+      api(`/agent/api/sessions/${encodeURIComponent(S.id)}/unqueue`, { index: +(editing ? q.dataset.qedit : q.dataset.qcancel) }).then(r => {
+        if (!r.ok) { toast("Too late: the agent already has it"); return; }
+        if (editing) { input.value = r.text + (input.value ? "\n" + input.value : ""); grow(); input.focus(); input.setSelectionRange(r.text.length, r.text.length); }
+      }).catch(x => toast(x.message));
+      return;
+    }
     const b = e.target.closest("[data-steer]"); if (!b) return;
-    b.disabled = true; b.textContent = "Steering…";
+    b.disabled = true; b.classList.add("busy");
     api(`/agent/api/sessions/${encodeURIComponent(S.id)}/steer`, {}).then(r => { if (!r.ok) toast("Nothing to steer with: the agent already has it"); }).catch(x => toast(x.message));
   });
   $("#ag-log").addEventListener("input", e => {          // words of your own replace a picked option
@@ -1748,7 +1760,7 @@ const BAgent = (function () {
   // ---------- the composer's pickers: a menu of our own over each <select>, which keeps the value ----------
   const PICK_INFO = {
     "ag-mode": { title: "Permissions", d: { default: "Asks before edits and commands", acceptEdits: "Edits run; commands still ask",
-      auto: "Everything runs without asking", plan: "Reads only, then proposes a plan" } },
+      auto: "Runs freely; asks before risky steps", bypass: "Everything runs, never asks", plan: "Reads only, then proposes a plan" } },
     "ag-effort": { title: "Thinking", d: { "": "The model's default", none: "Answers straight away; fastest", minimal: "Barely thinks",
       low: "A quick think first", medium: "Thinks it through", high: "Thinks hard", max: "Thinks longest; slowest" } },
   };
@@ -1943,7 +1955,7 @@ const BAgent = (function () {
       if (!r.levels || !r.levels.length) return;
       levels = r;
       const sel = $("#ag-effort");
-      sel.innerHTML = `<option value="">Auto</option>` +          // what Auto means is in its menu line
+      sel.innerHTML = `<option value="">Default</option>` +       // what Default means is in its menu line
         r.levels.map(l => `<option value="${esc(l.value)}">${esc(l.label)}</option>`).join("");
       PICK_INFO["ag-effort"].d[""] = `${r.model}'s default${r.auto ? `: ${r.auto.toLowerCase()}` : ""}`;
       showEffort(S.id ? S.meta.effort : localStorage.getItem("agent.effort"));

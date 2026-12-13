@@ -729,3 +729,29 @@
 .ag .qd-h .btn { flex: none; }
 .ag .qd-m { margin: 8px 0 0 22px; padding: 6px 10px; border-radius: 10px; background: var(--raised); color: var(--fg-2); font-size: 13px; line-height: 1.4;
   white-space: pre-wrap; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+/* queued messages: the top of the input box, one shape with it, in the accent's faint line */
+.ag .dock > .queued { margin: 0 auto -1px; padding: 8px 12px 9px; border: 1px solid var(--accent-line); border-bottom: 0; border-radius: 14px 14px 0 0;
+  background: color-mix(in srgb, var(--accent) 5%, var(--surface)); position: relative; z-index: 1; }
+.ag .queued:not([hidden]) ~ .composer .c-box { border-top-left-radius: 0; border-top-right-radius: 0; border-top-color: var(--accent-line); }
+.ag .queued .qd-h { min-height: 26px; }
+.ag .queued .qd-h svg { color: var(--accent); }
+.ag .queued .qd-m { margin: 6px 0 0 22px; padding: 0 0 0 10px; border-left: 2px solid var(--accent-line); border-radius: 0; background: none; color: var(--fg-2); }
+.ag .queued .btn.sm { height: 26px; }
+.ag .ask .why { margin: -2px 0 8px; font-size: 12.5px; color: var(--warn, #e3b341); }
+.ag .pick[data-v="bypass"] { color: var(--err); }
+.ag .queued .qd-r { display: flex; align-items: flex-start; gap: 2px; }
+.ag .queued .qd-r .qd-m { flex: 1; min-width: 0; }
+.ag .queued .qd-r .ib { width: 26px; height: 26px; margin-top: 3px; color: var(--fg-3); flex: none; }
+.ag .queued .qd-r .ib:hover { color: var(--fg); background: var(--raised); }
+.ag .queued .qd-r .ib svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linejoin: round; stroke-linecap: round; }
+.ag .queued .qd-steer { width: 28px; height: 26px; color: var(--accent); flex: none; }
+.ag .queued .qd-steer:hover { background: var(--accent-soft); }
+.ag .queued .qd-steer svg { width: 15px; height: 15px; fill: currentColor; stroke: none; }
+.ag .queued .qd-steer.busy { opacity: .5; }
+/* compact queue: a line a message */
+.ag .dock > .queued { padding: 4px 6px 4px 12px; }
+.ag .queued .qd-r { align-items: center; gap: 4px; min-height: 30px; }
+.ag .queued .qd-r .ib { margin-top: 0; }
+.ag .queued .qd-clock { width: 13px; height: 13px; flex: none; fill: none; stroke: var(--accent); stroke-width: 1.5; stroke-linecap: round; margin-right: 6px; }
+.ag .queued .qd-r .qd-m { margin: 0; padding: 0; border: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; }
+.ag .queued .qd-pad { width: 28px; flex: none; }

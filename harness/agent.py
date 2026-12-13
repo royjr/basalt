@@ -60,7 +60,9 @@ class Agent:
         "plan": "plan mode: only read and investigate, then present a plan with ExitPlanMode; edits and commands are refused",
         "default": "ask first: edits and commands run once the user allows them",
         "acceptEdits": "accept edits: file edits run without asking; commands still ask the user",
-        "auto": "auto: every tool runs without asking",
+        "auto": "auto: tools run without asking, except steps that are hard to undo or reach past this machine (pushing, "
+                "deleting outside the project, sudo, installing system packages, uploading): those ask the user first",
+        "bypass": "bypass: every tool runs without asking",
     }
 
     def set_mode(self, mode: str):
@@ -98,8 +100,7 @@ class Agent:
             if self.busy:
                 self.inbox.append(msg)
                 self.wake.set()
-                texts = [m["text"] for m in self.inbox if "text" in m]
-                self.session.emit("queued", {"count": len(texts), "texts": [t[:300] for t in texts]})
+                self._queued()
                 return
             self.session.add("user", **msg)
             self._start()
@@ -140,6 +141,20 @@ class Agent:
             if not self.inbox:
                 self.wake.clear()
             return got
+
+    def _queued(self):
+        texts = [m["text"] for m in self.inbox if "text" in m]
+        self.session.emit("queued", {"count": len(texts), "texts": [t[:300] for t in texts]})
+
+    def unqueue(self, i: int) -> dict | None:
+        """Take back the i-th message still waiting (to cancel it, or edit it in the box): None when the agent has it."""
+        with self.lock:
+            mine = [m for m in self.inbox if "text" in m]
+            if not (0 <= i < len(mine)):
+                return None
+            self.inbox.remove(mine[i])
+            self._queued()
+            return mine[i]
 
     def steer(self) -> bool:
         """The queued messages, now: a reply being written is cut where it is and the agent goes on from them; a
@@ -199,7 +214,7 @@ class Agent:
             return False, why
         rule = permissions.suggest_rule(tool, inp)
         ans = self.ask_user(ctx, {"type": "permission", "tool": tool.name, "input": inp, "summary": tool.summary(inp),
-                                  "rule": rule, "call_id": ctx.call_id})
+                                  "rule": rule, "call_id": ctx.call_id, "why": why})
         if ans is None:
             return False, "stopped by the user"
         if ans.get("always"):

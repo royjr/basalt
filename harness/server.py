@@ -309,6 +309,9 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(200, {"ok": True})
         if act == "steer":
             return self._json(200, {"ok": a.steer()})
+        if act == "unqueue":
+            m = a.unqueue(int(body.get("index", -1)))
+            return self._json(200, {"ok": m is not None, "text": m["text"] if m else None, "images": m["images"] if m else []})
         if act == "stop":
             a.stop()
             return self._json(200, {"ok": True})
