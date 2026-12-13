@@ -724,10 +724,8 @@ const BAgent = (function () {
     const body = c.querySelector(".tbody");
     let pre = body.querySelector("pre.live");
     if (!pre) { pre = document.createElement("pre"); pre.className = "out live"; body.append(pre); }
-    pre.textContent = replace ? text : (pre.textContent + text).slice(-60000);
-    body.hidden = false; c.querySelector(".th").setAttribute("aria-expanded", "true");
-    pre.scrollTop = pre.scrollHeight;
-    scrollEnd();
+    pre.textContent = replace ? text : (pre.textContent + text).slice(-60000);   // there for a click: the card stays shut
+    if (!body.hidden) { pre.scrollTop = pre.scrollHeight; scrollEnd(); }
   }
   function diffHtml(d) {
     return `<div class="diff">${d.split("\n").map(l => `<div class="${l.startsWith("+++") || l.startsWith("---") ? "f" : l[0] === "+" ? "a" : l[0] === "-" ? "d" : l.startsWith("@@") ? "h" : ""}">${esc(l) || " "}</div>`).join("")}</div>`;
