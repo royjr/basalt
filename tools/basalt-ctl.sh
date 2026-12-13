@@ -595,9 +595,10 @@ dl_list() {       # stage<US>one display line (the stage is empty for a finished
     fi
     printf '%s\x1f%s\n' "$st" "$line"
   done
-  local t repo dest
+  local t repo dest up=0                 # a download the running server started after is served: not listed
+  service_on && up=$(date -d "$(systemctl --user show "$UNIT" -p ActiveEnterTimestamp --value 2>/dev/null)" +%s 2>/dev/null || echo 0)
   [[ -f "$INCOMING/done" ]] && while IFS=$'\t' read -r t repo dest; do
-    (( now - t < 3600 )) && printf '\x1f%s\n' "${G}✓${R} $(printf '%-40s' "$(basename "$dest")") ${G}saved${R}  ${D}$(( (now - t) / 60 ))m ago${R}"
+    (( now - t < 3600 && t > up )) && printf '\x1f%s\n' "${G}✓${R} $(printf '%-40s' "$(basename "$dest")") ${G}saved${R}  ${D}$(( (now - t) / 60 ))m ago${R}"
   done < "$INCOMING/done"
   return 0
 }

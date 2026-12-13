@@ -186,6 +186,16 @@ def _bytes(stage: Path) -> int:
     return sum(f.stat().st_size for f in stage.rglob("*") if f.is_file())
 
 
+def _started() -> float:
+    """When this server process started (epoch seconds); 0 when it cannot be told."""
+    try:
+        ticks = int(open("/proc/self/stat").read().rsplit(")", 1)[1].split()[19])
+        boot = next(float(l.split()[1]) for l in open("/proc/stat") if l.startswith("btime"))
+        return boot + ticks / os.sysconf("SC_CLK_TCK")
+    except (OSError, ValueError, IndexError, StopIteration):
+        return 0.0
+
+
 def downloads() -> list[dict]:
     inc = models_dir() / ".incoming"
     out, now = [], time.time()
@@ -206,10 +216,11 @@ def downloads() -> list[dict]:
                              ("interrupted" if status == "running" else "failed"),
                     "error": status[len("failed: "):] if status.startswith("failed") else None})
     done = inc / "done"
+    started = _started()
     if done.is_file():
         for line in done.read_text().splitlines():
             t, repo, dest = (line.split("\t") + ["", "", ""])[:3]
-            if t and now - float(t) < 3600:
+            if t and now - float(t) < 3600 and float(t) > started:     # a restart since serves it: nothing to say
                 out.append({"id": "", "repo": repo, "path": os.path.basename(dest), "state": "done", "ago": now - float(t)})
     return out
 

@@ -79,8 +79,13 @@ class Downloads(unittest.TestCase):
             (inc / name / "state").write_text(f"repo=o/r\npath=x.basalt\nsize=1000\npid={pid}\nstarted={now - 10}\n"
                                               f"start_bytes=0\nstatus={status}\n")
         (inc / "done").write_text(f"{now - 60}\to/r\t{root}/models/y.basalt\n{now - 7200}\to/r\t{root}/models/old.basalt\n")
-        with mock.patch.object(mp, "config_path", return_value=root / "config.json"):
+        with mock.patch.object(mp, "config_path", return_value=root / "config.json"), \
+                mock.patch.object(mp, "_started", return_value=now - 120):
             got = {d["id"] or d["path"]: d for d in mp.downloads()}
+        with mock.patch.object(mp, "config_path", return_value=root / "config.json"), \
+                mock.patch.object(mp, "_started", return_value=now - 30):
+            served = {d["id"] or d["path"] for d in mp.downloads()}
+        self.assertNotIn("y.basalt", served)         # the server started after it finished: it serves it already
         self.assertEqual(got["live"]["state"], "running")
         self.assertGreaterEqual(got["live"]["bytes"], 100)
         self.assertEqual(got["dead"]["state"], "interrupted")
