@@ -2023,6 +2023,27 @@ const BAgent = (function () {
       input.dispatchEvent(new Event("input", { bubbles: true }));
     }
   });
+  /* Up and Down walk through what you sent in this chat, as a terminal does: only from the first line going up (or the last
+     going down), so moving through a long message still works; Down past the newest gives back what you were writing */
+  const hist = { at: -1, draft: "", shown: null };
+  function recall(dir) {
+    const sent = S.events.filter(x => x.kind === "user" && typeof x.text === "string" && x.text.trim()).map(x => x.text);
+    if (!sent.length) return false;
+    const v = input.value, start = input.selectionStart, end = input.selectionEnd;
+    if (start !== end) return false;
+    if (hist.at >= 0 && v !== hist.shown) hist.at = -1;                 // edited since: a new start
+    if (dir < 0 ? v.slice(0, start).includes("\n") : v.slice(end).includes("\n")) return false;   // not on the edge line
+    if (hist.at < 0) { if (dir > 0) return false; hist.draft = v; hist.at = sent.length; }
+    const to = hist.at + dir;
+    if (to < 0) return true;                                            // the oldest: stays
+    hist.at = to;
+    hist.shown = to >= sent.length ? null : sent[to];
+    input.value = hist.shown ?? hist.draft;
+    if (to >= sent.length) hist.at = -1;
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    input.setSelectionRange(input.value.length, input.value.length);
+    return true;
+  }
   input.addEventListener("keydown", e => {
     if (e.key === "ArrowRight" && !input.value && input.placeholder && S.meta.suggest && !S.busy) {
       e.preventDefault();                       // the suggestion becomes your text, to send or change
@@ -2040,6 +2061,7 @@ const BAgent = (function () {
       e.preventDefault(); items.forEach((b, j) => b.setAttribute("aria-selected", j === i)); items[i]?.scrollIntoView({ block: "nearest" });
       return;
     }
+    if ((e.key === "ArrowUp" || e.key === "ArrowDown") && !e.shiftKey && !e.altKey && !e.metaKey && !e.ctrlKey && !e.isComposing && recall(e.key === "ArrowUp" ? -1 : 1)) { e.preventDefault(); return; }
     if (e.key === "Enter" && !e.shiftKey && !e.isComposing && !touch) { e.preventDefault(); send(); }
     else if (e.key === "Tab" && e.shiftKey) { e.preventDefault(); cycleMode(); }
     else if (e.key === "Escape" && S.busy) { stopTurn(); }
