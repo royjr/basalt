@@ -881,7 +881,7 @@ Messages sent while it works join at its next step. Reloading the page, or openi
   // ---------- the sidebar ----------
   $("#ag-sessions").addEventListener("click", e => { const b = e.target.closest("[data-sid]"); if (b) open(b.dataset.sid, true); });
   $("#ag-filter").addEventListener("input", drawSessions);
-  $("#ag-new").onclick = () => newDialog();
+  $("#ag-new").onclick = () => open(null, true);           // the start page: a folder, or a sandbox
   $("#ag-starts").addEventListener("click", e => {
     const b = e.target.closest("button"); if (!b) return;
     if (b.dataset.start) newSession({ cwd: b.dataset.start }).catch(x => toast(x.message));
