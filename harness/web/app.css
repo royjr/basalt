@@ -1143,3 +1143,13 @@
 .ag .cx-skel span { height: 10px; border-radius: 5px; background: linear-gradient(90deg, var(--raised) 0%, var(--raised) 35%, #3a434c 50%, var(--raised) 65%, var(--raised) 100%);
   background-size: 250% 100%; animation: shimmer 1.4s linear infinite; }
 @media (prefers-reduced-motion: reduce) { .ag .cx-skel span { animation: none; } }
+/* a context part's breakdown opens under its own row: a small chevron in front, its items indented under the name */
+.ag .cx-rd > summary { display: block; padding: 0; }
+.ag .cx-rd > summary .cx-r { grid-template-columns: 12px 1fr auto 52px; }
+.ag .cx-rd > summary .nm::after { content: "›"; display: inline-block; margin-left: 6px; color: var(--fg-3); transition: transform .15s; }
+.ag .cx-rd[open] > summary .nm::after { transform: rotate(90deg); }
+.ag .cx-rd > summary:hover .nm { color: var(--fg); }
+.ag .cx-rd .cx-s { padding-left: 22px; padding-right: 62px; }
+.ag .cx-rd[open] { padding-bottom: 4px; }
+.ag .cx-rd summary span:first-child::before { content: none; }
+.ag .cx-rd > summary, .ag .cx-rd > summary * { font-weight: 400; }

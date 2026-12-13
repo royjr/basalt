@@ -2410,8 +2410,6 @@ const BAgent = (function () {
     const mp = d.message_parts || {};
     const mparts = [["Your messages", mp.user], ["Images", mp.images], ["Replies", mp.replies], ["Thinking", mp.thinking],
       ["Tool calls", mp.calls], ["Tool results", mp.results], ["Summary of earlier messages", mp.summary]].filter(x => x[1] > 0);
-    const list = (title, items, note) => items.length ? `<details class="cx-d" data-k="${esc(title)}"${opened.has(title) ? " open" : ""}><summary><span>${esc(title)}</span><span class="tk">${items.length}</span></summary>
-      ${items.map(([n, t]) => `<div class="cx-s"><span class="nm" title="${esc(n)}">${esc(n)}</span><span class="tk">${note ? "~" : ""}${kfmt(t)}</span></div>`).join("")}</details>` : "";
     // the default is one of the percentages, in its place ("" keeps the session on the default)
     const opts = [...new Set([0.5, 0.6, 0.7, 0.9, d.default_compact_at])].sort((a, b) => a - b)
       .map(f => [f === d.default_compact_at ? "" : String(f), `${Math.round(f * 100)}%`]).concat([["off", "Off"]]);
@@ -2420,15 +2418,16 @@ const BAgent = (function () {
       <div class="cx-bar">${bar}</div>
       <label class="cx-at"><span>Auto-compact at</span><select class="pill sel" id="ag-cx-at">${opts.map(([v, l]) => `<option value="${v}"${String(d.compact_at || "") === v ? " selected" : ""}>${l}</option>`).join("")}</select></label>
       <p class="dim cx-help">Lower summarizes older messages sooner, which keeps replies fast; Off never does, until the model runs out of room.</p>
-      ${rows.map(([n, t, c]) => line(n, t, c)).join("")}
+      ${rows.map(([n, t, c]) => {                 // a part with a breakdown opens in place: tap its row
+        const items = { "Messages": mparts, "Tools": (d.tool_rows || []).map(x => [x.name, x.tokens]),
+          "Skills": (d.skill_rows || []).map(x => [x.name, x.tokens]), "Project instructions": (d.instruction_rows || []).map(x => [x.name, x.tokens]) }[n] || [];
+        if (!items.length) return line(n, t, c);
+        const approx = n === "Skills" || n === "Project instructions";
+        return `<details class="cx-d cx-rd" data-k="${esc(n)}"${opened.has(n) ? " open" : ""}><summary>${line(n, t, c)}</summary>
+          ${items.map(([a, b]) => `<div class="cx-s"><span class="nm" title="${esc(a)}">${esc(a)}</span><span class="tk">${approx ? "~" : ""}${kfmt(b)}</span></div>`).join("")}</details>`;
+      }).join("")}
       ${buffer ? line("Auto-compact buffer", buffer, "#4a4a52", "soft") : ""}
       ${line("Free space", free, "#26262b", "soft")}
-      <div class="cx-lists">
-        ${list("Messages", mparts.map(([n, t]) => [n, t]))}
-        ${list("Tools", (d.tool_rows || []).map(t => [t.name, t.tokens]))}
-        ${list("Skills", (d.skill_rows || []).map(t => [t.name, t.tokens]), true)}
-        ${list("Project instructions", (d.instruction_rows || []).map(t => [t.name, t.tokens]), true)}
-      </div>
       ${d.compacted ? `<p class="dim cx-foot">Compacted ${ago(d.compacted)}</p>` : ""}`;
     m.scrollTop = top;
     placeCtx(m);
