@@ -321,7 +321,8 @@ class OpenFile(Tool):
     kind = "read"
     description = """Open a file in the Files panel beside this conversation, on the user's screen: a web page shows rendered
 (with the CSS, scripts and pictures it links to by relative path), a picture or Markdown shows as such, anything else as
-text. Use it when the user asks to see or open something you made, instead of asking them to click it. It opens only
+text. Each file opens in its own tab there, so several can be open at once and the user switches between them. Use it
+when the user asks to see or open something you made, instead of asking them to click it. It opens only
 where the user has the page open; it can't open their browser's tabs or other apps."""
     schema = schema({"path": {"type": "string"}}, ["path"])
 

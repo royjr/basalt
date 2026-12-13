@@ -79,7 +79,7 @@ const BAgent = (function () {
     <aside class="files" id="ag-files" hidden aria-label="Files">
       <div class="fp-grip" id="ag-fp-grip" role="separator" aria-orientation="vertical" aria-label="Resize the Files panel" title="Drag to resize · double-click to reset" tabindex="0"></div>
       <div class="fp-head" id="ag-fp-head"></div>
-      <div class="fp-tabs" id="ag-fp-tabs" hidden role="tablist" aria-label="Open files"></div>
+      <div class="fp-tabs" id="ag-fp-tabs" hidden><button class="ft-arrow l" data-tabscroll="-1" aria-label="Earlier tabs" title="Earlier tabs" hidden><svg viewBox="0 0 16 16"><path d="M10 3 5 8l5 5"/></svg></button><div class="ft-row" id="ag-ft-row" role="tablist" aria-label="Open files"></div><button class="ft-arrow r" data-tabscroll="1" aria-label="Later tabs" title="Later tabs" hidden><svg viewBox="0 0 16 16"><path d="m6 3 5 5-5 5"/></svg></button></div>
       <div class="fp-body" id="ag-fp-body"></div>
     </aside>
   </div>
@@ -1000,6 +1000,7 @@ const BAgent = (function () {
   }
   function draftStart(i, b) {
     const d = draftBox();
+    d.querySelectorAll(".cursor").forEach(x => x.classList.remove("cursor"));   // the caret is only on text still being written
     let el;
     if (b.type === "thinking") { el = thinkEl(b.thinking || "", true); el.hidden = !(b.thinking || "").trim(); }
     else if (b.type === "text") { el = frag(`<div class="msg md cursor"></div>`); el._text = b.text || ""; }
@@ -1107,12 +1108,41 @@ const BAgent = (function () {
     drawTabs();
   }
   function drawTabs() {
-    const t = $("#ag-fp-tabs");
-    t.hidden = !F.tabs.length;
+    const t = $("#ag-ft-row");
+    $("#ag-fp-tabs").hidden = !F.tabs.length;
     t.innerHTML = F.tabs.map(p => { const n = p.split("/").pop(), on = F.view && F.view.path === p;
       return `<div class="ft${on ? " on" : ""}" role="presentation"><button class="ft-n" role="tab" aria-selected="${!!on}" data-tab="${esc(p)}" title="${esc(p)}">${esc(n)}</button><button class="ft-x" data-untab="${esc(p)}" title="Close ${esc(n)}" aria-label="Close ${esc(n)}">${I.x}</button></div>`; }).join("");
     t.querySelector(".ft.on")?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    tabArrows(); saveTabs();
   }
+  // the tabs a chat had open, and which was in front, come back after a reload: kept in this browser, per chat
+  const tabKey = () => `agent.tabs.${S.id}`;
+  function saveTabs() {
+    if (!S.id || F.restored !== S.id) return;          // not before this chat's own were put back
+    try { localStorage.setItem(tabKey(), JSON.stringify({ tabs: F.tabs, on: F.view ? F.view.path : F.front || null })); } catch (_) {}
+  }
+  function restoreTabs() {
+    if (!S.id || F.restored === S.id) return;
+    F.restored = S.id;
+    let v = null; try { v = JSON.parse(localStorage.getItem(tabKey()) || "null"); } catch (_) {}
+    if (!v || !Array.isArray(v.tabs)) return;
+    const ok = p => F.list.some(f => f.path === p && f.how !== "deleted");
+    F.tabs = v.tabs.filter(ok);
+    F.front = v.on && ok(v.on) ? v.on : null;       // shown once the panel is drawn
+    drawTabs();
+  }
+  // more tabs than fit: arrows at the sides scroll them, and so does the mouse wheel over them
+  function tabArrows() {
+    const t = $("#ag-ft-row"), over = t.scrollWidth > t.clientWidth + 1;
+    $("#ag-fp-tabs .ft-arrow.l").hidden = !over || t.scrollLeft <= 1;
+    $("#ag-fp-tabs .ft-arrow.r").hidden = !over || t.scrollLeft + t.clientWidth >= t.scrollWidth - 1;
+  }
+  $("#ag-ft-row").addEventListener("scroll", tabArrows, { passive: true });
+  $("#ag-ft-row").addEventListener("wheel", e => {
+    if (Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
+    e.preventDefault(); $("#ag-ft-row").scrollLeft += e.deltaY; tabArrows();
+  }, { passive: false });
+  new ResizeObserver(tabArrows).observe($("#ag-ft-row"));
   const filesOpen = () => { try { return localStorage.getItem("agent.files") !== "closed"; } catch (_) { return true; } };
   function collectFiles() {
     const calls = new Map(), files = new Map();
@@ -1163,9 +1193,11 @@ const BAgent = (function () {
         const page = had && fresh && innerWidth >= 1000 && r.files.filter(d => d.exists && !had.has(d.path) && /\.(html?|svg)$/i.test(d.path)).pop();
         const before = F.list.length;
         F.list = collectFiles();
+        restoreTabs();
         for (const t of [...F.tabs]) if (!F.list.some(f => f.path === t && f.how !== "deleted")) dropTab(t);
-        else if (F.view) openFile(F.view.path, true);
+        if (F.view) openFile(F.view.path, true);
         drawFiles(before === 0 && F.list.length > 0);
+        if (F.front) { const p = F.front; F.front = null; if (root.classList.contains("files-open") && !F.view) openFile(p, "tab"); }
         if (page && !(F.view && F.view.path === page.path)) showFile(page.path);
       } catch (_) {}
     }, soon ? 0 : 400);
@@ -1350,6 +1382,7 @@ const BAgent = (function () {
     const b = e.target.closest("button"); if (!b) return;
     if (b.dataset.open) { openFile(b.dataset.open, F.tabs.includes(b.dataset.open) ? "tab" : undefined); return; }
     if (b.dataset.tab) { openFile(b.dataset.tab, "tab"); return; }
+    if (b.dataset.tabscroll) { const t = $("#ag-ft-row"); t.scrollBy({ left: +b.dataset.tabscroll * t.clientWidth * 0.7, behavior: "smooth" }); setTimeout(tabArrows, 400); return; }
     if (b.dataset.untab) { dropTab(b.dataset.untab); return; }
     if (b.dataset.dl) { save(fileUrl(b.dataset.dl, true), b.dataset.dl.split("/").pop()); return; }
     switch (b.dataset.f) {
