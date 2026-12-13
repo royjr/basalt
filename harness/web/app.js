@@ -15,7 +15,7 @@ const BAgent = (function () {
       <button class="new-btn" id="ag-new" title="New session" aria-label="New session"><svg viewBox="0 0 20 20"><path d="M10 4v12M4 10h12"/></svg></button>
     </div>
     <nav class="sessions" id="ag-sessions" aria-label="Sessions"></nav>
-    <div class="side-foot"><button class="btn ghost wide bg-btn" id="ag-bg" hidden aria-haspopup="dialog" title="Commands still running in the background, in every session"><span class="bg-dot"></span>Background <b id="ag-bg-n"></b></button><button class="btn ghost wide" id="ag-pair"><svg viewBox="0 0 20 20"><rect x="6" y="2.5" width="8" height="15" rx="1.8"/><path d="M9 14.5h2"/></svg>Open on your phone</button><span class="conn" id="ag-conn" hidden></span></div>
+    <div class="side-foot"><button class="btn ghost wide bg-btn" id="ag-bg" hidden aria-haspopup="dialog" title="Tasks still running in the background, in every session"><span class="bg-dot"></span>Background <b id="ag-bg-n"></b></button><button class="btn ghost wide" id="ag-pair"><svg viewBox="0 0 20 20"><rect x="6" y="2.5" width="8" height="15" rx="1.8"/><path d="M9 14.5h2"/></svg>Open on your phone</button><span class="conn" id="ag-conn" hidden></span></div>
   </aside>
   <div class="scrim" id="ag-scrim" hidden></div>
 
@@ -29,7 +29,7 @@ const BAgent = (function () {
         </div>
         <span class="grow"></span>
         <div class="hb ctx" id="ag-ctx" title="Context used" role="button" tabindex="0" aria-haspopup="dialog"><svg class="brain" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3.4v9.4M8 3.4C7.4 2.4 5.6 2.1 4.7 3.1c-.9-.1-1.8.6-1.7 1.6-1 .4-1.4 1.6-.9 2.5-.8.7-.8 2 .1 2.7-.3 1 .5 2 1.5 2 .4 1 1.6 1.4 2.5.9.8.1 1.6-.2 1.8-.9M8 3.4c.6-1 2.4-1.3 3.3-.3.9-.1 1.8.6 1.7 1.6 1 .4 1.4 1.6.9 2.5.8.7.8 2-.1 2.7.3 1-.5 2-1.5 2-.4 1-1.6 1.4-2.5.9-.8.1-1.6-.2-1.8-.9M5.6 6.2c.8 0 1.4.5 1.6 1.2M10.4 6.2c-.8 0-1.4.5-1.6 1.2"/></svg><span class="n"></span></div>
-        <button class="pill bg-pill" id="ag-bg-here" hidden aria-haspopup="dialog" title="This session's commands still running in the background"><span class="bg-dot"></span><b></b> running</button>
+        <button class="pill bg-pill" id="ag-bg-here" hidden aria-haspopup="dialog" title="This session's tasks still running in the background"><span class="bg-dot"></span><b></b> running</button>
         <button class="hb files-btn" id="ag-files-btn" hidden title="The files this session made" aria-label="Files"><svg viewBox="0 0 16 16"><path d="M4 1.8h5l3.5 3.5v8.9H4z M9 1.8v3.5h3.5"/></svg><b id="ag-files-n"></b></button>
         <button class="hb dots" id="ag-more" aria-label="Session menu" title="Session menu"><svg width="16" height="4" viewBox="0 0 16 4" aria-hidden="true"><circle cx="2" cy="2" r="1.5" fill="currentColor"/><circle cx="8" cy="2" r="1.5" fill="currentColor"/><circle cx="14" cy="2" r="1.5" fill="currentColor"/></svg></button>
       </div>
@@ -1739,13 +1739,13 @@ const BAgent = (function () {
     m.querySelectorAll("[data-go]").forEach(a => a.onclick = e => { e.preventDefault(); m._close(); open(a.dataset.go, true); });
     const all = m.querySelector(".bgp-all");
     if (all) all.onclick = async () => {
-      if (!confirm(`Stop all ${list.length} background commands${m._only ? " in this session" : ", in every session"}?`)) return;
+      if (!confirm(`Stop all ${list.length} background tasks${m._only ? " in this session" : ", in every session"}?`)) return;
       all.disabled = true; all.textContent = "Stopping…";
       let n = 0;
       for (const p of list) {
         try { procs = (await api("/agent/api/procs/kill", { session: p.session, id: p.id })).procs || []; n++; } catch (x) { toast(x.message); }
       }
-      toast(`Stopped ${n} background command${n === 1 ? "" : "s"}`);
+      toast(`Stopped ${n} background task${n === 1 ? "" : "s"}`);
       drawProcs();
     };
     m.querySelectorAll("[data-k]").forEach(b => b.onclick = async () => {
