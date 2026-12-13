@@ -2935,7 +2935,9 @@ Messages sent while it works join at its next step. Reloading the page, or openi
     }, x => toast(x.message));
     if (!listStream) followList();                         // all at once: the list, the session and the info
     loadProcs();
-    if (!procTimer) procTimer = setInterval(() => { if (active && !document.hidden) loadProcs(); }, 5000);
+    // every 5 s; every 2 s while an agent works, so its card keeps up with its steps
+    let procAt = 0;
+    if (!procTimer) procTimer = setInterval(() => { if (active && !document.hidden && (agentsNow.length || Date.now() - procAt > 4900)) { procAt = Date.now(); loadProcs(); } }, 2000);
     if (!infoTimer) infoTimer = setInterval(() => {       // a model reloaded with another context shows it
       if (!active || document.hidden) return;
       api("/agent/api/info").then(x => { info = x; if (S.id) setMeta(S.meta); }, () => {});
