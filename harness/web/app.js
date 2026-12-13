@@ -1274,7 +1274,7 @@ const BAgent = (function () {
       if (!r.levels || !r.levels.length) return;
       levels = r;
       const sel = $("#ag-effort");
-      sel.innerHTML = `<option value="">Auto${r.auto ? ` (${esc(r.auto)})` : ""}</option>` +
+      sel.innerHTML = `<option value="">Auto</option>` +          // what Auto means is in its menu line
         r.levels.map(l => `<option value="${esc(l.value)}">${esc(l.label)}</option>`).join("");
       PICK_INFO["ag-effort"].d[""] = `${r.model}'s default${r.auto ? `: ${r.auto.toLowerCase()}` : ""}`;
       showEffort(S.id ? S.meta.effort : localStorage.getItem("agent.effort"));
