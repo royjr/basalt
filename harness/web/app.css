@@ -680,3 +680,6 @@
 .ag .tool.stepsum:has(+ :is(.think, .tool):not(.folded)) { margin-bottom: 0; }
 /* a failed step: no ✗ badge on its icon */
 .ag .tool > .th > .st.err, .ag .think > summary > .st.err { display: none; }
+/* the folded line: no icon, its text lined up with the reply's */
+.ag .tool.stepsum > .th .tic { display: none; }
+.ag .tool.stepsum > .th { padding-left: 0; }
