@@ -75,8 +75,8 @@ def route(h, path: str) -> bool:
         if path == "/agent" or SESSION.fullmatch(path[len("/agent/"):]):   # a view of the Console's page, as /models is
             from serve.fork.models_page import PAGE
             body = PAGE.read_bytes()
-            if path != "/agent":                                   # /agent/ID: the page's relative links still from /
-                body = body.replace(b"<head>", b'<head><base href="/">', 1)
+            # relative links from / on every agent page: the app moves between /agent and /agent/ID without reloading
+            body = body.replace(b"<head>", b'<head><base href="/">', 1)
             h.send_response(200)
             h.send_header("Content-Type", "text/html; charset=utf-8")
             h.send_header("Cache-Control", "no-cache")

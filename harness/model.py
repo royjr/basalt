@@ -118,6 +118,11 @@ class Model:
             text = _error_text(e)
             room = re.search(r"max_tokens \(at most (\d+) here\)", text)
             if not room or int(room.group(1)) < 256:
+                m = re.search(r"prompt \((\d+) tokens\).*?the context \((\d+)\)", text)
+                if m:
+                    raise ModelError(f"{model} is loaded with a context of {int(m.group(2)):,} tokens, and this prompt alone "
+                                     f"is {int(m.group(1)):,}. Load it with more context, use a model with more, or start "
+                                     "a new session.") from None
                 raise ModelError(text) from None
             # a model with a small context: the reply gets the room the prompt leaves (the server names it)
             body["max_tokens"] = int(room.group(1))

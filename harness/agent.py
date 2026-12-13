@@ -299,7 +299,7 @@ class Agent:
             reply = self.m.model.stream(
                 model=model,
                 system=prompts.system(self.cwd if not self.sandbox else "/work", mode=self.mode, sandbox=bool(self.sandbox),
-                                      model=model, kind=self.kind),
+                                      model=model, kind=self.kind, context=self.m.context_length(model)),
                 messages=self.messages(),
                 tools=[t.declaration() for t in self.tools()],
                 max_tokens=int(self.session.meta.get("max_tokens") or 32000),
@@ -455,7 +455,7 @@ class Agent:
         count = lambda system, messages, tools: self.m.model.count(model=model, system=system, messages=messages,
                                                                     tools=tools, extra=self._extra())
         system = prompts.system(self.cwd if not self.sandbox else "/work", mode=self.mode, sandbox=bool(self.sandbox),
-                                model=model, kind=self.kind)
+                                model=model, kind=self.kind, context=self.m.context_length(model))
         i_sk, i_in = system.find("\n# Skills\n"), system.find("\n# Project instructions from ")
         cut = [x for x in (i_sk, i_in) if x >= 0]
         base = system[:min(cut)] if cut else system
