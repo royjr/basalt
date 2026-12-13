@@ -79,6 +79,7 @@ const BAgent = (function () {
     <aside class="files" id="ag-files" hidden aria-label="Files">
       <div class="fp-grip" id="ag-fp-grip" role="separator" aria-orientation="vertical" aria-label="Resize the Files panel" title="Drag to resize · double-click to reset" tabindex="0"></div>
       <div class="fp-head" id="ag-fp-head"></div>
+      <div class="fp-tabs" id="ag-fp-tabs" hidden role="tablist" aria-label="Open files"></div>
       <div class="fp-body" id="ag-fp-body"></div>
     </aside>
   </div>
@@ -361,7 +362,7 @@ const BAgent = (function () {
     S.els = new Map(); S.cards = new Map(); S.draft = new Map();
     $("#ag-log").innerHTML = "";
     stick = true; $("#ag-jump").hidden = true;      // a new log starts at its end
-    F.list = []; F.view = null; F.disk = null; drawFiles();
+    F.list = []; F.view = null; F.disk = null; F.tabs = []; $("#ag-fp-body").innerHTML = ""; drawFiles();
     $("#ag-welcome").hidden = !!id; root.classList.toggle("no-session", !id);
     if (push !== false) history.pushState(null, "", id ? `/agent/${encodeURIComponent(id)}` : "/agent");
     root.classList.remove("side-open"); $("#ag-scrim").hidden = true;
@@ -1085,7 +1086,33 @@ const BAgent = (function () {
   // ---------- the files the session made ----------
   /* Worked out from the log itself: each successful Write, Edit, MultiEdit and ApplyPatch, with the diff it returned
      (so a file's lines added and removed add up over the session). Opening one fetches it from the agent. */
-  const F = { list: [], view: null, raw: false, queued: false, disk: null, timer: 0 };
+  const F = { list: [], view: null, raw: false, queued: false, disk: null, timer: 0, tabs: [] };
+  /* tabs: each file opened keeps its own pane, drawn once, so going back to it is instant and a page keeps its state;
+     the list of files is a pane too */
+  function pane(path) {
+    const body = $("#ag-fp-body");
+    let p = [...body.children].find(x => x._path === path);
+    if (!p) { p = document.createElement("div"); p.className = "fpane"; p._path = path; body.append(p); }
+    for (const x of body.children) x.hidden = x !== p;
+    return p;
+  }
+  function dropTab(path) {
+    const i = F.tabs.indexOf(path); if (i < 0) return;
+    F.tabs.splice(i, 1);
+    [...$("#ag-fp-body").children].find(x => x._path === path)?.remove();
+    if (F.view && F.view.path === path) {
+      const next = F.tabs[Math.min(i, F.tabs.length - 1)];
+      if (next) openFile(next, "tab"); else { F.view = null; drawFiles(); }
+    }
+    drawTabs();
+  }
+  function drawTabs() {
+    const t = $("#ag-fp-tabs");
+    t.hidden = !F.tabs.length;
+    t.innerHTML = F.tabs.map(p => { const n = p.split("/").pop(), on = F.view && F.view.path === p;
+      return `<div class="ft${on ? " on" : ""}" role="presentation"><button class="ft-n" role="tab" aria-selected="${!!on}" data-tab="${esc(p)}" title="${esc(p)}">${esc(n)}</button><button class="ft-x" data-untab="${esc(p)}" title="Close ${esc(n)}" aria-label="Close ${esc(n)}">${I.x}</button></div>`; }).join("");
+    t.querySelector(".ft.on")?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }
   const filesOpen = () => { try { return localStorage.getItem("agent.files") !== "closed"; } catch (_) { return true; } };
   function collectFiles() {
     const calls = new Map(), files = new Map();
@@ -1136,7 +1163,7 @@ const BAgent = (function () {
         const page = had && fresh && innerWidth >= 1000 && r.files.filter(d => d.exists && !had.has(d.path) && /\.(html?|svg)$/i.test(d.path)).pop();
         const before = F.list.length;
         F.list = collectFiles();
-        if (F.view && !F.list.some(f => f.path === F.view.path && f.how !== "deleted")) F.view = null;
+        for (const t of [...F.tabs]) if (!F.list.some(f => f.path === t && f.how !== "deleted")) dropTab(t);
         else if (F.view) openFile(F.view.path, true);
         drawFiles(before === 0 && F.list.length > 0);
         if (page && !(F.view && F.view.path === page.path)) showFile(page.path);
@@ -1210,7 +1237,8 @@ const BAgent = (function () {
       <button class="ib" data-f="zip" title="Download all (.zip)" aria-label="Download all"><svg viewBox="0 0 16 16"><path d="M8 2v8m0 0-3-3m3 3 3-3M3 13h10"/></svg></button>
       <button class="ib" data-f="close" title="Close" aria-label="Close the files">${I.x}</button>`;
     const order = [...F.list].sort((a, b) => a.path.localeCompare(b.path));
-    $("#ag-fp-body").innerHTML = `<div class="fl">${order.map(f => {
+    drawTabs();
+    pane(null).innerHTML = `<div class="fl">${order.map(f => {
       const rel = base ? f.path.slice(base.length + 1) : f.path, name = rel.split("/").pop(), dir = rel.slice(0, -name.length);
       return `<div class="fr"><button class="fi ${f.how}" data-open="${esc(f.path)}" ${f.how === "deleted" ? "disabled" : ""} title="${esc(f.path)}">
         <span class="fh">${f.how === "new" ? "A" : f.how === "deleted" ? "D" : "M"}</span>
@@ -1239,8 +1267,11 @@ const BAgent = (function () {
     }
     const name = path.split("/").pop(), md = /\.(md|markdown)$/i.test(name), img = /\.(png|jpe?g|gif|webp|avif|bmp|svg)$/i.test(name),
       html = /\.html?$/i.test(name);
-    const prev = quiet && F.view && F.view.path === path ? F.view.text : undefined;   // a refresh redraws only what changed
-    F.view = { path, text: prev };
+    if (!F.tabs.includes(path)) F.tabs.push(path);
+    const body = pane(path);
+    const prev = quiet ? body._text : undefined;     // a refresh, or a tab come back to, redraws only what changed
+    F.view = { path, text: body._text };
+    drawTabs();
     $("#ag-fp-head").innerHTML = `<button class="ib" data-f="back" title="All files" aria-label="All files"><svg viewBox="0 0 16 16"><path d="M10 3 5 8l5 5"/></svg></button>
       <b class="vn" title="${esc(path)}">${esc(name)}</b><span class="grow"></span>
       ${html && !key() ? `<a class="ib" href="${esc(viewUrl(path))}" target="_blank" rel="noopener noreferrer" title="Open in a new tab" aria-label="Open in a new tab"><svg viewBox="0 0 16 16"><path d="M9 2.5h4.5V7M13.5 2.5 7.5 8.5M12 9.5v3.2c0 .5-.4.8-.8.8H3.3c-.5 0-.8-.3-.8-.8V4.8c0-.4.3-.8.8-.8h3.2"/></svg></a>` : ""}
@@ -1251,16 +1282,17 @@ const BAgent = (function () {
       ${img ? "" : `<button class="ib" data-f="copy" title="Copy" aria-label="Copy"><svg viewBox="0 0 16 16"><rect x="5" y="5" width="8.5" height="8.5" rx="1.5"/><path d="M3 10.5V3.8A1.3 1.3 0 0 1 4.3 2.5H10"/></svg></button>`}
       <button class="ib" data-f="dl" title="Download" aria-label="Download"><svg viewBox="0 0 16 16"><path d="M8 2v8m0 0-3-3m3 3 3-3M3 13h10"/></svg></button>
       <button class="ib" data-f="close" title="Close" aria-label="Close the files">${I.x}</button>`;
-    if (!quiet) $("#ag-fp-body").innerHTML = `<p class="dim fp-msg">Loading…</p>`;
+    if (!quiet || !body.firstChild) body.innerHTML = `<p class="dim fp-msg">Loading…</p>`;
     try {
       const b = await fetchBlob(fileUrl(path));
       if (!F.view || F.view.path !== path) return;
-      const body = $("#ag-fp-body"), top = body.scrollTop;
-      if (img) { const u = URL.createObjectURL(b); body.innerHTML = `<div class="fv-img"><img src="${u}" alt="${esc(name)}"></div>`; F.view.text = null; }
+      const top = body.scrollTop;
+      if (img) { if (quiet && body.querySelector(".fv-img") && body._size === b.size) return; body._size = b.size;
+        const u = URL.createObjectURL(b); body.innerHTML = `<div class="fv-img"><img src="${u}" alt="${esc(name)}"></div>`; body._text = F.view.text = null; }
       else {
         const text = await b.text();
-        if (prev !== undefined && text === prev && body.firstElementChild) return;   // the same: a page isn't reloaded
-        F.view.text = text;
+        if (prev !== undefined && text === prev && body.firstElementChild && !body.querySelector(":scope > .fp-msg")) return;   // the same: a page isn't reloaded
+        body._text = F.view.text = text;
         if (/\u0000/.test(text.slice(0, 4000))) body.innerHTML = `<p class="dim fp-msg">A binary file (${num(b.size)} bytes): download it to open it.</p>`;
         else if (md && !F.raw) { body.innerHTML = `<div class="fv-md md">${mdRender(text)}</div>`; decorate(body); }
         // a page the agent made, drawn as it is: in a frame with no origin of its own ("allow-scripts" without
@@ -1276,7 +1308,7 @@ const BAgent = (function () {
         else body.innerHTML = `<pre class="fv-code">${esc(text.length > 400000 ? text.slice(0, 400000) + "\n…" : text)}</pre>`;
       }
       if (quiet) body.scrollTop = top; else body.scrollTop = 0;
-    } catch (x) { if (F.view && F.view.path === path) $("#ag-fp-body").innerHTML = `<p class="dim fp-msg">${esc(x.message)}</p>`; }
+    } catch (x) { body.innerHTML = `<p class="dim fp-msg">${esc(x.message)}</p>`; body._text = undefined; }
   }
   /* the Files panel's width: dragged from its left edge, kept for next time; double-click goes back to the default */
   const FW = { min: 280, chat: 360 };
@@ -1316,7 +1348,9 @@ const BAgent = (function () {
   };
   $("#ag-files").addEventListener("click", e => {
     const b = e.target.closest("button"); if (!b) return;
-    if (b.dataset.open) { openFile(b.dataset.open); return; }
+    if (b.dataset.open) { openFile(b.dataset.open, F.tabs.includes(b.dataset.open) ? "tab" : undefined); return; }
+    if (b.dataset.tab) { openFile(b.dataset.tab, "tab"); return; }
+    if (b.dataset.untab) { dropTab(b.dataset.untab); return; }
     if (b.dataset.dl) { save(fileUrl(b.dataset.dl, true), b.dataset.dl.split("/").pop()); return; }
     switch (b.dataset.f) {
       case "close": $("#ag-files-btn").click(); break;
