@@ -1100,3 +1100,14 @@
 .ag .tool[data-name="Agent"] > .th:has(> .st.run) .ts { animation: none; color: var(--fg-2); background: none; }
 /* focused, the input box's whole border lights, the top edge under the task list too */
 .ag .todos:not([hidden]) ~ .composer .c-box:focus-within, .ag .queued:not([hidden]) ~ .composer .c-box:focus-within { border-top-color: var(--basalt-500); }
+/* a YouTube video in a reply: a 16:9 card, the player once tapped */
+.ag .md .yt { position: relative; width: 100%; max-width: 560px; aspect-ratio: 16 / 9; margin: 8px 0 12px; border-radius: 10px; overflow: hidden;
+  border: 1px solid var(--line); background: radial-gradient(circle at 50% 45%, #1d2228, #0b0d10); }
+.ag .md .yt.short { max-width: 300px; aspect-ratio: 9 / 16; }
+.ag .md .yt iframe { width: 100%; height: 100%; border: 0; display: block; }
+.ag .md .yt-play { all: unset; box-sizing: border-box; cursor: pointer; width: 100%; height: 100%; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 10px; padding: 16px; text-align: center; }
+.ag .md .yt-play svg { width: 62px; height: 44px; transition: transform .15s; }
+.ag .md .yt-play:hover svg { transform: scale(1.08); }
+.ag .md .yt-t { color: var(--fg); font-weight: 600; font-size: 14px; max-width: 90%; }
+.ag .md .yt-h { color: var(--fg-3); font-size: 12px; }

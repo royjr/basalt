@@ -225,8 +225,39 @@ const BAgent = (function () {
     const m = window.BRich ? BRich.protect(text) : { text, restore: h => h };   // maths kept out of Markdown's way (rich.js)
     try { return m.restore(md.parse(m.text || "")); } catch (_) { return `<p>${esc(text)}</p>`; }
   }
+  /* a YouTube link in a reply gets the video's player under its paragraph, from YouTube's no-cookie address */
+  const ytId = href => {
+    try {
+      const u = new URL(href);
+      if (/(^|\.)youtu\.be$/.test(u.hostname)) return u.pathname.slice(1).split("/")[0];
+      if (!/(^|\.)youtube(-nocookie)?\.com$/.test(u.hostname)) return "";
+      if (u.pathname === "/watch") return u.searchParams.get("v") || "";
+      const m = u.pathname.match(/^\/(shorts|embed|live)\/([\w-]{6,})/); return m ? m[2] : "";
+    } catch (_) { return ""; }
+  };
+  function ytEmbeds(el) {
+    const done = new Set();
+    el.querySelectorAll("a[href]").forEach(a => {
+      const id = ytId(a.href);
+      if (!/^[\w-]{6,20}$/.test(id) || done.has(id) || a.closest(".yt, pre, code")) return;
+      done.add(id);
+      const t = new URL(a.href).searchParams.get("t") || "";
+      const start = parseInt(t, 10) || 0, short = a.href.includes("/shorts/");
+      const host = a.closest("p, li") || a;
+      if (host.nextElementSibling?.classList?.contains("yt")) return;
+      const card = document.createElement("div");
+      card.className = "yt" + (short ? " short" : ""); card.dataset.yt = id;
+      const f = document.createElement("iframe");            // the player at once, as on any page with a video
+      f.src = `https://www.youtube-nocookie.com/embed/${encodeURIComponent(id)}?rel=0${start ? `&start=${start}` : ""}`;
+      f.allow = "encrypted-media; picture-in-picture; fullscreen"; f.allowFullscreen = true; f.loading = "lazy";
+      f.referrerPolicy = "strict-origin-when-cross-origin"; f.title = a.textContent.trim() || "YouTube video";
+      card.append(f);
+      host.after(card);
+    });
+  }
   function decorate(el) {
     if (window.BRich) BRich.enhance(el);        // maths, highlighting, diagrams and charts (rich.js)
+    ytEmbeds(el);
     el.querySelectorAll("pre").forEach(pre => {
       if (pre.querySelector(".copy")) return;
       const b = document.createElement("button");

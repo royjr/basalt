@@ -549,7 +549,8 @@ def _relevance(q: str, r: tuple) -> float:
     """How much of the query a result is about: the share of the query's words found in its title, address or snippet.
     Bing, asked by a script, answers some queries on one word of them ("best restaurants" → Best Buy): this tells those
     apart."""
-    words = [w for w in re.findall(r"\w+", q.lower()) if w not in _STOP and len(w) > 1]
+    q = re.sub(r"\b(site|inurl|intitle|filetype):\S+|\b(com|org|net|www)\b", " ", q.lower())   # operators aren't topic words
+    words = [w for w in re.findall(r"\w+", q) if w not in _STOP and len(w) > 1]
     if not words:
         return 1.0
     hay = " ".join(r).lower()
@@ -588,6 +589,8 @@ def _search_all(q: str, n: int):
     if not scored:
         return [], errors, []
     best = max(s[0] for s in scored)
+    if best < 0.34:                          # every engine answered off-topic: nothing, rather than junk to read as results
+        return [], errors + ["only off-topic results came back"], []
     keep = [s for s in scored if s[0] >= min(0.5, best * 0.75)] or scored
     keep.sort(key=lambda s: (round(s[0], 1), s[1], s[2]), reverse=True)
     out = keep[:n]

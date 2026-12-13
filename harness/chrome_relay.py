@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import json
 import os
-import select
 import socket
 import sys
 import threading
@@ -70,19 +69,10 @@ def main():
 
     threading.Thread(target=from_chrome, daemon=True).start()
     print("connected", flush=True)
-    while True:
-        c, _ = srv.accept()
-        with lock:
-            if state["client"] is not None:
-                try:
-                    state["client"].close()                  # the newest agent wins: the old one is gone or going
-                except OSError:
-                    pass
-            state["client"] = c
+    def serve(c):
         buf = b""
         try:
             while True:
-                r, _, _ = select.select([c], [], [])
                 chunk = c.recv(65536)
                 if not chunk:
                     break
@@ -94,6 +84,8 @@ def main():
                     except ValueError:
                         continue
                     with lock:
+                        if state["client"] is not c:
+                            return                           # a newer agent took over
                         state["n"] += 1
                         if "id" in m:
                             state["ids"][state["n"]] = (c, m["id"])
@@ -101,14 +93,26 @@ def main():
                         ws.send(json.dumps(m))
         except OSError:
             pass
+        finally:
+            with lock:
+                if state["client"] is c:
+                    state["client"] = None
+                state["ids"] = {k: v for k, v in state["ids"].items() if v[0] is not c}
+            try:
+                c.close()
+            except OSError:
+                pass
+
+    while True:                              # each agent in a thread of its own: a new one takes over at once
+        c, _ = srv.accept()
         with lock:
-            if state["client"] is c:
-                state["client"] = None
-            state["ids"] = {k: v for k, v in state["ids"].items() if v[0] is not c}
-        try:
-            c.close()
-        except OSError:
-            pass
+            old, state["client"] = state["client"], c
+        if old is not None:
+            try:
+                old.shutdown(socket.SHUT_RDWR)               # the newest agent wins: the old one is gone or going
+            except OSError:
+                pass
+        threading.Thread(target=serve, args=(c,), daemon=True).start()
 
 
 class Client:
