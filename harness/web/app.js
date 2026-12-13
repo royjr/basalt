@@ -424,7 +424,8 @@ const BAgent = (function () {
     S.busy = busy;
     if (document.activeElement !== $("#ag-title")) $("#ag-title").value = S.meta.title || "New session";
     document.title = `${S.meta.title || "Session"} · Basalt+`;
-    $("#ag-where").textContent = S.meta.sandbox ? "sandbox · /work" : (S.meta.cwd || "").replace(info.home, "~");
+    // the folder, under the title; not for a sandbox (the place button below says so) or a subagent (its chat's place)
+    $("#ag-where").textContent = S.meta.sandbox || S.meta.parent ? "" : (S.meta.cwd || "").replace(info.home, "~");
     drawCrumb();
     drawPlace();
     $("#ag-state").textContent = S.meta.waiting ? "waiting for you" : busy ? ({ thinking: S.phase || "working", tools: "running tools", compacting: "compacting" }[S.meta.state] || S.meta.state) : "";
