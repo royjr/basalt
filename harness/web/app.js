@@ -136,7 +136,7 @@ const BAgent = (function () {
 
   /* A server-sent event stream over fetch (so the key can go in a header), reconnecting by itself: `url()` is asked
      again for each attempt, so a session stream resumes after the last event it has. */
-  function stream(url, onEvent, onState) {
+  function stream(url, onEvent, onState, onGone) {
     let stopped = false, ctrl = null, tries = 0;
     async function run() {
       while (!stopped) {
@@ -145,6 +145,7 @@ const BAgent = (function () {
           const r = await fetch(url(), { headers: hdrs(false), signal: ctrl.signal, cache: "no-store" });
           if (r.status === 401) { askKey(); return; }
           if (r.status === 403) { const j = await r.json().catch(() => ({})); toast((j.error && j.error.message) || "Not allowed"); return; }
+          if (r.status === 404) { const j = await r.json().catch(() => ({})); onState && onState(true); onGone && onGone((j.error && j.error.message) || "Not found"); return; }
           if (!r.ok || !r.body) throw new Error(`HTTP ${r.status}`);
           tries = 0;
           onState && onState(true);
@@ -354,7 +355,8 @@ const BAgent = (function () {
     }
     stick = true;
     S.stream = stream(() => `/agent/api/sessions/${id}/stream?after=${S.last}${S.since ? `&since=${S.since}` : ""}`, onEvent,
-      ok => { $("#ag-conn").hidden = ok; $("#ag-conn").textContent = ok ? "" : "reconnecting…"; });
+      ok => { $("#ag-conn").hidden = ok; $("#ag-conn").textContent = ok ? "" : "reconnecting…"; },
+      () => { if (S.id !== id) return; toast("That session no longer exists"); sessions = sessions.filter(x => x.id !== id); open(null, false); history.replaceState(null, "", "/agent"); });
   }
   function routeFromPath() {
     const id = new URLSearchParams(location.search).get("s");
@@ -393,7 +395,7 @@ const BAgent = (function () {
       case "block_start": draftStart(ev.index, ev.block); return;
       case "delta": draftDelta(ev.index, ev.type, ev.text); return;
       case "block_stop": return;
-      case "draft_clear": clearDraft(); return;
+      case "draft_clear": clearDraft(); S.phase = ""; return;
       case "tool_start": { const c = S.cards.get(ev.id); if (c) setStatus(c, "run"); return; }
       case "tool_output": liveOutput(ev.id, ev.text); return;
       case "tool_done": return;
@@ -412,7 +414,7 @@ const BAgent = (function () {
     if (document.activeElement !== $("#ag-title")) $("#ag-title").value = S.meta.title || "New session";
     document.title = `${S.meta.title || "Session"} · Basalt+`;
     $("#ag-where").textContent = S.meta.sandbox ? "sandbox · /work" : (S.meta.cwd || "").replace(info.home, "~");
-    $("#ag-state").textContent = S.meta.waiting ? "waiting for you" : busy ? ({ thinking: "thinking", tools: "running tools", compacting: "compacting" }[S.meta.state] || S.meta.state) : "";
+    $("#ag-state").textContent = S.meta.waiting ? "waiting for you" : busy ? ({ thinking: S.phase || "working", tools: "running tools", compacting: "compacting" }[S.meta.state] || S.meta.state) : "";
     $("#ag-state").className = "state" + (S.meta.waiting ? " wait" : "");
     const mode = S.meta.mode || "default";
     $("#ag-mode").value = mode; $("#ag-mode-pick").dataset.v = mode;
@@ -440,7 +442,7 @@ const BAgent = (function () {
     if (show && !w) { w = document.createElement("div"); w.className = "working"; $("#ag-log").append(w); }
     if (w) {
       if (!show) w.remove();
-      else { w.innerHTML = `<span class="spin"></span>${esc({ tools: "Running tools…", compacting: "Summarizing the conversation…" }[S.meta.state] || "Thinking…")}`; $("#ag-log").append(w); }
+      else { w.innerHTML = `<span class="spin"></span>${esc({ tools: "Running tools…", compacting: "Summarizing the conversation…" }[S.meta.state] || (S.phase === "thinking" ? "Thinking…" : "Working…"))}`; $("#ag-log").append(w); }
     }
     drawSessions();
   }
@@ -478,7 +480,7 @@ const BAgent = (function () {
         const box = document.createElement("div");
         box.className = "turn";
         for (const b of e.content || []) {
-          if (b.type === "thinking" && b.thinking) box.append(thinkEl(b.thinking, false));
+          if (b.type === "thinking" && (b.thinking || "").trim()) box.append(thinkEl(b.thinking, false));
           else if (b.type === "text" && b.text) { const m = frag(`<div class="msg md">${mdRender(b.text)}</div>`); decorate(m); box.append(m); }
           else if (b.type === "tool_use") box.append(toolCard(b));
         }
@@ -676,19 +678,22 @@ const BAgent = (function () {
   function draftStart(i, b) {
     const d = draftBox();
     let el;
-    if (b.type === "thinking") { el = thinkEl(b.thinking || "", true); }
+    if (b.type === "thinking") { el = thinkEl(b.thinking || "", true); el.hidden = !(b.thinking || "").trim(); }
     else if (b.type === "text") { el = frag(`<div class="msg md cursor"></div>`); el._text = b.text || ""; }
     else if (b.type === "tool_use") { el = toolCard({ id: b.id, name: b.name, input: {} }); el.querySelector(".ts").textContent = "…"; S.cards.delete(b.id); el._json = b.partial_input || ""; }
     else return;
     S.draft.set(i, { el, b: { ...b } });
+    if (b.type === "text") setPhase("writing"); else if (b.type === "tool_use") setPhase("calling a tool");
+    else if (b.type === "thinking" && !el.hidden) setPhase("thinking");
     d.append(el);
     if (b.type === "text" && el._text) paint(i);
     drawBusy();
     scrollEnd();
   }
+  function setPhase(p) { if (S.phase !== p) { S.phase = p; drawBusy(); } }
   function draftDelta(i, type, text) {
     const x = S.draft.get(i); if (!x) return;
-    if (type === "thinking") { const tb = x.el.querySelector(".tb"); tb.textContent += text; if (x.el.open) tb.scrollTop = tb.scrollHeight; }
+    if (type === "thinking") { const tb = x.el.querySelector(".tb"); tb.textContent += text; if (x.el.hidden && tb.textContent.trim()) { x.el.hidden = false; setPhase("thinking"); } if (x.el.open) tb.scrollTop = tb.scrollHeight; }
     else if (type === "text") { x.el._text += text; paint(i); }
     else if (type === "input") {
       x.el._json += text;

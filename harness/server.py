@@ -130,6 +130,8 @@ class Handler(BaseHTTPRequestHandler):
             self._get(path, q)
         except (BrokenPipeError, ConnectionResetError):
             pass
+        except NotFound as e:
+            self._error(404, str(e))
         except Exception as e:
             self._error(500, f"{type(e).__name__}: {e}")
 
@@ -147,6 +149,8 @@ class Handler(BaseHTTPRequestHandler):
         try:
             body = self._body() if method == "POST" else {}
             self._post(method, path, body)
+        except NotFound as e:
+            self._error(404, str(e))
         except (ValueError, KeyError, TypeError) as e:
             self._error(400, str(e))
         except Exception as e:
@@ -175,7 +179,7 @@ class Handler(BaseHTTPRequestHandler):
     def _session(self, sid: str):
         a = self.app.manager.get(sid)
         if a is None:
-            raise KeyError(f"no session {sid}")
+            raise NotFound(f"no session {sid}: it was deleted, or never existed")
         return a
 
     def _get(self, path: str, q: dict):
@@ -393,6 +397,10 @@ class Handler(BaseHTTPRequestHandler):
                 self._sse(e)
             self.wfile.flush()
             last = time.time()
+
+
+class NotFound(Exception):
+    pass
 
 
 SAFE_TYPES = {"image/png", "image/jpeg", "image/gif", "image/webp", "image/avif", "image/bmp"}
