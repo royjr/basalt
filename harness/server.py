@@ -449,6 +449,15 @@ def files_now(a) -> list[dict]:
         seen.add(f)
         st = f.stat() if f.is_file() else None
         out.append({"path": shown, "exists": st is not None, "size": st.st_size if st else 0})
+    kids = list(a.m.children_of(a))           # its subagents' files: they write in its folder, in their own logs
+    while kids:
+        k = kids.pop(0)
+        kids += a.m.children_of(k)
+        for shown, f in touched(k):
+            if f in seen or not f.is_file():
+                continue
+            seen.add(f)
+            out.append({"path": shown, "exists": True, "size": f.stat().st_size, "extra": True})
     if a.sandbox:
         n = 0
         for dirpath, dirs, names in os.walk(a.sandbox.root):

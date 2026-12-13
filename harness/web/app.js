@@ -873,16 +873,22 @@ const BAgent = (function () {
       try {
         const r = await api(`/agent/api/sessions/${encodeURIComponent(id)}/files`);
         if (id !== S.id) return;
+        // a page that just turned up there (a subagent's, or one a command made) opens in Files, as one the agent wrote does
+        const had = F.disk && new Set(F.disk.map(d => d.path)), fresh = F.fresh;
+        F.fresh = false;
         F.disk = r.files;
+        const page = had && fresh && innerWidth >= 1000 && r.files.filter(d => d.exists && !had.has(d.path) && /\.(html?|svg)$/i.test(d.path)).pop();
         const before = F.list.length;
         F.list = collectFiles();
         if (F.view && !F.list.some(f => f.path === F.view.path && f.how !== "deleted")) F.view = null;
         else if (F.view) openFile(F.view.path, true);
         drawFiles(before === 0 && F.list.length > 0);
+        if (page && !(F.view && F.view.path === page.path)) showFile(page.path);
       } catch (_) {}
     }, soon ? 0 : 400);
   }
   function filesChanged(e) {
+    if (e && e.t && Math.abs(Date.now() / 1000 - e.t) < 30) F.fresh = true;
     checkDisk();
     if (F.queued) return;
     F.queued = true;
