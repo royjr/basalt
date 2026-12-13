@@ -85,6 +85,20 @@ class Session:
             os.replace(tmp, self.dir / "log.jsonl")
             self._send({"kind": "update", "seq": seq, "data": data})
 
+    def rewind(self, seq: int):
+        """Back to just before event `seq`: it and everything after go from the log, and every page showing the
+        session redraws it. What the agent did to files stays as it is."""
+        with self.lock:
+            del self.events[seq:]
+            tmp = self.dir / "log.jsonl.tmp"
+            with open(tmp, "w") as f:
+                for ev in self.events:
+                    f.write(json.dumps(ev) + "\n")
+            os.replace(tmp, self.dir / "log.jsonl")
+            self.live = {"draft": {}, "outputs": {}}
+            self._send({"kind": "rewound", "seq": seq})
+        self.save_meta()
+
     def emit(self, kind: str, data: dict, persist: bool = False):
         if persist:
             self.add(kind, **data)

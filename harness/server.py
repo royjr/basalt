@@ -295,6 +295,18 @@ class Handler(BaseHTTPRequestHandler):
             queued = a.busy
             a.send(text, images)
             return self._json(200, {"ok": True, "queued": queued})
+        if act == "rewind":                       # edit or retry a message: the chat goes back to just before it
+            seq = int(body.get("seq", -1))
+            evs = a.session.events
+            if a.busy:
+                raise ValueError("the agent is working; stop it first")
+            if a.session.meta.get("parent"):
+                return self._json(409, {"error": "This is a subagent's session."})
+            if not (0 <= seq < len(evs)) or evs[seq]["kind"] != "user":
+                raise ValueError("seq: one of your messages")
+            a.session.rewind(seq)
+            a.asks.clear()
+            return self._json(200, {"ok": True})
         if act == "steer":
             return self._json(200, {"ok": a.steer()})
         if act == "stop":

@@ -586,3 +586,17 @@
 .ag .tool .st.err { background: var(--err); color: var(--bg); }
 .ag .tool:has(> .th > .st.err) .tic { color: var(--err); }
 .ag .tool:has(> .th > .st.err) > .th .tn { color: var(--err); }
+/* under your message: its time, and retry / edit / copy, shown on hover (always, on a touch screen) */
+.ag .msg.user { flex-direction: column; align-items: flex-end; }
+.ag .msg.user .mact { display: flex; align-items: center; gap: 2px; margin-top: 4px; opacity: 0; transition: opacity .15s; }
+.ag .msg.user:hover .mact, .ag .msg.user:focus-within .mact { opacity: 1; }
+.ag .msg.user .mact time { font-size: 12px; color: var(--fg-3); margin-right: 6px; white-space: nowrap; }
+.ag .msg.user .mact .ib { width: 28px; height: 28px; color: var(--fg-3); }
+.ag .msg.user .mact .ib:hover { color: var(--fg); background: var(--raised); }
+.ag .msg.user .mact .ib svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
+.ag .msg.user .mact .ib.done { color: var(--ok); }
+.ag .msg.user.editing .mact { display: none; }
+.ag .msg.user.editing .bubble { width: min(100%, 620px); }
+.ag .msg.user.editing textarea { width: 100%; resize: none; background: none; border: 0; outline: 0; color: inherit; font: inherit; padding: 0; }
+.ag .msg.user .eb { display: flex; justify-content: flex-end; gap: 6px; margin-top: 8px; }
+@media (hover: none) { .ag .msg.user .mact { opacity: 1; } }

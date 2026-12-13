@@ -389,6 +389,7 @@ const BAgent = (function () {
         drawn();
         return;
       case "meta": setMeta(ev.meta); return;
+      case "rewound": open(S.id, false); return;         // edited or retried, here or on another device: drawn again
       case "update": {
         const e = S.events.find(x => x.seq === ev.seq);
         if (e) { Object.assign(e, ev.data); redraw(e); }
@@ -486,6 +487,15 @@ const BAgent = (function () {
   }
   function frag(html) { const d = document.createElement("div"); d.innerHTML = html.trim(); return d.firstElementChild; }
 
+  // when a message was sent: the time today; the date too before that
+  function when(t) {
+    const d = new Date(t * 1000), now = new Date(), hm = d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+    if (d.toDateString() === now.toDateString()) return hm;
+    const y = new Date(now); y.setDate(now.getDate() - 1);
+    if (d.toDateString() === y.toDateString()) return `Yesterday ${hm}`;
+    return d.toLocaleDateString([], { month: "short", day: "numeric", ...(d.getFullYear() !== now.getFullYear() ? { year: "numeric" } : {}) }) + `, ${hm}`;
+  }
+  const fullTime = t => new Date(t * 1000).toLocaleString([], { dateStyle: "full", timeStyle: "short" });
   function render(e) {
     switch (e.kind) {
       case "user": {
@@ -493,7 +503,10 @@ const BAgent = (function () {
         if (e.brief || (S.meta.parent && !S.events.some(x => x.kind === "user" && x.seq < e.seq)))
           return frag(`<div class="brief"><div class="bh">${I.agent}<b>Brief from ${esc(parentTitle())}</b></div><div class="md">${mdRender(e.text || "")}</div></div>`);
         const imgs = (e.images || []).map(im => `<img src="data:${esc(im.media_type)};base64,${im.data}" alt="">`).join("");
-        return frag(`<div class="msg user"><div class="bubble">${imgs}${esc(e.text)}</div></div>`);
+        const acts = S.meta.parent ? "" : `<button class="ib" data-ma="retry" title="Retry: send it again" aria-label="Retry"><svg viewBox="0 0 16 16"><path d="M3 8a5 5 0 1 0 1.5-3.6M3 2.5v3h3"/></svg></button>
+          <button class="ib" data-ma="edit" title="Edit" aria-label="Edit"><svg viewBox="0 0 16 16"><path d="M10.6 2.9a1.5 1.5 0 0 1 2.1 2.1L5.5 12.2l-2.8.7.7-2.8z"/></svg></button>`;
+        return frag(`<div class="msg user" data-seq="${e.seq}"><div class="bubble">${imgs}${esc(e.text)}</div><div class="mact">${e.t ? `<time datetime="${new Date(e.t * 1000).toISOString()}" title="${esc(fullTime(e.t))}">${esc(when(e.t))}</time>` : ""}${acts}
+          <button class="ib" data-ma="copy" title="Copy" aria-label="Copy"><svg viewBox="0 0 16 16"><rect x="5" y="5" width="8.5" height="8.5" rx="1.5"/><path d="M3 10.5V3.8A1.3 1.3 0 0 1 4.3 2.5H10"/></svg></button></div></div>`);
       }
       case "assistant": {
         const box = document.createElement("div");
@@ -507,7 +520,8 @@ const BAgent = (function () {
         if (e.stop_reason === "end_turn" || e.stop_reason === "max_tokens") {
           const t = e.timings || {}, u = e.usage || {};
           const bits = [e.model, t.predicted_per_second ? `${Math.round(t.predicted_per_second)} tok/s` : "", u.output_tokens ? `${num(u.output_tokens)} out` : ""].filter(Boolean);
-          if (bits.length) box.append(frag(`<div class="meta-line">${esc(bits.join(" · "))}</div>`));
+          if (e.t) bits.unshift(when(e.t));
+          if (bits.length) box.append(frag(`<div class="meta-line"${e.t ? ` title="${esc(fullTime(e.t))}"` : ""}>${esc(bits.join(" · "))}</div>`));
         }
         return box;
       }
@@ -1258,6 +1272,40 @@ const BAgent = (function () {
     }
     return false;
   }
+  /* your message's actions: copy it; retry or edit it, which take the chat back to just before it and send it again */
+  async function resend(seq, text, images) {
+    const later = S.events.filter(x => x.kind === "user" && x.seq > seq).length;
+    if (later && !confirm(`This takes the chat back to this message: the ${later} message${later > 1 ? "s" : ""} after it and the agent's replies go. Files it changed stay as they are.`)) return false;
+    try {
+      await api(`/agent/api/sessions/${S.id}/rewind`, { seq });
+      stick = true;
+      await api(`/agent/api/sessions/${S.id}/message`, { text, images });
+      return true;
+    } catch (x) { toast(x.message); return false; }
+  }
+  $("#ag-log").addEventListener("click", async ev => {
+    const b = ev.target.closest(".msg.user [data-ma]"); if (!b) return;
+    const m = b.closest(".msg.user"), seq = +m.dataset.seq, e = S.events.find(x => x.seq === seq);
+    if (!e) return;
+    const images = (e.images || []).map(im => ({ media_type: im.media_type, data: im.data }));
+    const act = b.dataset.ma;
+    if (act === "copy") { await copy(e.text || ""); b.classList.add("done"); setTimeout(() => b.classList.remove("done"), 1200); return; }
+    if (S.busy) { toast("The agent is working: stop it first"); return; }
+    if (act === "retry") { resend(seq, e.text || "", images); return; }
+    if (act === "edit") {                        // in place: the bubble becomes a box to change it in
+      const bub = m.querySelector(".bubble");
+      m.classList.add("editing");
+      bub.innerHTML = `<textarea rows="1" aria-label="Edit your message"></textarea><div class="eb"><button class="btn ghost" data-ec="cancel">Cancel</button><button class="btn" data-ec="send">Send</button></div>`;
+      const ta = bub.querySelector("textarea"); ta.value = e.text || "";
+      const fit = () => { ta.style.height = "auto"; ta.style.height = Math.min(ta.scrollHeight, 360) + "px"; };
+      fit(); ta.oninput = fit; ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length);
+      const done = () => { m.replaceWith(render(e)); };
+      const go = async () => { const t = ta.value; if (!t.trim() && !images.length) return; if (!(await resend(seq, t, images))) return; };
+      bub.querySelector("[data-ec=cancel]").onclick = done;
+      bub.querySelector("[data-ec=send]").onclick = go;
+      ta.onkeydown = k => { if (k.key === "Escape") done(); else if (k.key === "Enter" && !k.shiftKey && !k.isComposing) { k.preventDefault(); go(); } };
+    }
+  });
   async function send() {
     const text = input.value;
     if (!text.trim() && !atts.length) return;
