@@ -1075,6 +1075,7 @@ const BAgent = (function () {
     if (S.busy && !ppTimer) { ppTick(); ppTimer = setInterval(ppTick, 200); } else if (!S.busy && ppTimer) ppStop();
     if (!S.busy) $("#ag-log").querySelectorAll(".tool .st.run").forEach(st => setStatus(st.closest(".tool"), "stop"));  // cut off
     $("#ag-stop").hidden = !S.busy;
+    $("#ag-todos").classList.toggle("live", !!S.busy);   // the task line moves while the agent works
     if (!S.busy) stopDone();
     hum?.sync();
     sendState();
