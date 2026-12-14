@@ -65,6 +65,14 @@ SESSION = re.compile(r"\d{8}-\d{6}-[0-9a-f]{6}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{
 def route(h, path: str) -> bool:
     if path != "/agent" and not path.startswith("/agent/"):
         return False
+    if h.command == "GET" and path.startswith("/agent/web/"):
+        # the Console's files, asked for from a chat's address without the page's <base href="/"> (an older copy of the
+        # page, kept by a phone): web/mark.svg there is /agent/web/mark.svg, which is /web/mark.svg
+        h.send_response(308)
+        h.send_header("Location", h.path[len("/agent"):])
+        h.send_header("Content-Length", "0")
+        h.end_headers()
+        return True
     if h.command == "GET" and "text/html" in (h.headers.get("Accept") or ""):
         m = re.fullmatch(r"/agent/s/([\w-]+)", path)              # the address an older version of the app used
         if m:
