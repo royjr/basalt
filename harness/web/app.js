@@ -2145,6 +2145,9 @@ const BAgent = (function () {
   const viewUrl = path => `/agent/api/sessions/${encodeURIComponent(S.id)}/view${path.split("/").map(encodeURIComponent).join("/")}?t=${Date.now()}`;
   const fileUrl = (path, dl) => `/agent/api/sessions/${encodeURIComponent(S.id)}/file?path=${encodeURIComponent(path)}${dl ? "&download=1" : ""}`;
   window.BRich?.setImgUrl?.(p => fileUrl(p));   // a card's picture: a file in this chat's folder
+  window.BUI?.setSend(async text => {           // a button, choice or form in a reply: sent as your message; a draft you were typing stays
+    const draft = input.value; input.value = text; await send(); if (draft && !input.value) { input.value = draft; grow(); }
+  });
   async function fetchBlob(url) {
     const r = await fetch(url, { headers: hdrs(false) });
     if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || `HTTP ${r.status}`);
@@ -2568,7 +2571,7 @@ const BAgent = (function () {
   }
   $("#ag-log").addEventListener("click", ev => { const im = ev.target.closest(".rimg img"); if (im) fullImg(im.src); });
   $("#ag-log").addEventListener("click", ev => {      // a screenshot the agent got, or a card's picture: full screen
-    const im = ev.target.closest(".tool .img img, .card .ci img"); if (!im) return;
+    const im = ev.target.closest(".tool .img img, .card .ci img, .u-cimg img, figure.u-img img"); if (!im) return;
     ev.stopPropagation();
     const ov = document.createElement("div");
     ov.className = "uimg-full"; ov.innerHTML = `<img src="${im.src}" alt="">`;

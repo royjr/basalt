@@ -197,7 +197,7 @@ window.BRich = (() => {
   }
 
   // the code blocks drawn as something else rather than highlighted
-  const DRAWN = /language-(mermaid|chart|svg|csv|tsv|cards)\b/;
+  const DRAWN = /language-(mermaid|chart|svg|csv|tsv|cards|ui)\b/;
 
   /* ---- pictures: a ```svg block, shown as an image: an image runs no scripts and loads nothing from elsewhere, so a
      reply's SVG can't do more than be looked at ---- */
@@ -465,6 +465,7 @@ window.BRich = (() => {
   const pending = new Set();
   function enhance(root) {
     if (!root) return;
+    try { window.BUI?.render(root, figure); } catch (_) {}   // a ```ui layout first: charts and diagrams inside it draw below
     try { pictures(root); tables(root); cards(root); } catch (_) {}
     const all = Promise.allSettled([maths(root), code(root), diagrams(root), charts(root)]);
     pending.add(all); all.then(() => pending.delete(all));
@@ -485,7 +486,7 @@ window.BRich = (() => {
   };
   function live(root) {
     if (!root) return;
-    try { cards(root); } catch (_) {}            // a finished cards block draws at once; one still coming stays as code
+    try { cards(root); window.BUI?.render(root, figure); } catch (_) {}   // a finished cards or ui block draws at once; one still coming stays as code
     const spans = root.querySelectorAll("span.math:not(.done)");
     if (spans.length) {
       if (typeof katex === "undefined") { style("katex/katex.min.css"); script("katex/katex.min.js").catch(() => {}); }
@@ -510,5 +511,5 @@ window.BRich = (() => {
       }
     }
   }
-  return { protect, enhance, maths, live, settled, setImgUrl: f => { imgUrl = f; } };
+  return { protect, enhance, maths, live, settled, setImgUrl: f => { imgUrl = f; window.BUI?.setImgUrl(f); } };
 })();
