@@ -129,14 +129,7 @@ STYLE_NAMES = {"": "Normal", "caveman": "Caveman (terse replies)", "ponytail": "
 STYLE_NOTE = """
 # Style setting
 The user picks a reply style per chat in the Style menu under the message box: Normal, Caveman (terse replies),
-Ponytail (the least code that works) or Both. This chat: {name}. Only the user changes it."""
-
-
-def style_switched(was: str, now: str) -> str:
-    """The note a mid-chat style change leaves in the conversation (server.py settings)."""
-    return (f"the user switched the reply style from {STYLE_NAMES.get(was, 'Normal')} to {STYLE_NAMES.get(now, 'Normal')}. "
-            "Your replies above were written in the old style: do not match their length or tone. Follow the new style "
-            "from your next reply on")
+Ponytail (the least code that works) or Both, when a chat starts. This chat: {name}. It cannot change mid-chat."""
 
 
 # Voice mode (the page reads replies aloud): the spoken version comes in the same reply, so it starts at once

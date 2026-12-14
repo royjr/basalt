@@ -1019,6 +1019,7 @@ const BAgent = (function () {
     if (e.seq <= S.last && S.events.some(x => x.seq === e.seq)) return;
     S.last = Math.max(S.last, e.seq);
     S.events.push(e);
+    if (e.kind === "user") lockStyle();
     if (e.kind === "tool_result") filesChanged(e);
     // voice mode: its words before a step are read now, while it works (not a reply loaded from the past)
     if (e.kind === "assistant" && e.t && Date.now() / 1000 - e.t < 60 && S.busy && (e.content || []).some(b => b.type === "tool_use")) {
@@ -1130,7 +1131,6 @@ const BAgent = (function () {
         // a permission-mode change: said plainly; a run of them shows only the last (older chats kept every one)
         const m = e.mode || ({ "plan mode": "plan", "ask first": "default", "accept edits": "acceptEdits", "auto": "auto", "bypass": "bypass" })[(/^The user changed the permission mode to ([a-z ]+):/.exec(e.text || "") || [])[1]];
         if (m) return frag(`<div class="note-line modenote" title="${esc(e.text)}">Mode changed to ${esc(MODES[m] || m)}</div>`);
-        if (e.style) return frag(`<div class="note-line modenote" title="${esc(e.text)}">Style changed to ${esc({ normal: "Normal", caveman: "Caveman", ponytail: "Ponytail", both: "Caveman and Ponytail" }[e.style] || e.style)}</div>`);
         if (e.background === "reaction" || e.background === "nudge") return null;      // the chip says it; nudges are for the model
         if (/^the command's cd to .* was not kept:/.test(e.text || "")) return null;   // older chats: for the model, now said in the command's result
         return frag(`<div class="note-line${e.background ? " bg" : ""}">${esc(e.background ? (e.background === "proc" ? "background process finished" : "subagent finished") : e.text)}</div>`);
@@ -2686,7 +2686,12 @@ const BAgent = (function () {
   async function setMode(m) { if (m !== "plan") try { localStorage.setItem("agent.mode", m); } catch (_) {}
     if (!S.id) { S.meta.mode = m; return; } try { await api(`/agent/api/sessions/${S.id}/settings`, { mode: m }); } catch (x) { toast(x.message); } }
   $("#ag-mode").onchange = e => { $("#ag-mode-pick").dataset.v = e.target.value; setMode(e.target.value); };
-  function showStyle(v) { v = ["caveman", "ponytail", "both"].includes(v) ? v : ""; $("#ag-style").value = v; $("#ag-style-pick").dataset.v = v; }
+  function showStyle(v) { v = ["caveman", "ponytail", "both"].includes(v) ? v : ""; $("#ag-style").value = v; $("#ag-style-pick").dataset.v = v; lockStyle(); }
+  // the style is set when a chat starts: switched on mid-chat, the model keeps the length of its own earlier replies
+  function lockStyle() {
+    const box = $("#ag-style-pick"), on = !!S.id && (!!S.meta.branched_from || S.events.some(x => x.kind === "user"));   // a branch keeps its chat's
+    box.dataset.locked = on ? "1" : "";
+  }
   $("#ag-style").onchange = e => (($("#ag-style-pick").dataset.v = e.target.value), localStorage.setItem("agent.style", e.target.value), !S.id || api(`/agent/api/sessions/${S.id}/settings`, { style: e.target.value || null }).catch(x => toast(x.message)));
   $("#ag-effort").onchange = e => (($("#ag-effort-pick").dataset.v = e.target.value), localStorage.setItem("agent.effort", e.target.value), !S.id || api(`/agent/api/sessions/${S.id}/settings`, { effort: e.target.value || null }).catch(x => toast(x.message)));
   $("#ag-title").addEventListener("change", e => api(`/agent/api/sessions/${S.id}/settings`, { title: e.target.value.trim() || null }).catch(x => toast(x.message)));
@@ -2970,6 +2975,7 @@ const BAgent = (function () {
     paint();
     const choose = v => { if (v !== sel.value) { sel.value = v; sel.dispatchEvent(new Event("change", { bubbles: true })); } };
     const openMenu = () => {
+      if (box.dataset.locked) return;
       if (root.querySelector(".pop.pk")) { root.querySelector(".pop.pk").remove(); return; }
       document.querySelector(".pop")?.remove();
       const m = document.createElement("div");

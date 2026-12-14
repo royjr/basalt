@@ -34,7 +34,7 @@ import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from harness import permissions, prompts
+from harness import permissions
 from harness.agent import Manager
 from harness.model import Model, ModelError
 from harness.store import HOME, Store
@@ -504,12 +504,12 @@ class Handler(BaseHTTPRequestHandler):
             upd = {k: body[k] for k in ("model", "title", "effort", "style", "archived", "pinned", "compact_at") if k in body}
             if upd.get("compact_at") not in (None, "off", "0.5", "0.6", "0.7", "0.9"):
                 raise ValueError("compact_at: one of 0.5, 0.6, 0.7, 0.9 or off")
-            was = a.session.meta.get("style") or ""
+            if "style" in upd and (upd["style"] or "") != (a.session.meta.get("style") or "") \
+                    and (a.session.meta.get("branched_from") or any(e["kind"] == "user" for e in a.session.events)):
+                # set when a chat starts (a branch keeps its chat's): switched on mid-chat, the model keeps the length of its own earlier replies
+                raise ValueError("the style is set when a chat starts: start a new chat to use another")
             if upd:
                 a.session.set(**upd)
-            if "style" in upd and (upd["style"] or "") != was and any(e["kind"] == "user" for e in a.session.events):
-                # mid-chat: mark where it changed, or the model keeps the style of its own earlier replies
-                a.session.add("note", to_model=True, style=upd["style"] or "normal", text=prompts.style_switched(was, upd["style"] or ""))
             return self._json(200, {"meta": a.session.meta})
         if act == "react":                        # {seq, emoji}: a reaction to a reply; emoji null takes it back
             emoji = body.get("emoji")

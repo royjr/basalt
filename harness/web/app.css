@@ -1299,3 +1299,8 @@
 .ag .md pre[data-lang] .copy { top: 3px; right: 6px; opacity: 1; background: none; padding: 7px 8px; }
 .ag .md pre[data-lang] .copy:hover { color: var(--fg); }
 .ag .md pre code { line-height: 1.55; }
+
+/* a started chat's Style: shown, not changed (app.js lockStyle) */
+.ag .pick[data-locked="1"] { opacity: .55; cursor: default; }
+.ag .pick[data-locked="1"]:hover { background-color: transparent; color: inherit; }
+.ag .pick[data-locked="1"] select { cursor: default; pointer-events: none; }
