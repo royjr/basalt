@@ -3856,7 +3856,7 @@ const BAgent = (function () {
     try { data = setTab === "memory" ? await api("/agent/api/memory") : setTab === "rules" ? await api("/agent/api/permissions")
       : setTab === "routines" ? await api("/agent/api/routines") : setTab === "notify" ? await pushState()
       : setTab === "browser" ? await api("/agent/api/browser") : null; } catch (x) { return toast(x.message); }
-    const tabs = [["memory", "Memory"], ["routines", "Routines"], ["notify", "Notifications"], ["rules", "Permission rules"], ["browser", "Browser"], ["voice", "Voice"], ["phone", "Phone"]].map(([k, t]) =>
+    const tabs = [["memory", "Memory"], ["routines", "Routines"], ["notify", "Notifications"], ["rules", "Permissions"], ["browser", "Browser"], ["voice", "Voice"], ["phone", "Phone"]].map(([k, t]) =>
       `<button class="set-tab${k === setTab ? " on" : ""}" data-tab="${k}" role="tab" aria-selected="${k === setTab}">${t}</button>`).join("");
     dialog(`<div class="set-head"><h3>Settings</h3><button class="ib" data-close aria-label="Close"><svg viewBox="0 0 16 16"><path d="m4 4 8 8M12 4l-8 8"/></svg></button></div>
       <div class="set-tabs" role="tablist">${tabs}</div><div class="set-body">${setTab === "memory" ? memoryHtml(data) : setTab === "rules" ? rulesHtml(data) : setTab === "routines" ? routinesHtml(data.routines) : setTab === "notify" ? notifyHtml(data) : setTab === "browser" ? browserHtml(data) : setTab === "voice" ? voiceHtml() : phoneHtml()}</div>`);
