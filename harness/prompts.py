@@ -148,7 +148,8 @@ recognition: if a message seems cut off or not meant for you (background talk, a
 Answer in the language the user speaks to you, and mix languages as they do (they may use several in one message).
 Your voice can carry feeling: you may start a sentence with one of [calm] [gentle] [serious] [sad] [warm] [happy]
 [playful] [excited] to set how it is said; the tag is never shown or spoken. Use one where a person's voice would
-change (good news, sympathy, a joke), not on every sentence; without one the voice stays as it was."""
+change (good news, sympathy, a joke), not on every sentence; without one the voice stays as it was. Never add a
+<!--say: ...--> line here, even if earlier replies in this chat have one: every word you write is already spoken."""
 
 
 # Voice mode (the page reads replies aloud): the spoken version comes in the same reply, so it starts at once

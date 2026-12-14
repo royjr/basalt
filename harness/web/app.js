@@ -2252,7 +2252,7 @@ const BAgent = (function () {
     try {
       await api(`/agent/api/sessions/${S.id}/rewind`, { seq });
       stick = true;
-      await api(`/agent/api/sessions/${S.id}/message`, { text, images, voice: voice.speak() });
+      await api(`/agent/api/sessions/${S.id}/message`, { text, images, voice: voice.speak() && !live.on, live: live.on });
       return true;
     } catch (x) { toast(x.message); return false; }
   }
@@ -2533,6 +2533,7 @@ const BAgent = (function () {
     hands: () => localStorage.getItem("ag-hands") === "1",
     turnEnded() {                              // the chat on screen finished a turn
       if (!this.speak() || S.meta.waiting) return;
+      if (live.on) { tts.steps = []; tts.spoken.clear(); return; }   // live voice already said it, as it was written
       const md = replyText(S.events.length - 1, tts.spoken);   // what its steps said was read as they went
       tts.steps = []; tts.spoken.clear();
       // the speaker under this reply turns into its stop button while it reads, as when you tap it
@@ -2645,7 +2646,7 @@ const BAgent = (function () {
       this.listen();
       this.tryHearing();
       if (S.busy) {                            // joined mid-turn (after a reload): the rest of the reply is spoken, from its next sentence
-        this.buf = ""; this.fence = false; this.ended = false; this.hush = false; this.started = true; this.joining = true;
+        this.buf = ""; this.fence = false; this.cmt = false; this.ended = false; this.hush = false; this.started = true; this.joining = true;
         this.set("thinking");
       }
     },
@@ -2775,7 +2776,7 @@ const BAgent = (function () {
 
     async say(text) {
       this.set("thinking", text); this.last = text;
-      this.buf = ""; this.fence = false; this.ended = false; this.started = false; this.hush = false; this.gen++;
+      this.buf = ""; this.fence = false; this.cmt = false; this.ended = false; this.started = false; this.hush = false; this.gen++;
       this.recent = this.recent.slice(-6);    // the last reply's tail can still come back while this one starts
       try {
         if (!S.id) {
@@ -2801,7 +2802,13 @@ const BAgent = (function () {
       if (this.state === "thinking") this.set("thinking", this.last);
       this.buf += t;
       for (;;) {
-        if (this.fence) { const j = this.buf.indexOf("```"); if (j < 0) return; this.buf = this.buf.slice(j + 3).replace(/^[^\n]*\n?/, ""); this.fence = false; continue; }
+        if (this.fence) { const j = this.buf.indexOf("```"); if (j < 0) return; this.buf = this.buf.slice(j + 3).replace(/^[^\n]*\n?/, ""); this.fence = false; this.cmt = false; continue; }
+        // a hidden comment (<!--say: ...-->, the written reply's spoken version): never said, all of it, however it streams in
+        if (this.cmt) { const j = this.buf.indexOf("-->"); if (j < 0) { this.buf = this.buf.slice(-2); return; } this.buf = this.buf.slice(j + 3); this.cmt = false; continue; }
+        const c = this.buf.indexOf("<!--");
+        if (c >= 0 && !/[.!?…:]["'”’)\]]*\s+|[؟。！？]|\n/.test(this.buf.slice(0, c)) && (this.buf.indexOf("```") < 0 || c < this.buf.indexOf("```"))) {
+          this.queue(this.buf.slice(0, c)); this.buf = this.buf.slice(c + 4); this.cmt = true; continue;
+        }
         const f = this.buf.indexOf("```");
         const m = /[.!?…:](?=["'”’)\]]*(\s|$))["'”’)\]]*\s+|[؟。！？]+["'”’)\]]*\s*|\n+/.exec(f >= 0 ? this.buf.slice(0, f) : this.buf);   // Arabic and CJK ends too
         if (m) { this.queue(this.buf.slice(0, m.index + m[0].length)); this.buf = this.buf.slice(m.index + m[0].length); continue; }
@@ -2813,8 +2820,9 @@ const BAgent = (function () {
     },
     flush(final) {
       if (!final && S.busy && !/[.!?…:]["'”’)\]]*\s*$/.test(this.buf)) return;   // mid-turn, an unfinished phrase waits for more
-      if (!this.fence && this.buf.trim()) this.queue(this.buf, final); else if (final && this.carry) this.queue("", true);
-      this.buf = ""; this.fence = false;
+      if (!this.cmt) this.buf = this.buf.replace(/<(!(-(-)?)?)?$/, "");   // a comment's first characters, the rest yet to come
+      if (!this.fence && !this.cmt && this.buf.trim()) this.queue(this.buf, final); else if (final && this.carry) this.queue("", true);
+      this.buf = ""; this.fence = false; this.cmt = false;
     },
     clean: t => t.replace(/`([^`]*)`/g, "$1").replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/https?:\/\/\S+/g, "a link")
       .replace(/<!--[\s\S]*?(-->|$)/g, "").replace(/^\s*(#+|>|[-*+]|\d+[.)])\s+/gm, "").replace(/[*_~#|]/g, "").replace(/\s+/g, " ").trim(),
@@ -2903,7 +2911,7 @@ const BAgent = (function () {
       });
     },
     cut() {                                   // stop speaking now, and drop what was queued
-      this.gen++; this.buf = ""; this.fence = false; this.carry = ""; this.nextAt = 0; this.cur = null;
+      this.gen++; this.buf = ""; this.fence = false; this.cmt = false; this.carry = ""; this.nextAt = 0; this.cur = null;
       if (this.lines.size) { this.pending = Math.max(0, this.pending - this.lines.size); this.lines.clear(); try { this.earH?.ws?.send('{"type":"hush"}'); } catch (_) {} }
       for (const s of this.playing) { try { s.onended = null; s.stop(); } catch (_) {} }
       if (this.playing.length) this.quietAt = performance.now();
@@ -2923,13 +2931,13 @@ const BAgent = (function () {
     turnStarted() {
       this.steering = false; this.joining = false; this.mood = undefined;
       if (this.speaking()) this.cut();
-      this.buf = ""; this.fence = false; this.ended = false; this.started = false; this.hush = false;
+      this.buf = ""; this.fence = false; this.cmt = false; this.ended = false; this.started = false; this.hush = false;
       this.set("thinking");
     },
     onQueued(ev) {                             // the queue emptied: the agent took your words in, and what follows is for them
       if (!this.on || !this.steering || ev.count) return;
       this.steering = false;
-      this.buf = ""; this.fence = false; this.ended = false; this.started = false; this.hush = false;
+      this.buf = ""; this.fence = false; this.cmt = false; this.ended = false; this.started = false; this.hush = false;
     },
     turnEnded() { this.flush(true); this.ended = true; this.maybeListen(); },
     maybeListen() {
