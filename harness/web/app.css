@@ -1421,3 +1421,10 @@
 /* live voice beside Stop (rejoining a reply under way): an icon like the mic beside it, not a second white button */
 .ag #ag-live.join { background: none; color: var(--fg-3); }
 .ag #ag-live.join:hover { color: var(--fg); background: var(--raised); }
+
+/* the sidebar's indicators, all at the row's right end: the chat's status outermost, a running service's green dot inside it */
+.ag .si { padding-left: 10px; padding-right: 26px; }
+.ag .si .dot, .ag .si .dot.busy { left: auto; right: 10px; }
+.ag .si .dot.busy { right: 8.5px; }
+.ag .si:has(.dot:is(.new, .busy, .wait, .err)):has(.run-dot) { padding-right: 40px; }
+.ag .si:has(.dot:is(.new, .busy, .wait, .err)) .run-dot { right: 24px; }
