@@ -93,6 +93,23 @@ def speak(rid: str, text: str, lang: str, ex: float, on_pcm) -> bool:
             return False
 
 
+def wav(text: str, lang: str, ex: float) -> bytes | None:
+    """The whole line as a WAV file (read-aloud, one sentence at a time); None if it couldn't."""
+    import io
+    import uuid
+    import wave
+    out = bytearray()
+    if not speak("r-" + uuid.uuid4().hex[:10], text, lang, ex, out.extend) or not out:
+        return None
+    b = io.BytesIO()
+    with wave.open(b, "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(24000)
+        w.writeframes(bytes(out))
+    return b.getvalue()
+
+
 def cancel(rid: str):
     p = _proc
     if p and p.poll() is None:

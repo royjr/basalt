@@ -2379,7 +2379,9 @@ const BAgent = (function () {
     },
     // a sentence or so at a time: the next is made while one plays, so it reads without gaps
     clip(text, speed) {
-      return fetch("/agent/api/tts", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text, voice: this.voiceName(), speed }) })
+      let ex = this.mood ?? .5; text = text.replace(MOOD_RE, (_, m) => { ex = this.mood = MOODS[m.toLowerCase()]; return ""; });
+      return fetch("/agent/api/tts", { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text, voice: this.voiceName(), speed, engine: live.engine(), lang: langOf(text), ex }) })
         .then(r => { if (!r.ok) throw new Error("the voice isn't running"); return r.arrayBuffer(); })
         .then(b => hum.ctx.decodeAudioData(b));
     },
@@ -2388,8 +2390,8 @@ const BAgent = (function () {
       const gen = this.gen;
       hum.unlock();
       if (!hum.ctx) return toast("This browser can't play audio");
-      const bits = [];                         // a sentence ends at . ! ? followed by a space: never inside 3.8M or a version
-      for (const sent of (text || "").split(/(?<=[.!?:;])\s+/)) for (let i = 0; i < sent.length; i += 300) bits.push(sent.slice(i, i + 300));
+      const bits = []; this.mood = undefined;  // a sentence ends at . ! ? followed by a space: never inside 3.8M or a version
+      for (const sent of (text || "").split(/(?<=[.!?:;؟。！？])\s*(?=\S)(?<=\s|[؟。！？])/)) for (let i = 0; i < sent.length; i += 300) bits.push(sent.slice(i, i + 300));
       const todo = bits.map(t => t.trim()).filter(t => /[\p{L}\p{N}]/u.test(t));
       if (!todo.length) return;
       if (btn) { this.on = btn; btn.classList.add("speaking"); btn.innerHTML = I_STOP; btn.title = "Stop reading"; }
@@ -2412,7 +2414,7 @@ const BAgent = (function () {
       this.src = null; this.stop(); if (done) done();
     },
   };
-  api("/agent/api/tts/warm", {}).then(r => { tts.ok = !!r.available; }).catch(() => {});   // starts the voice now, not at the first reply
+  api("/agent/api/tts/warm", { engine: localStorage.getItem("ag-engine") === "kokoro" ? "kokoro" : "cbox" }).then(r => { tts.ok = !!r.available; }).catch(() => {});   // starts the voice now, not at the first reply
   $("#ag-log").addEventListener("click", ev => {
     const b = ev.target.closest("[data-tts]"); if (!b) return;
     if (!tts.ok) return toast("The voice isn't installed on this machine (~/.basalt/voice)");
@@ -2633,7 +2635,7 @@ const BAgent = (function () {
       this.outAn = this.ctx.createAnalyser(); this.outAn.fftSize = 1024; this.outAn.smoothingTimeConstant = .6; this.outAn.connect(this.ctx.destination);
       this.outGain = this.ctx.createGain(); this.outGain.connect(this.outAn);   // its voice goes through here: ducked while you might be cutting in
       this.draw();
-      api("/agent/api/tts/warm", {}).catch(() => {});
+      api("/agent/api/tts/warm", { engine: this.engine() }).catch(() => {});
       try {
         this.mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
         const src = this.micSrc = this.ctx.createMediaStreamSource(this.mic);
@@ -3977,9 +3979,11 @@ const BAgent = (function () {
     const voices = Object.entries(KOKORO_GROUPS).map(([g, vs]) => `<optgroup label="${g}">${Object.entries(vs).map(([k, t]) =>
       `<option value="${k}"${tts.voiceName() === k ? " selected" : ""}>${esc(t)}</option>`).join("")}</optgroup>`).join("");
     return `<section class="vs-sec"><h4>Voice</h4>
-        ${row("Live voice", "Expressive: feeling and 23 languages, including Arabic", `<select id="ag-engine"><option value="">Expressive (Chatterbox)</option><option value="kokoro">Kokoro</option></select>`)}
-        ${row("Voice", "Kokoro's: read-aloud, and live voice on Kokoro", `<select id="ag-voice">${voices}</select><button type="button" class="vs-try" id="ag-voice-test" title="Try it" aria-label="Try it">${play}</button>`)}
+        ${row("Voice source", "For read-aloud, spoken replies and live voice", `<select id="ag-engine"><option value="">Chatterbox: feeling, 23 languages</option><option value="kokoro">Kokoro: English, 28 voices</option></select><button type="button" class="vs-try" id="ag-voice-test" title="Try it" aria-label="Try it">${play}</button>`)}
+        <div id="ag-kokoro-rows"${live.engine() === "kokoro" ? "" : " hidden"}>
+        ${row("Voice", "", `<select id="ag-voice">${voices}</select>`)}
         ${row("Speed", "", `<input type="range" id="ag-rate" min="0.5" max="2" step="0.1" value="${tts.rate()}"><b class="vs-val" id="ag-rate-v">${tts.rate().toFixed(1)}×</b>`)}
+        </div>
       </section>
       <section class="vs-sec"><h4>Replies</h4>
         ${row("Speak replies", "Read each reply aloud when it's done", sw("ag-speak", voice.speak()))}
@@ -3997,16 +4001,20 @@ const BAgent = (function () {
           <div class="sfx-sets" id="ag-hum-sets" role="radiogroup">${Object.entries(hum.styles).map(([k, v]) =>
             `<button type="button" class="sfx-set${hum.style() === k ? " on" : ""}" data-hum="${k}" role="radio" aria-checked="${hum.style() === k}">${k === "off" ? "" : play}${v.name}</button>`).join("")}</div></div>
       </section>
-      <p class="dim vs-foot">Kokoro speaks and Whisper hears, both on this machine: nothing you say or hear leaves it. <span id="ag-hear-state"></span></p>`;
+      <p class="dim vs-foot">${live.engine() === "kokoro" ? "Kokoro" : "Chatterbox"} speaks and Whisper hears, both on this machine: nothing you say or hear leaves it. <span id="ag-hear-state"></span></p>`;
   }
   function voiceWire() {
     const sel = $("#ag-voice"); if (!sel) return;
     const eng = $("#ag-engine"); eng.value = localStorage.getItem("ag-engine") || "";
-    eng.onchange = () => { localStorage.setItem("ag-engine", eng.value); if (live.on) toast("Takes effect the next time you start live voice"); };
+    eng.onchange = () => {
+      localStorage.setItem("ag-engine", eng.value); $("#ag-kokoro-rows").hidden = eng.value !== "kokoro";
+      api("/agent/api/tts/warm", { engine: live.engine() }).catch(() => {});
+      if (live.on) toast("Live voice changes the next time you start it");
+    };
     sel.onchange = () => { localStorage.setItem("ag-live-voice", sel.value); tts.say("This is how I'll sound.", null); };
     $("#ag-rate").oninput = e => { localStorage.setItem("ag-rate", e.target.value); $("#ag-rate-v").textContent = (+e.target.value).toFixed(1) + "×"; };
     $("#ag-rate").onchange = () => tts.say("This is how fast I'll talk.", null);
-    $("#ag-voice-test").onclick = () => tts.on || tts.playing ? tts.stop() : tts.say("Hi! This is how replies and live voice will sound.", null);
+    $("#ag-voice-test").onclick = () => tts.on || tts.playing ? tts.stop() : tts.say(live.engine() === "kokoro" ? "Hi! This is how replies and live voice will sound." : "[happy] Hi! This is how I'll sound. مرحبا! Y también hablo español.", null);
     $("#ag-dlg").addEventListener("close", () => tts.stop(), { once: true });
     const hs = $("#ag-hear-state");
     const hear = async (n = 0) => {

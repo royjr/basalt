@@ -342,13 +342,22 @@ class Handler(BaseHTTPRequestHandler):
                                                              bool(body.get("reset")), bool(body.get("flush")))})
             except RuntimeError as e:
                 return self._error(503, str(e))
-        if method == "POST" and path in ("/api/tts", "/api/tts/warm"):   # live voice: Kokoro (harness/voice.py)
-            from harness import voice
+        if method == "POST" and path in ("/api/tts", "/api/tts/warm"):   # speech: Kokoro (harness/voice.py) or Chatterbox
+            from harness import cbox, voice                                # (harness/cbox.py), as Settings › Voice says
+            expressive = body.get("engine") == "cbox" and cbox.available()
             if path == "/api/tts/warm":
-                voice.warm()
-                return self._json(200, {"available": voice.available(), "voices": list(voice.VOICES)})
+                if expressive:
+                    cbox.warm()
+                voice.warm()                                               # Kokoro too: it speaks while Chatterbox loads
+                return self._json(200, {"available": voice.available() or expressive, "voices": list(voice.VOICES),
+                                        "expressive": cbox.ready()})
             try:
-                wav = voice.speak(str(body.get("text") or ""), str(body.get("voice") or "af_heart"), float(body.get("speed") or 1.0))
+                wav = cbox.wav(str(body.get("text") or ""), str(body.get("lang") or "en"), float(body.get("ex") or 0.5)) \
+                    if expressive and cbox.ready() else None
+                if wav is None:                                            # not up yet (or it failed): Kokoro says it
+                    if expressive:
+                        cbox.warm()
+                    wav = voice.speak(str(body.get("text") or ""), str(body.get("voice") or "af_heart"), float(body.get("speed") or 1.0))
             except RuntimeError as e:
                 return self._error(503, str(e))
             return self._send(200, wav, "audio/wav")
