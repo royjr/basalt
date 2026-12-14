@@ -723,6 +723,7 @@ const BAgent = (function () {
     if (push !== false) history.pushState(null, "", id ? `/agent/${encodeURIComponent(id)}` : "/agent");
     root.classList.remove("side-open"); $("#ag-scrim").hidden = true;
     drawSessions();
+    drawProcs(); loadProcs();                           // its "N running" pill at once from what's known, then checked
     if (!id) {
       document.title = "Basalt+ · Agent"; drawStarts(); drawPlace();
       S.meta = { mode: lastMode(), effort: localStorage.getItem("agent.effort") || "", style: localStorage.getItem("agent.style") || "" };   // a new session starts as the last one was set

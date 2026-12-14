@@ -1429,3 +1429,5 @@
 .ag .si:has(.dot:is(.new, .busy, .wait, .err)):has(.run-dot) { padding-right: 40px; }
 .ag .si:has(.dot:is(.new, .busy, .wait, .err)) .run-dot { right: 24px; }
 .ag .si .dot:not(.busy) { width: 7px; height: 7px; margin-top: -3.5px; }   /* the same size as a running service's green dot */
+/* the sidebar's day headings (Today, Yesterday…): bold and in full white, so the list reads in sections */
+.ag .grp { font-weight: 700; font-size: 12px; color: var(--fg); }
