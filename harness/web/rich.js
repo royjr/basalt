@@ -197,7 +197,7 @@ window.BRich = (() => {
   }
 
   // the code blocks drawn as something else rather than highlighted
-  const DRAWN = /language-(mermaid|chart|svg|csv|tsv)\b/;
+  const DRAWN = /language-(mermaid|chart|svg|csv|tsv|cards)\b/;
 
   /* ---- pictures: a ```svg block, shown as an image: an image runs no scripts and loads nothing from elsewhere, so a
      reply's SVG can't do more than be looked at ---- */
@@ -215,6 +215,49 @@ window.BRich = (() => {
       const img = new Image(); img.alt = ""; img.className = "pic";
       img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(src);
       fig.querySelector(".rv").append(img);
+      c.closest("pre").replaceWith(fig);
+    }
+  }
+
+  /* ---- cards: a ```cards block of JSON, the things a reply compares or lists drawn as cards in a grid ----
+     [{title, subtitle, value, badge, tone, image, fields: {label: value} | [[label, value]], tags: [...], body, link}]
+     or {"cards": [...], "layout": "list"}. Built as text into the page's own elements: nothing in it runs or loads,
+     save a picture from this chat's folder and a link that opens in a new tab. */
+  const TONES = { good: 1, warn: 1, bad: 1, info: 1 };
+  let imgUrl = p => p;                         // set by app.js: a path in this chat's folder to the address that serves it
+  function cards(root) {
+    for (const c of root.querySelectorAll("pre > code.language-cards")) {
+      const src = c.textContent;
+      let spec;
+      try { spec = JSON.parse(src); } catch (_) { continue; }                     // not finished or not JSON: left as code
+      const list = Array.isArray(spec) ? spec : spec?.cards;
+      if (!Array.isArray(list) || !list.length || list.length > 60) continue;
+      const fig = figure("cards", src);
+      const grid = document.createElement("div");
+      grid.className = `cardgrid ${spec?.layout === "list" || list.length === 1 ? "one" : ""}`;
+      const txt = v => esc(v == null ? "" : typeof v === "object" ? JSON.stringify(v) : String(v));
+      grid.innerHTML = list.filter(k => k && typeof k === "object").map(k => {
+        const fields = Array.isArray(k.fields) ? k.fields.map(f => Array.isArray(f) ? f : [f?.label, f?.value])
+          : k.fields && typeof k.fields === "object" ? Object.entries(k.fields) : [];
+        const link = typeof k.link === "string" ? { url: k.link } : k.link;
+        const url = link && /^https?:\/\//i.test(link.url || "") ? link.url : "";
+        const img = typeof k.image === "string" && k.image && !/^(javascript|data):/i.test(k.image) ? k.image : "";
+        const tone = TONES[k.tone] ? ` ${k.tone}` : "";
+        return `<div class="card${tone}">`
+          + (img ? `<div class="ci"><img src="${esc(/^https?:/i.test(img) ? img : imgUrl(img))}" alt="" loading="lazy"></div>` : "")
+          + `<div class="cb">`
+          + (k.badge ? `<span class="cbadge${tone}">${txt(k.badge)}</span>` : "")
+          + (k.title ? `<div class="ct">${txt(k.title)}</div>` : "")
+          + (k.subtitle ? `<div class="cs">${txt(k.subtitle)}</div>` : "")
+          + (k.value != null && k.value !== "" ? `<div class="cv">${txt(k.value)}</div>` : "")
+          + (fields.length ? `<dl class="cf">${fields.slice(0, 12).map(([l, v]) => `<dt>${txt(l)}</dt><dd>${txt(v)}</dd>`).join("")}</dl>` : "")
+          + (k.body ? `<p class="cp">${txt(k.body)}</p>` : "")
+          + (Array.isArray(k.tags) && k.tags.length ? `<div class="ctags">${k.tags.slice(0, 8).map(t => `<span>${txt(t)}</span>`).join("")}</div>` : "")
+          + (url ? `<a class="cl" href="${esc(url)}" target="_blank" rel="noopener noreferrer">${txt(link.label || new URL(url).hostname)} ↗</a>` : "")
+          + `</div></div>`;
+      }).join("");
+      grid.querySelectorAll(".ci img").forEach(im => im.onerror = () => im.closest(".ci").remove());   // a picture that isn't there: no empty frame
+      fig.querySelector(".rv").append(grid);
       c.closest("pre").replaceWith(fig);
     }
   }
@@ -421,7 +464,7 @@ window.BRich = (() => {
   const pending = new Set();
   function enhance(root) {
     if (!root) return;
-    try { pictures(root); tables(root); } catch (_) {}
+    try { pictures(root); tables(root); cards(root); } catch (_) {}
     const all = Promise.allSettled([maths(root), code(root), diagrams(root), charts(root)]);
     pending.add(all); all.then(() => pending.delete(all));
   }
@@ -441,6 +484,7 @@ window.BRich = (() => {
   };
   function live(root) {
     if (!root) return;
+    try { cards(root); } catch (_) {}            // a finished cards block draws at once; one still coming stays as code
     const spans = root.querySelectorAll("span.math:not(.done)");
     if (spans.length) {
       if (typeof katex === "undefined") { style("katex/katex.min.css"); script("katex/katex.min.js").catch(() => {}); }
@@ -465,5 +509,5 @@ window.BRich = (() => {
       }
     }
   }
-  return { protect, enhance, maths, live, settled };
+  return { protect, enhance, maths, live, settled, setImgUrl: f => { imgUrl = f; } };
 })();

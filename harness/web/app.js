@@ -2143,6 +2143,7 @@ const BAgent = (function () {
   }
   const viewUrl = path => `/agent/api/sessions/${encodeURIComponent(S.id)}/view${path.split("/").map(encodeURIComponent).join("/")}?t=${Date.now()}`;
   const fileUrl = (path, dl) => `/agent/api/sessions/${encodeURIComponent(S.id)}/file?path=${encodeURIComponent(path)}${dl ? "&download=1" : ""}`;
+  window.BRich?.setImgUrl?.(p => fileUrl(p));   // a card's picture: a file in this chat's folder
   async function fetchBlob(url) {
     const r = await fetch(url, { headers: hdrs(false) });
     if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || `HTTP ${r.status}`);

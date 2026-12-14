@@ -1556,3 +1556,38 @@
 .ag .qcard .qr { flex: 0 0 calc(100% - 4px); box-sizing: border-box; resize: none; border: 0; outline: 0; background: transparent;
   color: var(--fg); font: inherit; font-size: 14px; line-height: 1.45; padding: 2px 0; margin: 0; overflow-y: auto; }
 .ag .qcard .qr::placeholder { color: var(--fg-3); }
+
+/* ```cards: the things a reply lists or compares, as cards in a grid (rich.js) */
+.ag .md figure.rich.cards { border: 0; background: none; overflow: visible; }
+.ag .md figure.rich.cards .rv { padding: 0; overflow: visible; }
+.ag .md figure.rich.cards figcaption { border-top: 0; padding: 2px 0 0; opacity: 0; transition: opacity .15s; }
+.ag .md figure.rich.cards:hover figcaption, .ag .md figure.rich.cards.src-open figcaption { opacity: 1; }
+@media (pointer: coarse) { .ag .md figure.rich.cards figcaption { opacity: 1; } }
+.ag .md figure.rich.cards .rs { border: 1px solid var(--line); border-radius: 8px; margin-top: 4px; }
+.ag .cardgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 10px; }
+.ag .cardgrid.one { grid-template-columns: 1fr; }
+.ag .card { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 12px; background: var(--surface);
+  overflow: hidden; min-width: 0; }
+.ag .cardgrid.one .card { flex-direction: row; }
+.ag .card .ci { flex: none; aspect-ratio: 16 / 10; background: var(--raised); overflow: hidden; }
+.ag .cardgrid.one .card .ci { width: min(38%, 220px); aspect-ratio: auto; }
+.ag .card .ci img { width: 100%; height: 100%; object-fit: cover; display: block; margin: 0; border-radius: 0; }
+.ag .card .cb { display: flex; flex-direction: column; gap: 4px; padding: 12px 14px; min-width: 0; flex: 1; }
+.ag .card .ct { font-weight: 600; font-size: 15px; line-height: 1.3; color: var(--fg); overflow-wrap: anywhere; }
+.ag .card .cs { font-size: 13px; color: var(--fg-3); line-height: 1.35; }
+.ag .card .cv { font-size: 22px; font-weight: 600; letter-spacing: -.01em; color: var(--fg); margin: 2px 0; font-variant-numeric: tabular-nums; }
+.ag .card .cf { display: grid; grid-template-columns: minmax(64px, max-content) 1fr; gap: 4px 14px; margin: 4px 0 0; font-size: 13px; }
+.ag .card .cf dt { color: var(--fg-3); margin: 0; }
+.ag .card .cf dd { margin: 0; color: var(--fg); overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.ag .card .cp { margin: 4px 0 0; font-size: 13.5px; line-height: 1.45; color: var(--fg-2); }
+.ag .card .ctags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.ag .card .ctags span { font-size: 11.5px; color: var(--fg-2); background: var(--raised); border-radius: 999px; padding: 2px 8px; }
+.ag .card .cl { margin-top: auto; padding-top: 6px; font-size: 13px; color: var(--accent); text-decoration: none; align-self: flex-start; }
+.ag .card .cl:hover { text-decoration: underline; }
+.ag .card .cbadge { align-self: flex-start; font-size: 11px; font-weight: 600; letter-spacing: .02em; text-transform: uppercase;
+  color: var(--fg-2); background: var(--raised); border-radius: 5px; padding: 2px 6px; }
+.ag .card.good { border-color: #3d7a4f66; } .ag .card .cbadge.good { color: #7fd49a; background: #3d7a4f33; }
+.ag .card.warn { border-color: #a9822a66; } .ag .card .cbadge.warn { color: #e9c341; background: #a9822a33; }
+.ag .card.bad  { border-color: #a33a4f66; } .ag .card .cbadge.bad  { color: #f08a9e; background: #a33a4f33; }
+.ag .card.info { border-color: #4f7aa966; } .ag .card .cbadge.info { color: #8fb7e3; background: #4f7aa933; }
+@media (max-width: 600px) { .ag .cardgrid.one .card { flex-direction: column; } .ag .cardgrid.one .card .ci { width: auto; aspect-ratio: 16 / 10; } }
