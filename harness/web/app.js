@@ -4007,7 +4007,7 @@ const BAgent = (function () {
     const autoAt = () => lv.findIndex(o => o.text.toLowerCase() === (levels?.auto || "").toLowerCase());
     m.className = "pop pk tks"; m.setAttribute("role", "dialog"); m.setAttribute("aria-label", info.title);
     m.innerHTML = `<div class="tks-h"><span class="pk-h">${esc(info.title)}</span>
-        <button type="button" class="tks-def" aria-pressed="false" title="${esc(info.d[""] || "")}">Default${levels?.auto ? `<span> · ${esc(levels.auto.toLowerCase())}</span>` : ""}</button></div>
+        <button type="button" class="tks-def" aria-pressed="false">Default${levels?.auto ? `<span> · ${esc(levels.auto.toLowerCase())}</span>` : ""}</button></div>
       <div class="tks-v"><span></span></div>
       <div class="tks-track" role="slider" tabindex="0" aria-label="${esc(info.title)}" aria-valuemin="0" aria-valuemax="${lv.length - 1}">
         <div class="tks-rail"></div><div class="tks-fill"></div>
@@ -4259,7 +4259,6 @@ const BAgent = (function () {
       const sel = $("#ag-effort");
       sel.innerHTML = `<option value="">Default</option>` +       // what Default means is in its menu line
         r.levels.map(l => `<option value="${esc(l.value)}">${esc(l.label)}</option>`).join("");
-      PICK_INFO["ag-effort"].d[""] = `${r.model}'s default${r.auto ? `: ${r.auto.toLowerCase()}` : ""}`;
       showEffort(S.id ? S.meta.effort : localStorage.getItem("agent.effort"));
       $("#ag-effort-pick").hidden = r.levels.length < 2 && r.auto === "Off";       // a model that cannot think
     } catch (_) {}
