@@ -4074,7 +4074,8 @@ const BAgent = (function () {
   function drawPlace() {
     const p = placeOf(), b = $("#ag-place"), f = p.folders;
     b.querySelector(".pi").innerHTML = ACCESS[p.access].icon();
-    b.querySelector(".pv").textContent = p.access === "folders" ? (base(f[0] || "") || "/") + (f.length > 1 ? ` +${f.length - 1}` : "") : ACCESS[p.access].label;
+    // the step first, as on the other steps; for Folders, which folder after it (and how many more)
+    b.querySelector(".pv").innerHTML = p.access === "folders" ? `Folders<span class="pf"> · ${esc(base(f[0] || "") || "/")}${f.length > 1 ? ` +${f.length - 1}` : ""}</span>` : ACCESS[p.access].label;
     b.title = p.access === "folders" ? `Access: Folders. Writes in ${f.map(tilde).join(", ")}` : `Access: ${ACCESS[p.access].label}. ${ACCESS[p.access].sub}`;
     // a subagent's access is its chat's: shown, not changed there
     const fixed = !!S.meta?.parent;

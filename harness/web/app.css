@@ -461,10 +461,11 @@
 .ag .pk .pk-x svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; }
 
 /* where the session works */
-.ag .pick.place { padding-right: 10px; background-image: none; max-width: 220px; }
+.ag .pick.place { padding-right: 10px; background-image: none; max-width: 260px; }
 .ag .pick.place .pi { display: grid; }
 .ag .pick.place .pi svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linejoin: round; }
 .ag .pick.place .pv { overflow: hidden; text-overflow: ellipsis; }
+.ag .pick.place .pf { color: var(--fg-3); }
 .ag .pk-sep { height: 1px; background: var(--line-soft); margin: 4px 6px; }
 .ag .pk .pk-ic { display: grid; place-items: center; width: 18px; flex: none; color: var(--fg-3); }
 .ag .pk .pk-ic svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linejoin: round; }
