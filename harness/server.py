@@ -832,6 +832,9 @@ def session_file(a, p: str) -> Path | None:
         return f
     if (HOME / "uploads" / a.session.id).resolve() in f.parents:   # the files sent with its messages
         return f
+    from harness.sandbox import SHARED_HOST
+    if a.sandbox and SHARED_HOST.resolve() in f.parents and not any(x.startswith(".") for x in f.relative_to(SHARED_HOST.resolve()).parts):
+        return f                                 # the shared folder every sandbox chat sees as /shared (its dot-files stay out)
     root = a.sandbox.root if a.sandbox else Path(a.session.meta.get("root") or a.session.meta.get("cwd") or "/nonexistent").resolve()
     return f if root in f.parents else None
 
