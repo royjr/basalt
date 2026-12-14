@@ -112,7 +112,7 @@ Each addition lives in files of its own. Where upstream code has to call it, the
 | A `model` entry may name a folder: every `.basalt` file in it is a model, named after its file | `serve/fork/model_folders.py`, `serve/tests/test_fork_model_folders.py` | `serve/config.py`, `load_config_file()`: the loop over the entries |
 | The model picker widens to the longest name | `serve/web/fork.css` | `serve/web/index.html`: the `fork.css` stylesheet line |
 | The Models page; a Models link in the Console's top bar; a spinner in place of a model row's power button while it loads | `serve/fork/models_page.py`, `serve/fork/modelinfo.py`, `serve/fork/community.py`, `serve/web/fork-models.js`, `serve/web/fork-engine.js`, `serve/web/fork.js`, `serve/tests/test_fork_models_page.py`, `serve/tests/test_fork_community.py` | `serve/handler.py`: one line at the top of `do_GET` and one after the key check in `do_POST`; `serve/web/index.html`: the `fork-early.js` and `fork.js` scripts, on the `fork.css` line |
-| `basalt doctor` passes the port when the running Basalt server holds it, naming the process | `serve/fork/doctor_port.py` | `serve/doctor.py`: one line before `settings_problems` returns |
+| `basalt doctor` passes the port when the running Basalt server holds it, naming the process | `serve/fork/doctor_port.py` | `serve/doctor.py`: the port check's line in `settings_checks` |
 | The agent: the `/agent` view, its service and the pass-through | `harness/`, `serve/fork/agent_proxy.py`, `serve/web/fork.js` (the view), `serve/tests/test_fork_agent.py` | none of its own: `serve/fork/models_page.py` routes `/agent` to `agent_proxy.py` behind the Models page's hooks |
 | The `basalt` command | `tools/basalt-ctl.sh` | none |
 

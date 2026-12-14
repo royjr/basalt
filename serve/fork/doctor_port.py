@@ -45,3 +45,10 @@ def explain(host: str, port: int, line: str | None, problems: list[str], passes:
     model = f", {h['model']} {'loaded' if h.get('loaded') else 'ready'}" if h.get("model") else ""
     passes.append(f"port {port} on {host} is held by the running Basalt server ({who or 'already up'}{model}); "
                   "`basalt restart` hands it over")
+
+
+def check(host: str, port: int, line: str | None) -> tuple[str, bool, str]:
+    """The doctor's port check, (id, ok, text) as serve/doctor.py's settings_checks makes them, with explain's verdict."""
+    problems, passes = ([line], []) if line else ([], [f"port {port} on {host} is free"])
+    explain(host, port, line, problems, passes)
+    return ("port", False, problems[0]) if problems else ("port", True, passes[-1])
