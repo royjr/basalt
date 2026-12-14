@@ -45,6 +45,7 @@ const BAgent = (function () {
         <div class="where" id="ag-starts" role="radiogroup" aria-label="Where the session works"></div>
       </section>
       <div class="log" id="ag-log" tabindex="-1" aria-live="polite"></div>
+      <div class="loading" id="ag-loading" hidden role="status" aria-label="Loading the chat"></div>
       <button class="jump" id="ag-jump" hidden aria-label="Jump to the latest" title="Jump to the latest"><svg viewBox="0 0 16 16"><path d="M8 3v10m0 0-4-4m4 4 4-4"/></svg></button>
       <div class="dock">
         <div class="todos" id="ag-todos" hidden></div>
@@ -817,6 +818,7 @@ const BAgent = (function () {
     loadSubs();
     S.els = new Map(); S.cards = new Map(); S.draft = new Map(); S.reacts = {};
     $("#ag-log").innerHTML = "";
+    $("#ag-loading").hidden = !id;              // till its log comes (a big chat takes a moment): a spinner, after a beat
     $("#ag-log").classList.remove("arrive"); $("#ag-log").classList.toggle("waiting", !!id); S.arrive = !!id;   // held back until its log comes
     if (id) setTimeout(() => { if (S.id === id && S.arrive) { S.arrive = false; $("#ag-log").classList.remove("waiting"); } }, 2500);   // never hidden for long
     stick = true; $("#ag-jump").hidden = true;      // a new log starts at its end
@@ -874,11 +876,12 @@ const BAgent = (function () {
         F.list = collectFiles(); drawFiles(true); checkDisk(true);
         clearDraft();
         drawQueued(ev.live.queued || { count: 0 });
+        if (!S.arrive) $("#ag-loading").hidden = true;   // a first load keeps it till the chat rises in (below)
         if (S.arrive) {                                  // the chat's first load: it rises in rather than just appearing,
           S.arrive = false; const lg = $("#ag-log"), at = S.id;    // once its charts and diagrams are drawn (not popping in after)
           const rise = () => {
             if (S.id !== at || !lg.classList.contains("waiting")) return;
-            lg.classList.remove("waiting"); log.scrollTop = log.scrollHeight; scrollEnd(true);
+            lg.classList.remove("waiting"); $("#ag-loading").hidden = true; log.scrollTop = log.scrollHeight; scrollEnd(true);
             void lg.offsetWidth; lg.classList.add("arrive");
           };
           Promise.race([window.BRich ? BRich.settled() : null, new Promise(ok => setTimeout(ok, 1500))]).then(() => requestAnimationFrame(rise));
@@ -991,6 +994,7 @@ const BAgent = (function () {
     $("#ag-send").classList.toggle("idle", empty);          // orange once there is something to send
   }
   /* the loader: the Basalt mark from the start screen, its ring of stones lighting one after another around the ember */
+  queueMicrotask(() => { $("#ag-loading").innerHTML = LOGO_SPIN; });
   const LOGO_SPIN = (() => {
     const ring = [["24.21,10.40 31.22,14.45 31.22,22.55 24.21,26.60 17.19,22.55 17.19,14.45"], ["39.79,10.40 46.81,14.45 46.81,22.55 39.79,26.60 32.78,22.55 32.78,14.45"],
       ["47.59,23.90 54.60,27.95 54.60,36.05 47.59,40.10 40.57,36.05 40.57,27.95"], ["39.79,37.40 46.81,41.45 46.81,49.55 39.79,53.60 32.78,49.55 32.78,41.45"],
