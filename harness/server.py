@@ -159,6 +159,15 @@ class Handler(BaseHTTPRequestHandler):
             return self._static(path)
         if not self._authorized():
             return self._error(403, "this service answers this machine only; open it at /agent on the Basalt server")
+        if path == "/api/voice/ws":            # live voice's socket (harness/voice_ws.py); from this page's own site only
+            origin = self.headers.get("Origin") or ""
+            if urllib.parse.urlsplit(origin).netloc != self.headers.get("Host"):
+                return self._error(403, "another site may not do this")
+            from harness import voice_ws
+            try:
+                return voice_ws.serve(self)
+            except (BrokenPipeError, ConnectionResetError):
+                return
         try:
             self._get(path, q)
         except (BrokenPipeError, ConnectionResetError):

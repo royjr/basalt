@@ -2426,6 +2426,12 @@ const BAgent = (function () {
       const node = new AudioWorkletNode(ctx, "lv-cap"), sink = ctx.createGain(); sink.gain.value = 0;
       node.connect(sink); sink.connect(ctx.destination); source.connect(node);
       const h = { id: Math.random().toString(36).slice(2), reset: true, q: [], busy: false, open: true };
+      // the socket (harness/voice_ws.py): the microphone up and what was heard down at once; else a request every 100 ms
+      const ws = h.ws = await ear.socket(e => {
+        if (e.type === "finished") h.done?.();
+        else if (e.type === "error") { if (h.open) { h.close(); onFail(); } }
+        else if (e.type !== "hello") onEvent(e);
+      }, () => { if (h.open) { h.close(); onFail(); } });
       const step = ctx.sampleRate / 16000; let pos = 0, out = new Int16Array(1600), n = 0;
       const b64 = parts => {
         const all = new Int16Array(parts.reduce((a, p) => a + p.length, 0)); let o = 0; for (const p of parts) { all.set(p, o); o += p.length; }
@@ -2433,6 +2439,14 @@ const BAgent = (function () {
         return btoa(bin);
       };
       const send = async (flush = false) => {
+        if (ws) {
+          if (paused() && !flush) { h.q = []; h.reset = true; return; }
+          if (h.reset) { ws.send('{"type":"reset"}'); h.reset = false; }
+          for (const p of h.q) ws.send(p);
+          h.q = [];
+          if (flush) { await new Promise(ok => { h.done = ok; ws.send('{"type":"finish"}'); setTimeout(ok, 3000); }); ws.close(); }
+          return;
+        }
         if (h.busy && !flush) return;
         while (h.busy) await new Promise(ok => setTimeout(ok, 20));
         if (!flush && (!h.q.length || !h.open)) return;
@@ -2457,13 +2471,30 @@ const BAgent = (function () {
       h.close = () => {
         h.open = false;
         try { node.port.onmessage = null; source.disconnect(node); node.disconnect(); } catch (_) {}
+        if (ws && !h.finishing) { ws.onclose = null; try { ws.close(); } catch (_) {} }
       };
       h.finish = async () => {                    // the end of it: what is being said comes back now, not after a pause
         if (!h.open) return;
         if (n) { h.q.push(out.slice(0, n)); n = 0; }
-        h.close(); await send(true);
+        h.finishing = true; h.close(); await send(true);
       };
       return h;
+    },
+    // a socket to the hearing, or null (none through a key, or it didn't open in 2 s: the requests do instead)
+    socket(onMsg, onLost) {
+      if (key() || !("WebSocket" in window)) return Promise.resolve(null);
+      return new Promise(ok => {
+        let ws, opened = false;
+        try { ws = new WebSocket(location.origin.replace(/^http/, "ws") + "/agent/api/voice/ws"); } catch (_) { return ok(null); }
+        ws.binaryType = "arraybuffer";
+        const t = setTimeout(() => { if (!opened) { ws.onclose = null; try { ws.close(); } catch (_) {} ok(null); } }, 2000);
+        ws.onmessage = m => {
+          let e; try { e = JSON.parse(m.data); } catch (_) { return; }
+          if (e.type === "hello" && !opened) { opened = true; clearTimeout(t); ok(ws); return; }
+          onMsg(e);
+        };
+        ws.onclose = () => { clearTimeout(t); if (!opened) ok(null); else onLost(); };
+      });
     },
   };
   const voice = {

@@ -13,6 +13,8 @@ import http.client
 import ipaddress
 import os
 import re
+import socket
+import threading
 
 AGENT = (os.environ.get("BASALT_AGENT_HOST", "127.0.0.1"), int(os.environ.get("BASALT_AGENT_PORT", 8081)))
 LOCAL = {"127.0.0.1", "::1", "::ffff:127.0.0.1"}
@@ -111,6 +113,8 @@ def route(h, path: str) -> bool:
     if api and not _allowed(h):
         return True
     target = h.path[len("/agent"):] or "/"
+    if api and (h.headers.get("Upgrade") or "").lower() == "websocket":
+        return _socket(h, target)
     body = None
     if h.command == "POST":
         n = int(h.headers.get("Content-Length") or 0)
@@ -154,4 +158,49 @@ def route(h, path: str) -> bool:
         pass                               # the page went away; closing our side ends the agent's stream too
     finally:
         conn.close()
+    return True
+
+
+def _socket(h, target: str) -> bool:
+    """A WebSocket (live voice's line, harness/voice_ws.py): the upgrade goes on to the agent as it came, and from then
+    on the bytes go both ways untouched until either side closes. The agent checks the Origin against the Host."""
+    try:
+        up = socket.create_connection(AGENT, timeout=10)
+    except OSError:
+        h._json(502, {"error": "the agent service is not running (basalt agent start)"})
+        return True
+    up.settimeout(None)
+    lines = [f"GET {target} HTTP/1.1", f"Host: {h.headers.get('Host', '')}", "Upgrade: websocket", "Connection: Upgrade",
+             f"X-Forwarded-For: {h.client_address[0]}"]
+    for k in ("Origin", "Sec-WebSocket-Key", "Sec-WebSocket-Version", "Sec-WebSocket-Protocol"):   # no extensions: none spoken
+        if h.headers.get(k):
+            lines.append(f"{k}: {h.headers[k]}")
+    h.close_connection = True                  # this connection is the socket's now
+    down = h.connection
+    down.settimeout(None)                      # quiet for long stretches (muted, listening): it ends when either side closes
+
+    def pump(src_read, dst):
+        try:
+            while True:
+                b = src_read(65536)
+                if not b:
+                    break
+                dst.sendall(b)
+        except OSError:
+            pass
+        finally:
+            for s_ in (up, down):
+                try:
+                    s_.shutdown(socket.SHUT_RDWR)
+                except OSError:
+                    pass
+
+    try:
+        up.sendall(("\r\n".join(lines) + "\r\n\r\n").encode())
+        t = threading.Thread(target=pump, args=(up.recv, down), daemon=True)
+        t.start()
+        pump(h.rfile.read1, up)                # from the request's reader: it may hold the first frames already
+        t.join(5)
+    finally:
+        up.close()
     return True
