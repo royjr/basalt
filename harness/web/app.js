@@ -852,28 +852,32 @@ const BAgent = (function () {
     const t0 = S.reqT0 || 0;
     const ours = st => rows.filter(x => x.state === st && x.started && Math.abs(x.started - t0) < 5)
       .sort((a, b) => Math.abs(a.started - t0) - Math.abs(b.started - t0))[0];
-    const w = $("#ag-log .working"), r = ours("prefill");
-    let pp = w?.querySelector(".pp");
-    if (w && r && r.prompt_tokens && w.querySelector(".wt")?.textContent === "Reading…") {
-      const base = r.reused || 0, done = Math.max(0, (r.prefill_done || 0) - base), total = Math.max(1, r.prompt_tokens - base);   // the new part only:
-      const now = performance.now();                                                                                     // a cached start is no reading
-      let rate = 0;
-      if (ppLast && ppLast.id === r.id && ppLast.started === r.started && now > ppLast.t && done > ppLast.done && ppLast.done > 0)
-        rate = (done - ppLast.done) / ((now - ppLast.t) / 1000);
-      ppLast = { id: r.id, started: r.started, done, t: now, rate: rate || (ppLast?.started === r.started ? ppLast.rate : 0) };
-      if (!pp) { pp = document.createElement("span"); pp.className = "pp"; w.append(pp); }
-      pp.textContent = `${kfmt(done)} / ${kfmt(total)} · ${Math.min(100, Math.round(100 * done / total))}%${ppLast.rate ? ` · ${num(Math.round(ppLast.rate))} tok/s` : ""}`;
-    } else pp?.remove();
-    const d = ours("decoding"), live = [...document.querySelectorAll("#ag-log .think.live")].pop();
+    const w = $("#ag-log .working"), r = ours("prefill"), d = ours("decoding");
+    const reading = w && w.querySelector(".wt")?.textContent === "Reading…";
+    let pp = w?.querySelector(".pp"), text = "";
+    if (reading && r && r.prompt_tokens) {
+      // as it reads: the new part (a cached start is no reading), at the speed since the request began
+      const base = r.reused || 0, done = Math.max(0, (r.prefill_done || 0) - base), total = Math.max(1, r.prompt_tokens - base);
+      const secs = Date.now() / 1000 - (r.started || 0), rate = done > 0 && secs > 0.05 ? done / secs : 0;
+      text = `${kfmt(done)} / ${kfmt(total)} · ${Math.min(100, Math.round(100 * done / total))}%${rate ? ` · ${num(Math.round(rate))} tok/s` : ""}`;
+    }
+    // read: its speed by the server's own clock, on the Reading card while it stays, and beside the writing speed
+    const read = d && d.prompt_ms > 0 ? { n: Math.max(0, d.prompt_tokens - (d.reused || 0)), rate: Math.max(0, d.prompt_tokens - (d.reused || 0)) / (d.prompt_ms / 1000), cached: d.reused || 0 } : null;
+    if (reading && !text && read) text = read.n >= 256 ? `read ${kfmt(read.n)} tokens${read.cached ? ` (${kfmt(read.cached)} cached)` : ""} · ${num(Math.round(read.rate))} tok/s`
+      : `${read.n} new tokens · ${kfmt(read.cached)} cached`;   // a few new tokens: their speed is mostly overhead, not reading
+    if (text) { if (!pp) { pp = document.createElement("span"); pp.className = "pp"; w.append(pp); } if (pp.textContent !== text) pp.textContent = text; }
+    else pp?.remove();
+    const live = [...document.querySelectorAll("#ag-log .think.live")].pop();
     let tg = live?.querySelector(".tg");
     if (live && d && d.tok_s) {
       if (!tg) { tg = document.createElement("span"); tg.className = "tg"; live.querySelector("summary .tm")?.before(tg); }
-      tg.textContent = `${num(Math.round(d.tok_s))} tok/s`;
+      const t = `${read && read.n >= 256 ? `pp ${num(Math.round(read.rate))} · ` : ""}${num(Math.round(d.tok_s))} tok/s`;
+      if (tg.textContent !== t) tg.textContent = t;
     } else tg?.remove();
   }
   function drawBusy() {
     regroup();
-    if (S.busy && !ppTimer) { ppTick(); ppTimer = setInterval(ppTick, 400); } else if (!S.busy && ppTimer) ppStop();
+    if (S.busy && !ppTimer) { ppTick(); ppTimer = setInterval(ppTick, 200); } else if (!S.busy && ppTimer) ppStop();
     if (!S.busy) $("#ag-log").querySelectorAll(".tool .st.run").forEach(st => setStatus(st.closest(".tool"), "stop"));  // cut off
     $("#ag-stop").hidden = !S.busy;
     hum?.sync();
@@ -1010,6 +1014,11 @@ const BAgent = (function () {
     S.last = Math.max(S.last, e.seq);
     S.events.push(e);
     if (e.kind === "tool_result") filesChanged(e);
+    // voice mode: its words before a step are read now, while it works (not a reply loaded from the past)
+    if (e.kind === "assistant" && e.t && Date.now() / 1000 - e.t < 60 && S.busy && (e.content || []).some(b => b.type === "tool_use")) {
+      const md = (e.content || []).filter(b => b.type === "text" && b.text?.trim()).map(b => b.text).join("\n\n");
+      try { if (md && voice.speak() && "speechSynthesis" in window) tts.step(e.seq, md); } catch (_) {}
+    }
     if (e.kind !== "state") contextChanged();
     const el = render(e);
     if (el) {
@@ -2308,6 +2317,17 @@ const BAgent = (function () {
       if (text.length > 600) text = sents(text).reduce((a, t) => (a + " " + t).length > 600 ? a : (a + " " + t).trim(), "");
       return text;
     },
+    // voice mode: what it says between its steps, read as each step begins (the thinking sound pauses while it speaks:
+    // hum.want); one after another, and cut short by the reply
+    steps: [], spoken: new Set(),
+    step(seq, md) {
+      if (this.spoken.has(seq)) return;
+      this.spoken.add(seq);
+      const text = this.plain(md);
+      if (!text) return;
+      if (this.on || this.waiting || speechSynthesis.speaking) this.steps.push(text); else this.stepSay(text);
+    },
+    stepSay(text) { this.say(text, null, () => { const next = this.steps.shift(); if (next) this.stepSay(next); }); },
     stop() { this.waiting = null; speechSynthesis.cancel(); if (this.on) { this.on.classList.remove("speaking"); this.on.innerHTML = I_SPEAK; this.on.title = "Read aloud"; } this.on = null; },
     say(text, btn, done) {
       this.stop();
@@ -2343,12 +2363,12 @@ const BAgent = (function () {
   // where a reply begins: your message, or something else that set the agent going without one (a reaction, a
   // background task ending), so reading or copying a reply never runs on into the one before it
   function turnStart(x) { return x.kind === "user" || x.kind === "react" || (x.kind === "note" && !!x.background); }
-  function replyText(at) {                     // what the agent wrote, from event `at` back to your last message
+  function replyText(at, skip) {               // what the agent wrote, from event `at` back to your last message
     const parts = [];
     for (let i = at; i >= 0; i--) {
       const x = S.events[i];
       if (turnStart(x)) break;
-      if (x.kind === "assistant") parts.unshift(...(x.content || []).filter(c => c.type === "text" && c.text).map(c => c.text.trim()));
+      if (x.kind === "assistant" && !skip?.has(x.seq)) parts.unshift(...(x.content || []).filter(c => c.type === "text" && c.text).map(c => c.text.trim()));
     }
     return parts.join("\n\n");
   }
@@ -2361,7 +2381,8 @@ const BAgent = (function () {
     hands: () => localStorage.getItem("ag-hands") === "1",
     turnEnded() {                              // the chat on screen finished a turn
       if (!this.speak() || !("speechSynthesis" in window) || S.meta.waiting) return;
-      const md = replyText(S.events.length - 1);
+      const md = replyText(S.events.length - 1, tts.spoken);   // what its steps said was read as they went
+      tts.steps = []; tts.spoken.clear();
       // the speaker under this reply turns into its stop button while it reads, as when you tap it
       const lastA = [...S.events].reverse().find(x => x.kind === "assistant");
       const btn = lastA ? [...$("#ag-log").querySelectorAll(".meta-line [data-tts]")].find(b => +b.dataset.tts >= lastA.seq)
