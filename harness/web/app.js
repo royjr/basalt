@@ -904,13 +904,18 @@ const BAgent = (function () {
   // an agent it started is never folded away with the reads and searches: its card is the way into that agent's chat
   const isStep = el => el.matches(".think, .tool, .procc") && !el.classList.contains("stepsum") && !el.classList.contains("perm")
     && el.dataset.name !== "Agent";
+  // the agent's words between its steps ("Page loaded. Clicking Talk now.") go with the steps: only words no step
+  // follows (the reply itself) stand on their own
+  const isSaid = el => el.matches(".msg.md") && !el.classList.contains("user");
   function stepRuns() {
-    const runs = []; let run = [];
-    const end = () => { if (run.length) runs.push(run); run = []; };
+    const runs = []; let run = [], said = [];
+    const end = () => { if (run.length) runs.push(run); run = []; said = []; };
     for (const top of $("#ag-log").children) {
       for (const el of top.classList.contains("turn") ? top.children : [top]) {
         if (el.classList.contains("stepsum") || el.hidden || el.classList.contains("perm")) continue;
-        if (isStep(el)) run.push(el); else end();
+        if (isStep(el)) { run.push(...said, el); said = []; }
+        else if (isSaid(el)) said.push(el);              // joins the run if a step comes after it
+        else end();
       }
     }
     end();
@@ -920,6 +925,7 @@ const BAgent = (function () {
     const n = {}, files = { edit: new Set(), read: new Set() }, order = []; let thought = 0;
     const add = (k, v = 1) => { if (!(k in n)) { order.push(k); n[k] = 0; } n[k] += v; };
     for (const el of run) {
+      if (el.classList.contains("msg")) continue;
       if (el.classList.contains("think")) { add("think"); thought += +el.dataset.secs || 0; continue; }
       if (el.classList.contains("procc")) continue;
       const name = el.dataset.name || "", what = el.querySelector(".ts")?.textContent || "";
@@ -963,11 +969,13 @@ const BAgent = (function () {
   function fold() {
     const log = $("#ag-log");
     log.querySelectorAll(":scope .stepsum").forEach(x => x._seen = false);
+    const mids = new Set(log.querySelectorAll(".msg.mid"));
     const runs = condense ? stepRuns() : [];
     runs.forEach((run, i) => {
       const live = S.busy && i === runs.length - 1;       // the steps under way: open, to watch
       const first = run[0];
       let sum = first.previousElementSibling?.classList.contains("stepsum") ? first.previousElementSibling : null;
+      run.forEach(el => { if (isSaid(el)) el.classList.add("mid"); });
       if (run.length < 2 || live) { run.forEach(el => el.classList.remove("folded")); return; }
       if (!sum) {
         sum = document.createElement("div");
@@ -995,6 +1003,8 @@ const BAgent = (function () {
       sum.querySelector(".th").setAttribute("aria-expanded", String(open));
       run.forEach(el => el.classList.toggle("folded", !open));
     });
+    runs.flat().forEach(el => mids.delete(el));
+    mids.forEach(el => el.classList.remove("mid", "folded"));   // words that turned out to be the reply after all
     log.querySelectorAll(":scope .stepsum").forEach(x => { if (!x._seen) { (x._run || []).forEach(el => el.classList.remove("folded")); x.remove(); } });
     if (!condense) log.querySelectorAll(".folded").forEach(el => el.classList.remove("folded"));
   }
