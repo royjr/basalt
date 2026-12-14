@@ -1484,3 +1484,6 @@
 .ag #ag-style-pick[data-v="caveman"] svg { color: var(--glass); }
 .ag #ag-style-pick[data-v="ponytail"] svg { color: var(--olivine); }
 .ag #ag-style-pick[data-v="both"] svg { color: var(--sulfur); }
+/* where it works: the sandbox's icon green (safe, a scratch space), a real folder's amber (your files) */
+.ag #ag-place[data-v="sandbox"] svg { color: var(--ok); }
+.ag #ag-place[data-v="folder"] svg { color: var(--ember-hot); }
