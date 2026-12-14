@@ -126,7 +126,8 @@ window.BUI = (() => {
           if (x && typeof x === "object") {
             const done = x.done ?? x.checked ?? x.ok ?? (check ? true : undefined);
             const mk = check || x.done != null || x.ok != null ? `<span class="u-mk ${done === false ? "off" : "on"}">${done === false ? ICON.x : ICON.check}</span>` : "";
-            return `<li>${mk}<div>${x.title ?? x.label ? `<b>${tx(x.title ?? x.label)}</b>` : ""}${x.text ?? x.description ?? x.value ? `<span class="u-li-t">${tx(x.text ?? x.description ?? x.value)}</span>` : ""}</div></li>`;
+            const body = x.text ?? x.description ?? x.value, sep = body != null && !/^\s*[—–:,-]/.test(str(body)) ? " — " : " ";
+            return `<li>${mk}<div>${x.title ?? x.label ? `<b>${tx(x.title ?? x.label)}</b>` : ""}${body != null && body !== "" ? `${x.title ?? x.label ? sep : ""}<span class="u-li-t">${tx(str(body).replace(/^\s+/, ""))}</span>` : ""}</div></li>`;
           }
           return `<li>${check ? `<span class="u-mk on">${ICON.check}</span>` : ""}<div>${tx(x)}</div></li>`;
         }).join("");
@@ -297,23 +298,48 @@ window.BUI = (() => {
 
   // every ```ui block under root, drawn. A finished reply: only whole JSON (a broken block stays as code). A reply still
   // streaming (live): a block still coming is drawn as far as it has come, with a placeholder where the rest will go
+  /* the same block across frames: its drawing is kept and changed in place (a word typed, a row added), never drawn
+     afresh, so nothing on screen flickers, pictures don't load again, a bar doesn't restart; what's new fades in */
+  const kept = new WeakMap();                  // a reply's element -> its ui blocks' drawings, in order
+  function morph(a, b) {
+    const an = [...a.childNodes], bn = [...b.childNodes];
+    bn.forEach((y, i) => {
+      const x = an[i];
+      if (!x) { if (y.nodeType === 1) y.classList.add("u-in"); a.appendChild(y); return; }
+      if (x.nodeType !== y.nodeType || x.nodeName !== y.nodeName) { if (y.nodeType === 1) y.classList.add("u-in"); a.replaceChild(y, x); return; }
+      if (x.nodeType !== 1) { if (x.data !== y.data) x.data = y.data; return; }
+      for (const at of [...x.attributes]) if (at.name !== "class" && !y.hasAttribute(at.name)) x.removeAttribute(at.name);
+      for (const at of [...y.attributes]) if (at.name !== "class" && x.getAttribute(at.name) !== at.value) x.setAttribute(at.name, at.value);
+      const cls = y.className + (x.classList.contains("u-in") ? " u-in" : "");
+      if (x.className !== cls) x.className = cls;
+      if (x.tagName === "INPUT" || x.tagName === "TEXTAREA" || x.tagName === "SELECT") return;   // what you typed stays
+      morph(x, y);
+    });
+    for (let i = an.length - 1; i >= bn.length; i--) an[i].remove();
+  }
+
+  // every ```ui block under root, drawn. A finished reply: only whole JSON (a broken block stays as code). A reply still
+  // streaming (live): a block still coming is drawn as far as it has come, with a placeholder where the rest will go
   function render(root, figure, live) {
-    for (const c of root.querySelectorAll("pre > code.language-ui")) {
+    const boxes = kept.get(root) || [];
+    [...root.querySelectorAll("pre > code.language-ui")].forEach((c, i) => {
       const src = c.textContent;
-      let spec, growing = false;
-      spec = whole(src);
-      if (spec === undefined) { if (!live) continue; spec = partial(several(src) ? `[${src}` : src); growing = true; }
+      let spec = whole(src), growing = false;
+      if (spec === undefined) { if (!live) return; spec = partial(several(src) ? `[${src}` : src); growing = true; }
       let html = spec == null ? "" : node(spec, 0);
-      if (!html && !growing) continue;
+      if (!html && !growing) return;
       if (growing) html += `<div class="u-skel" aria-hidden="true"><i></i><i></i><i></i></div>`;
-      const fig = figure && !growing ? figure("ui", src) : document.createElement("figure");
+      let box = boxes[i];
+      if (box) { const fresh = document.createElement("div"); fresh.innerHTML = html; morph(box, fresh); }
+      else { box = document.createElement("div"); box.className = "u-root u-in"; box.innerHTML = html; boxes[i] = box; }
+      const fig = figure && !live ? figure("ui", src) : document.createElement("figure");
       fig.classList.add("rich", "ui");
       if (live) fig.classList.add("streaming");
-      const box = document.createElement("div"); box.className = "u-root"; box.innerHTML = html;
       wire(box);
       (fig.querySelector(".rv") || fig).append(box);
       c.closest("pre").replaceWith(fig);
-    }
+    });
+    if (boxes.length) kept.set(root, boxes);
   }
   return { render, node, setImgUrl: f => { imgUrl = f; }, setSend: f => { sendFn = f; } };
 })();

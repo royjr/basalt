@@ -1582,9 +1582,9 @@
 .ag .card .cs { font-size: 13px; color: var(--fg-3); line-height: 1.35; }
 .ag .card .cv { font-size: 19px; font-weight: 600; line-height: 1.3; letter-spacing: -.01em; color: var(--fg); font-variant-numeric: tabular-nums; }
 /* the facts: a grid of small tiles, label over value, filling the card's width */
-.ag .card .cf { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 0;
+.ag .card .cf { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 0;
   border: 1px solid var(--line-soft); border-radius: 8px; overflow: hidden; }
-.ag .cardgrid:not(.one) .card .cf { grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); }
+.ag .cardgrid:not(.one) .card .cf { grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); }
 .ag .card .cf > div { display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; min-width: 0;
   box-shadow: 1px 0 0 var(--line-soft), 0 1px 0 var(--line-soft); }
 .ag .card .cfl { font-size: 11.5px; color: var(--fg-3); line-height: 1.3; }
@@ -1634,7 +1634,7 @@
   background: var(--surface); overflow: hidden; box-shadow: 0 1px 2px color-mix(in srgb, var(--shade) calc(18% * var(--shade-k)), transparent);
   transition: border-color .15s, box-shadow .15s, transform .15s; }
 .ag .u-card:hover { border-color: color-mix(in srgb, var(--fg) 22%, var(--line)); }
-.ag .u-card.hl { border-color: var(--accent-line); box-shadow: 0 0 0 1px var(--accent-line), 0 8px 24px -12px color-mix(in srgb, var(--accent) 45%, transparent); }
+.ag .u-card.hl { border-color: var(--accent-line); box-shadow: 0 0 0 1px var(--accent-line); }
 .ag .u-card.t-good { box-shadow: inset 0 2px 0 var(--ok); } .ag .u-card.t-warn { box-shadow: inset 0 2px 0 var(--warn); } .ag .u-card.t-bad { box-shadow: inset 0 2px 0 var(--err); }
 .ag .u-card.side { flex-direction: row; }
 .ag .u-cimg { flex: none; aspect-ratio: 16 / 10; overflow: hidden; background: var(--raised); cursor: zoom-in; }
@@ -1715,7 +1715,7 @@
 .ag .u-tags { display: flex; flex-wrap: wrap; gap: 6px; }
 /* lists */
 .ag .u-list { padding-left: 20px; display: flex; flex-direction: column; gap: 6px; color: var(--fg-2); }
-.ag .u-list li > div { display: inline; } .ag .u-list b { color: var(--fg); font-weight: 600; margin-right: 6px; }
+.ag .u-list li > div { display: inline; } .ag .u-list b { color: var(--fg); font-weight: 600; }
 .ag .u-list.chk { list-style: none; padding: 0; }
 .ag .u-list.chk li { display: flex; gap: 9px; align-items: flex-start; } .ag .u-list.chk li > div { display: block; }
 .ag .u-mk { flex: none; display: inline-grid; place-items: center; width: 18px; height: 18px; margin-top: 2px; border-radius: 50%; }
@@ -1724,7 +1724,7 @@
 .ag .u-mk.off { color: var(--fg-3); background: var(--raised); }
 .ag .u-li-t { color: var(--fg-2); }
 /* key-value */
-.ag .u-kv { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); border: 1px solid var(--line-soft); border-radius: 9px; overflow: hidden; }
+.ag .u-kv { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); border: 1px solid var(--line-soft); border-radius: 9px; overflow: hidden; }
 .ag .u-kv > .u-h { grid-column: 1 / -1; padding: 9px 12px 0; }
 .ag .u-kv > div:not(.u-h) { padding: 9px 12px; box-shadow: 1px 0 0 var(--line-soft), 0 1px 0 var(--line-soft); min-width: 0; }
 .ag .u-kv dt { font-size: 11.5px; color: var(--fg-3); } .ag .u-kv dd { margin: 1px 0 0; font-size: 13.5px; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
@@ -1853,8 +1853,9 @@
 .ag .u-rv { white-space: nowrap; }
 /* a ```ui block still streaming: drawn as it comes, the text being written ends in a caret, a shimmer where the rest
    will go; nothing animates in (it's drawn again every frame) till the finished block draws once more */
-.ag figure.rich.ui.streaming * { animation-duration: 0s !important; transition: none !important; }
-.ag figure.rich.ui.streaming .u-skel i { animation-duration: 1.2s !important; } .ag figure.rich.ui.streaming .u-caret { animation-duration: 1s !important; }
+.ag .u-root .u-in, .ag .u-root.u-in { animation: u-in .32s cubic-bezier(.2,.8,.2,1) both; }
+@keyframes u-in { from { opacity: 0; transform: translateY(6px); } }
+.ag figure.rich.ui.streaming .u-cimg img { transition: none; }
 .ag .u-caret { display: inline-block; width: 2px; height: 1em; margin-left: 1px; vertical-align: -.15em; background: var(--accent); border-radius: 1px; animation: u-blink 1s steps(2, start) infinite !important; }
 @keyframes u-blink { to { visibility: hidden; } }
 .ag .u-skel { display: flex; flex-direction: column; gap: 8px; padding: 14px 16px; border: 1px dashed var(--line); border-radius: var(--u-r, 12px); }
@@ -1863,3 +1864,13 @@
 .ag .u-skel i:nth-child(1) { width: 45%; } .ag .u-skel i:nth-child(2) { width: 85%; } .ag .u-skel i:nth-child(3) { width: 65%; }
 @keyframes u-skel { from { background-position: 100% 0; } to { background-position: -100% 0; } }
 @media (prefers-reduced-motion: reduce) { .ag .u-skel i, .ag .u-caret { animation: none !important; } }
+@media (prefers-reduced-motion: reduce) { .ag .u-root .u-in, .ag .u-root.u-in { animation: none; } }
+/* Settings: the heading and the tab row keep their height (the tab row scrolls sideways, which let the dialog's column
+   squash it to a sliver, or to nothing on a phone); the body below scrolls instead */
+.ag .set-head, .ag .set-tabs { flex: none; }
+.ag .set-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+.ag .set-tab { flex: none; line-height: 1.4; }
+@media (max-width: 600px) {
+  .ag .set-tabs { margin: -4px -16px 0; padding: 0 16px; gap: 0; }
+  .ag .set-tab { padding: 10px 10px; font-size: 14px; }
+}
