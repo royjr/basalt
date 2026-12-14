@@ -1139,7 +1139,8 @@ const BAgent = (function () {
         // a permission-mode change: said plainly; a run of them shows only the last (older chats kept every one)
         const m = e.mode || ({ "plan mode": "plan", "ask first": "default", "accept edits": "acceptEdits", "auto": "auto", "bypass": "bypass" })[(/^The user changed the permission mode to ([a-z ]+):/.exec(e.text || "") || [])[1]];
         if (m) return frag(`<div class="note-line modenote" title="${esc(e.text)}">Mode changed to ${esc(MODES[m] || m)}</div>`);
-        if (e.background === "reaction" || e.background === "nudge") return null;      // the chip says it; nudges are for the model
+        if (e.background === "reaction" || e.background === "nudge" || e.background === "proc") return null;   // the chip / the command's own step says it; nudges are for the model
+        if (/^the user interrupted your reply with a new message/.test(e.text || "")) return null;   // for the model: your message shows it
         if (/^the command's cd to .* was not kept:/.test(e.text || "")) return null;   // older chats: for the model, now said in the command's result
         return frag(`<div class="note-line${e.background ? " bg" : ""}">${esc(e.background ? (e.background === "proc" ? "background process finished" : "subagent finished") : e.text)}</div>`);
       }
