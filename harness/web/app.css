@@ -1545,3 +1545,6 @@
 /* an ask past the chat's access: besides Allow (this once), a link that gives the chat that folder */
 .ag .ask .grant { background: none; border: 0; padding: 4px 2px; color: var(--accent); font-size: 13px; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
 .ag .ask .grant:hover { color: var(--fg); }
+
+/* the folder picker: why this folder can't be a chat's */
+.ag .nd-why { margin: 8px 2px 0; font-size: 13px; color: #e8a04a; }

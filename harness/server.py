@@ -303,7 +303,9 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/procs":
             return self._json(200, {"procs": running_procs(app.manager)})
         if path == "/api/fs":
-            return self._json(200, folders(q.get("path") or str(Path.home())))
+            from harness import access as acc
+            got = folders(q.get("path") or str(Path.home()))
+            return self._json(200, {**got, "problem": acc.folder_problem(got["path"]) if got.get("path") else ""})   # why it can't be a chat's folder
         if path == "/api/search":                 # ?q=: the chats whose words hold every term, for the sidebar's find
             return self._json(200, {"results": search_chats(app.store, q.get("q") or "")})
         if path == "/api/permissions":
@@ -376,10 +378,12 @@ class Handler(BaseHTTPRequestHandler):
             folders = body.get("folders") or ([body["cwd"]] if body.get("cwd") else [])
             folders = list(dict.fromkeys(str(Path(os.path.expanduser(f)).resolve()) for f in folders if f))
             if step == "folders" and not folders:
-                folders = [str(Path.home())]
+                raise ValueError("Folders needs a folder")
             for f in folders:
                 if not Path(f).is_dir():
                     raise ValueError(f"no folder {f}")
+                if step == "folders" and (why := acc.folder_problem(f)):
+                    raise ValueError(why)
             mode = permissions.normal(body.get("mode") or "auto")
             here = folders[0] if folders and step in ("folders", "everything") else ""
             s = app.store.create(title=(body.get("title") or "").strip() or None, cwd=here, root=here,

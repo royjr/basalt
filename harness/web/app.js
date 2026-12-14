@@ -781,11 +781,15 @@ const BAgent = (function () {
       <div id="ag-nd-folder" style="display:flex;flex-direction:column;gap:10px;min-height:0">
         <div class="fs"><div class="fs-path"><button class="ib" data-up title="Up">↑</button><input id="ag-nd-path" spellcheck="false"></div><div class="fs-list" id="ag-nd-list"></div></div>
       </div>
+      <p class="nd-why" id="ag-nd-why" role="status" hidden></p>
       <div class="acts"><button class="btn" data-close>Cancel</button><button class="btn primary" id="ag-nd-go">${onPick ? "Choose" : "Start"}</button></div>`);
     const load = async p => {
       try {
         const r = await api(`/agent/api/fs?path=${encodeURIComponent(p)}`);
         path = r.path; $("#ag-nd-path").value = r.path;
+        // a folder no chat may write in (the whole disk, home, a system folder, one holding keys): said, and not chosen
+        const bad = onPick && r.problem;
+        $("#ag-nd-why").textContent = bad ? r.problem : ""; $("#ag-nd-why").hidden = !bad; $("#ag-nd-go").disabled = !!bad;
         $("#ag-nd-list").innerHTML = (r.git ? `<p class="dim" style="font-size:12px;margin:8px 12px">git repository</p>` : "") +
           r.dirs.map(d => `<button data-dir="${esc(d)}">${I.folder}${esc(d)}</button>`).join("") || `<p class="dim" style="margin:12px">No folders inside.</p>`;
       } catch (e) { toast(e.message); }

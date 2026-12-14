@@ -169,6 +169,10 @@ class Agent:
                 raise ValueError(f"no folder {f}")
         if step == "folders" and not folders:
             raise ValueError("Folders needs at least one folder")
+        if step == "folders":
+            for f in folders:
+                if why := access.folder_problem(f):
+                    raise ValueError(why)
         scratch = str(access.scratch(m, self.session.id))
         os.makedirs(scratch, exist_ok=True)
         cwd = m.get("cwd") or scratch
@@ -237,7 +241,7 @@ class Agent:
             while d and not os.path.isdir(d):
                 d = os.path.dirname(d)
             home = os.path.expanduser("~")
-            if not d or d in ("/", home, os.path.dirname(home)) or not d.startswith(home + "/") or access.secret(d):
+            if not d or access.folder_problem(d) or access.secret(d):
                 return None
             return {"step": "folders", "folder": d, "shown": "~" + d[len(home):]}
         return None

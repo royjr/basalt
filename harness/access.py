@@ -42,6 +42,32 @@ def of(meta: dict) -> tuple[str, list[str]]:
     return step, folders
 
 
+_SYSTEM = {"/" + d for d in ("bin", "boot", "dev", "etc", "lib", "lib32", "lib64", "proc", "root", "run", "sbin", "sys",
+                             "usr", "var", "snap", "tmp")}
+
+
+def folder_problem(folder: str) -> str:
+    """Why a folder can't be one a chat writes in, or "" when it can: the whole computer or the home folder (that's
+    Everything), a system folder, or one holding or inside keys and the agent's own data (a chat could rewrite its own
+    access there)."""
+    f = os.path.realpath(os.path.expanduser(folder))
+    home = str(_H)
+    shown = "~" + f[len(home):] if f == home or f.startswith(home + "/") else f
+    if f in ("/", "/home", "/mnt", "/media", "/opt", "/srv") or f == home or f == os.path.dirname(home):
+        return f"{shown} is too wide: pick a project folder inside it, or use Everything"
+    if any(f == d or f.startswith(d + "/") for d in _SYSTEM):
+        return f"{shown} is a system folder"
+    for s in SECRETS:
+        s = os.path.realpath(s)
+        if f == s or f.startswith(s + "/"):
+            return f"{shown} holds keys or the agent's own data"
+        if s.startswith(f + "/"):
+            return f"{shown} holds {s.replace(home, '~', 1)} (keys or the agent's own data): pick a folder inside it"
+    if f == os.path.realpath(_H / ".basalt") or f.startswith(os.path.realpath(_H / ".basalt") + "/"):
+        return f"{shown} is Basalt's own data"
+    return ""
+
+
 def scratch(meta: dict, sid: str) -> Path:
     """The chat's own scratch folder (a subagent's: its parent's)."""
     return (HOME / "sandboxes" / (meta.get("parent") or sid)).resolve()
@@ -181,6 +207,11 @@ class Walls:
         for keep in ("/run/systemd/resolve", "/run/nvidia-persistenced"):
             if os.path.isdir(keep):
                 args += ["--ro-bind", keep, keep]
+        own = [os.path.realpath(w) for w in [*self.writable, *binds] if w]
+        mine = [w for w in own if not any(w == os.path.realpath(s) or w.startswith(os.path.realpath(s) + "/") for s in SECRETS)]
+        for w in mine:                                  # the chosen folders first: a secret inside one stays hidden below
+            if os.path.isdir(w):
+                args += ["--bind", w, w]
         for s in SECRETS:
             if s.is_symlink():
                 continue
@@ -188,8 +219,8 @@ class Walls:
                 args += ["--tmpfs", str(s)]
             elif s.exists():
                 args += ["--ro-bind", "/dev/null", str(s)]
-        for w in list(self.writable) + list(binds):     # after the secrets: the scratch folder sits under ~/.basalt/agent
-            if os.path.isdir(w):
+        for w in own:                                   # then what sits under a hidden place: the scratch folder, the command's files
+            if w not in mine and os.path.isdir(w):
                 args += ["--bind", w, w]
         tmp, cache = os.path.join(self.scratch, ".tmp"), os.path.join(self.scratch, ".cache")
         for d in (tmp, cache):
