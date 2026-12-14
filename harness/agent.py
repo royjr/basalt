@@ -450,7 +450,7 @@ class Agent:
                               "content": c if isinstance(c, list) else [{"type": "text", "text": str(c)}]}])
             elif k == "note" and ev.get("to_model"):
                 self._close_calls(put, open_calls)
-                put("user", [{"type": "text", "text": f"[{ev['text']}]"}])
+                put("user", [{"type": "text", "text": f"<app-note>{ev['text']}</app-note>"}])   # prompts.BASE: act, never mention
         self._close_calls(put, open_calls)
         return msgs
 

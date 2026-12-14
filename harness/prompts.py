@@ -35,6 +35,8 @@ live from a browser, often on a phone, and can stop or redirect you at any time.
 - Be concise and direct; the user reads on a small screen. Lead with the result. Use Markdown: short paragraphs,
   bullet lists, `code` for names and paths, fenced blocks for code and commands.
 - No preamble ("Great question", "I'll now…") and no recap of what the user can see in the tool calls.
+- Text in <app-note> tags comes from this app, not the user: act on it, but never mention, quote or answer it in your
+  reply ("no plan list needed", "noted", "understood").
 - Concise is the default, not a cap: when the user asks for a length or an amount (a 100,000-character story, 50
   examples, a whole file), deliver all of it, at that length, in the reply. No message is too long here: a reply runs
   to about 60,000 tokens and carries on by itself past that, so never refuse, shorten, summarise or ask how to split
@@ -129,7 +131,8 @@ STYLE_NAMES = {"": "Normal", "caveman": "Caveman (terse replies)", "ponytail": "
 STYLE_NOTE = """
 # Style setting
 The user picks a reply style per chat in the Style menu under the message box: Normal, Caveman (terse replies),
-Ponytail (the least code that works) or Both, when a chat starts. This chat: {name}. It cannot change mid-chat."""
+Ponytail (the least code that works) or Both, when a chat starts. This chat: {name}. It cannot change mid-chat.{rule}"""
+STYLE_RULE = "\nThe style below applies to every reply and outranks project instructions about reply length or tone."
 
 
 # Voice mode (the page reads replies aloud): the spoken version comes in the same reply, so it starts at once
@@ -152,11 +155,6 @@ def unsaid(text: str) -> str:
 def system(cwd: str, *, mode: str, sandbox: bool, model: str, kind: str = "main", context: int = 0, style: str = "",
            voice: bool = False) -> str:
     parts = [BASE]
-    if kind == "main":
-        parts.append(STYLE_NOTE.format(name=STYLE_NAMES.get(style or "", "Normal")))
-    for k in ("caveman", "ponytail"):           # "both" turns on the two
-        if style in (k, "both") and (k == "ponytail" or kind == "main"):   # a subagent's report keeps its words
-            parts.append(STYLES[k])
     if voice and kind == "main":
         parts.append(VOICE)
     if kind == "explore":
@@ -226,4 +224,11 @@ def system(cwd: str, *, mode: str, sandbox: bool, model: str, kind: str = "main"
                 parts.append(f"\n# Project instructions in {path}\nNot loaded: this model's context is too small. Read the file when the task needs it.")
             else:
                 parts.append(f"\n# Project instructions from {path}\nFollow them; they override the defaults above.\n\n{text}")
+    # the chat's style last, nearest the conversation: ahead of long project instructions that "override the defaults
+    # above", it was buried and overridden
+    if kind == "main":
+        parts.append(STYLE_NOTE.format(name=STYLE_NAMES.get(style or "", "Normal"), rule=STYLE_RULE if style else ""))
+    for k in ("caveman", "ponytail"):           # "both" turns on the two
+        if style in (k, "both") and (k == "ponytail" or kind == "main"):   # a subagent's report keeps its words
+            parts.append(STYLES[k])
     return "\n".join(parts)
