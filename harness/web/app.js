@@ -1108,7 +1108,7 @@ const BAgent = (function () {
 
   // when a message was sent: the time today; the date too before that
   function when(t) {
-    const d = new Date(t * 1000), now = new Date(), hm = d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+    const d = new Date(t * 1000), now = new Date(), hm = d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit", second: "2-digit" });
     if (d.toDateString() === now.toDateString()) return hm;
     const y = new Date(now); y.setDate(now.getDate() - 1);
     if (d.toDateString() === y.toDateString()) return `Yesterday ${hm}`;
