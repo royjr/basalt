@@ -76,7 +76,17 @@ async function chromeJob(a) {
   const page = x => ({ title: x.title || "", url: x.url || "" });
   if (a.what === "tabs") {
     const ts = await chrome.tabs.query({});
-    return { items: ts.filter(t => !tabs.has(t.id) && !kids.has(t.id)).map(t => ({ ...page(t), active: t.active })).slice(0, n) };
+    return { items: ts.filter(t => !tabs.has(t.id) && !kids.has(t.id)).map(t => ({ tab: t.id, ...page(t), active: t.active })).slice(0, n) };
+  }
+  if (a.what === "read") {               // one of your own tabs, read only: its text and links, nothing clicked or changed
+    const t = a.tab ? await chrome.tabs.get(+a.tab) : (await chrome.tabs.query({ active: true, lastFocusedWindow: true }))[0];
+    if (!t || tabs.has(t.id) || kids.has(t.id)) throw new Error("no such tab of yours: list them with tabs");
+    if (!/^https?:|^file:/.test(t.url || "")) throw new Error("Chrome doesn't let extensions read that page (" + (t.url || "?") + ")");
+    const [r] = await chrome.scripting.executeScript({ target: { tabId: t.id }, func: () => ({
+      text: (document.body?.innerText || "").slice(0, 60000),
+      links: [...document.links].slice(0, 150).map(l => (l.innerText.trim().slice(0, 80) || "(link)") + " -> " + l.href),
+      sel: String(getSelection() || "").slice(0, 5000) }) });
+    return { page: { ...page(t), ...(r?.result || {}) } };
   }
   if (a.what === "history") {
     const days = Math.min(Math.max(+a.days || 30, 1), 3650);
@@ -92,7 +102,11 @@ async function chromeJob(a) {
       const id = await chrome.downloads.download({ url: a.url, ...(a.filename ? { filename: a.filename } : {}), conflictAction: "uniquify" });
       for (let i = 0; i < 600; i++) {               // until it finishes (a minute at most): the agent gets the file's place
         const [d] = await chrome.downloads.search({ id });
-        if (d && d.state !== "in_progress") return { item: { file: d.filename, state: d.state, error: d.error || "", bytes: d.fileSize } };
+        if (d && d.state !== "in_progress") {
+          if (d.state === "complete") chrome.notifications.create({ type: "basic", iconUrl: "icons/icon128.png", title: "Basalt Agent downloaded a file",
+            message: d.filename.split(/[\\/]/).pop() }, () => void chrome.runtime.lastError);
+          return { item: { file: d.filename, state: d.state, error: d.error || "", bytes: d.fileSize } };
+        }
         await new Promise(r => setTimeout(r, 100));
       }
       return { item: { state: "in_progress", id } };

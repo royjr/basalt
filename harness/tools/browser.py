@@ -7,7 +7,7 @@ import base64
 from harness.tools.base import Context, Result, Tool, ToolError, cut, schema
 
 ACTIONS = ("open", "snapshot", "click", "type", "select", "scroll", "back", "screenshot", "close")
-CHROME = ("tabs", "history", "bookmarks", "downloads")   # the user's own Chrome, through the extension only
+CHROME = ("tabs", "read", "history", "bookmarks", "downloads")   # the user's own Chrome, through the extension only
 
 
 class Browser(Tool):
@@ -30,7 +30,9 @@ Actions:
 - screenshot {full?}: what the page looks like (the visible part, or the whole page): for layout, images, charts.
 - close: shut the browser (it also closes itself after 10 idle minutes).
 Only when the browser is the user's Chrome through the Basalt Agent extension (the first result says "the user's Chrome"):
-- tabs: the user's own open tabs (title, address).
+- tabs: the user's own open tabs (number, title, address).
+- read {tab?}: the text, links and any selected text of one of the user's own tabs (a number from tabs; default: the
+  tab they are looking at), read only. Use it for "this page", "the page I have open".
 - history {text?, days?}: pages the user visited that match (default: the last 30 days).
 - bookmarks {text?}: the user's bookmarks that match (or the latest ones).
 - downloads {url?, filename?}: with url, download that file into the user's Downloads folder and say where it went;
@@ -50,6 +52,7 @@ when the user asked for exactly that."""
         "days": {"type": "integer", "description": "history: how far back, in days"},
         "filename": {"type": "string", "description": "downloads: a name for the file, inside Downloads"},
         "limit": {"type": "integer", "description": "tabs, history, bookmarks, downloads: at most this many (25)"},
+        "tab": {"type": "integer", "description": "read: the tab's number from tabs"},
     }, ["action"])
 
     def _chrome(self, a: str, inp: dict) -> Result:
@@ -58,7 +61,8 @@ when the user asked for exactly that."""
         from harness import browser as br
         if br.settings()["use"] != "extension":
             raise ToolError(f"{a} needs the user's Chrome through the Basalt Agent extension (Settings > Browser > Your Chrome)")
-        args = {"what": a, "text": inp.get("text") or "", "limit": inp.get("limit") or 25, "days": inp.get("days") or 30}
+        args = {"what": a, "text": inp.get("text") or "", "limit": inp.get("limit") or 25, "days": inp.get("days") or 30,
+                "tab": inp.get("tab") or 0}
         if a == "downloads" and inp.get("url"):
             if not str(inp["url"]).startswith(("http://", "https://")):
                 raise ToolError("downloads: only http and https addresses")
@@ -67,6 +71,11 @@ when the user asked for exactly that."""
             r = br.Ext.ask("chrome", args, 75)
         except br.BrowserError as e:
             raise ToolError(str(e))
+        if "page" in r:
+            p = r["page"]
+            text = f"{p.get('title')}\n{p.get('url')}\n\n" + (f"Selected:\n{p['sel']}\n\n" if p.get("sel") else "") + \
+                (p.get("text") or "") + "\n\nLinks:\n" + "\n".join(p.get("links") or [])
+            return Result(cut(text, 40000), display={"browser": p.get("url"), "title": p.get("title")})
         if "item" in r:
             d = r["item"]
             if d.get("state") == "complete":
@@ -77,7 +86,7 @@ when the user asked for exactly that."""
         items = r.get("items") or []
         if not items:
             return Result(f"No {a} found." if a != "tabs" else "No other tabs open.")
-        line = lambda x: " · ".join(str(v) for v in (x.get("title"), x.get("url") or x.get("file"), x.get("last") or x.get("state") or "") if v)
+        line = lambda x: (f"[{x['tab']}] " if x.get("tab") else "") + " · ".join(str(v) for v in (x.get("title"), x.get("url") or x.get("file"), x.get("last") or x.get("state") or "") if v)
         return Result(cut("\n".join(f"- {line(x)}" for x in items), 20000))
 
     def summary(self, inp: dict) -> str:
