@@ -2459,17 +2459,18 @@ const BAgent = (function () {
       try { this.rec?.abort(); } catch (_) {}
       this.rec = null; this.cut();
       this.mic?.getTracks().forEach(t => t.stop()); this.mic = null; this.micAn = null;
-      cancelAnimationFrame(this.raf); this.el?.remove(); this.el = null; hum.sync();
+      cancelAnimationFrame(this.raf); this.el?.remove(); this.el = null; root.classList.remove("living"); hum.sync();
     },
     draw() {
       const el = this.el = document.createElement("div");
-      el.className = "live-v"; el.setAttribute("role", "dialog"); el.setAttribute("aria-label", "Live voice");
+      el.className = "live-v"; el.setAttribute("role", "region"); el.setAttribute("aria-label", "Live voice");
       el.innerHTML = `<div class="lv-top"><span class="lv-state" aria-live="polite"></span><button class="lv-test" type="button" title="Measures how much of its voice the microphone picks up">Echo test</button></div>
         <button class="lv-orb" type="button" aria-label="Interrupt"><span class="lv-aura"></span><span class="lv-ring"></span><span class="lv-waves"></span>${LOGO_SPIN}</button>
         <div class="lv-said"></div>
         <div class="lv-bar"><button class="lv-mute" type="button" aria-pressed="false" aria-label="Mute the microphone"><svg viewBox="0 0 20 20"><rect x="7.5" y="2.5" width="5" height="9.5" rx="2.5"/><path d="M4.5 9.5a5.5 5.5 0 0 0 11 0M10 15v2.5"/><path class="x" d="M3 3l14 14"/></svg></button>
         <button class="lv-end" type="button" aria-label="End live voice"><svg viewBox="0 0 20 20"><path d="M5 5l10 10M15 5 5 15"/></svg></button></div>`;
-      root.append(el);
+      $("#ag-composer").before(el); root.classList.add("living");   // in the chat, in the message box's place: the talk stays in view above
+      el.addEventListener("keydown", e => { if (e.key === "Escape") this.stop(); });
       // each stone gets its own band of the voice, and moves out along its own direction from the ember
       const svg = el.querySelector(".lv-orb .logo-spin");
       svg.insertAdjacentHTML("afterbegin", `<defs><radialGradient id="lv-ember" cx="40%" cy="35%" r="75%"><stop offset="0" stop-color="#FFD2A8"/>
