@@ -4021,7 +4021,7 @@ const BAgent = (function () {
       const i = isDef ? Math.max(0, autoAt()) : at, x = i / Math.max(1, lv.length - 1);
       m.style.setProperty("--v", x); m.classList.toggle("is-def", isDef);
       def.setAttribute("aria-pressed", String(isDef));
-      m.querySelector(".tks-v span").textContent = isDef ? "The model decides" : (info.d[lv[i].value] || "");   // the chip says which level
+      m.querySelector(".tks-v span").textContent = info.d[lv[i].value] || "";   // the level the handle is on, Default's too
       m.querySelectorAll(".tks-labels button").forEach((b, k) => b.classList.toggle("on", !isDef && k === i));
       m.querySelectorAll(".tks-tick").forEach((t, k) => t.classList.toggle("past", k <= i));
       const a = m.querySelector(".tks-auto"), ai = autoAt(); a.hidden = ai < 0; a.style.setProperty("--x", ai / Math.max(1, lv.length - 1));
