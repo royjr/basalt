@@ -983,8 +983,20 @@ const BAgent = (function () {
     const el = hit.closest(".tool, .think, .working");
     if (!el.classList.contains("working") && !run.includes(el)) return;
     e.preventDefault(); e.stopPropagation();
-    foldOpen.add(run[0]); stick = false; fold();
+    foldOpen.add(run[0]); stick = false; keepPlace(el, fold);
   }, true);
+  // a fold opened or closed by a click: the line clicked stays where it was on screen, the chat doesn't jump around it
+  // Near the chat's end a fold closing leaves too little below to scroll to: room is held at the bottom for it,
+  // given back when the chat next grows
+  function keepPlace(el, change) {
+    const log = $("#ag-log"), y = el.getBoundingClientRect().top;
+    log.style.paddingBottom = "";
+    change();
+    if (!el.offsetParent) return;
+    const want = log.scrollTop + el.getBoundingClientRect().top - y, max = log.scrollHeight - log.clientHeight;
+    if (want > max) log.style.paddingBottom = `${parseFloat(getComputedStyle(log).paddingBottom) + want - max}px`;
+    log.scrollTop = want;
+  }
   let foldQ = 0;
   // what fold() itself changes (classes, the groups' buttons) is not news to fold again: dropped as it finishes
   // before the next paint (a microtask, not a frame): a new step never shows unfolded for a moment
@@ -1075,7 +1087,7 @@ const BAgent = (function () {
         sum.querySelector(".th").onclick = () => {
           const f = sum._run?.[0]; if (!f) return;
           if (foldOpen.has(f)) foldOpen.delete(f); else foldOpen.add(f);
-          stick = false; touched?.(); fold();
+          stick = false; touched?.(); keepPlace(sum, fold);
         };
         first.before(sum);
       }
@@ -1121,6 +1133,7 @@ const BAgent = (function () {
       S.els.set(e.seq, el);
       const w = $("#ag-log .working");
       $("#ag-log").insertBefore(el, $("#ag-draft") || w || null);
+      $("#ag-log").style.paddingBottom = "";               // room held for a closed fold: the chat has grown into it
     }
     scrollEnd();
   }
