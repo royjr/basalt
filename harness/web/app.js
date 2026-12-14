@@ -437,9 +437,10 @@ const BAgent = (function () {
     if (looking) return;
     const title = x.title || "Session", body = asks ? "Needs your answer to go on" : (x.preview || "Finished").slice(0, 140);
     if (document.hidden) { notes.unseen++; badge(); }
-    else toast(asks ? `${title} needs your answer` : `${title} is done`);
+    if (!asks) return;                                     // a finished chat shows its dot and the tab's count, no alert
+    if (!document.hidden) toast(`${title} needs your answer`);
     if (canNotify() && Notification.permission === "granted" && document.hidden) {
-      const head = asks ? `${title} needs you` : `${title} is done`, opts = { body, tag: "agent-" + x.id, icon: "/agent/icon.png", data: { url: `/agent/${x.id}` } };
+      const head = `${title} needs you`, opts = { body, tag: "agent-" + x.id, icon: "/agent/icon.png", data: { url: `/agent/${x.id}` } };
       worker.then(reg => {                              // through the worker where there is one (phones need it)
         if (reg) return reg.showNotification(head, opts);
         const n = new Notification(head, opts);
@@ -3215,9 +3216,11 @@ const BAgent = (function () {
 
   // ---------- menus and dialogs ----------
   function menu(anchor, items) {
-    document.querySelector(".pop")?.remove();
+    const open_ = document.querySelector(".pop");
+    open_?.remove();
+    if (open_ && open_._anchor === anchor) return;             // a second click on its button closes it
     const m = document.createElement("div");
-    m.className = "pop menu-list";
+    m.className = "pop menu-list"; m._anchor = anchor;
     m.innerHTML = items.map(([label, , cls, ico], i) => `<button data-i="${i}" class="${cls || ""}">${ico ? `<svg class="mi" viewBox="0 0 16 16" aria-hidden="true"><path d="${ico}"/></svg>` : ""}${esc(label)}</button>`).join("");
     root.append(m);
     const r = anchor.getBoundingClientRect();

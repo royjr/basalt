@@ -994,7 +994,7 @@ def main(argv=None):
     from harness.routines import Scheduler
     app.scheduler = Scheduler(app)                # routines start their chats from here
     from harness import push
-    app.manager.on_turn_end.append(push.turn_ended)  # phone notifications (harness/push.py)
+    # no "is done" push when a turn ends (the user turned those off); push.asking still alerts a chat that waits for you
     push.attach(app.store)                         # its badge counts the chats (harness/push.py)
     Handler.app = app
     srv = Server((a.host, a.port), Handler)
