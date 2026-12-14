@@ -19,6 +19,8 @@ import threading
 import uuid
 
 import queue
+import re
+import urllib.parse
 
 from harness import cbox, voice, ws
 
@@ -50,7 +52,7 @@ def serve(h):
                 st["pcm"].clear()
                 st["reset"] = st["finish"] = False
             try:
-                for e in voice.hear(sid, base64.b64encode(pcm).decode(), reset, finish):
+                for e in voice.hear(sid, base64.b64encode(pcm).decode(), reset, finish, langs if reset else None):
                     say(e)
             except Exception as x:             # the worker went away: the page goes back to its own recognition
                 say({"type": "error", "message": str(x)})
@@ -88,6 +90,9 @@ def serve(h):
         if st["open"] and cbox.ready():
             say({"type": "speak_ready"})
 
+    q = urllib.parse.parse_qs(h.path.partition("?")[2] or "")
+    # the languages the user speaks (Settings › Voice): each phrase is heard as one of them; none given, any language
+    langs = [x for x in (q.get("langs", [""])[0]).split(",") if re.fullmatch(r"[a-z]{2,3}", x)][:8]
     talk = "speak=1" in (h.path.partition("?")[2] or "")   # live voice (?speak=1) starts the expressive voice; dictation doesn't
     if talk:
         cbox.warm()

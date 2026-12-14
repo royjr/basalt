@@ -43,10 +43,18 @@ def main():
                 "c": np.zeros((1, 1, 128), np.float32), "ctx": np.zeros((1, 64), np.float32), "talking": False,
                 "on": 0, "off": 0, "start": 0, "said": 0}
 
-    def hear(audio: np.ndarray) -> str:
-        # any language, and more than one in a sentence: each phrase is heard in its own (one language for the whole
-        # utterance wrote the rest in it, or left it out)
-        segs, _ = whisper.transcribe(audio, beam_size=1, vad_filter=False, condition_on_previous_text=False, multilingual=True)
+    def hear(audio: np.ndarray, langs=None) -> str:
+        if langs:
+            # only the languages the user speaks (Settings › Voice): Whisper scores them all, the best of these wins, and
+            # the phrase is written in it
+            _, _, probs = whisper.detect_language(audio)
+            best = max((p for p in probs if p[0] in langs), key=lambda p: p[1], default=None)
+            segs, _ = whisper.transcribe(audio, beam_size=1, vad_filter=False, condition_on_previous_text=False,
+                                         language=best[0] if best else langs[0])
+        else:
+            # any language, and more than one in a sentence: each phrase is heard in its own (one language for the whole
+            # utterance wrote the rest in it, or left it out)
+            segs, _ = whisper.transcribe(audio, beam_size=1, vad_filter=False, condition_on_previous_text=False, multilingual=True)
         words = []
         for s in segs:
             if s.no_speech_prob > 0.6 and s.avg_logprob < -0.8:
@@ -67,6 +75,8 @@ def main():
             if req.get("reset") or sid not in streams:
                 streams[sid] = new()
             st = streams[sid]
+            if "langs" in req:
+                st["langs"] = [x for x in req.get("langs") or [] if isinstance(x, str)][:8] or None
             pcm = np.frombuffer(base64.b64decode(req.get("pcm") or ""), np.int16).astype(np.float32) / 32768
             st["audio"] = np.concatenate([st["audio"], pcm])
             work = np.concatenate([st["rest"], pcm])
@@ -89,12 +99,12 @@ def main():
                 else:
                     st["off"] = st["off"] + 1 if p < OFF else 0
                     if st["off"] >= END_FRAMES or at - st["start"] > MAX_UTT:
-                        text = hear(st["audio"][st["start"]:at])
+                        text = hear(st["audio"][st["start"]:at], st.get("langs"))
                         events.append({"type": "final", "text": text} if text else {"type": "end"})
                         st.update(talking=False, on=0, off=0)
             if st["talking"] and len(st["audio"]) - st["said"] >= PARTIAL_EVERY * SR:
                 st["said"] = len(st["audio"])
-                text = hear(st["audio"][st["start"]:])
+                text = hear(st["audio"][st["start"]:], st.get("langs"))
                 if text:
                     events.append({"type": "partial", "text": text})
             if not st["talking"] and len(st["audio"]) > 2 * PREROLL:       # idle: keep only what a start could need
@@ -104,7 +114,7 @@ def main():
                 st["audio"] = st["audio"][st["start"]:]
                 st["said"] -= st["start"]; st["start"] = 0
             if req.get("flush") and st["talking"]:                          # stopped mid-sentence: what was said, now
-                text = hear(st["audio"][st["start"]:])
+                text = hear(st["audio"][st["start"]:], st.get("langs"))
                 events.append({"type": "final", "text": text} if text else {"type": "end"})
                 st.update(talking=False, on=0, off=0)
             if req.get("flush"):

@@ -1453,3 +1453,6 @@
 .ag { font-family: var(--font-sans); }   /* the view's own list (with Arabic), not the page body's */
 /* Arabic paragraphs: the space between words is the Latin font's, too narrow beside the larger Arabic letters */
 .ag .ar { word-spacing: .15em; }   /* a block mostly in Arabic (blockDirs, app.js): mixed ones keep normal spaces */
+/* where an open chat works: shown, not a control (it's set when the chat starts) */
+.ag .pick.place.fixed { cursor: default; padding-right: 9px; background-image: none; opacity: .6; }
+.ag .pick.place.fixed:hover { color: inherit; background-color: transparent; }
