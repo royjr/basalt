@@ -684,6 +684,7 @@ const BAgent = (function () {
       drawCrumb();                                       // no parent: the message box back, no agent note or breadcrumb
       $("#ag-mode").value = S.meta.mode; $("#ag-mode-pick").dataset.v = S.meta.mode;
       showEffort(S.meta.effort); showStyle(S.meta.style); loadLevels();
+      input.placeholder = "";                            // the last chat's guessed next message isn't this one's
       S.busy = false; drawBusy?.();
       setTimeout(() => { if (!S.id && matchMedia("(hover: hover)").matches) input.focus(); }, 30);
       return;
