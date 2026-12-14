@@ -1009,13 +1009,27 @@ const BAgent = (function () {
   // given back when the chat next grows
   function keepPlace(el, change, then) {
     const log = $("#ag-log"), y = el.getBoundingClientRect().top;
-    log.style.paddingBottom = "";
     change();
     if (then) el = then();
     if (!el?.offsetParent) return;
     const want = log.scrollTop + el.getBoundingClientRect().top - y, max = log.scrollHeight - log.clientHeight;
-    if (want > max) log.style.paddingBottom = `${parseFloat(getComputedStyle(log).paddingBottom) + want - max}px`;
+    if (want > max) setPad(padOf() + want - max);
     log.scrollTop = want;
+    trimPad();
+  }
+  // room held under the chat's end so a fold closed there stays put: it's given back only where it's out of view (below
+  // the screen), as the chat grows into it or you scroll up, never pulling what you're looking at down
+  const padOf = () => +$("#ag-log").dataset.pad || 0;
+  function setPad(px) {
+    const log = $("#ag-log"); px = Math.max(0, Math.round(px));
+    log.style.paddingBottom = ""; if (!px) { delete log.dataset.pad; return; }
+    log.dataset.pad = px; log.style.paddingBottom = `${parseFloat(getComputedStyle(log).paddingBottom) + px}px`;
+  }
+  function trimPad() {
+    const log = $("#ag-log"), pad = padOf();
+    if (!pad) return;
+    const below = log.scrollHeight - log.scrollTop - log.clientHeight;   // what's past the screen's bottom
+    if (below > 0) setPad(pad - Math.min(pad, below));
   }
   let foldQ = 0;
   // what fold() itself changes (classes, the groups' buttons) is not news to fold again: dropped as it finishes
@@ -1153,7 +1167,7 @@ const BAgent = (function () {
       S.els.set(e.seq, el);
       const w = $("#ag-log .working");
       $("#ag-log").insertBefore(el, $("#ag-draft") || w || null);
-      $("#ag-log").style.paddingBottom = "";               // room held for a closed fold: the chat has grown into it
+      trimPad();                                         // room held for a closed fold: given back as the chat grows into it
     }
     scrollEnd();
   }
@@ -1744,6 +1758,7 @@ const BAgent = (function () {
   log.addEventListener("pointerdown", e => { if (e.target === log && e.offsetX > log.clientWidth) { dragging = true; touched(); } });
   addEventListener("pointerup", () => { dragging = false; });
   log.addEventListener("keydown", e => { if (["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " "].includes(e.key)) touched(); });
+  log.addEventListener("scroll", trimPad, { passive: true });
   log.addEventListener("scroll", () => {
     const gap = log.scrollHeight - log.scrollTop - log.clientHeight, atEnd = gap < 80;
     // up only when the page stayed the same height: content shrinking at the end pulls the scroll up by itself
