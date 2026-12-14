@@ -2518,6 +2518,7 @@ const BAgent = (function () {
     stop() {
       this.gen++; this.waiting = null; this.playing = false;
       try { this.src?.stop(); } catch (_) {} this.src = null;
+      if (this.live) { const l = this.live; this.live = null; try { l.ws.close(); } catch (_) {} l.srcs.forEach(x => { try { x.onended = null; x.stop(); } catch (_) {} }); }
       if (this.on) { this.on.classList.remove("speaking"); this.on.innerHTML = I_SPEAK; this.on.title = "Read aloud"; } this.on = null;
       setTimeout(() => hum.sync());
     },
@@ -2530,6 +2531,42 @@ const BAgent = (function () {
         .then(r => { if (!r.ok) throw new Error("the voice isn't running"); return r.arrayBuffer(); })
         .then(b => hum.ctx.decodeAudioData(b));
     },
+    // true once every line has been said (or it was stopped); false when the stream couldn't start, to read another way
+    stream(todo, gen) {
+      return new Promise(ok => {
+        let ws; try { ws = new WebSocket(location.origin.replace(/^http/, "ws") + "/agent/api/voice/ws?speak=1"); } catch (_) { return ok(false); }
+        ws.binaryType = "arraybuffer";
+        const l = this.live = { ws, srcs: [] }, ctx = hum.ctx;
+        let started = false, nextAt = 0, ended = 0, sent = false, settled = false;
+        const finish = v => { if (settled) return; settled = true; clearTimeout(wait); if (this.live === l) this.live = null; try { ws.close(); } catch (_) {} ok(v); };
+        const wait = setTimeout(() => finish(started), 4000);   // the voice didn't come up in time: the other way
+        const maybeDone = () => { if (ended === todo.length && !l.srcs.length) finish(true); };
+        const go = () => {
+          if (sent || gen !== this.gen) return; sent = true; clearTimeout(wait);
+          todo.forEach((t, i) => {
+            const text = t.replace(MOOD_RE, (_, m) => { this.mood = m.toLowerCase(); return ""; }), c = cvoice.of(this.mood);
+            ws.send(JSON.stringify({ type: "say", id: "r" + i, text, lang: langOf(text), ...c }));
+          });
+        };
+        ws.onmessage = e => {
+          if (gen !== this.gen) return finish(true);
+          if (typeof e.data !== "string") {
+            const pcm = new Int16Array(e.data); if (!pcm.length) return;
+            started = true;
+            const buf = ctx.createBuffer(1, pcm.length, 24000), ch = buf.getChannelData(0);
+            for (let i = 0; i < pcm.length; i++) ch[i] = pcm[i] / 32768;
+            const src = ctx.createBufferSource(); src.buffer = buf; src.connect(ctx.destination);
+            const at = Math.max(ctx.currentTime + .05, nextAt); nextAt = at + buf.duration;
+            l.srcs.push(src); src.onended = () => { l.srcs = l.srcs.filter(x => x !== src); maybeDone(); };
+            src.start(at); return;
+          }
+          const m = JSON.parse(e.data);
+          if ((m.type === "hello" && m.speak) || m.type === "speak_ready") go();
+          else if (m.type === "say_end") { if (!m.ok && !started) return finish(false); ended++; maybeDone(); }
+        };
+        ws.onerror = ws.onclose = () => finish(started || gen !== this.gen);
+      });
+    },
     async say(text, btn, done) {
       this.stop();
       const gen = this.gen;
@@ -2541,6 +2578,10 @@ const BAgent = (function () {
       if (!todo.length) return;
       if (btn) { this.on = btn; btn.classList.add("speaking"); btn.innerHTML = I_STOP; btn.title = "Stop reading"; }
       this.playing = true; setTimeout(() => hum.sync());
+      // the expressive voice streams: its sound plays as it's made (live voice's socket), the first words in well under
+      // a second, not after each whole sentence is made; the other voice, or no stream, reads a sentence at a time
+      if (live.engine() === "cbox" && await this.stream(todo, gen)) { if (gen === this.gen) { this.stop(); if (done) done(); } return; }
+      if (gen !== this.gen) return;
       const speed = this.rate(), made = [];
       const make = k => made[k] ||= this.clip(todo[k], speed);
       try {
