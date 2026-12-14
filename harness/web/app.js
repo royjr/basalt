@@ -1188,7 +1188,7 @@ const BAgent = (function () {
         if (sum) { sum.hidden = true; sum._seen = true; sum._run = run; }
         foldSolo = run;
         const w = log.querySelector(":scope > .working");
-        run.forEach((el, k) => el.classList.toggle("folded", (!!w || k < run.length - 1) && el.dataset.name !== "Agent"));
+        run.forEach((el, k) => el.classList.toggle("folded", !!w || k < run.length - 1));
         // the one step shown stands for them all: its clock is their time together, going on from step to step
         log.querySelectorAll(".solo-last").forEach(x => x !== run.at(-1) && x.classList.remove("solo-last"));
         const last = run.at(-1), head = last.querySelector(":scope > .th, :scope > summary");
@@ -1219,7 +1219,7 @@ const BAgent = (function () {
       sum._ft = ft; sumTime(sum);
       sum.classList.toggle("has-err", !!failed);
       sum.querySelector(".th").setAttribute("aria-expanded", String(open));
-      run.forEach(el => el.classList.toggle("folded", !open && el.dataset.name !== "Agent"));   // an agent's card stays: its Open
+      run.forEach(el => el.classList.toggle("folded", !open));
     });
     log.querySelectorAll(":scope .stepsum").forEach(x => { if (!x._seen) { (x._run || []).forEach(el => el.classList.remove("folded")); x.remove(); } });
     if (!condense) log.querySelectorAll(".folded").forEach(el => el.classList.remove("folded"));
