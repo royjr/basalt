@@ -119,3 +119,11 @@ def cancel(rid: str):
                 p.stdin.flush()
         except OSError:
             pass
+
+
+def stop():
+    """The agent is going: its worker goes with it, so the next run's starts on a free graphics card."""
+    p = _proc
+    if p and p.poll() is None:
+        p.kill()
+        p.wait(timeout=5)

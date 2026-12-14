@@ -1452,7 +1452,7 @@ const BAgent = (function () {
      the logged one takes its place */
   function btwEl(e, live) {
     const el = frag(`<div class="btw${live ? " live" : ""}" data-btw="${esc(e.id || "")}"${live ? "" : ` data-seq="${e.seq}"`}>
-      <div class="btw-q"><b>By the way</b> ${esc(e.question)}</div><div class="md btw-a${e.is_error ? " err" : ""}"></div>
+      <div class="btw-q"><b>By the way</b> ${quoted(e.question)}</div><div class="md btw-a${e.is_error ? " err" : ""}"></div>
       <div class="btw-f dim">Not kept in the conversation</div></div>`);
     const box = el.querySelector(".btw") || el, a = box.querySelector(".btw-a");
     if (e.answer) { a.innerHTML = mdRender(e.answer); decorate(a); } else a.innerHTML = `<span class="dim">Thinking…</span>`;
@@ -2057,16 +2057,19 @@ const BAgent = (function () {
     $("#ag-todos").hidden = !todos || !todos.length || !open;  // a finished list goes away; the step cards in the chat keep it
     $("#ag-todos").classList.toggle("all-done", !open);
     if ($("#ag-todos").hidden) return;
-    // a header that folds the list to one line (the step under way); the choice is kept for every chat
-    const done = todos.filter(t => t.status === "completed").length, now = todos.find(t => t.status === "in_progress") || todos.find(t => t.status === "pending");
-    const shut = localStorage.getItem("agent.todosShut") === "1";
+    // a header that folds the list to one line (the step under way). A new list starts folded, out of the way; opened,
+    // it stays open till another list takes its place
+    const now = todos.find(t => t.status === "in_progress") || todos.find(t => t.status === "pending");
+    const key = `${S.id}|${todos.length}|${todos[0]?.content || ""}`;
+    const shut = !todosOpen.has(key);
     $("#ag-todos").classList.toggle("shut", shut);
     $("#ag-todos").innerHTML = `<button type="button" class="todo-head" aria-expanded="${!shut}" title="${shut ? "Show the list" : "Fold the list"}">
       <svg class="chev" viewBox="0 0 16 16"><path d="m4.5 6 3.5 3.5L11.5 6"/></svg><b>Tasks</b><span class="cnt">${todoStep(todos)}/${todos.length}</span>${open ? "" : `<span class="fin">✓ Done</span>`}
       <span class="cur">${shut && open && now ? esc(now.status === "in_progress" && now.activeForm ? now.activeForm : now.content) : ""}</span>
       <span class="bar"><i style="width:${Math.round(100 * todoStep(todos) / todos.length)}%"></i></span></button>${shut ? "" : todoList(todos)}`;
-    $("#ag-todos .todo-head").onclick = () => { localStorage.setItem("agent.todosShut", shut ? "0" : "1"); drawTodos(todos); };
+    $("#ag-todos .todo-head").onclick = () => { if (shut) todosOpen.add(key); else todosOpen.delete(key); drawTodos(todos); };
   }
+  const todosOpen = new Set();                 // the lists opened by a click, by chat and list
 
   // ---------- the composer ----------
   let atts = [];
@@ -2227,8 +2230,10 @@ const BAgent = (function () {
     $("#ag-slash").hidden = true;
     if (!c[2]) send(); else input.focus();
   });
-  async function command(text) {
-    const [cmd, ...rest] = text.trim().split(/\s+/), arg = rest.join(" ");
+  async function command(text, held = []) {
+    const [cmd, ...rest] = text.trim().split(/\s+/);
+    let arg = rest.join(" ");
+    if (cmd === "/btw" && arg && held.length) { const q = quotes; quotes = held; arg = withQuotes(arg); quotes = q; }
     switch (cmd) {
       case "/btw": {
         if (!arg) { toast("Ask it after the command: /btw what does this do?"); return true; }
@@ -3270,8 +3275,8 @@ const BAgent = (function () {
       }
       return;
     }
-    if (text.startsWith("/") && !atts.length) {
-      try { if (await command(text)) { input.value = ""; grow(); return; } } catch (x) { toast(x.message); return; }
+    if (typed.trimStart().startsWith("/") && !atts.length) {   // a command typed under quotes: they go with it (/btw)
+      try { if (await command(typed, held)) { input.value = ""; grow(); return; } } catch (x) { toast(x.message); back(); return; }
     }
     const { images, files } = outgoing(atts), heldAtts = atts;
     input.value = ""; atts = []; drawAtts(); grow();

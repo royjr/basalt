@@ -144,3 +144,11 @@ def hear(stream: str, pcm_b64: str, reset: bool = False, flush: bool = False) ->
     if not out.get("ok", False) and out.get("error"):
         raise RuntimeError(out["error"])
     return out.get("events", [])
+
+
+def stop():
+    """The agent is going: the voice and hearing workers go with it (their graphics memory free for the next run)."""
+    for p in (_proc, _hproc):
+        if p and p.poll() is None:
+            p.kill()
+            p.wait(timeout=5)

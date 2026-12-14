@@ -1055,6 +1055,12 @@ def main(argv=None):
         pass
     finally:
         app.manager.shutdown()
+        from harness import cbox, voice
+        for stop in (cbox.stop, voice.stop):    # the voice workers, at once: a restart's new ones need their memory
+            try:
+                stop()
+            except Exception:
+                pass
         from harness import browser
         browser.close_all()                     # the headless Chromes and their profiles; in your Chrome, its own tabs
 

@@ -886,7 +886,7 @@
 .quote-btn:hover { border-color: var(--accent-line, #a55); color: var(--accent, #FF7A3D); }
 .quote-btn svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linejoin: round; }
 .quote-btn[hidden] { display: none; }
-.ag .msg.user .uq { display: block; border-left: 2px solid var(--fg-3); padding: 1px 0 1px 10px; margin: 2px 0 8px; color: var(--fg-2); }
+.ag :is(.msg.user, .btw-q) .uq { display: block; border-left: 2px solid var(--fg-3); padding: 1px 0 1px 10px; margin: 2px 0 8px; color: var(--fg-2); }
 .ag .quotes { display: flex; flex-direction: column; gap: 6px; margin: 4px 4px 8px; }
 .ag .qcard { display: flex; align-items: flex-start; gap: 8px; border-left: 2px solid var(--fg-3); background: var(--surface); border-radius: 4px 8px 8px 4px; padding: 6px 4px 6px 10px; }
 .ag .qcard .qt { flex: 1; min-width: 0; font-size: 13.5px; line-height: 1.45; color: var(--fg-2); white-space: pre-wrap; overflow-wrap: anywhere;
@@ -1047,7 +1047,7 @@
 }
 /* /btw: a side question, set apart from the conversation */
 .ag .btw { margin: 12px auto; padding: 10px 12px; border: 1px dashed var(--line); border-radius: 10px; background: color-mix(in srgb, var(--surface) 60%, transparent); }
-.ag .btw-q { font-size: 13px; color: var(--fg-2); margin-bottom: 6px; }
+.ag .btw-q { font-size: 13px; color: var(--fg-2); margin-bottom: 6px; white-space: pre-wrap; }
 .ag .btw-q b { color: var(--accent); font-weight: 600; margin-right: 4px; }
 .ag .btw-a { font-size: 14px; }
 .ag .btw-a.err { color: #f87171; }
