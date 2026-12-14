@@ -1320,7 +1320,7 @@
 .ag .lv-orb { position: relative; width: 190px; height: 190px; border: 0; padding: 0; background: none; cursor: pointer; flex: none; }
 /* the orb: the Basalt mark. Each stone rides its own band of the voice, out from the ember; ripples leave on each swell
    (orange: its voice, pale: yours); a ring of light turns behind it, fast while it thinks, when the stones light in turn */
-.ag .lv-orb { grid-area: orb; width: 132px; height: 132px; }
+.ag .lv-orb { grid-area: orb; width: 92px; height: 92px; }
 .ag .lv-orb > * { position: absolute; pointer-events: none; }
 .ag .lv-aura { inset: -35%; border-radius: 50%; background: radial-gradient(circle, rgba(242,102,43,.55) 0, rgba(242,102,43,.18) 32%, transparent 62%);
   opacity: calc(.25 + .75 * var(--lv)); transform: scale(calc(.75 + .45 * var(--lv))); transition: opacity .1s linear, transform .1s linear;
