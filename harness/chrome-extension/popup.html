@@ -1,13 +1,13 @@
 <!DOCTYPE html>
 <meta charset="utf-8">
 <style>
-  body { font: 13px/1.4 system-ui, sans-serif; margin: 0; padding: 14px 16px; width: 240px; background: #0c0f12; color: #e6e8ea; }
-  b { display: flex; align-items: center; gap: 7px; font-size: 14px; margin-bottom: 6px; }
-  .st::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 7px; background: #737a81; }
+  body { font: 13px/1.3 system-ui, sans-serif; margin: 0; padding: 14px 16px; width: 190px; background: #0c0f12; color: #e6e8ea; }
+  .h { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 14px; }
+  .st { display: flex; align-items: center; gap: 7px; margin-top: 8px; color: #9aa0a6; }
+  .st::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: #737a81; }
+  .st.on { color: #e6e8ea; }
   .st.on::before { background: #a3b84b; }
-  p { margin: 8px 0 0; color: #9aa0a6; }
 </style>
-<b><img src="icons/icon32.png" alt="" width="16" height="16"> Basalt Agent</b>
-<div class="st" id="st">Checking…</div>
-<p>The agent browses in its own tabs, grouped as "Basalt". Your other tabs are never touched.</p>
+<div class="h"><img src="icons/icon32.png" alt="" width="18" height="18">Basalt Agent</div>
+<div class="st" id="st">…</div>
 <script src="popup.js"></script>

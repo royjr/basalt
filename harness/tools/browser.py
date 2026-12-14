@@ -7,6 +7,7 @@ import base64
 from harness.tools.base import Context, Result, Tool, ToolError, cut, schema
 
 ACTIONS = ("open", "snapshot", "click", "type", "select", "scroll", "back", "screenshot", "close")
+CHROME = ("tabs", "history", "bookmarks", "downloads")   # the user's own Chrome, through the extension only
 
 
 class Browser(Tool):
@@ -28,24 +29,63 @@ Actions:
 - scroll {direction: down|up}, back: as in a browser.
 - screenshot {full?}: what the page looks like (the visible part, or the whole page): for layout, images, charts.
 - close: shut the browser (it also closes itself after 10 idle minutes).
+Only when the browser is the user's Chrome through the Basalt Agent extension (the first result says "the user's Chrome"):
+- tabs: the user's own open tabs (title, address).
+- history {text?, days?}: pages the user visited that match (default: the last 30 days).
+- bookmarks {text?}: the user's bookmarks that match (or the latest ones).
+- downloads {url?, filename?}: with url, download that file into the user's Downloads folder and say where it went;
+  without, the latest downloads (text filters them).
 Numbers change when the page does: act on the latest outline. Don't sign in or enter personal data unless the user asks.
 Signed in as the user, you act as them: read freely, but post, send, buy, delete or change an account's settings only
 when the user asked for exactly that."""
     schema = schema({
-        "action": {"type": "string", "enum": list(ACTIONS)},
+        "action": {"type": "string", "enum": list(ACTIONS + CHROME)},
         "url": {"type": "string", "description": "open: the address"},
         "ref": {"type": "integer", "description": "click, type, select: the element's number from the latest outline"},
-        "text": {"type": "string", "description": "type: the text"},
+        "text": {"type": "string", "description": "type: the text; history, bookmarks, downloads: words to match"},
         "submit": {"type": "boolean", "description": "type: press Enter after typing"},
         "option": {"type": "string", "description": "select: the option's text"},
         "direction": {"type": "string", "enum": ["down", "up"]},
         "full": {"type": "boolean", "description": "screenshot: the whole page, not only the visible part"},
+        "days": {"type": "integer", "description": "history: how far back, in days"},
+        "filename": {"type": "string", "description": "downloads: a name for the file, inside Downloads"},
+        "limit": {"type": "integer", "description": "tabs, history, bookmarks, downloads: at most this many (25)"},
     }, ["action"])
+
+    def _chrome(self, a: str, inp: dict) -> Result:
+        """The user's tabs, history, bookmarks and downloads, from their Chrome by the extension (chromeJob in
+        chrome-extension/background.js)."""
+        from harness import browser as br
+        if br.settings()["use"] != "extension":
+            raise ToolError(f"{a} needs the user's Chrome through the Basalt Agent extension (Settings > Browser > Your Chrome)")
+        args = {"what": a, "text": inp.get("text") or "", "limit": inp.get("limit") or 25, "days": inp.get("days") or 30}
+        if a == "downloads" and inp.get("url"):
+            if not str(inp["url"]).startswith(("http://", "https://")):
+                raise ToolError("downloads: only http and https addresses")
+            args.update(url=inp["url"], filename=inp.get("filename") or "")
+        try:
+            r = br.Ext.ask("chrome", args, 75)
+        except br.BrowserError as e:
+            raise ToolError(str(e))
+        if "item" in r:
+            d = r["item"]
+            if d.get("state") == "complete":
+                return Result(f"Downloaded to {d.get('file')} ({d.get('bytes') or 0} bytes).")
+            if d.get("state") == "in_progress":
+                return Result("Still downloading after a minute: it carries on in Chrome; check with downloads.")
+            raise ToolError(f"the download failed: {d.get('error') or d.get('state')}")
+        items = r.get("items") or []
+        if not items:
+            return Result(f"No {a} found." if a != "tabs" else "No other tabs open.")
+        line = lambda x: " · ".join(str(v) for v in (x.get("title"), x.get("url") or x.get("file"), x.get("last") or x.get("state") or "") if v)
+        return Result(cut("\n".join(f"- {line(x)}" for x in items), 20000))
 
     def summary(self, inp: dict) -> str:
         a = inp.get("action", "")
         if a == "open":
             return inp.get("url", "")
+        if a in CHROME:
+            return " ".join(x for x in (a, inp.get("text") or inp.get("url") or "") if x)
         if a in ("click", "type", "select"):
             return f"{a} [{inp.get('ref', '?')}]" + (f" {inp.get('text', '')!r}" if a == "type" else f" {inp.get('option', '')!r}" if a == "select" else "")
         return a
@@ -53,8 +93,10 @@ when the user asked for exactly that."""
     def run(self, ctx: Context, inp: dict) -> Result:
         from harness import browser as br
         a = inp.get("action")
+        if a in CHROME:
+            return self._chrome(a, inp)
         if a not in ACTIONS:
-            raise ToolError(f"action is one of: {', '.join(ACTIONS)}")
+            raise ToolError(f"action is one of: {', '.join(ACTIONS + CHROME)}")
         sid = ctx.session.id
         if a == "close":
             br.close(sid)

@@ -3226,6 +3226,15 @@ const BAgent = (function () {
     dialog(`<div class="set-head"><h3>Settings</h3><button class="ib" data-close aria-label="Close"><svg viewBox="0 0 16 16"><path d="m4 4 8 8M12 4l-8 8"/></svg></button></div>
       <div class="set-tabs" role="tablist">${tabs}</div><div class="set-body">${setTab === "memory" ? memoryHtml(data) : setTab === "rules" ? rulesHtml(data) : setTab === "routines" ? routinesHtml(data.routines) : setTab === "notify" ? notifyHtml(data) : setTab === "browser" ? browserHtml(data) : setTab === "voice" ? voiceHtml() : phoneHtml()}</div>`);
     if (setTab === "voice") voiceWire();
+    // Browser: the extension's state followed live while the tab is open, so it shows Connected the moment it checks in
+    clearInterval(settingsDialog.watch);
+    if (setTab === "browser" && data.use === "extension") {
+      const was = !!data.extension?.connected;
+      settingsDialog.watch = setInterval(async () => {
+        if (setTab !== "browser" || !$("#ag-dlg").open) return clearInterval(settingsDialog.watch);
+        try { const d = await api("/agent/api/browser"); if (!!d.extension?.connected !== was) settingsDialog(); } catch (_) {}
+      }, 2000);
+    }
     if (setTab === "phone" && $("#ag-qr")) {
       const link = (info.addresses || [])[0];
       $("#ag-qr").innerHTML = typeof QR !== "undefined" ? QR.svg(link) : "";

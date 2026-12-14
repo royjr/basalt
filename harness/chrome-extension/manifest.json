@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Basalt Agent",
-  "version": "1.2",
+  "version": "1.3",
   "description": "Lets the Basalt+ agent on this computer browse in tabs of its own, without Chrome asking each time.",
   "permissions": [
     "debugger",
@@ -9,10 +9,14 @@
     "tabGroups",
     "alarms",
     "storage",
-    "webNavigation"
+    "webNavigation",
+    "scripting",
+    "downloads",
+    "history",
+    "bookmarks"
   ],
   "host_permissions": [
-    "http://127.0.0.1:8081/*"
+    "<all_urls>"
   ],
   "background": {
     "service_worker": "background.js"
@@ -30,5 +34,18 @@
     "32": "icons/icon32.png",
     "48": "icons/icon48.png",
     "128": "icons/icon128.png"
-  }
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "*://*.ts.net/agent*",
+        "http://127.0.0.1/agent*",
+        "http://localhost/agent*"
+      ],
+      "js": [
+        "wake.js"
+      ],
+      "run_at": "document_start"
+    }
+  ]
 }

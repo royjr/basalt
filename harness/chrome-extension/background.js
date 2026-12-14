@@ -14,6 +14,7 @@ const ready = chrome.storage.session.get("basalt").then(({ basalt }) => {
   for (const id of basalt?.tabs || []) tabs.add(id);
   for (const [k, v] of basalt?.kids || []) kids.set(k, v);
 }).catch(() => {});
+ready.then(() => animate?.());
 const save = () => chrome.storage.session.set({ basalt: { tabs: [...tabs], kids: [...kids] } }).catch(() => {});
 
 // every tab of the agent's sits in one group named Basalt: the one there is (found by its name, so a restarted worker
@@ -42,6 +43,7 @@ async function job(j) {
     await chrome.debugger.attach({ tabId: t.id }, "1.3");
     return { tab: t.id };
   }
+  if (j.cmd === "chrome") return await chromeJob(a);
   if (!tabs.has(a.tab)) throw new Error("that tab is gone (closed in Chrome?)");
   if (j.cmd === "cdp") return await chrome.debugger.sendCommand({ tabId: a.tab }, a.method, a.params || {});
   if (j.cmd === "close") {               // the agent's tab, and every tab its pages opened
@@ -52,6 +54,40 @@ async function job(j) {
     return {};
   }
   throw new Error("unknown job " + j.cmd);
+}
+
+// what the agent may ask of this Chrome beyond its own tabs (harness/tools/browser.py: tabs, history, bookmarks,
+// downloads): each a plain read, or a download into the Downloads folder, its answer kept short
+async function chromeJob(a) {
+  const n = Math.min(Math.max(+a.limit || 25, 1), 100), q = String(a.text || "");
+  const page = x => ({ title: x.title || "", url: x.url || "" });
+  if (a.what === "tabs") {
+    const ts = await chrome.tabs.query({});
+    return { items: ts.filter(t => !tabs.has(t.id) && !kids.has(t.id)).map(t => ({ ...page(t), active: t.active })).slice(0, n) };
+  }
+  if (a.what === "history") {
+    const days = Math.min(Math.max(+a.days || 30, 1), 3650);
+    const hs = await chrome.history.search({ text: q, maxResults: n, startTime: Date.now() - days * 864e5 });
+    return { items: hs.map(h => ({ ...page(h), visits: h.visitCount, last: h.lastVisitTime ? new Date(h.lastVisitTime).toISOString() : "" })) };
+  }
+  if (a.what === "bookmarks") {
+    const bs = q ? await chrome.bookmarks.search(q) : await chrome.bookmarks.getRecent(n);
+    return { items: bs.filter(b => b.url).slice(0, n).map(page) };
+  }
+  if (a.what === "downloads") {
+    if (a.url) {
+      const id = await chrome.downloads.download({ url: a.url, ...(a.filename ? { filename: a.filename } : {}), conflictAction: "uniquify" });
+      for (let i = 0; i < 600; i++) {               // until it finishes (a minute at most): the agent gets the file's place
+        const [d] = await chrome.downloads.search({ id });
+        if (d && d.state !== "in_progress") return { item: { file: d.filename, state: d.state, error: d.error || "", bytes: d.fileSize } };
+        await new Promise(r => setTimeout(r, 100));
+      }
+      return { item: { state: "in_progress", id } };
+    }
+    const ds = await chrome.downloads.search({ orderBy: ["-startTime"], limit: n, ...(q ? { query: [q] } : {}) });
+    return { items: ds.map(d => ({ file: d.filename, url: d.finalUrl || d.url, state: d.state, when: d.startTime })) };
+  }
+  throw new Error("unknown request " + a.what);
 }
 
 // a page in one of the agent's tabs opened another (target=_blank, window.open): it goes in the group too, and closes
@@ -65,10 +101,46 @@ chrome.webNavigation.onCreatedNavigationTarget.addListener(async d => {
   await group(d.tabId);
 });
 
+// the toolbar icon, animated while the agent works here (a tab of its open, or a job under way): the chat's spinner
+// (harness/web/app.js LOGO_SPIN): the six outer cells light in turn, clockwise, and the ember core breathes
+const HEX = [ // the logo's cells (serve/web/favicon.svg), clockwise from the top left; the core last
+  [21.17, 13.24], [42.83, 13.24], [53.67, 32], [42.83, 50.76], [21.17, 50.76], [10.33, 32], [32, 32]];
+const mix = (a, b, t) => a.map((v, i) => Math.round(v + (b[i] - v) * t));
+const DIM = [42, 50, 58], MID = [58, 69, 80], LIT = [140, 153, 166];
+function cellColor(p) {                  // ls-step: 0% dim, 18% lit, 45% mid, back to dim
+  if (p < .18) return mix(DIM, LIT, p / .18);
+  if (p < .45) return mix(LIT, MID, (p - .18) / .27);
+  return mix(MID, DIM, (p - .45) / .55);
+}
+function frame(size, t) {
+  const c = new OffscreenCanvas(size, size), g = c.getContext("2d"), k = size / 64;
+  const hex = (x, y, r) => { g.beginPath(); for (let i = 0; i < 6; i++) { const a = Math.PI / 3 * i + Math.PI / 6; g.lineTo((x + r * Math.cos(a)) * k, (y + r * Math.sin(a)) * k); } g.closePath(); g.fill(); };
+  HEX.slice(0, 6).forEach(([x, y], i) => {
+    const p = ((t / 1200 - i * .2 / 1.2) % 1 + 1) % 1;
+    g.fillStyle = `rgb(${cellColor(p)})`; hex(x, y, 11.9);
+  });
+  const s = .9 + .15 * (.5 - .5 * Math.cos(2 * Math.PI * (t % 1200) / 1200));   // ls-core: .9 to 1.05
+  const grad = g.createLinearGradient(20 * k, 20 * k, 44 * k, 44 * k);
+  grad.addColorStop(0, "#FFC566"); grad.addColorStop(.55, "#F2662B"); grad.addColorStop(1, "#C9461C");
+  g.shadowColor = "rgba(242,102,43,.8)"; g.shadowBlur = 3 * k * s; g.fillStyle = grad; hex(32, 32, 11.9 * s);
+  return g.getImageData(0, 0, size, size);
+}
+let spin = 0, lastJob = 0, jobsNow = 0;
+function animate() {
+  const on = tabs.size > 0 || jobsNow > 0 || Date.now() - lastJob < 3000;
+  if (on && !spin) spin = setInterval(() => {
+    if (!(tabs.size > 0 || jobsNow > 0 || Date.now() - lastJob < 3000)) { clearInterval(spin); spin = 0; chrome.action.setIcon({ path: { 16: "icons/icon16.png", 32: "icons/icon32.png" } }).catch(() => {}); return; }
+    const t = performance.now();
+    chrome.action.setIcon({ imageData: { 16: frame(16, t), 32: frame(32, t) } }).catch(() => {});
+  }, 100);
+}
+
 async function answer(j) {
+  jobsNow++; lastJob = Date.now(); animate();
   let body;
   try { body = { id: j.id, result: (await job(j)) || {} }; }
   catch (e) { body = { id: j.id, error: String(e && e.message || e) }; }
+  jobsNow--; lastJob = Date.now();
   try {
     await fetch(AGENT + "/result", { method: "POST", headers: { "Content-Type": "application/json", "X-Basalt-Ext": "1" }, body: JSON.stringify(body) });
   } catch (_) {}
@@ -97,5 +169,8 @@ chrome.alarms.create("keep", { periodInMinutes: 0.5 });   // wakes the worker ag
 chrome.alarms.onAlarm.addListener(loop);
 chrome.runtime.onStartup.addListener(loop);
 chrome.runtime.onInstalled.addListener(loop);
-chrome.runtime.onMessage.addListener((m, _, reply) => { if (m === "state") reply({ ok: Date.now() - lastOk < 45000, tabs: tabs.size }); });
+chrome.runtime.onMessage.addListener((m, _, reply) => {
+  if (m === "state") reply({ ok: Date.now() - lastOk < 45000, tabs: tabs.size });
+  if (m === "wake") { loop(); reply(true); }       // the agent's page is open (wake.js): check in now
+});
 loop();
