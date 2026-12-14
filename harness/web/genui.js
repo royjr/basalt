@@ -55,6 +55,9 @@ window.BUI = (() => {
     let t = n.type ?? n.component ?? n.kind ?? n.block;
     if (!t) { const k = Object.keys(n); if (k.length === 1 && n[k[0]] && typeof n[k[0]] === "object" && !Array.isArray(n[k[0]])) { t = k[0]; n = n[k[0]]; } }
     if (n.props && typeof n.props === "object") n = { ...n, ...n.props };
+    // a block wrapped in another's name ({"type": "actions", "choices": {...}}, {"type": "x", "form": {...}}): the inner one
+    for (const k of ["choices", "form", "suggestions"]) if (n[k] && typeof n[k] === "object" && !Array.isArray(n[k]) && !(n.items ?? n.children)) return node({ type: k, ...n[k] }, d);
+    if (/^(actions|buttons|choices|suggestions)$/i.test(String(n.type || "")) && Array.isArray(n.choices) && !n.items) n = { ...n, items: n.choices };
     t = String(t || "").toLowerCase().replace(/[\s_-]/g, "");
     const kids = n.children ?? n.content ?? (KIDS.test(t) ? n.items : undefined);
     const ch = (a = kids) => arr(a).map(x => node(x, d + 1)).join("");
