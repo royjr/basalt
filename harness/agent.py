@@ -627,7 +627,7 @@ class Agent:
         st = getattr(self, "_nudge", None)
         if st is None or st.get("turn") is not self.thread:
             st = self._nudge = {"turn": self.thread, "work": 0, "since": 0, "asked": False}
-        if self.kind != "main":
+        if self.kind != "main" or self.live_turn():       # live voice: a spoken chat, no list to keep
             return []
         for c in calls:
             if c["name"] == "TodoWrite":
@@ -678,12 +678,13 @@ class Agent:
         return True
 
     def live_turn(self) -> bool:
-        """The turn answers a message said in live voice: it is spoken as it is written, so no thinking first."""
+        """The turn answers a message said in live voice: spoken as it is written, so it thinks only briefly first. Not
+        "none": with no thinking, the model writes its reasoning into the reply instead, and that would be said aloud."""
         last = next((e for e in reversed(self.session.events) if e["kind"] == "user"), None)
         return bool(last and last.get("live")) and self.kind == "main"
 
     def _extra(self) -> dict:
-        effort = "none" if self.live_turn() else self.session.meta.get("effort")
+        effort = "low" if self.live_turn() else self.session.meta.get("effort")
         return {"output_config": {"effort": effort}} if effort else {}
 
     def _account(self, reply):

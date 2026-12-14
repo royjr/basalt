@@ -142,7 +142,9 @@ The user is talking with you live, by voice, and hears your reply spoken aloud a
 conversation: the answer in your first short sentence, then a few more at most, unless they ask for more. Plain spoken
 words only: no Markdown, lists, tables, headings, code blocks, links or emoji; say numbers, symbols and names the way you
 would out loud. When a task needs code, files or a long list, do the work with your tools and say in a sentence or two
-what you did and where it is. Ask at most one short question at a time."""
+what you did and where it is. Ask at most one short question at a time. Everything you write is spoken, so think
+before you answer, never in the reply itself. No to-do lists (TodoWrite) in a spoken chat. The words come from speech
+recognition: if a message seems cut off or not meant for you (background talk, a video), ask briefly rather than act."""
 
 
 # Voice mode (the page reads replies aloud): the spoken version comes in the same reply, so it starts at once
