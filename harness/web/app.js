@@ -3409,6 +3409,11 @@ const BAgent = (function () {
       const w = box.lastElementChild; w.addEventListener("animationend", () => w.remove());
     },
   };
+  // after a reload, sound needs your first touch of the page (the browser's rule): any tap or key, not only the mic,
+  // so the thinking sound of a turn still under way comes back at once; and tried at load (some browsers allow it)
+  { const go = () => { if (!sfx.on()) return; hum.unlock(); hum.sync(); if (hum.ctx?.state === "running") ["pointerdown", "keydown"].forEach(k => removeEventListener(k, go, true)); };
+    ["pointerdown", "keydown"].forEach(k => addEventListener(k, go, true));
+    setTimeout(go, 1500); }
   if (voice.R) { $("#ag-live").dataset.ok = "1"; $("#ag-live").onclick = () => live.on ? live.stop() : live.start(); sendState(); }
   // the thinking sound, in voice mode: a soft swell every couple of seconds while the agent works, so you hear it's on it
   // without looking; made here by the page (Web Audio), quiet, and silent while a reply is read or a question waits
