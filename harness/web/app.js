@@ -842,7 +842,7 @@ const BAgent = (function () {
     S.metaId = S.id;
     S.busy = busy;
     if (document.activeElement !== $("#ag-title")) $("#ag-title").value = S.meta.title || "New session";
-    document.title = `${S.meta.title || "Session"} · Basalt+`;
+    document.title = S.meta.title || "Session";
     // the folder, under the title; not for a sandbox (the place button below says so) or a subagent (its chat's place)
     $("#ag-where").textContent = S.meta.sandbox || S.meta.parent ? "" : (S.meta.cwd || "").replace(info.home, "~");
     drawCrumb();
