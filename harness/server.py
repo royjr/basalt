@@ -626,11 +626,11 @@ class Handler(BaseHTTPRequestHandler):
         """A file of the session served as itself, for the Files viewer's frame: a page with its styles, scripts and
         pictures. It runs walled off: sandboxed with no origin of its own (CSP sandbox, no allow-same-origin), so it
         can't read this app or call its API, even opened in a tab of its own."""
-        if any(part.startswith(".") for part in path.split("/")):
-            return self._error(404, "no such file in this session")       # .git, .env and the like stay out of view
         f = session_file(a, path)
         if f is None or not f.is_file():
             return self._error(404, "no such file in this session")
+        if hidden_part(a, f):
+            return self._error(404, "no such file in this session")       # .git, .env and the like stay out of view
         if f.stat().st_size > 50_000_000:
             return self._error(413, "too large to show here")
         ctype = mimetypes.guess_type(f.name)[0] or "application/octet-stream"
@@ -829,6 +829,24 @@ def save_uploads(a, files: list) -> list[dict]:
     return out
 
 
+def scratch_of(a) -> Path:
+    """The chat's own scratch folder, ~/.basalt/agent/sandboxes/<id> (a subagent's: its parent's), which it may write
+    to whatever its project (harness/permissions.py) and so may show."""
+    return (HOME / "sandboxes" / (a.session.meta.get("parent") or a.session.id)).resolve()
+
+
+def hidden_part(a, f: Path) -> bool:
+    """A dot-file or one in a dot-folder (.git, .env), below the folder that holds it: the chat's sandbox, scratch folder
+    or project. The folders above don't count (the scratch folder itself is under ~/.basalt); a file the chat wrote
+    itself never is."""
+    if any(f == g for _, g in touched(a)):
+        return False
+    for base in ([a.sandbox.root] if a.sandbox else []) + [scratch_of(a), Path(a.session.meta.get("root") or a.session.meta.get("cwd") or "/nonexistent").resolve()]:
+        if base in f.parents:
+            return any(x.startswith(".") for x in f.relative_to(base).parts)
+    return any(x.startswith(".") for x in f.parts)
+
+
 def session_file(a, p: str) -> Path | None:
     """A file this session may show: one it touched, or one in its own folder (its sandbox, or its project's root).
     A relative path is read from the working folder, and failing that from the folder the session started in: a reply
@@ -848,6 +866,8 @@ def session_file(a, p: str) -> Path | None:
     from harness.sandbox import SHARED_HOST
     if a.sandbox and SHARED_HOST.resolve() in f.parents and not any(x.startswith(".") for x in f.relative_to(SHARED_HOST.resolve()).parts):
         return f                                 # the shared folder every sandbox chat sees as /shared (its dot-files stay out)
+    if scratch_of(a) in f.parents:                # its own scratch folder, a project chat's too
+        return f
     root = a.sandbox.root if a.sandbox else Path(a.session.meta.get("root") or a.session.meta.get("cwd") or "/nonexistent").resolve()
     return f if root in f.parents else None
 
