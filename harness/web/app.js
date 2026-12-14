@@ -1258,7 +1258,7 @@ const BAgent = (function () {
         const keep = S.keepOpen || []; S.keepOpen = null; let nth = 0;
         (e.content || []).forEach((b, j) => {
           if (b.type === "thinking" && (b.thinking || "").trim()) { const t = thinkEl(b.thinking, false, (e.think_seconds || {})[j]); t.open = !!keep[nth++]; box.append(t); }
-          else if (b.type === "text" && b.text) { const m = frag(`<div class="msg md">${mdRender(b.text)}</div>`); decorate(m); box.append(m); }
+          else if (b.type === "text" && b.text?.trim()) { const m = frag(`<div class="msg md">${mdRender(b.text)}</div>`); decorate(m); box.append(m); }
           else if (b.type === "tool_use") box.append(toolCard(b));
         });
         if (e.stop_reason === "end_turn" || e.stop_reason === "max_tokens") {

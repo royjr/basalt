@@ -515,6 +515,10 @@ def decide(mode: str, tool, inp: dict, cwd: str, sandboxed: bool = False) -> tup
         return "ask", f"{RULE_ASKS}{r}"
     if tool.kind in ("read", "meta"):
         return "allow", ""
+    # a public web page opens like a search reads: no ask (a rule that asks or denies a site still does, above); one on
+    # this machine or the local network still asks, below (risky(): it can reach local services)
+    if tool.name == "WebFetch" and mode != "plan" and inp.get("url") and not private_url(inp.get("url", "")):
+        return "allow", ""
     if mode == "plan":
         if tool.name == "Bash" and (ps := parts(inp.get("command", ""))) and all(_safe(p) for p in ps):
             return "allow", ""                          # a read-only command reads: plan mode is for reading
