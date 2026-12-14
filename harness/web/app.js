@@ -2263,10 +2263,16 @@ const BAgent = (function () {
   }, true);
   // a reply read aloud by Kokoro on this machine (POST /agent/api/tts, harness/voice.py): its voice and speed from
   // Settings › Voice (kept on this device), shared with live voice
-  const KOKORO = {
-    af_heart: "Heart · American, warm", af_bella: "Bella · American, bright", af_nicole: "Nicole · American, soft",
-    am_michael: "Michael · American", am_fenrir: "Fenrir · American, deep", bf_emma: "Emma · British", bm_george: "George · British",
+  // Kokoro's English voices, best first in each group (its own grades); the name says who you'll hear
+  const KOKORO_GROUPS = {
+    "American women": { af_heart: "Heart · warm", af_bella: "Bella · bright", af_nicole: "Nicole · soft, close", af_aoede: "Aoede", af_kore: "Kore",
+      af_sarah: "Sarah", af_nova: "Nova", af_alloy: "Alloy", af_sky: "Sky", af_jessica: "Jessica", af_river: "River" },
+    "American men": { am_michael: "Michael", am_fenrir: "Fenrir · deep", am_puck: "Puck · lively", am_echo: "Echo", am_eric: "Eric",
+      am_liam: "Liam", am_onyx: "Onyx · low", am_adam: "Adam", am_santa: "Santa" },
+    "British women": { bf_emma: "Emma", bf_isabella: "Isabella", bf_alice: "Alice", bf_lily: "Lily" },
+    "British men": { bm_george: "George", bm_fable: "Fable", bm_lewis: "Lewis", bm_daniel: "Daniel" },
   };
+  const KOKORO = Object.assign({}, ...Object.values(KOKORO_GROUPS));
   const tts = {
     on: null, playing: false, gen: 0, src: null, ok: true,
     voiceName: () => { const v = localStorage.getItem("ag-live-voice"); return KOKORO[v] ? v : "af_heart"; },
@@ -3846,7 +3852,8 @@ const BAgent = (function () {
     const row = (label, hint, ctl) => `<div class="vs-row"><div class="vs-l"><b>${label}</b>${hint ? `<span class="dim">${hint}</span>` : ""}</div><div class="vs-c">${ctl}</div></div>`;
     const sw = (id, on) => `<label class="vs-sw"><input type="checkbox" id="${id}"${on ? " checked" : ""}><span></span></label>`;
     const play = `<svg viewBox="0 0 16 16"><path d="M5 3.5v9l7-4.5z"/></svg>`;
-    const voices = Object.entries(KOKORO).map(([k, t]) => `<option value="${k}"${tts.voiceName() === k ? " selected" : ""}>${esc(t)}</option>`).join("");
+    const voices = Object.entries(KOKORO_GROUPS).map(([g, vs]) => `<optgroup label="${g}">${Object.entries(vs).map(([k, t]) =>
+      `<option value="${k}"${tts.voiceName() === k ? " selected" : ""}>${esc(t)}</option>`).join("")}</optgroup>`).join("");
     return `<section class="vs-sec"><h4>Voice</h4>
         ${row("Voice", "For replies and live voice", `<select id="ag-voice">${voices}</select><button type="button" class="vs-try" id="ag-voice-test" title="Try it" aria-label="Try it">${play}</button>`)}
         ${row("Speed", "", `<input type="range" id="ag-rate" min="0.5" max="2" step="0.1" value="${tts.rate()}"><b class="vs-val" id="ag-rate-v">${tts.rate().toFixed(1)}×</b>`)}
