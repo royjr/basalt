@@ -1286,3 +1286,8 @@
 .ag .sfx-set.playing { border-color: var(--accent); color: var(--accent); }
 /* a reply right after another, with no message of yours between (a reaction or a finished task set it going): apart */
 .ag .log > .turn:has(> .meta-line) + .turn { margin-top: 26px; }   /* after a finished reply (its time line), not between a reply's steps */
+
+/* the chat list: one line a chat, its title (a search's "In messages" rows keep the line that matched) */
+.ag .si .p:has(> .fo) { display: none; }
+.ag .si:has(.p > .fo) { padding-top: 6px; padding-bottom: 6px; }
+.ag .si:has(.p > .fo) .dot { top: 13px; }
