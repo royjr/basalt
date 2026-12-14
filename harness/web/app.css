@@ -1918,3 +1918,8 @@
 .ag .live-v { height: 0; padding: 0; overflow: visible; z-index: 6; pointer-events: none; display: block; }
 .ag .live-v .lv-orb { position: absolute; left: 50%; bottom: 14px; translate: -50% 0; pointer-events: auto; }
 .ag.living #ag-log { padding-bottom: 132px; scroll-padding-bottom: 132px; -webkit-mask-image: none; mask-image: none; }
+/* the floating orb sits on a soft frosted disc, so the text behind doesn't run into it */
+.ag .live-v .lv-orb::before { content: ""; position: absolute; inset: -26px; border-radius: 50%; pointer-events: none; z-index: -1;
+  background: color-mix(in srgb, var(--bg) 72%, transparent); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+  -webkit-mask: radial-gradient(closest-side, #000 62%, transparent); mask: radial-gradient(closest-side, #000 62%, transparent); }
+.ag .live-v .lv-orb { isolation: isolate; }
