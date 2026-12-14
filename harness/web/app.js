@@ -1824,8 +1824,10 @@ const BAgent = (function () {
       drawFiles(before === 0 && F.list.length > 0);   // listed only: a file opens when you pick it, never by itself
     });
   }
+  // a file opening the Files panel: the sessions sidebar steps aside for it (wide screens; an open panel leaves it be)
+  function roomForFiles() { if (wide() && !root.classList.contains("side-hidden")) sideHidden(true); }
   function showFile(path) {
-    if (!root.classList.contains("files-open")) { root.classList.add("files-open"); try { localStorage.setItem("agent.files", "open"); } catch (_) {} }
+    if (!root.classList.contains("files-open")) { roomForFiles(); root.classList.add("files-open"); try { localStorage.setItem("agent.files", "open"); } catch (_) {} }
     F.view = { path }; drawFiles();
     openFile(path);
   }
@@ -2035,7 +2037,7 @@ const BAgent = (function () {
   $("#ag-log").addEventListener("dblclick", e => {
     const c = e.target.closest(".tool"); if (!c) return;
     const p = c._input && c._input.file_path;
-    if (p && F.list.some(f => f.path === p)) { root.classList.add("files-open"); openFile(p); drawFiles(); }
+    if (p && F.list.some(f => f.path === p)) { if (!root.classList.contains("files-open")) roomForFiles(); root.classList.add("files-open"); openFile(p); drawFiles(); }
   });
 
   // ---------- todos ----------
