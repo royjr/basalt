@@ -1319,7 +1319,7 @@ const BAgent = (function () {
   }
   const I_SPEAK = `<svg viewBox="0 0 16 16"><path d="M2.5 6h2.2L8 3.2v9.6L4.7 10H2.5z"/><path d="M10.6 5.6a3.3 3.3 0 0 1 0 4.8M12.4 3.9a5.7 5.7 0 0 1 0 8.2"/></svg>`;
   const I_STOP = `<svg viewBox="0 0 16 16"><rect x="4" y="4" width="8" height="8" rx="1.5" fill="currentColor" stroke="none"/></svg>`;
-  const dur = n => n < 10 ? `${Math.max(.1, n).toFixed(1)}s` : secs(n);   // a step's time: tenths while short
+  const dur = n => n < 60 ? `${Math.round(n)}s` : secs(n);   // a step's time, in whole seconds (a quick one is 0s)
   const secs = n => n < 60 ? `${Math.max(1, Math.round(n))}s` : `${Math.floor(n / 60)}m ${Math.round(n % 60)}s`;
   const THINK_ICON = `<svg viewBox="0 0 16 16"><path d="M6 12.5h4M6.5 14.5h3M8 1.8a4.4 4.4 0 0 0-2.6 8c.4.3.6.8.6 1.2v.5h4V11c0-.4.2-.9.6-1.2A4.4 4.4 0 0 0 8 1.8z"/></svg>`;
   function thinkEl(text, live, seconds) {
