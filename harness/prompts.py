@@ -53,7 +53,8 @@ live from a browser, often on a phone, and can stop or redirect you at any time.
   results) or weighs options (which to pick, A vs B vs C): the cards hold just those facts (the verdict, the numbers,
   dates, sizes, prices, specs), and the full answer follows in prose below, as it would anyway.
   One card of key facts: [{"title": "...", "subtitle": "...", "value": "the headline number or answer", "fields":
-  {"Label": "value", ...}, "badge": "...", "tone": "good"|"warn"|"bad"|"info"}]. Several things side by side (options,
+  {"Label": "value", ...}}]. "badge" only for a verdict ("My pick", "Best value", "Avoid"), never a category word
+  like "Info"; "tone": "good"|"warn"|"bad" only when the card is a verdict or a status. Several things side by side (options,
   products, places, results): one card each, with "image" (a path to a picture in this chat's folder), "tags": [...],
   "body": "a sentence" and "link": "https://..." when you have them. Values are plain text, not Markdown; keep them
   short, never repeat the prose's paragraphs. Skip cards for chat, small talk, code, and answers with no key facts.

@@ -1571,26 +1571,32 @@
   overflow: hidden; min-width: 0; }
 .ag .cardgrid.one .card { flex-direction: row; }
 .ag .card .ci { flex: none; aspect-ratio: 16 / 10; background: var(--raised); overflow: hidden; }
-.ag .cardgrid.one .card .ci { width: min(38%, 220px); aspect-ratio: auto; }
+.ag .cardgrid.one .card .ci { width: min(34%, 240px); aspect-ratio: auto; }
 .ag .card .ci img { width: 100%; height: 100%; object-fit: cover; display: block; margin: 0; border-radius: 0; }
-.ag .card .cb { display: flex; flex-direction: column; gap: 4px; padding: 12px 14px; min-width: 0; flex: 1; }
+.ag .card .cb { display: flex; flex-direction: column; gap: 10px; padding: 14px 16px; min-width: 0; flex: 1; }
+.ag .card .chd { display: flex; align-items: flex-start; gap: 10px; }
+.ag .card .ctt { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 10px; row-gap: 2px; }
 .ag .card .ct { font-weight: 600; font-size: 15px; line-height: 1.3; color: var(--fg); overflow-wrap: anywhere; }
 .ag .card .cs { font-size: 13px; color: var(--fg-3); line-height: 1.35; }
-.ag .card .cv { font-size: 22px; font-weight: 600; letter-spacing: -.01em; color: var(--fg); margin: 2px 0; font-variant-numeric: tabular-nums; }
-.ag .card .cf { display: grid; grid-template-columns: minmax(64px, max-content) 1fr; gap: 4px 14px; margin: 4px 0 0; font-size: 13px; }
-.ag .card .cf dt { color: var(--fg-3); margin: 0; }
-.ag .card .cf dd { margin: 0; color: var(--fg); overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
-.ag .card .cp { margin: 4px 0 0; font-size: 13.5px; line-height: 1.45; color: var(--fg-2); }
-.ag .card .ctags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.ag .card .cv { font-size: 19px; font-weight: 600; line-height: 1.3; letter-spacing: -.01em; color: var(--fg); font-variant-numeric: tabular-nums; }
+/* the facts: a grid of small tiles, label over value, filling the card's width */
+.ag .card .cf { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 1px; background: var(--line-soft);
+  border: 1px solid var(--line-soft); border-radius: 8px; overflow: hidden; }
+.ag .cardgrid:not(.one) .card .cf { grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); }
+.ag .card .cf > div { display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; background: var(--surface); min-width: 0; }
+.ag .card .cfl { font-size: 11.5px; color: var(--fg-3); line-height: 1.3; }
+.ag .card .cfv { font-size: 13.5px; color: var(--fg); line-height: 1.35; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.ag .card .cp { margin: 0; font-size: 13.5px; line-height: 1.5; color: var(--fg-2); }
+.ag .card .ctags { display: flex; flex-wrap: wrap; gap: 4px; }
 .ag .card .ctags span { font-size: 11.5px; color: var(--fg-2); background: var(--raised); border-radius: 999px; padding: 2px 8px; }
-.ag .card .cl { margin-top: auto; padding-top: 6px; font-size: 13px; color: var(--accent); text-decoration: none; align-self: flex-start; }
+.ag .card .cl { margin-top: auto; font-size: 13px; color: var(--accent); text-decoration: none; align-self: flex-start; }
 .ag .card .cl:hover { text-decoration: underline; }
-.ag .card .cbadge { align-self: flex-start; font-size: 11px; font-weight: 600; letter-spacing: .02em; text-transform: uppercase;
-  color: var(--fg-2); background: var(--raised); border-radius: 5px; padding: 2px 6px; }
-.ag .card.good { border-color: color-mix(in srgb, var(--ok) 45%, var(--line)); } .ag .card .cbadge.good { color: var(--ok); background: color-mix(in srgb, var(--ok) 16%, transparent); }
-.ag .card.warn { border-color: color-mix(in srgb, var(--warn) 45%, var(--line)); } .ag .card .cbadge.warn { color: var(--warn); background: color-mix(in srgb, var(--warn) 16%, transparent); }
-.ag .card.bad  { border-color: color-mix(in srgb, var(--err) 45%, var(--line)); } .ag .card .cbadge.bad  { color: var(--err); background: color-mix(in srgb, var(--err) 14%, transparent); }
-.ag .card.info { border-color: color-mix(in srgb, var(--glass) 45%, var(--line)); } .ag .card .cbadge.info { color: var(--glass); background: color-mix(in srgb, var(--glass) 14%, transparent); }
+.ag .card .cbadge { flex: none; font-size: 11.5px; font-weight: 600; color: var(--accent); background: var(--accent-soft); border-radius: 999px; padding: 2px 9px; }
+/* a tone colours the badge and gives the card a thin rule along its top; the card's border stays the page's */
+.ag .card.good { box-shadow: inset 0 2px 0 var(--ok); } .ag .card .cbadge.good { color: var(--ok); background: color-mix(in srgb, var(--ok) 14%, transparent); }
+.ag .card.warn { box-shadow: inset 0 2px 0 var(--warn); } .ag .card .cbadge.warn { color: var(--warn); background: color-mix(in srgb, var(--warn) 14%, transparent); }
+.ag .card.bad  { box-shadow: inset 0 2px 0 var(--err); } .ag .card .cbadge.bad  { color: var(--err); background: color-mix(in srgb, var(--err) 12%, transparent); }
+.ag .card.info { box-shadow: none; } .ag .card .cbadge.info { color: var(--glass); background: color-mix(in srgb, var(--glass) 12%, transparent); }
 @media (max-width: 600px) { .ag .cardgrid.one .card { flex-direction: column; } .ag .cardgrid.one .card .ci { width: auto; aspect-ratio: 16 / 10; } }
 
 /* the task line while the agent works: the step under way shines like a running tool, and a sheen runs along the bar */

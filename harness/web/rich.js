@@ -243,14 +243,15 @@ window.BRich = (() => {
         const url = link && /^https?:\/\//i.test(link.url || "") ? link.url : "";
         const img = typeof k.image === "string" && k.image && !/^(javascript|data):/i.test(k.image) ? k.image : "";
         const tone = TONES[k.tone] ? ` ${k.tone}` : "";
+        // a badge says a verdict ("My pick"); a category word ("Info", "Specs") adds nothing, so it isn't drawn
+        const badge = k.badge && !/^(info|information|details?|specs?|facts?|overview|summary|key facts|good|warn(ing)?|bad|note)$/i.test(String(k.badge).trim()) ? k.badge : "";
         return `<div class="card${tone}">`
           + (img ? `<div class="ci"><img src="${esc(/^https?:/i.test(img) ? img : imgUrl(img))}" alt="" loading="lazy"></div>` : "")
           + `<div class="cb">`
-          + (k.badge ? `<span class="cbadge${tone}">${txt(k.badge)}</span>` : "")
-          + (k.title ? `<div class="ct">${txt(k.title)}</div>` : "")
-          + (k.subtitle ? `<div class="cs">${txt(k.subtitle)}</div>` : "")
+          + `<div class="chd"><div class="ctt">${k.title ? `<span class="ct">${txt(k.title)}</span>` : ""}${k.subtitle ? `<span class="cs">${txt(k.subtitle)}</span>` : ""}</div>`
+          + (badge ? `<span class="cbadge${tone}">${txt(badge)}</span>` : "") + `</div>`
           + (k.value != null && k.value !== "" ? `<div class="cv">${txt(k.value)}</div>` : "")
-          + (fields.length ? `<dl class="cf">${fields.slice(0, 12).map(([l, v]) => `<dt>${txt(l)}</dt><dd>${txt(v)}</dd>`).join("")}</dl>` : "")
+          + (fields.length ? `<div class="cf">${fields.slice(0, 12).map(([l, v]) => `<div><span class="cfl">${txt(l)}</span><span class="cfv">${txt(v)}</span></div>`).join("")}</div>` : "")
           + (k.body ? `<p class="cp">${txt(k.body)}</p>` : "")
           + (Array.isArray(k.tags) && k.tags.length ? `<div class="ctags">${k.tags.slice(0, 8).map(t => `<span>${txt(t)}</span>`).join("")}</div>` : "")
           + (url ? `<a class="cl" href="${esc(url)}" target="_blank" rel="noopener noreferrer">${txt(link.label || new URL(url).hostname)} ↗</a>` : "")
