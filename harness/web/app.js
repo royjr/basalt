@@ -716,6 +716,8 @@ const BAgent = (function () {
     if (id) setTimeout(() => { if (S.id === id && S.arrive) { S.arrive = false; $("#ag-log").classList.remove("waiting"); } }, 2500);   // never hidden for long
     stick = true; $("#ag-jump").hidden = true;      // a new log starts at its end
     F.list = []; F.view = null; F.disk = null; F.tabs = []; $("#ag-fp-body").innerHTML = ""; drawFiles();
+    // where its files stand on disk, asked now, while its log loads, not after: the Files button shows without a wait
+    F.pre = id ? { id, p: api(`/agent/api/sessions/${encodeURIComponent(id)}/files`).catch(() => null) } : null;
     $("#ag-welcome").hidden = !!id; root.classList.toggle("no-session", !id);
     if (!id) {                                          // the mark assembles again, and the screen rises in as a chat does
       const m = $("#ag-welcome .hero-mark"), w = $("#ag-welcome");
@@ -1851,9 +1853,10 @@ const BAgent = (function () {
   function checkDisk(soon) {              // where the files stand on disk: a command may have made, changed or deleted them
     clearTimeout(F.timer);
     const id = S.id;
+    const pre = soon && F.pre?.id === id ? F.pre.p : null; F.pre = null;
     F.timer = setTimeout(async () => {
       try {
-        const r = await api(`/agent/api/sessions/${encodeURIComponent(id)}/files`);
+        const r = (pre && await pre) || await api(`/agent/api/sessions/${encodeURIComponent(id)}/files`);
         if (id !== S.id) return;
         F.disk = r.files;
         const before = F.list.length;
