@@ -140,6 +140,9 @@ when the user asked for exactly that."""
         where = f"{'more below' if o['scroll'] + o['view'] < o['height'] - 4 else 'the end of the page'}"
         text = (f"{o['title']}\n{o['url']}\n\n{o['text']}" + (" …(cut)" if o["cut"] else "") +
                 f"\n\n({where}; scrolled {o['scroll']}px of {o['height']}px)\n\nActions:\n" + ("\n".join(o["actions"]) or "(none)"))
+        if getattr(b, "opened", False):
+            b.opened = False
+            text = "(That opened a new tab: you are in it now. The tab you left stays open and closes with this one.)\n\n" + text
         if fresh:
             text = ("(Browser: a tab of your own in the user's Chrome, signed in to their sites as them.)\n\n"
                     if b.mine else "(Browser started with a fresh profile: signed in nowhere.)\n\n") + text

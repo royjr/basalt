@@ -547,6 +547,36 @@ class ExtBrowser(Browser):
     def call(self, method: str, params: dict | None = None, timeout: float = 30) -> dict:
         return Ext.ask("cdp", {"tab": self.tab, "method": method, "params": params or {}}, timeout + 5)
 
+    # a click (or Enter) that opens a new tab: the agent goes on in that tab, as a person would; the one it left stays
+    # open in the group and closes with it
+    def click(self, ref: int):
+        since = time.time() * 1000
+        super().click(ref)
+        self._follow(since)
+
+    def type(self, ref: int, text: str, submit: bool):
+        since = time.time() * 1000
+        super().type(ref, text, submit)
+        if submit:
+            self._follow(since)
+
+    def _follow(self, since: float):
+        for _ in range(1):                  # Chrome names the new tab at the click: the wait for the page covers it
+            try:
+                r = Ext.ask("follow", {"tab": self.tab, "since": since - 50}, 10)
+            except BrowserError:
+                return
+            if r.get("tab"):
+                self.tab, self.opened = r["tab"], True
+                for m, p in (("Page.enable", {}), ("Page.setDownloadBehavior", {"behavior": "deny"}),
+                             ("Emulation.setFocusEmulationEnabled", {"enabled": True})):
+                    try:
+                        self.call(m, p)
+                    except BrowserError:
+                        pass
+                self.settle()
+                return
+
     def alive(self) -> bool:
         return Ext.state()["connected"]
 

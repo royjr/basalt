@@ -6,6 +6,7 @@ const AGENT = "http://127.0.0.1:8081/api/ext";
 const VERSION = chrome.runtime.getManifest().version;
 const tabs = new Set();                 // the tabs this extension opened for the agent
 const kids = new Map();                 // a tab its pages opened (a link to a new tab, a popup) -> the agent's tab it came from
+const born = new Map();                 // such a tab -> when it opened (follow: only one opened by the latest click)
 let polling = false, lastOk = 0;
 
 // Chrome puts this worker to sleep between jobs and starts it afresh: what it opened is kept in session storage, so a
@@ -46,6 +47,18 @@ async function job(j) {
   if (j.cmd === "chrome") return await chromeJob(a);
   if (!tabs.has(a.tab)) throw new Error("that tab is gone (closed in Chrome?)");
   if (j.cmd === "cdp") return await chrome.debugger.sendCommand({ tabId: a.tab }, a.method, a.params || {});
+  if (j.cmd === "follow") {              // a click opened a new tab: the agent goes on in it, as you would
+    const fresh = [...kids].filter(([k, p]) => p === a.tab && (born.get(k) || 0) >= (+a.since || 0)).map(([k]) => k);
+    const nt = fresh.at(-1);
+    if (nt == null) return {};
+    tabs.delete(a.tab); tabs.add(nt); kids.delete(nt);
+    kids.set(a.tab, nt);                  // the tab it left stays open, and closes with the new one, as do its others
+    for (const [k, p] of kids) if (p === a.tab) kids.set(k, nt);
+    save();
+    try { await chrome.debugger.detach({ tabId: a.tab }); } catch (_) {}
+    await chrome.debugger.attach({ tabId: nt }, "1.3");
+    return { tab: nt };
+  }
   if (j.cmd === "close") {               // the agent's tab, and every tab its pages opened
     const all = [a.tab, ...[...kids].filter(([, p]) => p === a.tab).map(([k]) => k)];
     tabs.delete(a.tab); all.forEach(id => kids.delete(id)); save();
@@ -97,7 +110,7 @@ chrome.webNavigation.onCreatedNavigationTarget.addListener(async d => {
   await ready;
   const from = owner(d.sourceTabId);
   if (from == null) return;
-  kids.set(d.tabId, from); save();
+  kids.set(d.tabId, from); born.set(d.tabId, Date.now()); save();
   await group(d.tabId);
 });
 
