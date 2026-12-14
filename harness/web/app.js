@@ -928,6 +928,26 @@ const BAgent = (function () {
       const t = `${read ? `prefill ${num(Math.round(read.rate))} · ` : ""}${num(Math.round(d.tok_s))} tok/s`;
       if (tg.textContent !== t) tg.textContent = t;
     } else tg?.remove();
+    busySum();
+  }
+  // Settings › Chat › Folded: "Reading… / Thinking…" rides on the folded steps' summary line, not a line of its own
+  function busySum() {
+    const log = $("#ag-log"), w = log.querySelector(":scope > .working");
+    let sum = null;
+    if (w && localStorage.getItem("ag-steps") === "folded") {
+      let p = w.previousElementSibling;
+      while (p && p.classList.contains("turn") && ![...p.children].some(c => !c.hidden)) p = p.previousElementSibling;
+      const last = p?.classList.contains("turn") ? [...p.children].filter(c => !c.hidden).at(-1) : p;
+      if (last?.classList.contains("folded")) sum = [...log.querySelectorAll(".stepsum")].find(x => x._run?.includes(last)) || null;
+    }
+    log.querySelectorAll(".stepsum.busy").forEach(x => { if (x !== sum) { x.classList.remove("busy"); x.querySelector(".bz")?.remove(); } });
+    w?.classList.toggle("in-sum", !!sum);
+    if (!sum) return;
+    sum.classList.add("busy");
+    let bz = sum.querySelector(".bz");
+    if (!bz) { sum.querySelector(".th").insertAdjacentHTML("beforeend", `<span class="bz">${LOGO_SPIN}<span class="bzt"></span></span>`); bz = sum.querySelector(".bz"); }
+    const t = [w.querySelector(".wt")?.textContent, w.querySelector(".pp")?.textContent].filter(Boolean).join(" · ");
+    const bt = bz.querySelector(".bzt"); if (bt.textContent !== t) bt.textContent = t;
   }
   function drawBusy() {
     regroup();
@@ -953,6 +973,7 @@ const BAgent = (function () {
         $("#ag-log").append(w);
       }
     }
+    busySum();
     drawSessions();
   }
 
@@ -963,7 +984,8 @@ const BAgent = (function () {
   const foldOpen = new WeakSet();               // runs opened by a click, known by their first step
   let foldQ = 0;
   // what fold() itself changes (classes, the groups' buttons) is not news to fold again: dropped as it finishes
-  function regroup() { if (!foldQ) foldQ = requestAnimationFrame(() => { foldQ = 0; fold(); markAgents(); foldWatch?.takeRecords(); }); }
+  // before the next paint (a microtask, not a frame): a new step never shows unfolded for a moment
+  function regroup() { if (!foldQ) { foldQ = 1; queueMicrotask(() => { foldQ = 0; fold(); markAgents(); foldWatch?.takeRecords(); }); } }
   // an agent it started is never folded away with the reads and searches: its card is the way into that agent's chat
   const isStep = el => el.matches(".think, .tool, .procc") && !el.classList.contains("stepsum") && !el.classList.contains("perm")
     && el.dataset.name !== "Agent";
@@ -1061,6 +1083,7 @@ const BAgent = (function () {
     });
     log.querySelectorAll(":scope .stepsum").forEach(x => { if (!x._seen) { (x._run || []).forEach(el => el.classList.remove("folded")); x.remove(); } });
     if (!condense) log.querySelectorAll(".folded").forEach(el => el.classList.remove("folded"));
+    busySum();
   }
   // folding reads only the log's rows (and a turn's): which there are, and their class and hidden; what streams inside
   // a row (its words, a tool's output, a spinner) changes none of that, and is most of what changes
