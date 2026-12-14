@@ -429,10 +429,51 @@ const BAgent = (function () {
     // what the search found inside chats (harness/server.py search_chats), past those already listed by name
     const shown = new Set(list.map(s => s.id)), more = f && found.q === f ? found.rows.filter(r => !shown.has(r.id)) : [];
     if (more.length) $("#ag-sessions").insertAdjacentHTML("beforeend", `<div class="grp"><span>In messages</span></div>` + more.map(r =>
-      `<button class="si${r.id === picked ? " kb" : ""}" data-sid="${esc(r.id)}"><span class="dot"></span><span class="b"><span class="t">${esc(r.title || "New session")}</span>
-        <span class="p">${esc(r.snippet)}</span></span></button>`).join(""));
+      `<button class="si found${r.id === picked ? " kb" : ""}" data-sid="${esc(r.id)}" data-nth="${r.whole ? r.nth : -1}"><span class="dot"></span><span class="b"><span class="t">${esc(r.title || "New session")}</span>
+        <span class="p">${litSnip(r.snippet, f)}</span></span></button>`).join(""));
     markRunning();
     appBadge();
+  }
+  /* a message search: the words found, lit in its snippet; and on opening that chat, the place they are lit too */
+  function litSnip(text, q) {
+    const terms = q.toLowerCase().split(/\s+/).filter(t => t.length > 1).map(t => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+    const h = esc(text); if (!terms.length) return h;
+    return h.replace(new RegExp(`(?<![\\p{L}\\p{N}])(${terms.join("|")})`, "giu"), "<mark>$1</mark>");
+  }
+  let findJump = null;                          // {id, q, nth}: open this chat at what was searched for
+  function findHere() {
+    const j = findJump; if (!j || j.id !== S.id) return false;
+    const log = $("#ag-log"); let want = j.q.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
+    if (!want || !log.querySelector(".msg")) return false;
+    let flat = "", map = [];
+    for (const md of log.querySelectorAll(".msg .md, .msg.md")) {
+      const w = document.createTreeWalker(md, NodeFilter.SHOW_TEXT, { acceptNode: n => n.parentElement.closest(".hk-top, .katex") ? 2 : 1 });
+      for (let n; (n = w.nextNode());) for (let i = 0; i < n.data.length; i++) { const c = n.data[i].toLowerCase(); if (/[\p{L}\p{N}]/u.test(c)) { flat += c; map.push([n, i]); } }
+    }
+    const find = w => { const at = []; for (let i = flat.indexOf(w); w && i >= 0; i = flat.indexOf(w, i + 1)) at.push(i); return at; };
+    let at = find(want);
+    if (!at.length) {                           // not the whole phrase here: its longest word
+      const w = j.q.toLowerCase().split(/\s+/).map(x => x.replace(/[^\p{L}\p{N}]+/gu, "")).sort((a, b) => b.length - a.length)[0];
+      at = w && w !== want ? find(w) : []; if (!at.length) return false;
+      j.nth = 0; want = w;
+    }
+    const ranges = at.map(i => { const r = document.createRange(), b = map[i + want.length - 1]; r.setStart(map[i][0], map[i][1]); r.setEnd(b[0], b[1] + 1); return r; });
+    const k = j.nth >= 0 && j.nth < ranges.length ? j.nth : ranges.length - 1, cur = ranges[k];
+    if (window.CSS?.highlights) { CSS.highlights.set("ag-find", new Highlight(...ranges)); CSS.highlights.set("ag-find-cur", new Highlight(cur)); }
+    findJump = null;
+    const go = () => {                          // again as the chat finishes opening (it would go to its end)
+      if (S.id !== j.id || !cur.startContainer.isConnected) return;
+      stick = false;
+      const r = cur.getBoundingClientRect(), lr = log.getBoundingClientRect();
+      if (r.top < lr.top + 40 || r.bottom > lr.bottom - 80) log.scrollTop += r.top - lr.top - lr.height / 3;
+    };
+    [0, 150, 400, 800, 1500].forEach(ms => setTimeout(go, ms));
+    return true;
+  }
+  function findGo(id, q, nth) {
+    window.CSS?.highlights?.delete("ag-find"); window.CSS?.highlights?.delete("ag-find-cur");
+    findJump = { id, q, nth };
+    let n = 0; const t = setInterval(() => { if (findHere() || ++n > 60 || findJump?.id !== id) clearInterval(t); }, 100);
   }
   /* the find box searches inside chats too, a moment after you stop typing */
   const found = { q: "", rows: [] };
@@ -4554,7 +4595,12 @@ Messages sent while it works join at its next step. Reloading the page, or openi
   }
 
   // ---------- the sidebar ----------
-  $("#ag-sessions").addEventListener("click", e => { const b = e.target.closest("[data-sid]"); if (b) open(b.dataset.sid, true); });
+  $("#ag-sessions").addEventListener("click", e => {
+    const b = e.target.closest("[data-sid]"); if (!b) return;
+    const q = $("#ag-filter").value.trim();
+    if (q && b.classList.contains("found")) { if (b.dataset.sid !== S.id) open(b.dataset.sid, true); findGo(b.dataset.sid, q, +b.dataset.nth); }
+    else { window.CSS?.highlights?.delete("ag-find"); window.CSS?.highlights?.delete("ag-find-cur"); open(b.dataset.sid, true); }
+  });
   $("#ag-filter").addEventListener("input", () => { picked = null; findInChats(); drawSessions(); });
   $("#ag-filter").addEventListener("keydown", e => {
     const rows = [...$("#ag-sessions").querySelectorAll("[data-sid]")];

@@ -898,34 +898,56 @@ def _last_step(session) -> dict | None:
 
 
 def search_chats(store, query: str, limit: int = 30) -> list[dict]:
-    """The sidebar's find past titles: chats whose conversation (what you and the agent said) holds every term, with
-    the first place one appears. Newest first."""
+    """The sidebar's find past titles: chats whose conversation (what you and the agent said) holds every term, each
+    term matched from the start of a word ("so" isn't found in "also"). Its snippet is from the message that best
+    matches: the whole phrase if one has it, else the most terms. With it, where that is for the page to go to: `nth`,
+    how many times the phrase came before in the chat, counting letters and numbers only (the page matches its own text
+    the same way; Markdown and punctuation fall out). Chats with the whole phrase first, then newest first."""
     from harness.tools.agentic import _event_text
     terms = [t for t in query.lower().split() if t][:8]
     if not terms or max(len(t) for t in terms) < 2:
         return []
+    pats = [re.compile(r"(?<![^\W_])" + re.escape(t)) for t in terms]
+    flat = lambda x: "".join(ch for ch in x.lower() if ch.isalnum())
+    phrase = flat(" ".join(terms))
     out = []
     for s in list(store.sessions.values()):
         m = s.meta
         if m.get("hidden") or m.get("parent") or m.get("archived"):
             continue
-        found, snip = {t for t in terms if t in (m.get("title") or "").lower()}, ""
+        title = (m.get("title") or "").lower()
+        found = {i for i, p in enumerate(pats) if p.search(title)}
+        best, seen = None, 0                      # (score, text, nth, seq); seen: the phrase so far in the chat
         for e in list(s.events):
-            if e["kind"] not in ("user", "assistant", "compact"):
+            if e["kind"] not in ("user", "assistant"):
                 continue
             text = _event_text(e, False)
+            if not text:
+                continue
             low = text.lower()
-            have = [t for t in terms if t in low]
-            if have:
-                found.update(have)
-                if not snip:
-                    i = low.find(have[0])
-                    snip = ("…" if i > 40 else "") + " ".join(text[max(0, i - 40):i + 120].split()) + "…"
-            if len(found) == len(terms) and snip:
-                break
-        if len(found) == len(terms):
-            out.append({"id": s.id, "title": m.get("title") or "", "snippet": snip, "updated": m.get("updated") or 0})
-    out.sort(key=lambda r: -r["updated"])
+            have = [i for i, p in enumerate(pats) if p.search(low)]
+            found.update(have)
+            f = flat(text)
+            whole = phrase in f
+            score = (2, 0) if whole else (1, len(have)) if have else None
+            if score and (best is None or score > best[0]):
+                best = (score, text, seen if whole else -1, e["seq"])
+            seen += f.count(phrase)
+        if len(found) < len(terms) or best is None:
+            continue
+        score, text, nth, seq = best
+        low = text.lower()
+        hit = re.search(r"\W*".join(re.escape(t) for t in terms), low) if score[0] == 2 else None
+        if hit:
+            i, j = hit.start(), hit.end()
+        else:
+            mm = next((p.search(low) for p in pats if p.search(low)), None)
+            i, j = (mm.start(), mm.end()) if mm else (0, 0)
+        a = max(0, i - 50)
+        snip = ("…" if a else "") + " ".join(text[a:j + 110].split()) + ("…" if j + 110 < len(text) else "")
+        out.append({"id": s.id, "title": m.get("title") or "", "snippet": snip, "updated": m.get("updated") or 0,
+                    "seq": seq, "nth": nth, "whole": score[0] == 2})
+    out.sort(key=lambda r: (not r["whole"], -r["updated"]))
     return out[:limit]
 
 
