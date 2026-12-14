@@ -1291,3 +1291,11 @@
 .ag .si .p:has(> .fo) { display: none; }
 .ag .si:has(.p > .fo) { padding-top: 6px; padding-bottom: 6px; }
 .ag .si:has(.p > .fo) .dot { top: 13px; }
+
+/* a code block with a known language: a header bar, the language on the left and Copy on the right, both always shown */
+.ag .md pre[data-lang] { padding-top: 42px; }
+.ag .md pre[data-lang]::before { left: 0; right: 0; top: 0; height: 30px; line-height: 30px; padding: 0 14px; box-sizing: border-box;
+  border-bottom: 1px solid var(--line); background: var(--raised); border-radius: 8px 8px 0 0; font: 500 11.5px/30px var(--font-mono); }
+.ag .md pre[data-lang] .copy { top: 3px; right: 6px; opacity: 1; background: none; padding: 7px 8px; }
+.ag .md pre[data-lang] .copy:hover { color: var(--fg); }
+.ag .md pre code { line-height: 1.55; }
