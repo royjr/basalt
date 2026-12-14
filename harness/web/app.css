@@ -1913,3 +1913,8 @@
 .ag .dlg.wide:has(.set-body) { height: min(720px, calc(100dvh - 40px)); }
 .ag .dlg.wide:has(.set-body) > div { height: 100%; box-sizing: border-box; }
 @media (max-width: 600px) { .ag .dlg.wide:has(.set-body) { height: calc(100dvh - 24px); } }
+/* live voice: the orb floats over the end of the chat instead of taking a row of its own, so the talk has the room;
+   the chat runs on behind it (with room at its end to scroll the last line clear of it) */
+.ag .live-v { height: 0; padding: 0; overflow: visible; z-index: 6; pointer-events: none; display: block; }
+.ag .live-v .lv-orb { position: absolute; left: 50%; bottom: 14px; translate: -50% 0; pointer-events: auto; }
+.ag.living #ag-log { padding-bottom: 132px; scroll-padding-bottom: 132px; -webkit-mask-image: none; mask-image: none; }
