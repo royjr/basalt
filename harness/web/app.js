@@ -841,7 +841,7 @@ const BAgent = (function () {
   })();
   /* speeds while it works, from Basalt's own /slots: while the model reads the prompt, how far and how fast (on the
      "Reading…" row); while it thinks, how fast it writes (on the live Thought card) */
-  let ppTimer = 0, ppLast = null;
+  let ppTimer = 0, ppLast = null, ppSeen = 0;
   function ppStop() { clearInterval(ppTimer); ppTimer = 0; ppLast = null; document.querySelectorAll("#ag-log .working .pp, #ag-log .think .tg").forEach(x => x.remove()); }
   async function ppTick() {
     if (!S.busy) return ppStop();
@@ -854,24 +854,29 @@ const BAgent = (function () {
       .sort((a, b) => Math.abs(a.started - t0) - Math.abs(b.started - t0))[0];
     const w = $("#ag-log .working"), r = ours("prefill"), d = ours("decoding");
     const reading = w && w.querySelector(".wt")?.textContent === "Reading…";
+    // "Prefill" as the Console shows it: a read of MIN_READ new tokens or more has a speed worth showing; a mostly cached
+    // read shows the last real one's. Any finished read seen here (any chat) is remembered, across reloads.
+    const MIN_READ = 512, newOf = x => Math.max(0, (x.prompt_tokens || 0) - (x.reused || 0));
+    for (const x of rows) if (x.prompt_ms > 0 && newOf(x) >= MIN_READ && x.started && x.started !== ppSeen) {
+      ppSeen = x.started; try { localStorage.setItem("ag-prefill", String(Math.round(newOf(x) / (x.prompt_ms / 1000)))); } catch (_) {}
+    }
+    const last = +localStorage.getItem("ag-prefill") || 0, rateTxt = n => `Prefill ${num(Math.round(n))} tok/s`;
     let pp = w?.querySelector(".pp"), text = "";
     if (reading && r && r.prompt_tokens) {
-      // as it reads: the new part (a cached start is no reading), at the speed since the request began
       const base = r.reused || 0, done = Math.max(0, (r.prefill_done || 0) - base), total = Math.max(1, r.prompt_tokens - base);
       const secs = Date.now() / 1000 - (r.started || 0), rate = done > 0 && secs > 0.05 ? done / secs : 0;
-      text = `${kfmt(done)} / ${kfmt(total)} · ${Math.min(100, Math.round(100 * done / total))}%${rate ? ` · ${num(Math.round(rate))} tok/s` : ""}`;
+      if (total >= MIN_READ) text = `${kfmt(done)} / ${kfmt(total)} · ${Math.min(100, Math.round(100 * done / total))}%${rate ? ` · ${rateTxt(rate)}` : last ? ` · ${rateTxt(last)} last read` : ""}`;
+      else if (last) text = `${rateTxt(last)} · last read`;
     }
-    // read: its speed by the server's own clock, on the Reading card while it stays, and beside the writing speed
-    const read = d && d.prompt_ms > 0 ? { n: Math.max(0, d.prompt_tokens - (d.reused || 0)), rate: Math.max(0, d.prompt_tokens - (d.reused || 0)) / (d.prompt_ms / 1000), cached: d.reused || 0 } : null;
-    if (reading && !text && read) text = read.n >= 256 ? `read ${kfmt(read.n)} tokens${read.cached ? ` (${kfmt(read.cached)} cached)` : ""} · ${num(Math.round(read.rate))} tok/s`
-      : `${read.n} new tokens · ${kfmt(read.cached)} cached`;   // a few new tokens: their speed is mostly overhead, not reading
+    const read = d && d.prompt_ms > 0 && newOf(d) >= MIN_READ ? { n: newOf(d), rate: newOf(d) / (d.prompt_ms / 1000) } : null;
+    if (reading && !text) text = read ? `${rateTxt(read.rate)} · read ${kfmt(read.n)}` : last ? `${rateTxt(last)} · last read` : "";
     if (text) { if (!pp) { pp = document.createElement("span"); pp.className = "pp"; w.append(pp); } if (pp.textContent !== text) pp.textContent = text; }
     else pp?.remove();
     const live = [...document.querySelectorAll("#ag-log .think.live")].pop();
     let tg = live?.querySelector(".tg");
     if (live && d && d.tok_s) {
       if (!tg) { tg = document.createElement("span"); tg.className = "tg"; live.querySelector("summary .tm")?.before(tg); }
-      const t = `${read && read.n >= 256 ? `pp ${num(Math.round(read.rate))} · ` : ""}${num(Math.round(d.tok_s))} tok/s`;
+      const t = `${read ? `prefill ${num(Math.round(read.rate))} · ` : ""}${num(Math.round(d.tok_s))} tok/s`;
       if (tg.textContent !== t) tg.textContent = t;
     } else tg?.remove();
   }
