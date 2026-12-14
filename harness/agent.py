@@ -527,7 +527,7 @@ class Agent:
             reply = self.m.model.stream(
                 model=model,
                 system=prompts.system(self.cwd if not self.sandbox else "/sandbox", mode=self.mode, sandbox=bool(self.sandbox), style=self.session.meta.get("style") or "",
-                                      model=model, kind=self.kind, context=self.m.context_length(model)),
+                                      model=model, kind=self.kind, context=self.m.context_length(model), voice=bool(self.session.meta.get("voice"))),
                 messages=self.messages(),
                 tools=[] if last else [t.declaration() for t in self.tools()],
                 max_tokens=int(self.session.meta.get("max_tokens") or REPLY_TOKENS),

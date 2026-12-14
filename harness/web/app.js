@@ -214,7 +214,11 @@ const BAgent = (function () {
     const m = window.BRich ? BRich.protect(text) : { text, restore: h => h };
     try { return m.restore(mdUser.parse(m.text || "")); } catch (_) { return `<p>${esc(text)}</p>`; }
   }
+  // a reply's hidden spoken line (<!--say: ...-->, asked for in voice mode: harness/prompts.py VOICE): read aloud, never shown
+  const SAY = /\s*<!--\s*say:?([\s\S]*?)(?:-->|$)/i;
+  const unsaid = t => (t || "").replace(new RegExp(SAY.source, "gi"), "").replace(/\s*<(!(-(-\s*(s(ay?)?)?)?)?)?$/i, "");   // and its first characters as they stream in
   function mdRender(text) {
+    text = unsaid(text);
     if (!md && typeof marked !== "undefined") {
       md = new marked.Marked({ gfm: true, breaks: false });
       const ext = { renderer: { html(t) { return esc(t.text || t.raw || ""); },
@@ -2163,7 +2167,7 @@ const BAgent = (function () {
     try {
       await api(`/agent/api/sessions/${S.id}/rewind`, { seq });
       stick = true;
-      await api(`/agent/api/sessions/${S.id}/message`, { text, images });
+      await api(`/agent/api/sessions/${S.id}/message`, { text, images, voice: voice.speak() });
       return true;
     } catch (x) { toast(x.message); return false; }
   }
@@ -2211,9 +2215,11 @@ const BAgent = (function () {
       d.querySelectorAll("li, p, h1, h2, h3, h4, tr").forEach(x => x.append(/[.!?:;]\s*$/.test(x.textContent) ? " " : ". "));   // a pause at each line
       return d.textContent.replace(/\s+/g, " ").trim();
     },
-    // a reply read aloud: its key details, picked here at once (no model call), unless Settings › Voice says everything;
-    // a short reply is read as it is
+    // a reply read aloud: the spoken line the agent wrote for it (voice mode), else its key details picked here at once
+    // (no model call), unless Settings › Voice says everything; a short reply is read as it is
     read(md, btn, done) {
+      const said = (md || "").match(SAY), line = said && said[1].trim();
+      if (line && localStorage.getItem("ag-read") !== "all") return this.say(line, btn, done);   // the agent's own spoken version
       const full = this.plain(md);
       if (localStorage.getItem("ag-read") === "all" || full.length < 320) return this.say(full, btn, done);
       this.say(this.gist(md) || full.split(/(?<=[.!?])\s+/).slice(0, 3).join(" "), btn, done);
@@ -2538,7 +2544,7 @@ const BAgent = (function () {
       if (turnStart(x)) break;
       if (x.kind === "assistant") parts.unshift(...(x.content || []).filter(c => c.type === "text" && c.text).map(c => c.text.trim()));
     }
-    await copy(parts.join("\n\n")); copied(b);
+    await copy(unsaid(parts.join("\n\n"))); copied(b);
   });
   $("#ag-log").addEventListener("click", async ev => {
     const b = ev.target.closest(".msg.user [data-ma]"); if (!b) return;
@@ -2589,7 +2595,7 @@ const BAgent = (function () {
         await newSession({ ...w, mode: $("#ag-mode").value, effort: $("#ag-effort").value, style: $("#ag-style").value });
         stick = true;
         if (goal) await api(`/agent/api/sessions/${S.id}/goal`, { text: goal[1].trim() });   // a chat that starts with its goal
-        else await api(`/agent/api/sessions/${S.id}/message`, { text, images, files });
+        else await api(`/agent/api/sessions/${S.id}/message`, { text, images, files, voice: voice.speak() });
       } catch (x) {               // the chat may exist by now (only its message failed): the words and pictures come back either way
         toast(x.message); input.value = typed; atts = heldAtts; drawAtts(); back(); grow();
       }
@@ -2601,7 +2607,7 @@ const BAgent = (function () {
     const { images, files } = outgoing(atts), heldAtts = atts;
     input.value = ""; atts = []; drawAtts(); grow();
     stick = true;
-    try { await api(`/agent/api/sessions/${S.id}/message`, { text, images, files }); }
+    try { await api(`/agent/api/sessions/${S.id}/message`, { text, images, files, voice: voice.speak() }); }
     catch (x) { toast(x.message); input.value = typed; atts = heldAtts; drawAtts(); back(); grow(); }
   }
   function cycleMode() { const i = MODE_ORDER.indexOf(S.meta.mode || "default"); setMode(MODE_ORDER[(i + 1) % MODE_ORDER.length]); }
@@ -3500,7 +3506,7 @@ Messages sent while it works join at its next step. Reloading the page, or openi
     for (const e of S.events) {
       if (e.kind === "user") out.push(`**You:** ${e.text}`, "");
       else if (e.kind === "assistant") for (const b of e.content || []) {
-        if (b.type === "text" && b.text) out.push(b.text, "");
+        if (b.type === "text" && b.text) out.push(unsaid(b.text), "");
         else if (b.type === "tool_use") out.push(`> ${b.name}: ${summary(b.name, b.input)}`, "");
       }
     }

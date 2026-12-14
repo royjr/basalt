@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import os
 import platform
+import re
 import subprocess
 import time
 from pathlib import Path
@@ -136,11 +137,31 @@ that works. Never cut correctness, error handling the task needs, security or te
 }
 
 
-def system(cwd: str, *, mode: str, sandbox: bool, model: str, kind: str = "main", context: int = 0, style: str = "") -> str:
+# Voice mode (the page reads replies aloud): the spoken version comes in the same reply, so it starts at once
+VOICE = """
+# Voice: replies are read aloud
+The user listens to your replies. At the very end of any reply longer than about three sentences, add one line:
+<!--say: what you would say out loud-->
+One to three short spoken sentences: the answer or result, and anything the user must do or decide, as you'd say it
+("I found...", "It's..."). Plain words only: no markdown, code, file paths, links or lists; say what they amount to.
+The line is hidden on screen, so the written reply stays complete. Short replies need none: they are read as written."""
+
+# a reply's hidden spoken line (VOICE), taken out of text shown or sent anywhere else
+SAY = re.compile(r"\s*<!--\s*say:?[\s\S]*?(?:-->|$)", re.I)
+
+
+def unsaid(text: str) -> str:
+    return SAY.sub("", text or "")
+
+
+def system(cwd: str, *, mode: str, sandbox: bool, model: str, kind: str = "main", context: int = 0, style: str = "",
+           voice: bool = False) -> str:
     parts = [BASE]
     for k in ("caveman", "ponytail"):           # "both" turns on the two
         if style in (k, "both") and (k == "ponytail" or kind == "main"):   # a subagent's report keeps its words
             parts.append(STYLES[k])
+    if voice and kind == "main":
+        parts.append(VOICE)
     if kind == "explore":
         parts.append(EXPLORE)
     elif kind != "main":

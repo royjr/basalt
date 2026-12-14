@@ -219,7 +219,8 @@ def _last_words(session) -> str:
         if e["kind"] == "user":
             break
         if e["kind"] == "assistant":
-            t = " ".join(b.get("text", "") for b in e.get("content", []) if b.get("type") == "text").strip()
+            from harness.prompts import unsaid
+            t = unsaid(" ".join(b.get("text", "") for b in e.get("content", []) if b.get("type") == "text")).strip()
             if t and t != "(interrupted by the user)":
                 return " ".join(t.split())
     return ""

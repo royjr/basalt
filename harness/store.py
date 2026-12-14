@@ -186,7 +186,8 @@ class Session:
             if last["kind"] == "user":
                 preview = last.get("text", "")
             else:
-                preview = " ".join(b.get("text", "") for b in last.get("content", []) if b.get("type") == "text")
+                from harness.prompts import unsaid     # its hidden spoken line isn't shown
+                preview = unsaid(" ".join(b.get("text", "") for b in last.get("content", []) if b.get("type") == "text"))
         return {"id": self.id, "title": m.get("title"), "cwd": m.get("cwd"), "sandbox": m.get("sandbox", False),
                 "mode": m.get("mode"), "model": m.get("model"), "state": m.get("state", "idle"),
                 "created": m.get("created"), "updated": m.get("updated"), "parent": m.get("parent"),

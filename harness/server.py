@@ -416,6 +416,8 @@ class Handler(BaseHTTPRequestHandler):
             if a.session.meta.get("parent"):      # a subagent answers to the agent that started it, not the user
                 return self._json(409, {"error": "This is a subagent's session: talk to it from the chat that started it."})
             text = str(body.get("text") or "")
+            if "voice" in body and bool(body["voice"]) != bool(a.session.meta.get("voice")):
+                a.session.set(voice=bool(body["voice"]))   # replies read aloud on the page that sent it: say lines (prompts.VOICE)
             images = [im for im in body.get("images") or [] if isinstance(im, dict) and im.get("data")]
             images = [{"type": "base64", "media_type": im.get("media_type", "image/png"), "data": im["data"]} for im in images]
             files = save_uploads(a, body.get("files") or [])
