@@ -3843,26 +3843,31 @@ const BAgent = (function () {
   }
   // ---------- settings: voice (Kokoro speaks, Whisper hears, both on this machine; the choices kept on this device) ----------
   function voiceHtml() {
-    const chk = (id, on, t, sub) => `<label class="br-opt"><input type="checkbox" id="${id}"${on ? " checked" : ""}><span><b>${t}</b><span class="dim">${sub}</span></span></label>`;
+    const row = (label, hint, ctl) => `<div class="vs-row"><div class="vs-l"><b>${label}</b>${hint ? `<span class="dim">${hint}</span>` : ""}</div><div class="vs-c">${ctl}</div></div>`;
+    const sw = (id, on) => `<label class="vs-sw"><input type="checkbox" id="${id}"${on ? " checked" : ""}><span></span></label>`;
+    const play = `<svg viewBox="0 0 16 16"><path d="M5 3.5v9l7-4.5z"/></svg>`;
     const voices = Object.entries(KOKORO).map(([k, t]) => `<option value="${k}"${tts.voiceName() === k ? " selected" : ""}>${esc(t)}</option>`).join("");
-    return `<p class="dim set-intro">Replies and live voice are spoken by Kokoro, and what you say is heard by Whisper: both run on this machine, so nothing you say or hear leaves it.</p>
-      <label class="vc-row">Voice<select id="ag-voice">${voices}</select></label>
-      <label class="vc-row">Speed <b id="ag-rate-v">${tts.rate().toFixed(1)}×</b><input type="range" id="ag-rate" min="0.5" max="2" step="0.1" value="${tts.rate()}"></label>
-      <div class="acts"><button type="button" class="btn sm" id="ag-voice-test">Try it</button></div>
-      <p class="dim set-intro" id="ag-hear-state">Hearing: checking…</p>
-      <div class="br-opts vc-mode">${chk("ag-speak", voice.speak(), "Speak replies", "Each reply is read aloud when the agent finishes")}
-      ${voice.R ? chk("ag-hands", voice.hands(), "Hands-free", "The mic sends when you pause, and listens again after a reply is read") : ""}</div>
-      <label class="vc-row">Read aloud<select id="ag-read"><option value="">Key details: a short spoken version</option><option value="all">Everything, word for word</option></select></label>
-      <label class="vc-row">Sound effects<select id="ag-sfx"><option value="">With Voice on</option><option value="always">Always</option><option value="off">Off</option></select></label>
-      <div class="vc-row">Sound set<div class="sfx-sets" role="radiogroup">${Object.entries(sfx.sets).map(([k, v]) =>
-        `<button type="button" class="sfx-set${sfx.set() === v ? " on" : ""}" data-sfx-set="${k}" role="radio" aria-checked="${sfx.set() === v}">${v.name}</button>`).join("")}</div>
-        <div class="sfx-list">${Object.entries(sfx.labels).map(([k, t]) =>
-          `<button type="button" class="sfx-try" data-sfx-try="${k}" title="Play"><svg viewBox="0 0 16 16"><path d="M5 3.5v9l7-4.5z"/></svg>${t}</button>`).join("")}
-          </div></div>
-      <div class="vc-row">Thinking sound<div class="sfx-sets" id="ag-hum-sets" role="radiogroup">${Object.entries(hum.styles).map(([k, v]) =>
-        `<button type="button" class="sfx-set${hum.style() === k ? " on" : ""}" data-hum="${k}" role="radio" aria-checked="${hum.style() === k}">${k === "off" ? "" : `<svg viewBox="0 0 16 16"><path d="M5 3.5v9l7-4.5z"/></svg>`}${v.name}</button>`).join("")}</div>
-        <span class="dim">While the agent works. Tap one to choose it and hear it on a loop; tap it again to stop.</span></div>
-      `;
+    return `<section class="vs-sec"><h4>Voice</h4>
+        ${row("Voice", "For replies and live voice", `<select id="ag-voice">${voices}</select><button type="button" class="vs-try" id="ag-voice-test" title="Try it" aria-label="Try it">${play}</button>`)}
+        ${row("Speed", "", `<input type="range" id="ag-rate" min="0.5" max="2" step="0.1" value="${tts.rate()}"><b class="vs-val" id="ag-rate-v">${tts.rate().toFixed(1)}×</b>`)}
+      </section>
+      <section class="vs-sec"><h4>Replies</h4>
+        ${row("Speak replies", "Read each reply aloud when it's done", sw("ag-speak", voice.speak()))}
+        ${voice.R || navigator.mediaDevices ? row("Hands-free", "The mic sends when you pause, and listens again after", sw("ag-hands", voice.hands())) : ""}
+        ${row("Read aloud", "", `<select id="ag-read"><option value="">Key details</option><option value="all">Everything</option></select>`)}
+      </section>
+      <section class="vs-sec"><h4>Sounds</h4>
+        ${row("Sound effects", "", `<select id="ag-sfx"><option value="">With Voice on</option><option value="always">Always</option><option value="off">Off</option></select>`)}
+        <div class="vs-row vs-col"><div class="vs-l"><b>Sound set</b></div>
+          <div class="sfx-sets" role="radiogroup">${Object.entries(sfx.sets).map(([k, v]) =>
+            `<button type="button" class="sfx-set${sfx.set() === v ? " on" : ""}" data-sfx-set="${k}" role="radio" aria-checked="${sfx.set() === v}">${v.name}</button>`).join("")}</div>
+          <div class="sfx-list">${Object.entries(sfx.labels).map(([k, t]) =>
+            `<button type="button" class="sfx-try" data-sfx-try="${k}" title="Play">${play}${t}</button>`).join("")}</div></div>
+        <div class="vs-row vs-col"><div class="vs-l"><b>Thinking sound</b><span class="dim">While the agent works. Tap to hear it; again to stop.</span></div>
+          <div class="sfx-sets" id="ag-hum-sets" role="radiogroup">${Object.entries(hum.styles).map(([k, v]) =>
+            `<button type="button" class="sfx-set${hum.style() === k ? " on" : ""}" data-hum="${k}" role="radio" aria-checked="${hum.style() === k}">${k === "off" ? "" : play}${v.name}</button>`).join("")}</div></div>
+      </section>
+      <p class="dim vs-foot">Kokoro speaks and Whisper hears, both on this machine: nothing you say or hear leaves it. <span id="ag-hear-state"></span></p>`;
   }
   function voiceWire() {
     const sel = $("#ag-voice"); if (!sel) return;
@@ -3875,9 +3880,9 @@ const BAgent = (function () {
     const hear = async (n = 0) => {
       let r = null; try { r = await api("/agent/api/stt/warm", {}); } catch (_) {}
       if (!hs.isConnected) return;
-      hs.textContent = !r?.available ? "Hearing: Whisper isn't installed on this machine, so the mic uses this browser's own speech recognition (which may send what you say to its maker)."
-        : r.failed ? "Hearing: Whisper failed to start (" + r.failed + "), so the mic uses this browser's own speech recognition."
-        : r.ready ? "Hearing: Whisper on this machine's graphics card, for the mic and live voice." : "Hearing: Whisper is starting…";
+      hs.textContent = !r?.available ? "Whisper isn't installed, so the mic uses the browser's recognition, which may send what you say to its maker."
+        : r.failed ? "Whisper failed to start (" + r.failed + "), so the mic uses the browser's recognition."
+        : r.ready ? "Whisper is ready." : "Whisper is starting…";
       if (r?.available && !r.ready && !r.failed && n < 30) setTimeout(() => hear(n + 1), 1000);
     };
     hear();
