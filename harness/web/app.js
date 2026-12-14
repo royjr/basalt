@@ -1332,7 +1332,7 @@ const BAgent = (function () {
   }
   const I_SPEAK = `<svg viewBox="0 0 16 16"><path d="M2.5 6h2.2L8 3.2v9.6L4.7 10H2.5z"/><path d="M10.6 5.6a3.3 3.3 0 0 1 0 4.8M12.4 3.9a5.7 5.7 0 0 1 0 8.2"/></svg>`;
   const I_STOP = `<svg viewBox="0 0 16 16"><rect x="4" y="4" width="8" height="8" rx="1.5" fill="currentColor" stroke="none"/></svg>`;
-  const dur = n => n < 60 ? `${Math.round(n)}s` : secs(n);   // a step's time, in whole seconds (a quick one is 0s)
+  const dur = n => n < 1 ? "" : n < 60 ? `${Math.floor(n)}s` : secs(n);   // a step's time, whole seconds counted up: none under 1s
   const secs = n => n < 60 ? `${Math.max(1, Math.round(n))}s` : `${Math.floor(n / 60)}m ${Math.round(n % 60)}s`;
   const THINK_ICON = `<svg viewBox="0 0 16 16"><path d="M6 12.5h4M6.5 14.5h3M8 1.8a4.4 4.4 0 0 0-2.6 8c.4.3.6.8.6 1.2v.5h4V11c0-.4.2-.9.6-1.2A4.4 4.4 0 0 0 8 1.8z"/></svg>`;
   function thinkEl(text, live, seconds) {
@@ -1548,7 +1548,7 @@ const BAgent = (function () {
     const e = procState.get(c.dataset.bg); if (!e) return;
     const st = e.state === "running" ? "run" : e.state === "lost" ? "stop" : e.exit === 0 ? "ok" : e.exit < 0 ? "stop" : "err";
     const how = e.state === "running" ? "running in background" : e.state === "lost" ? "ended with the agent" : e.exit === 0 ? "finished" : e.exit < 0 ? "stopped" : `exit ${e.exit ?? "?"}`;
-    const tm = c.querySelector(":scope > .th .tm"); if (tm) { tm.textContent = c.dataset.secs ? `${how} · ${dur(+c.dataset.secs)}` : how; tm.title = e.id; }
+    const tm = c.querySelector(":scope > .th .tm"); if (tm) { tm.textContent = [how, dur(+c.dataset.secs || 0)].filter(Boolean).join(" · "); tm.title = e.id; }
     setStatus(c, st);
   }
   function fillCard(c, e) {
@@ -1567,8 +1567,8 @@ const BAgent = (function () {
     if (d.results != null) meta.push(`${d.results} results`);
     if (d.problems) meta.push(`${d.problems} problem${d.problems > 1 ? "s" : ""}`);   // the check after an edit (harness/checks.py)
     if (name === "AskUserQuestion" && d.answers) meta.push(Object.keys(d.answers).length > 1 ? `${Object.keys(d.answers).length} answers` : "answered");
-    if (d.seconds != null) meta.push(dur(d.seconds));    // its time, always, and always last
-    c.querySelector(".tm").innerHTML = [...meta.slice(0, -1).map(esc), dc, ...meta.slice(-1).map(esc)].filter(Boolean).join(" · ");   // the diff's lines in git's colors
+    const took = dur(d.seconds || 0);                    // its time, last (none under a second)
+    c.querySelector(".tm").innerHTML = [...meta.map(esc), dc, took].filter(Boolean).join(" · ");   // the diff's lines in git's colors
     if (c.dataset.bg) bgState(c);              // a background command's own state, once it's known
     body.querySelector("pre.live")?.remove();
     const text = textOf(e.content);
