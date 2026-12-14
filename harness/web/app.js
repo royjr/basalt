@@ -1140,7 +1140,7 @@ const BAgent = (function () {
         });
         if (e.stop_reason === "end_turn" || e.stop_reason === "max_tokens") {
           const t = e.timings || {}, u = e.usage || {};
-          const bits = [e.model, t.predicted_per_second ? `${Math.round(t.predicted_per_second)} tok/s` : "", u.output_tokens ? `${num(u.output_tokens)} out` : ""].filter(Boolean);
+          const bits = [t.predicted_per_second ? `${Math.round(t.predicted_per_second)} tok/s` : "", u.output_tokens ? `${num(u.output_tokens)} out` : ""].filter(Boolean);
           if (e.t) bits.unshift(when(e.t));
           box.append(frag(`<div class="meta-line"><span class="react-slot" data-react="${e.seq}">${reactHtml(e.seq)}</span><button class="ib" data-tts="${e.seq}" title="Read aloud" aria-label="Read aloud">${I_SPEAK}</button><button class="ib" data-rc="${e.seq}" title="Copy the reply" aria-label="Copy the reply"><svg viewBox="0 0 16 16"><rect x="5" y="5" width="8.5" height="8.5" rx="1.5"/><path d="M3 10.5V3.8A1.3 1.3 0 0 1 4.3 2.5H10"/></svg></button><span class="meta-info"${e.t ? ` title="${esc(fullTime(e.t))}"` : ""}>${esc(bits.join(" · "))}</span></div>`));
         }
