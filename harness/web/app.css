@@ -1948,3 +1948,8 @@
 .ag .ms-floor { width: 2px; background: color-mix(in srgb, var(--fg) 55%, transparent); top: -3px; bottom: -3px; }
 .ag .ms-gate { width: 3px; background: var(--fg); top: -4px; bottom: -4px; border-radius: 2px; box-shadow: 0 0 0 1.5px var(--bg); }
 .ag .ms-key .k-floor { background: color-mix(in srgb, var(--fg) 55%, transparent); } .ag .ms-key .k-gate { background: var(--fg); height: 3px; }
+/* live voice: the sentence being said, lit: bright text with a soft ember glow and a thin line under it, no block of colour */
+::highlight(ag-spoken) { background-color: color-mix(in srgb, var(--accent) 9%, transparent); color: #fff;
+  text-shadow: 0 0 14px color-mix(in srgb, var(--accent) 55%, transparent), 0 0 2px color-mix(in srgb, var(--accent) 40%, transparent);
+  text-decoration: underline 1.5px color-mix(in srgb, var(--accent) 85%, transparent); text-underline-offset: 5px; }
+[data-theme="light"] ::highlight(ag-spoken), html.light ::highlight(ag-spoken) { color: var(--fg); text-shadow: none; background-color: color-mix(in srgb, var(--accent) 12%, transparent); }
