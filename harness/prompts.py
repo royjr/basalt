@@ -118,23 +118,18 @@ def tailnet_ip() -> str:
     return _TAILNET[0]
 
 
-# Styles the user picks per chat, to spend fewer tokens: the ideas of Caveman (github.com/JuliusBrussee/caveman,
-# terse replies) and Ponytail (github.com/DietrichGebert/ponytail, the least code that does the job), in our words.
-STYLES = {
-    "caveman": """
-# Reply style: terse
-Write replies like a terse engineer's notes. Drop pleasantries, hedges, restating the question, recaps of what you just
-did and offers of more help. Fragments are fine; use the fewest words that keep every fact. One-line answers when one
-line does it. This applies only to your prose: code, commands, paths, error messages and tool calls stay exact and
-complete, and anything the user must act on or decide stays clear.""",
-    "ponytail": """
-# Code style: the least code
-Write the least code that does what was asked. Before writing any, try in this order, stopping at the first that
-works: don't build it (is it needed now?); reuse what the project already has; the standard library; what the
-platform or language does natively; a dependency the project already uses; a one-liner. Only then write new code, and
-keep it minimal: no speculative options, abstractions, layers or configuration nobody asked for, no rewrite of code
-that works. Never cut correctness, error handling the task needs, security or tests to save lines.""",
-}
+# Styles the user picks per chat, to spend fewer tokens: the Caveman and Ponytail skills themselves (harness/styles/, each
+# with its license and what was changed), read once; the HTML comment that says where each came from is not sent.
+_STYLE_DIR = Path(__file__).with_name("styles")
+STYLES = {k: "\n" + re.sub(r"^<!--[\s\S]*?-->\s*", "", (_STYLE_DIR / f"{k}.md").read_text()).strip()
+          for k in ("caveman", "ponytail")}
+STYLE_NAMES = {"": "Normal", "caveman": "Caveman (terse replies)", "ponytail": "Ponytail (the least code)",
+               "both": "Caveman and Ponytail"}
+# so the agent can say which is on: the setting is the user's, in the chat's Style menu
+STYLE_NOTE = """
+# Style setting
+The user picks a reply style per chat in the Style menu under the message box: Normal, Caveman (terse replies),
+Ponytail (the least code that works) or Both. This chat: {name}. Only the user changes it."""
 
 
 # Voice mode (the page reads replies aloud): the spoken version comes in the same reply, so it starts at once
@@ -157,6 +152,8 @@ def unsaid(text: str) -> str:
 def system(cwd: str, *, mode: str, sandbox: bool, model: str, kind: str = "main", context: int = 0, style: str = "",
            voice: bool = False) -> str:
     parts = [BASE]
+    if kind == "main":
+        parts.append(STYLE_NOTE.format(name=STYLE_NAMES.get(style or "", "Normal")))
     for k in ("caveman", "ponytail"):           # "both" turns on the two
         if style in (k, "both") and (k == "ponytail" or kind == "main"):   # a subagent's report keeps its words
             parts.append(STYLES[k])
