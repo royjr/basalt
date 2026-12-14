@@ -1,18 +1,22 @@
 /* Arabic: Geist has none, and the fallback draws it small beside Latin. A local Arabic font, for Arabic letters only,
    drawn a size up to sit level with the text around it */
+/* a Mac's Arabic (Geeza Pro, SF Arabic) is already as big as the Latin beside it: as it is. The smaller ones elsewhere
+   (Noto, Segoe, Tahoma, DejaVu) are brought up to it */
+@font-face { font-family: "Basalt Arabic Mac"; src: local("Geeza Pro"), local("GeezaPro"), local("SF Arabic"), local("SFArabic-Regular"); unicode-range: U+0600-06FF, U+0750-077F, U+0870-08FF, U+FB50-FDFF, U+FE70-FEFF; }
+@font-face { font-family: "Basalt Arabic Mac"; font-weight: 600 800; src: local("Geeza Pro Bold"), local("GeezaPro-Bold"), local("SF Arabic Bold"), local("SFArabic-Bold"); unicode-range: U+0600-06FF, U+0750-077F, U+0870-08FF, U+FB50-FDFF, U+FE70-FEFF; }
 @font-face { font-family: "Basalt Arabic"; size-adjust: 125%;
-  src: local("Geeza Pro"), local("GeezaPro"), local("SF Arabic"), local("Noto Sans Arabic"), local("NotoSansArabic-Regular"), local("Noto Naskh Arabic"), local("Segoe UI"), local("Tahoma"), local("DejaVu Sans");
+  src: local("Noto Sans Arabic"), local("NotoSansArabic-Regular"), local("Noto Naskh Arabic"), local("Segoe UI"), local("Tahoma"), local("DejaVu Sans");
   unicode-range: U+0600-06FF, U+0750-077F, U+0870-08FF, U+FB50-FDFF, U+FE70-FEFF; }
 @font-face { font-family: "Basalt Arabic"; font-weight: 600 800; size-adjust: 125%;
-  src: local("Geeza Pro Bold"), local("GeezaPro-Bold"), local("Noto Sans Arabic Bold"), local("NotoSansArabic-Bold"), local("Segoe UI Bold"), local("Tahoma Bold"), local("DejaVu Sans Bold");
+  src: local("Noto Sans Arabic Bold"), local("NotoSansArabic-Bold"), local("Segoe UI Bold"), local("Tahoma Bold"), local("DejaVu Sans Bold");
   unicode-range: U+0600-06FF, U+0750-077F, U+0870-08FF, U+FB50-FDFF, U+FE70-FEFF; }
 /* Basalt+ Agent: a view of the Basalt+ page (#view-agent, under the shell's own top bar). Every rule is scoped to the
    view (.ag), so the Console, Requests and Models are untouched. */
 .ag {
   --basalt-950: #090B0D; --basalt-900: #0C0F12; --basalt-800: #12161A; --basalt-700: #1E252B; --basalt-500: #56616C;
   --ember: #F2662B; --ember-hot: #FFB547; --olivine: #A3B84B; --sulfur: #E9C341; --garnet: #D93A5B; --glass: #6E9CC9;
-  --font-sans: "Geist", "Basalt Arabic", "Helvetica Neue", Arial, sans-serif;
-  --font-mono: "Geist Mono", "Basalt Arabic", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --font-sans: "Geist", "Basalt Arabic Mac", "Basalt Arabic", "Helvetica Neue", Arial, sans-serif;
+  --font-mono: "Geist Mono", "Basalt Arabic Mac", "Basalt Arabic", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
   --bg: var(--basalt-950); --surface: var(--basalt-900); --raised: var(--basalt-800); --hover: var(--basalt-700);
   --line: #1A2026; --line-soft: #14191E;
   --fg: #E9ECEE; --fg-2: #A7B0B8; --fg-3: #7E8993;

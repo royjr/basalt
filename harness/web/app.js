@@ -216,7 +216,10 @@ const BAgent = (function () {
   function blockDirs(html) {
     return html.replace(/<(p|li|h[1-6]|blockquote|td|th)>([\s\S]*?)(?=<\/\1>|<(?:p|li|h[1-6]|blockquote|td|th|ul|ol)\b)/g, (all, tag, body) => {
       const txt = body.replace(/<[^>]*>/g, ""), ar = (txt.match(AR) || []).length, n = (txt.match(LETTER) || []).length;
-      return `<${tag} dir="auto"${n && ar / n > .6 ? ' class="ar"' : ""}>${body}`;
+      // the line's direction is its main language's: mostly Arabic reads right to left; English with an Arabic phrase in
+      // it stays left to right, its own "?" at its end (dir=auto went by the first letter only)
+      const most = n && ar / n > .6;
+      return `<${tag} dir="${most ? "rtl" : ar ? "ltr" : "auto"}"${most ? ' class="ar"' : ""}>${body}`;
     });
   }
   // the languages speech is heard in (Settings › Voice); English and Arabic unless chosen otherwise
