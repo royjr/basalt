@@ -1398,3 +1398,5 @@
 .ag .react-chip { font-size: 16px; line-height: 22px; padding: 1px 8px; }
 .react-pop button { font-size: 23px; width: 40px; height: 40px; }
 .react-pop button.rm { font-size: 15px; }
+/* a reply's time, speed and length: the page's own type, sized to sit level with the icons beside it */
+.ag .meta-line .meta-info { font: 500 12.5px/1 var(--font-sans, inherit); font-variant-numeric: tabular-nums; letter-spacing: .01em; color: var(--fg-3); margin-left: 8px; }
