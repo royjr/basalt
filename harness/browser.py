@@ -428,17 +428,20 @@ class Browser:
         return r.get("result", {}).get("value")
 
     def settle(self, timeout: float = 15):
-        """Wait for the page to load and go quiet a moment (a click may start a navigation, or only redraw)."""
-        time.sleep(0.3)
+        """Wait for the page to load and go quiet a moment (a click may start a navigation, or only redraw). Its words
+        are there once it is "interactive": past a second and a half of that, the pictures, ads and trackers still
+        loading (on a slow site, many seconds of them) aren't waited for."""
+        time.sleep(0.15)
         t0 = time.time()
         while time.time() - t0 < timeout:
             try:
-                if self.js("document.readyState", 5) == "complete":
+                state = self.js("document.readyState", 5)
+                if state == "complete" or (state == "interactive" and time.time() - t0 > 1.5):
                     break
             except BrowserError:
                 pass
-            time.sleep(0.25)
-        time.sleep(0.4)
+            time.sleep(0.1)
+        time.sleep(0.2)
 
     # ---- what the tool does ----
     def open(self, url: str):

@@ -985,6 +985,11 @@ const BAgent = (function () {
       // only on a change: rewriting it under a click would swallow the click
       const words = stepWords(run), ts = sum.querySelector(".ts"), tm = sum.querySelector(".tm"), ft = failed ? `${failed} failed` : "";
       if (sum._words !== words) { sum._words = words; ts.innerHTML = words; }
+      const pics = run.flatMap(el => [...el.querySelectorAll(":scope > .shots img")]).map(i => i.src), pk = pics.length + ":" + (pics.at(-1) || "").slice(-40);
+      if (sum._pics !== pk) {                    // the pictures its steps got, shown while they're folded away
+        sum._pics = pk; sum.querySelector(":scope > .shots")?.remove();
+        if (pics.length) sum.append(frag(`<div class="shots">${pics.map(u => `<img src="${u}" alt="" loading="lazy">`).join("")}</div>`));
+      }
       if (tm.textContent !== ft) tm.textContent = ft;
       sum.classList.toggle("has-err", !!failed);
       sum.querySelector(".th").setAttribute("aria-expanded", String(open));
@@ -1373,6 +1378,10 @@ const BAgent = (function () {
     decorate(body);
     if (name === "Agent" && (d.session || c.dataset.session)) { agentLink(c, d.session || c.dataset.session); if (d.background) setTimeout(loadProcs, 300); }
     if (name === "Schedule" && d.routine && !c._rtCard) routineCard(c, d.routine);
+    // a picture it got (a Browser screenshot, an image it read): shown under the card even closed, so you see what it saw
+    c.querySelector(":scope > .shots")?.remove();
+    const pics = Array.isArray(e.content) ? e.content.filter(b => b.type === "image" && b.source?.data) : [];
+    if (pics.length) c.querySelector(".th").after(frag(`<div class="shots">${pics.map(b => `<img src="data:${esc(b.source.media_type)};base64,${esc(b.source.data)}" alt="" loading="lazy">`).join("")}</div>`));
     const open = was;                                    // every step collapsed, to-dos too: opened only by a click (kept open if it was)
     body.hidden = !open;
     c.querySelector(".th").setAttribute("aria-expanded", String(open));
@@ -2196,6 +2205,16 @@ const BAgent = (function () {
   }
   $("#ag-log").addEventListener("click", ev => { const b = ev.target.closest("[data-react-pick]"); if (b) reactPicker(b); });
   $("#ag-log").addEventListener("click", ev => { const im = ev.target.closest(".rimg img"); if (im) showFile(im.dataset.img); });
+  $("#ag-log").addEventListener("click", ev => {      // a screenshot the agent got: full screen
+    const im = ev.target.closest(".shots img"); if (!im) return;
+    ev.stopPropagation();
+    const ov = document.createElement("div");
+    ov.className = "uimg-full"; ov.innerHTML = `<img src="${im.src}" alt="">`;
+    const close = () => { ov.remove(); removeEventListener("keydown", esc_); };
+    const esc_ = k => { if (k.key === "Escape") close(); };
+    ov.onclick = close; addEventListener("keydown", esc_);
+    document.body.append(ov);
+  });
   $("#ag-log").addEventListener("click", ev => {      // a picture you sent: its saved copy in Files, or (older messages) full screen
     const im = ev.target.closest(".msg.user img.uimg"); if (!im) return;
     if (im.dataset.path) { showFile(im.dataset.path); return; }

@@ -89,7 +89,8 @@ when the user asked for exactly that."""
                 o = b.outline()
                 return Result([{"type": "image", "source": {"type": "base64", "media_type": "image/jpeg",
                                                             "data": base64.b64encode(img).decode()}},
-                               {"type": "text", "text": f"Screenshot of {o['title'] or o['url']} ({o['url']}), {len(img) // 1024} kB."}],
+                               {"type": "text", "text": f"Screenshot of {o['title'] or o['url']} ({o['url']}), {len(img) // 1024} kB. "
+                                                       "The user sees it in the chat, under this step: no need to save or show it again."}],
                               display={"browser": o["url"], "title": o["title"]})
             o = b.outline()
         except br.BrowserError as e:
