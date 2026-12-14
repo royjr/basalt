@@ -3841,11 +3841,16 @@ const BAgent = (function () {
     try { const reg = await worker; const sub = reg && reg.pushManager ? await reg.pushManager.getSubscription() : null; mine = sub ? sub.endpoint : null; } catch (_) {}
     return { ...srv, mine, can: !!(window.isSecureContext && "PushManager" in window && "Notification" in window), perm: "Notification" in window ? Notification.permission : "unsupported" };
   }
-  // ---------- settings: the voice replies are read aloud in (the browser's own voices; kept on this device) ----------
+  // ---------- settings: voice (Kokoro speaks, Whisper hears, both on this machine; the choices kept on this device) ----------
   function voiceHtml() {
-    if (!("speechSynthesis" in window)) return `<p class="dim set-intro">This browser can't read aloud.</p>`;
     const chk = (id, on, t, sub) => `<label class="br-opt"><input type="checkbox" id="${id}"${on ? " checked" : ""}><span><b>${t}</b><span class="dim">${sub}</span></span></label>`;
-    return `<div class="br-opts vc-mode">${chk("ag-speak", voice.speak(), "Speak replies", "Each reply is read aloud when the agent finishes")}
+    const voices = Object.entries(KOKORO).map(([k, t]) => `<option value="${k}"${tts.voiceName() === k ? " selected" : ""}>${esc(t)}</option>`).join("");
+    return `<p class="dim set-intro">Replies and live voice are spoken by Kokoro, and what you say is heard by Whisper: both run on this machine, so nothing you say or hear leaves it.</p>
+      <label class="vc-row">Voice<select id="ag-voice">${voices}</select></label>
+      <label class="vc-row">Speed <b id="ag-rate-v">${tts.rate().toFixed(1)}×</b><input type="range" id="ag-rate" min="0.5" max="2" step="0.1" value="${tts.rate()}"></label>
+      <div class="acts"><button type="button" class="btn sm" id="ag-voice-test">Try it</button></div>
+      <p class="dim set-intro" id="ag-hear-state">Hearing: checking…</p>
+      <div class="br-opts vc-mode">${chk("ag-speak", voice.speak(), "Speak replies", "Each reply is read aloud when the agent finishes")}
       ${voice.R ? chk("ag-hands", voice.hands(), "Hands-free", "The mic sends when you pause, and listens again after a reply is read") : ""}</div>
       <label class="vc-row">Read aloud<select id="ag-read"><option value="">Key details: a short spoken version</option><option value="all">Everything, word for word</option></select></label>
       <label class="vc-row">Sound effects<select id="ag-sfx"><option value="">With Voice on</option><option value="always">Always</option><option value="off">Off</option></select></label>
@@ -3857,29 +3862,25 @@ const BAgent = (function () {
       <div class="vc-row">Thinking sound<div class="sfx-sets" id="ag-hum-sets" role="radiogroup">${Object.entries(hum.styles).map(([k, v]) =>
         `<button type="button" class="sfx-set${hum.style() === k ? " on" : ""}" data-hum="${k}" role="radio" aria-checked="${hum.style() === k}">${k === "off" ? "" : `<svg viewBox="0 0 16 16"><path d="M5 3.5v9l7-4.5z"/></svg>`}${v.name}</button>`).join("")}</div>
         <span class="dim">While the agent works. Tap one to choose it and hear it on a loop; tap it again to stop.</span></div>
-      ${voice.R ? `<p class="dim set-intro">The mic button by the message box writes what you say. This browser's speech recognition does the listening${/iPhone|iPad|Mac/.test(navigator.userAgent) && !/Chrome/.test(navigator.userAgent) ? " (Apple's)" : " (Google's, in Chrome)"}, so what you say may go to its servers.</p>` : `<p class="dim set-intro">This browser can't take dictation; replies can still be read aloud.</p>`}
-      <p class="dim set-intro">The voice replies are read in: these are the voices this browser and device offer. All of this is kept on this device.</p>
-      <label class="vc-row">Voice<select id="ag-voice"></select></label>
-      <label class="vc-row">Speed <b id="ag-rate-v">${tts.rate().toFixed(1)}×</b><input type="range" id="ag-rate" min="0.5" max="2" step="0.1" value="${tts.rate()}"></label>
-      <div class="acts"><button type="button" class="btn sm" id="ag-voice-test">Try it</button></div>`;
+      `;
   }
   function voiceWire() {
     const sel = $("#ag-voice"); if (!sel) return;
-    const fill = () => {
-      const vs = speechSynthesis.getVoices().slice().sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }) || a.lang.localeCompare(b.lang));
-      const want = localStorage.getItem("ag-voice") || "";
-      sel.innerHTML = `<option value="">The browser's default</option>` + vs.map(v =>
-        `<option value="${esc(v.voiceURI)}"${v.voiceURI === want ? " selected" : ""}>${esc(v.name)} · ${esc(v.lang)}${v.localService ? "" : " (online)"}</option>`).join("");
-    };
-    fill(); speechSynthesis.addEventListener("voiceschanged", fill);   // some browsers list their voices only after a moment
-    $("#ag-dlg").addEventListener("close", () => speechSynthesis.removeEventListener("voiceschanged", fill), { once: true });
-    sel.onchange = () => {
-      localStorage.setItem("ag-voice", sel.value);
-      localStorage.setItem("ag-voice-name", speechSynthesis.getVoices().find(v => v.voiceURI === sel.value)?.name || "");
-      tts.say("This is how replies will sound.", null);
-    };
+    sel.onchange = () => { localStorage.setItem("ag-live-voice", sel.value); tts.say("This is how I'll sound.", null); };
     $("#ag-rate").oninput = e => { localStorage.setItem("ag-rate", e.target.value); $("#ag-rate-v").textContent = (+e.target.value).toFixed(1) + "×"; };
-    $("#ag-voice-test").onclick = () => tts.say("Hi! This is how your replies will sound when read aloud.", null);
+    $("#ag-rate").onchange = () => tts.say("This is how fast I'll talk.", null);
+    $("#ag-voice-test").onclick = () => tts.on || tts.playing ? tts.stop() : tts.say("Hi! This is how replies and live voice will sound.", null);
+    $("#ag-dlg").addEventListener("close", () => tts.stop(), { once: true });
+    const hs = $("#ag-hear-state");
+    const hear = async (n = 0) => {
+      let r = null; try { r = await api("/agent/api/stt/warm", {}); } catch (_) {}
+      if (!hs.isConnected) return;
+      hs.textContent = !r?.available ? "Hearing: Whisper isn't installed on this machine, so the mic uses this browser's own speech recognition (which may send what you say to its maker)."
+        : r.failed ? "Hearing: Whisper failed to start (" + r.failed + "), so the mic uses this browser's own speech recognition."
+        : r.ready ? "Hearing: Whisper on this machine's graphics card, for the mic and live voice." : "Hearing: Whisper is starting…";
+      if (r?.available && !r.ready && !r.failed && n < 30) setTimeout(() => hear(n + 1), 1000);
+    };
+    hear();
     const rd = $("#ag-read"); rd.value = localStorage.getItem("ag-read") || "";
     rd.onchange = () => localStorage.setItem("ag-read", rd.value);
     const fx = $("#ag-sfx"); fx.value = localStorage.getItem("ag-sfx") || "";

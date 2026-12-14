@@ -23,8 +23,9 @@ def main():
     for line in sys.stdin:
         try:
             req = json.loads(line)
-            audio, sr = k.create(str(req["text"])[:2000], voice=req.get("voice") or "af_heart",
-                                 speed=float(req.get("speed") or 1.0), lang="en-us")
+            v = req.get("voice") or "af_heart"
+            audio, sr = k.create(str(req["text"])[:2000], voice=v, speed=float(req.get("speed") or 1.0),
+                                 lang="en-gb" if v.startswith("b") else "en-us")   # the British voices, said the British way
             buf = io.BytesIO()
             with wave.open(buf, "wb") as w:
                 w.setnchannels(1); w.setsampwidth(2); w.setframerate(sr)

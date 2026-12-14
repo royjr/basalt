@@ -42,6 +42,7 @@ def speak(text: str, voice: str = "af_heart", speed: float = 1.0) -> bytes:
         raise ValueError("text: nothing to say")
     if voice not in VOICES:
         voice = "af_heart"
+    speed = min(2.0, max(0.5, float(speed or 1.0)))
     with _lock:
         p = _worker()
         try:
