@@ -573,7 +573,21 @@ class Browser:
             return out; }})()""") or []
 
     def run_js(self, code: str):
-        r = self.call("Runtime.evaluate", {"expression": code, "returnByValue": True, "awaitPromise": True, "userGesture": True}, 20)
+        # a script's value comes back as JSON: a window, an element or a promise that never settles would hold the
+        # answer, so it is turned to text in the page and given 10 seconds
+        wrapped = (f"(async () => {{ const v = await (async () => ({code}))(); try {{ if (v instanceof Node) return (v.outerHTML || v.textContent || "").slice(0, 5000); return v === undefined ? null : "
+                   f"JSON.parse(JSON.stringify(v)); }} catch (_) {{ return String(v); }} }})()")
+        try:
+            r = self.call("Runtime.evaluate", {"expression": wrapped, "returnByValue": True, "awaitPromise": True,
+                                               "userGesture": True, "timeout": 10000}, 12)
+        except BrowserError as e:
+            if "did not answer" in str(e):
+                raise BrowserError("the script ran over 10 seconds (or opened a window, which holds the answer): it may have "
+                                   "run in part")
+            raise
+        if r.get("exceptionDetails") and "SyntaxError" in str(r["exceptionDetails"]):   # statements, not an expression
+            r = self.call("Runtime.evaluate", {"expression": f"(async () => {{ {code} }})()", "returnByValue": True,
+                                               "awaitPromise": True, "userGesture": True, "timeout": 10000}, 12)
         if r.get("exceptionDetails"):
             d = r["exceptionDetails"]
             raise BrowserError("the script failed: " + str((d.get("exception") or {}).get("description") or d.get("text", "")))

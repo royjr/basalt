@@ -34,6 +34,15 @@ async function group(tabId) {
 }
 const owner = id => tabs.has(id) ? id : kids.get(id);     // the agent's tab behind a tab, if any
 
+// a tab in the "Basalt" group is the agent's, even when this worker has lost its note of it
+async function ours(id) {
+  try {
+    const t = await chrome.tabs.get(+id);
+    if (t.groupId < 0) return false;
+    return (await chrome.tabGroups.get(t.groupId)).title === "Basalt";
+  } catch (_) { return false; }
+}
+
 async function job(j) {
   await ready;
   const a = j.args || {};
@@ -45,8 +54,16 @@ async function job(j) {
     return { tab: t.id };
   }
   if (j.cmd === "chrome") return await chromeJob(a);
+  if (!tabs.has(a.tab) && await ours(a.tab)) { tabs.add(a.tab); save(); }   // lost track of it (a worker restart): it's still ours
   if (!tabs.has(a.tab)) throw new Error("that tab is gone (closed in Chrome?)");
-  if (j.cmd === "cdp") return await chrome.debugger.sendCommand({ tabId: a.tab }, a.method, a.params || {});
+  if (j.cmd === "cdp") {
+    try { return await chrome.debugger.sendCommand({ tabId: a.tab }, a.method, a.params || {}); }
+    catch (e) {                           // the page crashed or Chrome let go of it: take it up again, once
+      if (!/not attached|detached|no tab/i.test(String(e && e.message))) throw e;
+      try { await chrome.debugger.attach({ tabId: a.tab }, "1.3"); } catch (_) {}
+      return await chrome.debugger.sendCommand({ tabId: a.tab }, a.method, a.params || {});
+    }
+  }
   if (j.cmd === "follow") {              // a click opened a new tab: the agent goes on in it, as you would
     const fresh = [...kids].filter(([k, p]) => p === a.tab && (born.get(k) || 0) >= (+a.since || 0)).map(([k]) => k);
     const nt = fresh.at(-1);
@@ -59,6 +76,7 @@ async function job(j) {
     await chrome.debugger.attach({ tabId: nt }, "1.3");
     return { tab: nt };
   }
+  if (j.cmd === "close" && !tabs.has(a.tab)) return {};
   if (j.cmd === "close") {               // the agent's tab, and every tab its pages opened
     const all = [a.tab, ...[...kids].filter(([, p]) => p === a.tab).map(([k]) => k)];
     tabs.delete(a.tab); all.forEach(id => kids.delete(id)); save();
@@ -191,7 +209,12 @@ async function loop() {
 }
 
 chrome.tabs.onRemoved.addListener(async id => { await ready; tabs.delete(id); kids.delete(id); save(); });
-chrome.debugger.onDetach.addListener(async src => { await ready; if (src.tabId) { tabs.delete(src.tabId); save(); } });   // "Cancel" on Chrome's bar
+// "Cancel" on Chrome's bar takes the tab from the agent; any other letting go (the page crashed, a reload of this
+// extension) leaves it the agent's, taken up again at its next step
+chrome.debugger.onDetach.addListener(async (src, reason) => {
+  await ready;
+  if (src.tabId && reason === "canceled_by_user") { tabs.delete(src.tabId); save(); }
+});
 chrome.alarms.create("keep", { periodInMinutes: 0.5 });   // wakes the worker again if Chrome put it to sleep
 chrome.alarms.onAlarm.addListener(loop);
 chrome.runtime.onStartup.addListener(loop);
