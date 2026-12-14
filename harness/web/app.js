@@ -912,7 +912,7 @@ const BAgent = (function () {
     const end = () => { if (run.length) runs.push(run); run = []; said = []; };
     for (const top of $("#ag-log").children) {
       for (const el of top.classList.contains("turn") ? top.children : [top]) {
-        if (el.classList.contains("stepsum") || el.hidden || el.classList.contains("perm")) continue;
+        if (el.classList.contains("stepsum") || el.classList.contains("said") || el.hidden || el.classList.contains("perm")) continue;
         if (isStep(el)) { run.push(...said, el); said = []; }
         else if (isSaid(el)) said.push(el);              // joins the run if a step comes after it
         else end();
@@ -970,12 +970,23 @@ const BAgent = (function () {
     const log = $("#ag-log");
     log.querySelectorAll(":scope .stepsum").forEach(x => x._seen = false);
     const mids = new Set(log.querySelectorAll(".msg.mid"));
+    log.querySelectorAll(".said").forEach(x => x._seen = false);
     const runs = condense ? stepRuns() : [];
     runs.forEach((run, i) => {
       const live = S.busy && i === runs.length - 1;       // the steps under way: open, to watch
       const first = run[0];
       let sum = first.previousElementSibling?.classList.contains("stepsum") ? first.previousElementSibling : null;
-      run.forEach(el => { if (isSaid(el)) el.classList.add("mid"); });
+      // the words between the steps: out of the stack, joined into one line under it (in place while it works)
+      const said = run.filter(isSaid), steps = run.filter(el => !isSaid(el)), lastStep = steps.at(-1);
+      let line = lastStep?.nextElementSibling?.classList.contains("said") ? lastStep.nextElementSibling : null;
+      if (live || !said.length) { said.forEach(el => el.classList.remove("mid")); line?.remove(); }
+      else {
+        said.forEach(el => el.classList.add("mid"));
+        const text = said.map(el => el.textContent.replace(/\s+/g, " ").trim()).filter(Boolean).join(" ");
+        if (!line) { line = document.createElement("div"); line.className = "said"; lastStep.after(line); }
+        line._seen = true;
+        if (line.textContent !== text) line.textContent = text;
+      }
       if (run.length < 2 || live) { run.forEach(el => el.classList.remove("folded")); return; }
       if (!sum) {
         sum = document.createElement("div");
@@ -1005,6 +1016,7 @@ const BAgent = (function () {
     });
     runs.flat().forEach(el => mids.delete(el));
     mids.forEach(el => el.classList.remove("mid", "folded"));   // words that turned out to be the reply after all
+    log.querySelectorAll(".said").forEach(x => { if (!x._seen) x.remove(); });
     log.querySelectorAll(":scope .stepsum").forEach(x => { if (!x._seen) { (x._run || []).forEach(el => el.classList.remove("folded")); x.remove(); } });
     if (!condense) log.querySelectorAll(".folded").forEach(el => el.classList.remove("folded"));
   }

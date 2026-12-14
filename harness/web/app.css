@@ -455,24 +455,22 @@
 
 /* steps taken back to back (thinking, tool calls, answered permissions) join into one stack, within a reply
    and across replies, background processes among them: a step's top joins the step before it, its bottom the step after */
-.ag :is(.think, .tool, .msg.mid):not(.folded) + :is(.think, .tool, .msg.mid):not(.folded),
+.ag :is(.think, .tool):not(.folded) + :is(.think, .tool):not(.folded),
 .ag .procc:not(.folded) + .procc:not(.folded),
-.ag .turn:has(> :is(.think, .tool, .msg.mid):not(.folded):last-child) + .procc:not(.folded),
-.ag .turn:has(> :is(.think, .tool, .msg.mid):not(.folded):last-child) + .turn > :is(.think, .tool, .msg.mid):not(.folded):first-child,
-.ag .procc:not(.folded) + .turn > :is(.think, .tool, .msg.mid):not(.folded):first-child {
+.ag .turn:has(> :is(.think, .tool):not(.folded):last-child) + .procc:not(.folded),
+.ag .turn:has(> :is(.think, .tool):not(.folded):last-child) + .turn > :is(.think, .tool):not(.folded):first-child,
+.ag .procc:not(.folded) + .turn > :is(.think, .tool):not(.folded):first-child {
   margin-top: -1px; border-top-left-radius: 0; border-top-right-radius: 0; }
-.ag :is(.think, .tool, .msg.mid):not(.folded):has(+ :is(.think, .tool, .msg.mid):not(.folded)),
+.ag :is(.think, .tool):not(.folded):has(+ :is(.think, .tool):not(.folded)),
 .ag .procc:not(.folded):has(+ .procc:not(.folded)),
-.ag .turn:has(+ .procc:not(.folded)) > :is(.think, .tool, .msg.mid):not(.folded):last-child,
-.ag .turn:has(+ .turn > :is(.think, .tool, .msg.mid):not(.folded):first-child) > :is(.think, .tool, .msg.mid):not(.folded):last-child,
-.ag .procc:not(.folded):has(+ .turn > :is(.think, .tool, .msg.mid):not(.folded):first-child) {
+.ag .turn:has(+ .procc:not(.folded)) > :is(.think, .tool):not(.folded):last-child,
+.ag .turn:has(+ .turn > :is(.think, .tool):not(.folded):first-child) > :is(.think, .tool):not(.folded):last-child,
+.ag .procc:not(.folded):has(+ .turn > :is(.think, .tool):not(.folded):first-child) {
   margin-bottom: 0; border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
 
-/* the agent's words between its steps: a quiet row of the stack */
-.ag .msg.mid { margin: 6px auto; padding: 7px 12px 7px 36px; border: 1px solid var(--line); border-radius: 9px;
-  background: var(--surface); color: var(--fg-2); font-size: 13px; line-height: 1.5; }
-.ag .msg.mid > :first-child { margin-top: 0; } .ag .msg.mid > :last-child { margin-bottom: 0; }
-.ag .msg.mid.folded { display: none; }
+/* the agent's words between its steps: kept out of the stack of cards, and said in one line under it */
+.ag .msg.mid { display: none; }
+.ag .said { margin: 8px auto 18px; color: var(--fg-2); font-size: 13.5px; line-height: 1.55; }
 
 /* an answered permission: one line among the steps */
 .ag .tool.perm > .th { cursor: default; }
