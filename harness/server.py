@@ -322,7 +322,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def _post(self, method: str, path: str, body: dict):
         app = self.app
-        if method == "POST" and path in ("/api/stt", "/api/stt/warm"):   # live voice's hearing: VAD + Whisper (harness/voice.py)
+        if method == "POST" and path in ("/api/stt", "/api/stt/warm"):   # hearing (live voice, dictation): VAD + Whisper (harness/voice.py)
             from harness import voice
             if path == "/api/stt/warm":
                 voice.warm_hearing()
@@ -330,7 +330,7 @@ class Handler(BaseHTTPRequestHandler):
                                         "failed": voice._hstate["failed"]})
             try:
                 return self._json(200, {"events": voice.hear(str(body.get("id") or ""), str(body.get("pcm") or ""),
-                                                             bool(body.get("reset")))})
+                                                             bool(body.get("reset")), bool(body.get("flush")))})
             except RuntimeError as e:
                 return self._error(503, str(e))
         if method == "POST" and path in ("/api/tts", "/api/tts/warm"):   # live voice: Kokoro (harness/voice.py)

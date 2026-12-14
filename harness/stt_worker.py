@@ -2,7 +2,8 @@
 GPU), run by harness/voice.py in ~/.basalt/voice/.venv. The page streams the microphone (echo-cancelled by the browser,
 16 kHz mono, 16-bit) in pieces of about 100 ms; each piece comes in as one JSON line and its events go out as one:
 
-  in:  {"id": stream, "pcm": base64 of int16 samples, "reset": bool}     or {"id": stream, "close": true}
+  in:  {"id": stream, "pcm": base64 of int16 samples, "reset": bool, "flush": bool}     or {"id": stream, "close": true}
+       (flush: the stream ends here; what is being said is transcribed at once, not after a pause)
   out: {"ok": true, "events": [{"type": "start"} | {"type": "partial", "text": ...} | {"type": "final", "text": ...}
                                | {"type": "end"}]}
 
@@ -101,6 +102,12 @@ def main():
             elif st["talking"] and st["start"] > 0:                         # talking: from the utterance's start on
                 st["audio"] = st["audio"][st["start"]:]
                 st["said"] -= st["start"]; st["start"] = 0
+            if req.get("flush") and st["talking"]:                          # stopped mid-sentence: what was said, now
+                text = hear(st["audio"][st["start"]:])
+                events.append({"type": "final", "text": text} if text else {"type": "end"})
+                st.update(talking=False, on=0, off=0)
+            if req.get("flush"):
+                streams.pop(sid, None)
             print(json.dumps({"ok": True, "events": events}), flush=True)
         except Exception as e:                                             # one bad piece never ends the worker
             print(json.dumps({"ok": False, "error": str(e)[:300], "events": []}), flush=True)

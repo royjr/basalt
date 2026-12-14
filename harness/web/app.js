@@ -2388,6 +2388,62 @@ const BAgent = (function () {
   }
   // voice mode, by the browser's own speech: replies read aloud as each turn ends (Settings › Voice), and the mic,
   // which writes what you say into the message box; hands-free, it sends when you pause and listens again after a reply
+  /* hearing on this machine (POST /agent/api/stt: harness/stt_worker.py, speech detection, then Whisper on the GPU), for
+     live voice and dictation. The microphone goes in pieces of 100 ms (16 kHz, 16-bit); each answer carries what was
+     heard: start, partial (so far), final (once you pause), end (speech with no words). */
+  const ear = {
+    async ready() {                            // up now? (asking also starts it, for next time)
+      try { const r = await api("/agent/api/stt/warm", {}); return !!(r.available && r.ready && !r.failed); } catch (_) { return false; }
+    },
+    // ctx + source: where the microphone comes from; onEvent(e); paused(): drop the audio (muted); onFail(): it went away
+    async open(ctx, source, { onEvent, paused = () => false, onFail = () => {} }) {
+      ctx.__cap ||= ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([`class P extends AudioWorkletProcessor {
+        process(i) { const c = i[0] && i[0][0]; if (c) this.port.postMessage(c.slice(0)); return true; } }
+        registerProcessor("lv-cap", P);`], { type: "application/javascript" })));
+      await ctx.__cap;
+      const node = new AudioWorkletNode(ctx, "lv-cap"), sink = ctx.createGain(); sink.gain.value = 0;
+      node.connect(sink); sink.connect(ctx.destination); source.connect(node);
+      const h = { id: Math.random().toString(36).slice(2), reset: true, q: [], busy: false, open: true };
+      const step = ctx.sampleRate / 16000; let pos = 0, out = new Int16Array(1600), n = 0;
+      const b64 = parts => {
+        const all = new Int16Array(parts.reduce((a, p) => a + p.length, 0)); let o = 0; for (const p of parts) { all.set(p, o); o += p.length; }
+        const b = new Uint8Array(all.buffer); let bin = ""; for (let i = 0; i < b.length; i += 8192) bin += String.fromCharCode(...b.subarray(i, i + 8192));
+        return btoa(bin);
+      };
+      const send = async (flush = false) => {
+        if (h.busy && !flush) return;
+        while (h.busy) await new Promise(ok => setTimeout(ok, 20));
+        if (!flush && (!h.q.length || !h.open)) return;
+        if (paused() && !flush) { h.q = []; h.reset = true; return; }   // nothing heard while muted
+        const parts = h.q; h.q = []; h.busy = true;
+        try {
+          const r = await api("/agent/api/stt", { id: h.id, pcm: b64(parts), reset: h.reset, flush });
+          h.reset = false;
+          for (const e of r.events || []) onEvent(e);
+        } catch (_) { if (h.open) { h.close(); onFail(); } }
+        finally { h.busy = false; if (h.q.length && h.open) send(); }
+      };
+      node.port.onmessage = e => {                // to 16 kHz, 16-bit: what the speech models take
+        const x = e.data;
+        for (; pos < x.length; pos += step) {
+          const k = Math.floor(pos), f = pos - k, v = k + 1 < x.length ? x[k] * (1 - f) + x[k + 1] * f : x[k];
+          out[n++] = Math.max(-32768, Math.min(32767, v * 32767));
+          if (n === out.length) { h.q.push(out); out = new Int16Array(1600); n = 0; send(); }
+        }
+        pos -= x.length;
+      };
+      h.close = () => {
+        h.open = false;
+        try { node.port.onmessage = null; source.disconnect(node); node.disconnect(); } catch (_) {}
+      };
+      h.finish = async () => {                    // the end of it: what is being said comes back now, not after a pause
+        if (!h.open) return;
+        if (n) { h.q.push(out.slice(0, n)); n = 0; }
+        h.close(); await send(true);
+      };
+      return h;
+    },
+  };
   const voice = {
     R: window.SpeechRecognition || window.webkitSpeechRecognition,
     rec: null, heard: "", sent: false,
@@ -2407,9 +2463,47 @@ const BAgent = (function () {
       if (this.speak()) hum.unlock();
       if (this.speak() && "speechSynthesis" in window && !this.primed) { this.primed = true; speechSynthesis.speak(new SpeechSynthesisUtterance(" ")); }
     },
-    listen() {
-      if (!this.R) return toast("This browser can't take dictation");
+    async listen() {
       if (this.rec) return this.rec.stop();
+      if (this.starting) return;
+      this.starting = true;
+      const here = await ear.ready().finally(() => { this.starting = false; });
+      if (here) return this.listenHere();
+      this.listenBrowser();
+    },
+    // dictation heard on this machine (Whisper): the words fill the box as you talk; tap again to stop (hands-free: a pause sends)
+    async listenHere() {
+      tts.stop(); this.prime();
+      const base = input.value.replace(/\s*$/, m => input.value ? " " : "");
+      let said = "", now = "", ctx, stream, h, ended = false;
+      const show = () => { input.value = base + [said, now].filter(Boolean).join(" "); grow(); };
+      const end = async send => {
+        if (ended) return; ended = true;
+        try { await h?.finish(); } catch (_) {}
+        stream?.getTracks().forEach(t => t.stop()); try { await ctx?.close(); } catch (_) {}
+        this.rec = null; drawMic(); sfx.play("unlisten");
+        if (send && said && input.value.trim()) $("#ag-composer").requestSubmit();
+      };
+      this.rec = { stop: () => end(this.hands()) };   // the mic button (and anything that stops dictation) ends it
+      drawMic(); sfx.unlock(); sfx.play("listen");
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+        ctx = new (window.AudioContext || window.webkitAudioContext)(); await ctx.resume();
+        h = await ear.open(ctx, ctx.createMediaStreamSource(stream), {
+          onEvent: e => {
+            if (e.type === "partial") { now = e.text; show(); }
+            else if (e.type === "final") { said = [said, e.text].filter(Boolean).join(" "); now = ""; show(); if (this.hands()) end(true); }
+            else if (e.type === "end") { now = ""; show(); }
+          },
+          onFail: () => { toast("Dictation stopped: the hearing went away"); end(false); } });
+        if (ended) h.close();
+      } catch (x) {
+        toast(/denied|not allowed|permission/i.test(String(x && (x.name + x.message))) ? "The microphone is blocked for this page: allow it in the browser's site settings" : "Dictation failed: " + (x.message || x));
+        end(false);
+      }
+    },
+    listenBrowser() {
+      if (!this.R) return toast("This browser can't take dictation");
       tts.stop(); this.prime();
       const r = this.rec = new this.R(), base = input.value.replace(/\s*$/, m => input.value ? " " : "");
       r.lang = navigator.language || "en-US"; r.interimResults = true;
@@ -2696,50 +2790,15 @@ const BAgent = (function () {
     },
     async startHearing() {
       try {
-        if (!live.capUrl) {
-          const code = `class P extends AudioWorkletProcessor { process(i) { const c = i[0] && i[0][0]; if (c) this.port.postMessage(c.slice(0)); return true; } }
-            registerProcessor("lv-cap", P);`;
-          live.capUrl = URL.createObjectURL(new Blob([code], { type: "application/javascript" }));
-          await this.ctx.audioWorklet.addModule(live.capUrl);
-        }
-        const node = this.cap = new AudioWorkletNode(this.ctx, "lv-cap");
-        const sink = this.ctx.createGain(); sink.gain.value = 0; node.connect(sink); sink.connect(this.ctx.destination);
-        this.micSrc.connect(node);
-        const step = this.ctx.sampleRate / 16000; let pos = 0, out = new Int16Array(1600), n = 0;
-        this.hid = Math.random().toString(36).slice(2); this.hreset = true; this.hq = []; this.hbusy = false;
-        node.port.onmessage = e => {                      // to 16 kHz, 16-bit: what the speech models take
-          const x = e.data;
-          for (; pos < x.length; pos += step) {
-            const k = Math.floor(pos), f = pos - k, v = k + 1 < x.length ? x[k] * (1 - f) + x[k + 1] * f : x[k];
-            out[n++] = Math.max(-32768, Math.min(32767, v * 32767));
-            if (n === out.length) { this.hq.push(out); out = new Int16Array(1600); n = 0; this.sendHeard(); }
-          }
-          pos -= x.length;
-        };
+        this.earH = await ear.open(this.ctx, this.micSrc, { onEvent: e => this.heardEvent(e), paused: () => this.muted(),
+          onFail: () => { this.stopHearing(); if (this.on && !this.speaking() && !S.busy) this.listen(); } });   // back to the browser's
+        if (!this.on) return this.stopHearing();
         this.hearing = true;
         if (this.rec) { const r = this.rec; this.rec = null; r.onresult = r.onend = null; try { r.abort(); } catch (_) {} }
         if (this.state === "listening") this.draft("");
       } catch (_) { this.stopHearing(); }
     },
-    stopHearing() {
-      if (this.cap) { try { this.cap.port.onmessage = null; this.cap.disconnect(); this.micSrc?.disconnect(this.cap); } catch (_) {} }
-      this.cap = null; this.hearing = false; this.hq = []; this.barge = false;
-    },
-    async sendHeard() {
-      if (this.hbusy || !this.hq.length || !this.hearing) return;
-      if (this.muted()) { this.hq = []; this.hreset = true; return; }   // nothing heard while muted
-      const parts = this.hq; this.hq = [];
-      const all = new Int16Array(parts.reduce((a, p) => a + p.length, 0)); let o = 0; for (const p of parts) { all.set(p, o); o += p.length; }
-      const b = new Uint8Array(all.buffer); let bin = ""; for (let i = 0; i < b.length; i += 8192) bin += String.fromCharCode(...b.subarray(i, i + 8192));
-      this.hbusy = true;
-      try {
-        const r = await api("/agent/api/stt", { id: this.hid, pcm: btoa(bin), reset: this.hreset });
-        this.hreset = false;
-        for (const e of r.events || []) this.heardEvent(e);
-      } catch (_) {                                     // the hearing went away: back to the browser's recognizer
-        this.stopHearing(); if (this.on && !this.speaking() && !S.busy) this.listen();
-      } finally { this.hbusy = false; if (this.hq.length) this.sendHeard(); }
-    },
+    stopHearing() { this.earH?.close(); this.earH = null; this.hearing = false; this.barge = false; },
     heardEvent(e) {
       if (!this.on || this.muted()) return;
       const over = this.speaking() || S.busy || performance.now() - this.quietAt < 1500;
@@ -2951,7 +3010,7 @@ const BAgent = (function () {
       drawAutoplay(); hum.sync();
     };
   } else $("#ag-autoplay").hidden = true;
-  if (voice.R) { $("#ag-mic").hidden = false; $("#ag-mic").onclick = () => live.on ? live.mute() : voice.listen(); drawMic(); }
+  if (voice.R || navigator.mediaDevices?.getUserMedia) { $("#ag-mic").hidden = false; $("#ag-mic").onclick = () => live.on ? live.mute() : voice.listen(); drawMic(); }
   // a reply's copy: the text of every message the agent wrote since your message, steps left out
   $("#ag-log").addEventListener("click", async ev => {
     const b = ev.target.closest("[data-rc]"); if (!b) return;

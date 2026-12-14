@@ -124,14 +124,14 @@ def warm_hearing():
     threading.Thread(target=go, daemon=True).start()
 
 
-def hear(stream: str, pcm_b64: str, reset: bool = False) -> list:
+def hear(stream: str, pcm_b64: str, reset: bool = False, flush: bool = False) -> list:
     """The events for one piece of a stream's audio (see stt_worker.py). Only once the hearing is up: never waits for it."""
     if not hearing_ready():
         raise RuntimeError("the hearing is not running")
     with _hlock:
         p = _hworker()
         try:
-            p.stdin.write(json.dumps({"id": stream, "pcm": pcm_b64, "reset": reset}).encode() + b"\n")
+            p.stdin.write(json.dumps({"id": stream, "pcm": pcm_b64, "reset": reset, "flush": flush}).encode() + b"\n")
             p.stdin.flush()
             out = json.loads(p.stdout.readline() or b"{}")
         except (BrokenPipeError, ValueError):
