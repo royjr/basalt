@@ -933,27 +933,8 @@ const BAgent = (function () {
       const t = `${read ? `prefill ${num(Math.round(read.rate))} · ` : ""}${num(Math.round(d.tok_s))} tok/s`;
       if (tg.textContent !== t) tg.textContent = t;
     } else tg?.remove();
-    busySum();
   }
-  // Settings › Chat › Folded: "Reading… / Thinking…" rides on the folded steps' summary line, not a line of its own
-  function busySum() {
-    const log = $("#ag-log"), w = log.querySelector(":scope > .working");
-    let sum = null;
-    if (w && localStorage.getItem("ag-steps") === "folded") {
-      let p = w.previousElementSibling;
-      while (p && p.classList.contains("turn") && ![...p.children].some(c => !c.hidden)) p = p.previousElementSibling;
-      const last = p?.classList.contains("turn") ? [...p.children].filter(c => !c.hidden).at(-1) : p;
-      if (last?.classList.contains("folded")) sum = [...log.querySelectorAll(".stepsum")].find(x => x._run?.includes(last)) || null;
-    }
-    log.querySelectorAll(".stepsum.busy").forEach(x => { if (x !== sum) { x.classList.remove("busy"); x.querySelector(".bz")?.remove(); } });
-    w?.classList.toggle("in-sum", !!sum);
-    if (!sum) return;
-    sum.classList.add("busy");
-    let bz = sum.querySelector(".bz");
-    if (!bz) { sum.querySelector(".th").insertAdjacentHTML("beforeend", `<span class="bz">${LOGO_SPIN}<span class="bzt"></span></span>`); bz = sum.querySelector(".bz"); }
-    const t = [w.querySelector(".wt")?.textContent, w.querySelector(".pp")?.textContent].filter(Boolean).join(" · ");
-    const bt = bz.querySelector(".bzt"); if (bt.textContent !== t) bt.textContent = t;
-  }
+
   function drawBusy() {
     regroup();
     if (S.busy && !ppTimer) { ppTick(); ppTimer = setInterval(ppTick, 200); } else if (!S.busy && ppTimer) ppStop();
@@ -978,7 +959,6 @@ const BAgent = (function () {
         $("#ag-log").append(w);
       }
     }
-    busySum();
     drawSessions();
   }
 
@@ -1055,10 +1035,18 @@ const BAgent = (function () {
     log.querySelectorAll(":scope .stepsum").forEach(x => x._seen = false);
     const runs = condense ? stepRuns() : [];
     runs.forEach((run, i) => {
-      // the steps under way: open, to watch, unless Settings › Chat says to keep them folded too
-      const live = S.busy && i === runs.length - 1 && localStorage.getItem("ag-steps") !== "folded";
+      // the steps under way: open, to watch. Settings › Chat › Folded: only the latest shows (or "Reading…" in its place),
+      // and the summary line comes once they're done
+      const under = S.busy && i === runs.length - 1, live = under && localStorage.getItem("ag-steps") !== "folded";
       const first = run[0];
       let sum = first.previousElementSibling?.classList.contains("stepsum") ? first.previousElementSibling : null;
+      if (under && !live) {
+        if (sum) { sum.hidden = true; sum._seen = true; sum._run = run; }
+        const w = log.querySelector(":scope > .working");
+        run.forEach((el, k) => el.classList.toggle("folded", !!w || k < run.length - 1));
+        return;
+      }
+      if (sum?.hidden) sum.hidden = false;
       if (run.length < 2 || live) { run.forEach(el => el.classList.remove("folded")); return; }
       if (!sum) {
         sum = document.createElement("div");
@@ -1088,7 +1076,6 @@ const BAgent = (function () {
     });
     log.querySelectorAll(":scope .stepsum").forEach(x => { if (!x._seen) { (x._run || []).forEach(el => el.classList.remove("folded")); x.remove(); } });
     if (!condense) log.querySelectorAll(".folded").forEach(el => el.classList.remove("folded"));
-    busySum();
   }
   // folding reads only the log's rows (and a turn's): which there are, and their class and hidden; what streams inside
   // a row (its words, a tool's output, a spinner) changes none of that, and is most of what changes
