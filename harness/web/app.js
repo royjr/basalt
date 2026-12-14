@@ -2578,7 +2578,7 @@ const BAgent = (function () {
       el.innerHTML = `<div class="lv-top"><span class="lv-state" aria-live="polite"></span></div>
         <button class="lv-orb" type="button" aria-label="Interrupt"><span class="lv-aura"></span><span class="lv-ring"></span><span class="lv-waves"></span>${LOGO_SPIN}</button>
 `;
-      $("#ag-composer").before(el); root.classList.add("living"); sendState(); drawMic();   // in the chat, just above the message box: the talk stays in view above
+      $("#ag-todos").before(el); root.classList.add("living"); sendState(); drawMic();   // above the dock (tasks, queued, the box stay joined): the talk stays in view above
       el.addEventListener("keydown", e => { if (e.key === "Escape") this.stop(); });
       // each stone gets its own band of the voice, and moves out along its own direction from the ember
       const svg = el.querySelector(".lv-orb .logo-spin");
