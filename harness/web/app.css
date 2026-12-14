@@ -1451,3 +1451,5 @@
 /* a summary line's "1 failed": in the line's own type, a touch smaller, not the wide mono that read as shouting */
 .ag .stepsum > .th .tm { font: 400 12px/1.35 var(--font-sans, inherit); }
 .ag { font-family: var(--font-sans); }   /* the view's own list (with Arabic), not the page body's */
+/* Arabic paragraphs: the space between words is the Latin font's, too narrow beside the larger Arabic letters */
+.ag .ar { word-spacing: .15em; }   /* a block mostly in Arabic (blockDirs, app.js): mixed ones keep normal spaces */

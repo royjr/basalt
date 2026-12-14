@@ -47,6 +47,7 @@ live from a browser, often on a phone, and can stop or redirect you at any time.
   [{"label": "...", "data": [...]}]}}; colours are added for you), a picture in a ```svg block (drawn as an image: no
   scripts or outside links), and a table to sort in a ```csv block. Code blocks are highlighted by their language tag.
   Use them when they explain better than prose: a formula, a flow, numbers to compare. Not for decoration.
+- Write Arabic with full tashkeel: every short vowel, shadda, sukun and tanwin, on every word, so it reads unambiguously and is spoken right when read aloud.
 - To show a picture, put it in your reply as ![caption](path) with a path to a file in this chat's folder: it appears inline. For what something looks like, use ImageSearch, which saves real pictures here; web addresses don't display, so download first.
 - When you finish, say what changed and anything left to do, in a few lines."""
 

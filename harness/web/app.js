@@ -210,11 +210,20 @@ const BAgent = (function () {
   // ---------- markdown ----------
   let md = null, mdUser = null;
   // what you send is drawn as Markdown too, keeping your line breaks (a message typed line by line stays that way)
+  // each block takes its direction from its own words (an Arabic paragraph reads right to left, its full stop at its
+  // end); one mostly in Arabic is marked "ar", for the wider spaces its larger letters need
+  const AR = /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]/g, LETTER = /\p{L}/gu;
+  function blockDirs(html) {
+    return html.replace(/<(p|li|h[1-6]|blockquote|td|th)>([\s\S]*?)(?=<\/\1>|<(?:p|li|h[1-6]|blockquote|td|th|ul|ol)\b)/g, (all, tag, body) => {
+      const txt = body.replace(/<[^>]*>/g, ""), ar = (txt.match(AR) || []).length, n = (txt.match(LETTER) || []).length;
+      return `<${tag} dir="auto"${n && ar / n > .6 ? ' class="ar"' : ""}>${body}`;
+    });
+  }
   function mdUserRender(text) {
     if (!mdUser) { mdRender(""); if (md) { mdUser = new marked.Marked({ gfm: true, breaks: true }); mdUser.use(md._fork); } }
-    if (!mdUser) return `<p>${esc(text).replace(/\n/g, "<br>")}</p>`;
+    if (!mdUser) return `<p dir="auto">${esc(text).replace(/\n/g, "<br>")}</p>`;
     const m = window.BRich ? BRich.protect(text) : { text, restore: h => h };
-    try { return m.restore(mdUser.parse(m.text || "")); } catch (_) { return `<p>${esc(text)}</p>`; }
+    try { return blockDirs(m.restore(mdUser.parse(m.text || ""))); } catch (_) { return `<p dir="auto">${esc(text)}</p>`; }
   }
   // a reply's hidden spoken line (<!--say: ...-->, asked for in voice mode: harness/prompts.py VOICE): read aloud, never shown
   const SAY = /\s*<!--\s*say:?([\s\S]*?)(?:-->|$)/i;
@@ -274,9 +283,10 @@ const BAgent = (function () {
         } } };
       md.use(ext); md._fork = ext;
     }
-    if (!md) return `<p>${esc(text).replace(/\n/g, "<br>")}</p>`;
+    if (!md) return `<p dir="auto">${esc(text).replace(/\n/g, "<br>")}</p>`;
     const m = window.BRich ? BRich.protect(text) : { text, restore: h => h };   // maths kept out of Markdown's way (rich.js)
-    try { return m.restore(md.parse(m.text || "")); } catch (_) { return `<p>${esc(text)}</p>`; }
+    // each block takes its direction from its own words: an Arabic paragraph reads right to left, its full stop at its end
+    try { return blockDirs(m.restore(md.parse(m.text || ""))); } catch (_) { return `<p dir="auto">${esc(text)}</p>`; }
   }
   /* a YouTube link in a reply gets the video's player under its paragraph, from YouTube's no-cookie address */
   const ytId = href => {
