@@ -1306,7 +1306,7 @@
 .ag .pick[data-locked="1"] select { cursor: default; pointer-events: none; }
 
 /* Live voice (app.js live): a full-screen conversation; the orb swells with --lv, the level of whoever is talking */
-.ag #ag-live svg { fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; }
+.ag #ag-live svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
 /* live voice, in the chat: a panel in the message box's place, the conversation streaming above it */
 .ag.living .composer { display: none; }
 .ag .live-v { position: relative; display: grid; grid-template-columns: 1fr auto 1fr; grid-template-areas: "top top top" "mute orb end" "said said said";

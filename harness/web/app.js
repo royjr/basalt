@@ -56,8 +56,8 @@ const BAgent = (function () {
             <button type="button" class="ib" id="ag-attach" title="Attach an image" aria-label="Attach an image"><svg viewBox="0 0 20 20"><path d="M13.5 6.5 7.8 12.2a1.6 1.6 0 0 0 2.3 2.3l6-6a3.2 3.2 0 0 0-4.5-4.5l-6 6a4.8 4.8 0 0 0 6.8 6.8l5-5"/></svg></button>
             <input type="file" id="ag-file" multiple hidden>
             <textarea id="ag-input" rows="1" aria-label="Message"></textarea>
-            <button type="button" class="ib" id="ag-live" title="Live voice: talk with the agent" aria-label="Live voice" hidden><svg viewBox="0 0 20 20"><path d="M3 10v0M6 7v6M9 4v12M12 7v6M15 9v2M17.5 10v0"/></svg></button>
             <button type="button" class="ib" id="ag-mic" title="Talk: speak your message" aria-label="Talk" hidden><svg viewBox="0 0 20 20"><rect x="7.5" y="2.5" width="5" height="9.5" rx="2.5"/><path d="M4.5 9.5a5.5 5.5 0 0 0 11 0M10 15v2.5"/></svg></button>
+            <button type="button" class="send live" id="ag-live" title="Live voice: talk with the agent" aria-label="Live voice" hidden><svg viewBox="0 0 20 20"><path d="M3 10v0M6 7v6M9 4v12M12 7v6M15 9v2M17.5 10v0"/></svg></button>
             <button type="submit" class="send" id="ag-send" aria-label="Send"><svg viewBox="0 0 20 20"><path d="M10 16V4m0 0-5 5m5-5 5 5"/></svg></button>
             <button type="button" class="send stop" id="ag-stop" aria-label="Stop" hidden><svg viewBox="0 0 20 20"><rect x="5.5" y="5.5" width="9" height="9" rx="1.5"/></svg></button>
           </div>
@@ -830,7 +830,9 @@ const BAgent = (function () {
   }
   function sendState() {         // the send button, from the box alone: what typing changes
     const empty = !$("#ag-input").value.trim() && !atts.length;
-    $("#ag-send").hidden = S.busy && empty;
+    const talk = empty && !S.busy && $("#ag-live").dataset.ok === "1";   // nothing typed: live voice in the send button's place
+    $("#ag-live").hidden = !talk;
+    $("#ag-send").hidden = (S.busy && empty) || talk;
     $("#ag-send").classList.toggle("idle", empty);          // orange once there is something to send
   }
   /* the loader: the Basalt mark from the start screen, its ring of stones lighting one after another around the ember */
@@ -2711,7 +2713,7 @@ const BAgent = (function () {
       const w = box.lastElementChild; w.addEventListener("animationend", () => w.remove());
     },
   };
-  if (voice.R) { $("#ag-live").hidden = false; $("#ag-live").onclick = () => live.start(); }
+  if (voice.R) { $("#ag-live").dataset.ok = "1"; $("#ag-live").onclick = () => live.start(); sendState(); }
   // the thinking sound, in voice mode: a soft swell every couple of seconds while the agent works, so you hear it's on it
   // without looking; made here by the page (Web Audio), quiet, and silent while a reply is read or a question waits
   var hum = {
