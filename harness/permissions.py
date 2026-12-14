@@ -585,7 +585,7 @@ def decide(mode: str, tool, inp: dict, cwd: str, sandboxed: bool = False, scratc
            writable: list | tuple = ()) -> tuple[str, str]:
     """("allow" | "ask" | "deny", why). An "ask" with a why is auto mode's (the step looked risky), an ask rule's, or a
     step past the chat's access (OUTSIDE). scratch: the chat's own scratch folder; writable: every place it may write
-    (scratch, /shared, its folders), which count as inside. step: its access (harness/access.py)."""
+    (scratch, its folders), which count as inside. step: its access (harness/access.py)."""
     from harness import access
     _own.scratch = os.path.realpath(scratch) if scratch else ""
     _own.writable = [os.path.realpath(w) for w in writable]

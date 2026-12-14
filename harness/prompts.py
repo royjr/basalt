@@ -60,9 +60,9 @@ SANDBOX = """
 # Sandbox
 This session runs in a sandbox: an empty scratch workspace at /sandbox that only you use. Commands run isolated from the
 rest of the machine (the network works, so you can install packages). Files outside /sandbox are out of reach.
-/sandbox belongs to this chat alone and is deleted with it. /shared is one folder every sandbox chat sees and that stays:
-keep there what the user means to last beyond this chat (a list they keep, notes, a running log), and a memory note may
-point to a file in /shared."""
+/sandbox belongs to this chat alone and is deleted with it: nothing here lasts beyond this chat. When the user wants
+something kept (a list, notes, a log), tell them to give this chat a folder (the access chip under the message box,
+Folders), where it can live."""
 
 EXPLORE = """
 You are a subagent doing a read-only investigation for another agent: search and read, then report what you found
@@ -204,9 +204,6 @@ def system(cwd: str, *, mode: str, sandbox: bool, model: str, access: str = "", 
                "shows in that panel on their screen. You can't open their browser's tabs: links in your replies open in a "
                "new tab, and the viewer has an Open in a new tab button.")
     if not sandbox:
-        from harness.sandbox import SHARED_HOST
-        env.append(f"- /shared, the folder sandbox chats share for what lasts (lists, notes), is {SHARED_HOST} here: file tools "
-                   "take /shared/... too, but in Bash use the full path.")
         branch = _git(cwd, "rev-parse", "--abbrev-ref", "HEAD")
         if branch:
             env.append(f"- Git: branch {branch}")

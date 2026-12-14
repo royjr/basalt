@@ -1,8 +1,8 @@
 """What a chat can reach (Basalt+): one ladder, each step allowing more than the one before.
 
-  sandbox     sees and writes only its scratch folder (and /shared): harness/sandbox.py's walled room, seen as /sandbox
-  read        reads the whole computer (secrets hidden), writes only its scratch folder and /shared
-  folders     reads the same, writes its scratch folder, /shared and the folders chosen for it
+  sandbox     sees and writes only its scratch folder: harness/sandbox.py's walled room, seen as /sandbox
+  read        reads the whole computer (secrets hidden), writes only its scratch folder
+  folders     reads the same, writes its scratch folder and the folders chosen for it
   everything  reads and writes anything the user can
 
 The mode (permissions.py) says when it asks; this says what it can reach. Commands on the read and folders steps run
@@ -48,10 +48,9 @@ def scratch(meta: dict, sid: str) -> Path:
 
 
 def writable(meta: dict, sid: str) -> list[str]:
-    """Where it may write without asking: its scratch folder, /shared, and on the folders step its folders."""
-    from harness.sandbox import _shared
+    """Where it may write without asking: its scratch folder, and on the folders step its folders."""
     step, folders = of(meta)
-    out = [str(scratch(meta, sid)), str(_shared())]
+    out = [str(scratch(meta, sid))]
     if step in ("folders", "everything"):
         out += [os.path.realpath(os.path.expanduser(f)) for f in folders]
     return out
@@ -59,15 +58,14 @@ def writable(meta: dict, sid: str) -> list[str]:
 
 def secret(path: str) -> bool:
     """A path in a hidden place: a key, a token, a browser profile, the agent's own data (other chats, its keys). The
-    chat's own scratch folder and /shared, though under ~/.basalt/agent, are not."""
+    chat's own scratch folder, though under ~/.basalt/agent, is not."""
     try:
         p = Path(os.path.realpath(os.path.expanduser(path)))
     except (OSError, ValueError):
         return False
     own = getattr(_cur, "scratch", "")
-    for ok in (HOME / "shared", Path(own) if own else None):
-        if ok is not None and (p == ok.resolve() or ok.resolve() in p.parents):
-            return False
+    if own and (p == Path(own) or Path(own) in p.parents):
+        return False
     return any(p == s or s in p.parents for s in SECRETS)
 
 

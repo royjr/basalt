@@ -181,16 +181,16 @@ class Agent:
         if (step, folders) == (was_step, was_folders) or not any(e["kind"] in ("user", "assistant") for e in self.session.events):
             return
         here = lambda f: f.replace(os.path.expanduser("~"), "~", 1)
-        what = {"sandbox": "Sandbox: you see and write only your own folder, /sandbox (and /shared); the rest of the "
+        what = {"sandbox": "Sandbox: you see and write only your own folder, /sandbox; the rest of the "
                            "computer is out of sight",
                 "read": "Read: you can read the whole computer (keys and other secrets stay hidden) but write only in "
-                        f"your scratch folder {here(scratch)} and /shared",
+                        f"your scratch folder {here(scratch)}",
                 "folders": "Folders: you can read the whole computer (keys and other secrets stay hidden) and write in "
-                           + ", ".join(here(f) for f in folders) + f", your scratch folder {here(scratch)} and /shared",
+                           + ", ".join(here(f) for f in folders) + f" and your scratch folder {here(scratch)}",
                 "everything": "Everything: you can read and write anything the user can"}[step]
         text = f"The user changed this chat's access to {what}."
         if step != "sandbox" and was_step == "sandbox":
-            text += f" What you had in /sandbox is at {here(scratch)} now; /shared is at {here(str(sandbox_mod.SHARED_HOST))}."
+            text += f" What you had in /sandbox is at {here(scratch)} now."
         elif step == "sandbox" and was_step != "sandbox":
             text += f" Your scratch folder {here(scratch)} is /sandbox now."
         if cwd != m.get("cwd"):
@@ -214,12 +214,12 @@ class Agent:
         scratch = here(self._scratch())
         if step == "read":
             return (f"- Access: Read. You can read the whole computer (keys and other secrets are hidden), but write only "
-                    f"in your scratch folder {scratch} and /shared; elsewhere files are read-only. Put what you make in "
+                    f"in your scratch folder {scratch}; elsewhere files are read-only. Put what you make in "
                     "the scratch folder. If a task needs to change files elsewhere, ask the user to give this chat that folder.")
         if step == "folders":
             return (f"- Access: Folders. You can read the whole computer (keys and other secrets are hidden) and write in "
                     + ", ".join(here(f) for f in folders) + f", your scratch folder {scratch} (for throwaway files: tests, "
-                    "drafts, pages that don't belong in the project) and /shared. Everywhere else files are read-only.")
+                    "drafts, pages that don't belong in the project). Everywhere else files are read-only.")
         if step == "everything":
             return f"- Access: Everything. You can read and write anything the user can. Your scratch folder for throwaway files is {scratch}."
         return ""

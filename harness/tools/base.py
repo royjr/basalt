@@ -38,9 +38,6 @@ class Context:
             raise ToolError("a path is needed")
         if self.sandbox:
             return self.sandbox.host_path(p, self.cwd)
-        if p == "/shared" or p.startswith("/shared/"):     # sandbox chats' shared folder, by the name they know it
-            from harness.sandbox import SHARED_HOST
-            return (SHARED_HOST / p[len("/shared"):].lstrip("/")).resolve()
         q = Path(os.path.expanduser(p))
         return (q if q.is_absolute() else Path(self.cwd) / q).resolve()
 
