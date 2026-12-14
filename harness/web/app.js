@@ -2488,28 +2488,48 @@ const BAgent = (function () {
       if (said !== undefined) this.el.querySelector(".lv-said").textContent = said;
     },
     speaking() { return this.pending > 0 || this.playing.length > 0; },
-    listen() {
+    // over: listening while it thinks or talks, for you speaking over it (its own voice, heard back, doesn't count)
+    listen(over = false) {
       if (!this.on || this.muted() || this.rec) return;
       const r = this.rec = new voice.R();
       r.lang = navigator.language || "en-US"; r.interimResults = true; r.continuous = false;
-      this.heard = ""; this.set("listening", "");
+      this.heard = ""; this.echoed = ""; if (!over) this.set("listening", "");
       r.onresult = ev => {
         let t = ""; for (const x of ev.results) t += x[0].transcript;
-        this.heard = t.trim(); this.set("listening", this.heard);
-        if (this.speaking()) this.interrupt(true);          // you spoke over the reply
+        t = t.trim();
+        if (this.speaking() || S.busy) {
+          if (this.echo(t)) { this.echoed = t; return; }    // it heard itself
+          this.interrupt(true);                             // you, over it: it stops, and this goes on as your next message
+        }
+        if (this.echoed && t.startsWith(this.echoed)) t = t.slice(this.echoed.length).trim();   // without the echo heard before you spoke
+        this.heard = t; this.set("listening", t);
       };
       r.onerror = ev => { if (ev.error === "not-allowed" || ev.error === "service-not-allowed") { toast("The microphone is blocked for this page"); this.stop(); } };
       r.onend = () => {
-        this.rec = null;
+        if (this.rec === r) this.rec = null;
         if (!this.on) return;
         if (this.heard) this.say(this.heard);
-        else if (!this.speaking() && this.state === "listening") setTimeout(() => this.listen(), 150);   // a pause with no words: listen on
+        else if (this.speaking() || S.busy) setTimeout(() => this.speaking() || S.busy ? this.listen(true) : this.maybeListen(), 100);
+        else if (this.state === "listening") setTimeout(() => this.listen(), 150);   // a pause with no words: listen on
       };
       try { r.start(); } catch (_) { this.rec = null; }
     },
+    // what it said lately, to tell its own voice (heard back through the speakers) from yours
+    recent: [],
+    echo(t) {
+      const norm = x => x.toLowerCase().replace(/[^\p{L}\p{N}' ]/gu, " ").split(/\s+/).filter(Boolean);
+      const fresh = this.echoed && t.startsWith(this.echoed) ? t.slice(this.echoed.length) : t;   // judged: only what's new
+      const words = norm(fresh);
+      if (/^(stop|wait|hold on|pause|hang on|hey|excuse me)\b/.test(words.join(" "))) return false;   // a cue to stop is never echo
+      // recognition mishears its voice now and then (one odd word); you cutting in say mostly words it hasn't said
+      const said = new Set(norm(this.recent.join(" "))), long = new Set(words.filter(w => w.length > 2));
+      const novel = [...long].filter(w => !said.has(w)).length;
+      return !(novel >= 2 && novel / Math.max(1, long.size) >= 0.5);
+    },
     async say(text) {
       this.set("thinking", text); this.last = text;
-      this.buf = ""; this.fence = false; this.ended = false; this.started = false; this.gen++;
+      this.buf = ""; this.fence = false; this.ended = false; this.started = false; this.hush = false; this.gen++;
+      this.recent = [];                       // before sending: the reply's first words can land before the send returns
       try {
         if (!S.id) {
           const w = where && (where.sandbox || where.cwd) ? where : { sandbox: true };
@@ -2517,10 +2537,12 @@ const BAgent = (function () {
           stick = true;
         }
         await api(`/agent/api/sessions/${S.id}/message`, { text, live: true, voice: false });
+        this.listen(true);
       } catch (x) { toast(x.message); this.set("listening", ""); this.listen(); }
     },
     // reply text as it streams: whole sentences go to the voice; code blocks are never read out
     feed(t) {
+      if (this.hush) return;                  // a reply you cut off: its last words, still arriving, are not said
       if (this.state === "thinking") this.set("thinking", this.last);
       this.buf += t;
       for (;;) {
@@ -2541,9 +2563,10 @@ const BAgent = (function () {
     clean: t => t.replace(/`([^`]*)`/g, "$1").replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/https?:\/\/\S+/g, "a link")
       .replace(/<!--[\s\S]*?(-->|$)/g, "").replace(/^\s*(#+|>|[-*+]|\d+[.)])\s+/gm, "").replace(/[*_~#|]/g, "").replace(/\s+/g, " ").trim(),
     queue(raw) {
+      if (this.hush) return;
       const text = this.clean(raw);
       if (!text || !/[\p{L}\p{N}]/u.test(text)) return;
-      this.started = true;
+      this.started = true; this.recent.push(text);                // all of this reply that was said or queued: what an echo can be
       const gen = this.gen, now = () => gen === this.gen && this.on;
       this.pending++;
       // made one at a time, the next while this one plays: a cut wastes at most the one being made
@@ -2558,6 +2581,7 @@ const BAgent = (function () {
       return new Promise(done => {
         const src = this.ctx.createBufferSource(); src.buffer = buf; src.connect(this.outAn);
         this.playing.push(src); this.set("speaking", text);
+        if (!this.rec) this.listen(true);
         src.onended = () => { this.playing = this.playing.filter(x => x !== src); done(); };
         src.start();
       });
@@ -2570,22 +2594,22 @@ const BAgent = (function () {
     interrupt(byVoice) {
       if (!this.on) return;
       const was = this.speaking() || S.busy;
-      this.cut(); this.pending = 0;
+      this.cut(); this.pending = 0; this.hush = true;
       if (S.busy) stopTurn();
       if (!byVoice && !was && this.state === "listening") return;
       this.ended = true;
-      if (!this.rec) this.listen();
+      if (this.rec) this.set("listening", this.heard); else this.listen();
     },
     turnEnded() { this.flush(true); this.ended = true; this.maybeListen(); },
-    maybeListen() { if (this.on && this.ended && !this.speaking() && !S.busy) this.listen(); },
-    loop() {                                  // the orb follows whoever is talking; a loud mic over the voice interrupts it
+    maybeListen() {
+      if (!(this.on && this.ended && !this.speaking() && !S.busy)) return;
+      if (this.rec) this.set("listening", this.heard); else this.listen();   // the listener that ran over the reply carries on
+    },
+    loop() {                                  // the orb follows whoever is talking (loudness alone can't tell you from its own voice)
       const level = an => { if (!an) return 0; const d = new Float32Array(an.fftSize); an.getFloatTimeDomainData(d); let q = 0; for (const v of d) q += v * v; return Math.sqrt(q / d.length); };
       const tick = () => {
         if (!this.on) return;
         const mic = level(this.micAn), out = level(this.outAn);
-        if (this.state === "listening" && !this.heard) this.floor = this.floor * 0.98 + mic * 0.02;   // the room's own noise
-        if (this.speaking() && !this.muted() && mic > Math.max(0.04, this.floor * 4)) { if (++this.loud > 12) { this.loud = 0; this.interrupt(true); } }
-        else this.loud = 0;
         const v = this.speaking() ? out * 3 : this.state === "listening" ? mic * 4 : 0;
         this.el?.style.setProperty("--lv", Math.min(1, v).toFixed(3));
         this.raf = requestAnimationFrame(tick);
