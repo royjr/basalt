@@ -218,8 +218,33 @@ const BAgent = (function () {
   // a reply's hidden spoken line (<!--say: ...-->, asked for in voice mode: harness/prompts.py VOICE): read aloud, never shown
   const SAY = /\s*<!--\s*say:?([\s\S]*?)(?:-->|$)/i;
   const unsaid = t => (t || "").replace(new RegExp(SAY.source, "gi"), "").replace(/\s*<(!(-(-\s*(s(ay?)?)?)?)?)?$/i, "");   // and its first characters as they stream in
+  // live voice's mood tags: the agent may open a sentence with one to set how its voice says it (harness/prompts.py);
+  // they are for the voice (live.queue), never shown or read
+  const MOODS = { calm: .3, gentle: .35, serious: .35, sad: .45, warm: .5, happy: .7, playful: .75, excited: .95 };
+  const MOOD_RE = /\[(calm|gentle|serious|sad|warm|happy|playful|excited)\]\s?/gi;
+  // the language of a line to be spoken (the expressive voice needs to be told): its script, else its commonest words
+  function langOf(t) {
+    if (/[\u0600-\u06FF]/.test(t)) return "ar";
+    if (/[\u0590-\u05FF]/.test(t)) return "he";
+    if (/[\u3040-\u30FF]/.test(t)) return "ja";
+    if (/[\uAC00-\uD7AF]/.test(t)) return "ko";
+    if (/[\u4E00-\u9FFF]/.test(t)) return "zh";
+    if (/[\u0400-\u04FF]/.test(t)) return "ru";
+    if (/[\u0370-\u03FF]/.test(t)) return "el";
+    if (/[\u0900-\u097F]/.test(t)) return "hi";
+    const w = t.toLowerCase().match(/[\p{L}']+/gu) || [], score = {};
+    const common = {
+      en: "the and is are you i it to of in that this what with for on be was have not", es: "el la los las que es y de en un una por para con no se lo mi tu está qué pero muy",
+      fr: "le la les des est et que un une je vous il pas pour dans ce qui sur avec mais très", de: "der die das und ist ich nicht ein eine zu mit sie es du auf für den wir sehr",
+      it: "il la che è e di un una non per sono mi ti con questo ma molto gli le", pt: "o a os as que é e de em um uma não para com você eu está muito mas",
+      nl: "de het een en is niet ik je dat van op met voor maar zijn ook", tr: "bir ve bu da de ne çok ben sen için ama mı değil var",
+    };
+    for (const [l, ws] of Object.entries(common)) { const set = new Set(ws.split(" ")); score[l] = w.filter(x => set.has(x)).length; }
+    const best = Object.entries(score).sort((a, b) => b[1] - a[1])[0];
+    return best && best[1] > (score.en || 0) ? best[0] : "en";
+  }
   function mdRender(text) {
-    text = unsaid(text);
+    text = unsaid(text).replace(MOOD_RE, "");
     if (!md && typeof marked !== "undefined") {
       md = new marked.Marked({ gfm: true, breaks: false });
       const ext = { renderer: { html(t) { return esc(t.text || t.raw || ""); },
@@ -2418,7 +2443,7 @@ const BAgent = (function () {
       try { const r = await api("/agent/api/stt/warm", {}); return !!(r.available && r.ready && !r.failed); } catch (_) { return false; }
     },
     // ctx + source: where the microphone comes from; onEvent(e); paused(): drop the audio (muted); onFail(): it went away
-    async open(ctx, source, { onEvent, paused = () => false, onFail = () => {} }) {
+    async open(ctx, source, { onEvent, paused = () => false, onFail = () => {}, speak = false }) {
       ctx.__cap ||= ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([`class P extends AudioWorkletProcessor {
         process(i) { const c = i[0] && i[0][0]; if (c) this.port.postMessage(c.slice(0)); return true; } }
         registerProcessor("lv-cap", P);`], { type: "application/javascript" })));
@@ -2430,8 +2455,9 @@ const BAgent = (function () {
       const ws = h.ws = await ear.socket(e => {
         if (e.type === "finished") h.done?.();
         else if (e.type === "error") { if (h.open) { h.close(); onFail(); } }
-        else if (e.type !== "hello") onEvent(e);
-      }, () => { if (h.open) { h.close(); onFail(); } });
+        else onEvent(e);
+      }, () => { if (h.open) { h.close(); onFail(); } }, speak);
+      if (ws) onEvent(ws.hello);
       const step = ctx.sampleRate / 16000; let pos = 0, out = new Int16Array(1600), n = 0;
       const b64 = parts => {
         const all = new Int16Array(parts.reduce((a, p) => a + p.length, 0)); let o = 0; for (const p of parts) { all.set(p, o); o += p.length; }
@@ -2481,16 +2507,17 @@ const BAgent = (function () {
       return h;
     },
     // a socket to the hearing, or null (none through a key, or it didn't open in 2 s: the requests do instead)
-    socket(onMsg, onLost) {
+    socket(onMsg, onLost, speak) {
       if (key() || !("WebSocket" in window)) return Promise.resolve(null);
       return new Promise(ok => {
         let ws, opened = false;
-        try { ws = new WebSocket(location.origin.replace(/^http/, "ws") + "/agent/api/voice/ws"); } catch (_) { return ok(null); }
+        try { ws = new WebSocket(location.origin.replace(/^http/, "ws") + "/agent/api/voice/ws" + (speak ? "?speak=1" : "")); } catch (_) { return ok(null); }
         ws.binaryType = "arraybuffer";
         const t = setTimeout(() => { if (!opened) { ws.onclose = null; try { ws.close(); } catch (_) {} ok(null); } }, 2000);
         ws.onmessage = m => {
+          if (m.data instanceof ArrayBuffer) return onMsg({ type: "pcm", data: m.data });   // the voice's sound
           let e; try { e = JSON.parse(m.data); } catch (_) { return; }
-          if (e.type === "hello" && !opened) { opened = true; clearTimeout(t); ok(ws); return; }
+          if (e.type === "hello" && !opened) { opened = true; ws.hello = e; clearTimeout(t); ok(ws); return; }
           onMsg(e);
         };
         ws.onclose = () => { clearTimeout(t); if (!opened) ok(null); else onLost(); };
@@ -2594,13 +2621,14 @@ const BAgent = (function () {
      The microphone's level (with echo cancellation) moves the orb and notices you speaking over a reply. */
   const live = {
     on: false, state: "", rec: null, heard: "", buf: "", fence: false, ended: false,
+    lines: new Map(), lineN: 0, cb: false, carry: "", mood: undefined, nextAt: 0, cur: null,   // the expressive voice's lines
     quietAt: 0, ctx: null, mic: null, micAn: null, outAn: null, chain: Promise.resolve(), making: Promise.resolve(), playing: [], pending: 0, gen: 0, raf: 0,
     loud: 0, floor: 0.01, el: null, last: "",
     voiceName: () => tts.voiceName(),
     async start() {
       if (!voice.R) return toast("This browser can't hear speech");
       if (this.on) return;
-      this.on = true; this.isMuted = false; tts.stop(); hum.unlock(); hum.sync();
+      this.on = true; this.isMuted = false; this.cb = false; tts.stop(); hum.unlock(); hum.sync();
       try { this.ctx ||= new (window.AudioContext || window.webkitAudioContext)(); await this.ctx.resume(); } catch (_) {}
       this.outAn = this.ctx.createAnalyser(); this.outAn.fftSize = 1024; this.outAn.smoothingTimeConstant = .6; this.outAn.connect(this.ctx.destination);
       this.outGain = this.ctx.createGain(); this.outGain.connect(this.outAn);   // its voice goes through here: ducked while you might be cutting in
@@ -2773,25 +2801,86 @@ const BAgent = (function () {
       for (;;) {
         if (this.fence) { const j = this.buf.indexOf("```"); if (j < 0) return; this.buf = this.buf.slice(j + 3).replace(/^[^\n]*\n?/, ""); this.fence = false; continue; }
         const f = this.buf.indexOf("```");
-        const m = /[.!?…:](?=["'”’)\]]*(\s|$))["'”’)\]]*\s+|\n+/.exec(f >= 0 ? this.buf.slice(0, f) : this.buf);
+        const m = /[.!?…:](?=["'”’)\]]*(\s|$))["'”’)\]]*\s+|[؟。！？]+["'”’)\]]*\s*|\n+/.exec(f >= 0 ? this.buf.slice(0, f) : this.buf);   // Arabic and CJK ends too
         if (m) { this.queue(this.buf.slice(0, m.index + m[0].length)); this.buf = this.buf.slice(m.index + m[0].length); continue; }
         if (f >= 0) { this.queue(this.buf.slice(0, f)); this.buf = this.buf.slice(f + 3); this.fence = true; continue; }
-        if (!this.started) { const k = this.buf.indexOf(", ", 20); if (k > 0) { this.queue(this.buf.slice(0, k + 1)); this.buf = this.buf.slice(k + 2); continue; } }   // speak sooner: the first phrase on its own
+        if (!this.started) { const k = Math.max(this.buf.indexOf(", ", 20), this.buf.indexOf("، ", 20)); if (k > 0) { this.queue(this.buf.slice(0, k + 1)); this.buf = this.buf.slice(k + 2); continue; } }   // speak sooner: the first phrase on its own
         if (this.buf.length > 180) { const k = this.buf.lastIndexOf(", ", 180); if (k > 40) { this.queue(this.buf.slice(0, k + 1)); this.buf = this.buf.slice(k + 2); continue; } }
         return;
       }
     },
     flush(final) {
       if (!final && S.busy && !/[.!?…:]["'”’)\]]*\s*$/.test(this.buf)) return;   // mid-turn, an unfinished phrase waits for more
-      if (!this.fence && this.buf.trim()) this.queue(this.buf); this.buf = ""; this.fence = false;
+      if (!this.fence && this.buf.trim()) this.queue(this.buf, final); else if (final && this.carry) this.queue("", true);
+      this.buf = ""; this.fence = false;
     },
     clean: t => t.replace(/`([^`]*)`/g, "$1").replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/https?:\/\/\S+/g, "a link")
       .replace(/<!--[\s\S]*?(-->|$)/g, "").replace(/^\s*(#+|>|[-*+]|\d+[.)])\s+/gm, "").replace(/[*_~#|]/g, "").replace(/\s+/g, " ").trim(),
-    queue(raw) {
+    queue(raw, last = false) {
       if (this.hush) return;
-      const text = this.clean(raw);
+      raw = raw.replace(MOOD_RE, (_, m) => { this.mood = MOODS[m.toLowerCase()]; return ""; });   // [excited]: how it's said, never said
+      let text = this.clean(raw);
+      const say = this.cb && this.earH?.ws?.readyState === 1;
+      if (say) {                               // the expressive voice: short lines go with the next (alone, it may run on)
+        if (this.carry) text = (this.carry + " " + text).trim();
+        if (text.length < 40 && !last) { this.carry = text; return; }
+        this.carry = "";
+      }
       if (!text || !/[\p{L}\p{N}]/u.test(text)) return;
       this.started = true; this.recent.push(text);                // all of this reply that was said or queued: what an echo can be
+      if (say) return this.sayLine(text);
+      this.kokoro(text);
+    },
+    engine: () => localStorage.getItem("ag-engine") === "kokoro" ? "kokoro" : "cbox",
+    // a line for the expressive voice (harness/cbox.py, over the socket): its sound comes back in pieces as it's made,
+    // each played straight after the last; its language from its words, its feeling from the last mood tag
+    sayLine(text) {
+      // a line in two scripts ("Well done! مبروك") goes as one line per script, each in its own language
+      const runs = text.match(/[\u0590-\u06FF\u3040-\u30FF\uAC00-\uD7AF\u4E00-\u9FFF\u0400-\u04FF\u0370-\u03FF\u0900-\u097F][^A-Za-z]*|[^\u0590-\u06FF\u3040-\u30FF\uAC00-\uD7AF\u4E00-\u9FFF\u0400-\u04FF\u0370-\u03FF\u0900-\u097F]+/g) || [text];
+      const parts = []; for (const r of runs) { if (parts.length && !/[\p{L}\p{N}]/u.test(r)) parts[parts.length - 1] += r; else parts.push(r); }
+      if (parts.length > 1) return parts.map(x => x.trim()).filter(x => /[\p{L}\p{N}]/u.test(x)).forEach(x => this.sayOne(x));
+      this.sayOne(text);
+    },
+    sayOne(text) {
+      const id = this.gen + "-" + (++this.lineN), lang = langOf(text);
+      this.lines.set(id, { text, gen: this.gen, live: 0, done: false, heard: false });
+      this.pending++;
+      this.earH.ws.send(JSON.stringify({ type: "say", id, text, lang, ex: this.mood ?? 0.5 }));
+    },
+    voiceEvent(e) {
+      if (e.type === "hello" || e.type === "speak_ready") { if (e.type === "speak_ready" || e.speak) this.cb = live.engine() === "cbox"; return; }
+      if (e.type === "say_start") { this.cur = this.lines.get(e.id) || null; return; }
+      if (e.type === "pcm") {
+        const ln = this.cur; if (!ln || ln.gen !== this.gen || !this.on) return;
+        const pcm = new Int16Array(e.data), n = pcm.length; if (!n) return;
+        const buf = this.ctx.createBuffer(1, n, 24000), ch = buf.getChannelData(0);
+        for (let i = 0; i < n; i++) ch[i] = pcm[i] / 32768;
+        const src = this.ctx.createBufferSource(); src.buffer = buf; src.connect(this.outGain);
+        const at = Math.max(this.ctx.currentTime + .03, this.nextAt || 0); this.nextAt = at + buf.duration;
+        ln.live++; ln.heard = true; this.playing.push(src);
+        if (this.state !== "speaking") this.set("speaking", ln.text);
+        if (!this.rec) this.listen(true);
+        src.onended = () => {
+          this.playing = this.playing.filter(x => x !== src); ln.live--;
+          if (!this.playing.length) this.quietAt = performance.now();
+          this.lineDone(ln);
+        };
+        src.start(at);
+        return;
+      }
+      if (e.type === "say_end") {
+        const ln = this.lines.get(e.id); if (!ln) return;
+        ln.done = true; this.cur = null;
+        if (!e.ok && !ln.heard && ln.gen === this.gen) { this.cb = false; this.lines.delete(e.id); this.pending--; this.kokoro(ln.text); return; }   // it couldn't: the other voice says it
+        this.lineDone(ln);
+      }
+    },
+    lineDone(ln) {
+      if (!ln.done || ln.live > 0) return;
+      for (const [k, v] of this.lines) if (v === ln) { this.lines.delete(k); this.pending = Math.max(0, this.pending - 1); }
+      this.maybeListen();
+    },
+    kokoro(text) {
       const gen = this.gen, now = () => gen === this.gen && this.on;
       this.pending++;
       // made one at a time, the next while this one plays: a cut wastes at most the one being made
@@ -2812,7 +2901,8 @@ const BAgent = (function () {
       });
     },
     cut() {                                   // stop speaking now, and drop what was queued
-      this.gen++; this.buf = ""; this.fence = false;
+      this.gen++; this.buf = ""; this.fence = false; this.carry = ""; this.nextAt = 0; this.cur = null;
+      if (this.lines.size) { this.pending = Math.max(0, this.pending - this.lines.size); this.lines.clear(); try { this.earH?.ws?.send('{"type":"hush"}'); } catch (_) {} }
       for (const s of this.playing) { try { s.onended = null; s.stop(); } catch (_) {} }
       if (this.playing.length) this.quietAt = performance.now();
       this.duck(false);
@@ -2829,7 +2919,7 @@ const BAgent = (function () {
     },
     // a new turn began (your words, a typed message, anything): its reply is spoken, whatever cut the last one off
     turnStarted() {
-      this.steering = false; this.joining = false;
+      this.steering = false; this.joining = false; this.mood = undefined;
       if (this.speaking()) this.cut();
       this.buf = ""; this.fence = false; this.ended = false; this.started = false; this.hush = false;
       this.set("thinking");
@@ -2885,7 +2975,8 @@ const BAgent = (function () {
     },
     async startHearing() {
       try {
-        this.earH = await ear.open(this.ctx, this.micSrc, { onEvent: e => this.heardEvent(e), paused: () => this.muted(),
+        this.earH = await ear.open(this.ctx, this.micSrc, { speak: live.engine() === "cbox",
+          onEvent: e => /^(hello|speak_ready|say_start|say_end|pcm)$/.test(e.type) ? this.voiceEvent(e) : this.heardEvent(e), paused: () => this.muted(),
           onFail: () => { this.stopHearing(); if (this.on && !this.speaking() && !S.busy) this.listen(); } });   // back to the browser's
         if (!this.on) return this.stopHearing();
         this.hearing = true;
@@ -3886,7 +3977,8 @@ const BAgent = (function () {
     const voices = Object.entries(KOKORO_GROUPS).map(([g, vs]) => `<optgroup label="${g}">${Object.entries(vs).map(([k, t]) =>
       `<option value="${k}"${tts.voiceName() === k ? " selected" : ""}>${esc(t)}</option>`).join("")}</optgroup>`).join("");
     return `<section class="vs-sec"><h4>Voice</h4>
-        ${row("Voice", "For replies and live voice", `<select id="ag-voice">${voices}</select><button type="button" class="vs-try" id="ag-voice-test" title="Try it" aria-label="Try it">${play}</button>`)}
+        ${row("Live voice", "Expressive: feeling and 23 languages, including Arabic", `<select id="ag-engine"><option value="">Expressive (Chatterbox)</option><option value="kokoro">Kokoro</option></select>`)}
+        ${row("Voice", "Kokoro's: read-aloud, and live voice on Kokoro", `<select id="ag-voice">${voices}</select><button type="button" class="vs-try" id="ag-voice-test" title="Try it" aria-label="Try it">${play}</button>`)}
         ${row("Speed", "", `<input type="range" id="ag-rate" min="0.5" max="2" step="0.1" value="${tts.rate()}"><b class="vs-val" id="ag-rate-v">${tts.rate().toFixed(1)}×</b>`)}
       </section>
       <section class="vs-sec"><h4>Replies</h4>
@@ -3909,6 +4001,8 @@ const BAgent = (function () {
   }
   function voiceWire() {
     const sel = $("#ag-voice"); if (!sel) return;
+    const eng = $("#ag-engine"); eng.value = localStorage.getItem("ag-engine") || "";
+    eng.onchange = () => { localStorage.setItem("ag-engine", eng.value); if (live.on) toast("Takes effect the next time you start live voice"); };
     sel.onchange = () => { localStorage.setItem("ag-live-voice", sel.value); tts.say("This is how I'll sound.", null); };
     $("#ag-rate").oninput = e => { localStorage.setItem("ag-rate", e.target.value); $("#ag-rate-v").textContent = (+e.target.value).toFixed(1) + "×"; };
     $("#ag-rate").onchange = () => tts.say("This is how fast I'll talk.", null);

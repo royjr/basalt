@@ -4,8 +4,13 @@ heard down at the same time, in place of a request every 100 ms; the line duplex
 Up:   binary frames: 16 kHz 16-bit mono PCM, any length
       text: {"type": "reset"} (what came before is not part of what follows: after a mute), {"type": "finish"} (the
       end: what is being said is heard now, not after a pause; answered with {"type": "finished"})
-Down: text: {"type": "hello", "hearing": bool}, then each thing heard as it is: {"type": "start" | "partial" |
-      "final" | "end", "text"?} (harness/stt_worker.py), {"type": "error", "message"} if the hearing fails."""
+      {"type": "say", "id", "text", "lang", "ex"}: say this line in the expressive voice (harness/cbox.py), after any
+      before it; {"type": "hush"}: drop what's waiting and stop the line being said
+Down: text: {"type": "hello", "hearing": bool, "speak": bool}, then each thing heard as it is: {"type": "start" |
+      "partial" | "final" | "end", "text"?} (harness/stt_worker.py), {"type": "error", "message"} if the hearing fails;
+      {"type": "speak_ready"} once the expressive voice is up (it starts with the socket, in about ten seconds);
+      per line: {"type": "say_start", "id"}, its sound as binary frames (16-bit mono PCM, 24 kHz) as it's made, then
+      {"type": "say_end", "id", "ok"} (not ok: it couldn't, and the page says it with its other voice)."""
 from __future__ import annotations
 
 import base64
@@ -13,7 +18,9 @@ import json
 import threading
 import uuid
 
-from harness import voice, ws
+import queue
+
+from harness import cbox, voice, ws
 
 
 def serve(h):
@@ -50,9 +57,45 @@ def serve(h):
             if finish:
                 say({"type": "finished"})
 
-    say({"type": "hello", "hearing": voice.hearing_ready()})
+    lines: queue.Queue = queue.Queue()
+    now = {"id": None}
+
+    def speaking():                            # the lines, one after another, each streamed as it's made
+        while st["open"]:
+            item = lines.get()
+            if item is None:
+                return
+            rid = str(item.get("id"))
+            now["id"] = rid
+            say({"type": "say_start", "id": rid})
+
+            def piece(b):
+                try:
+                    sock.send(b, ws.BINARY)
+                except (OSError, ws.Closed):
+                    cbox.cancel(rid)
+            ok = cbox.speak(rid, str(item.get("text") or ""), str(item.get("lang") or "en"), float(item.get("ex") or 0.5), piece)
+            now["id"] = None
+            say({"type": "say_end", "id": rid, "ok": ok})
+
+    def up():                                  # tell the page once the expressive voice can speak
+        import time
+        for _ in range(90):
+            if not st["open"] or cbox.ready():
+                break
+            time.sleep(1)
+        if st["open"] and cbox.ready():
+            say({"type": "speak_ready"})
+
+    talk = "speak=1" in (h.path.partition("?")[2] or "")   # live voice (?speak=1) starts the expressive voice; dictation doesn't
+    if talk:
+        cbox.warm()
+    say({"type": "hello", "hearing": voice.hearing_ready(), "speak": talk and cbox.ready()})
     t = threading.Thread(target=hearing, daemon=True)
     t.start()
+    threading.Thread(target=speaking, daemon=True).start()
+    if talk and cbox.available() and not cbox.ready():
+        threading.Thread(target=up, daemon=True).start()
     try:
         while True:
             m = sock.recv()
@@ -68,7 +111,17 @@ def serve(h):
                         msg = json.loads(data)
                     except ValueError:
                         continue
-                    if msg.get("type") == "reset":
+                    if msg.get("type") == "say":
+                        lines.put(msg)
+                    elif msg.get("type") == "hush":
+                        while not lines.empty():
+                            try:
+                                lines.get_nowait()
+                            except queue.Empty:
+                                break
+                        if now["id"]:
+                            cbox.cancel(now["id"])
+                    elif msg.get("type") == "reset":
                         st["pcm"].clear()
                         st["reset"] = True
                     elif msg.get("type") == "finish":
@@ -80,6 +133,9 @@ def serve(h):
         with lock:
             st["open"] = False
             lock.notify()
+        lines.put(None)
+        if now["id"]:
+            cbox.cancel(now["id"])
         sock.close()
         try:
             voice.hear(sid, "", False, True)   # the stream is let go in the worker
