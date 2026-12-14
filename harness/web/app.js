@@ -56,7 +56,7 @@ const BAgent = (function () {
             <button type="button" class="ib" id="ag-attach" title="Attach an image" aria-label="Attach an image"><svg viewBox="0 0 20 20"><path d="M13.5 6.5 7.8 12.2a1.6 1.6 0 0 0 2.3 2.3l6-6a3.2 3.2 0 0 0-4.5-4.5l-6 6a4.8 4.8 0 0 0 6.8 6.8l5-5"/></svg></button>
             <input type="file" id="ag-file" multiple hidden>
             <textarea id="ag-input" rows="1" aria-label="Message"></textarea>
-            <button type="button" class="ib" id="ag-mic" title="Talk: speak your message" aria-label="Talk" hidden><svg viewBox="0 0 20 20"><rect x="7.5" y="2.5" width="5" height="9.5" rx="2.5"/><path d="M4.5 9.5a5.5 5.5 0 0 0 11 0M10 15v2.5"/></svg></button>
+            <button type="button" class="ib" id="ag-mic" title="Talk: speak your message" aria-label="Talk" hidden><svg viewBox="0 0 20 20"><rect x="7.5" y="2.5" width="5" height="9.5" rx="2.5"/><path d="M4.5 9.5a5.5 5.5 0 0 0 11 0M10 15v2.5"/><path class="mx" d="M3 3l14 14"/></svg></button>
             <button type="button" class="send live" id="ag-live" title="Live voice: talk with the agent" aria-label="Live voice" hidden><svg class="wv" viewBox="0 0 20 20"><path d="M3 10v0M6 7v6M9 4v12M12 7v6M15 9v2M17.5 10v0"/></svg><svg class="x" viewBox="0 0 20 20"><path d="M5.5 5.5l9 9M14.5 5.5l-9 9"/></svg></button>
             <button type="submit" class="send" id="ag-send" aria-label="Send"><svg viewBox="0 0 20 20"><path d="M10 16V4m0 0-5 5m5-5 5 5"/></svg></button>
             <button type="button" class="send stop" id="ag-stop" aria-label="Stop" hidden><svg viewBox="0 0 20 20"><rect x="5.5" y="5.5" width="9" height="9" rx="1.5"/></svg></button>
@@ -2445,7 +2445,7 @@ const BAgent = (function () {
     async start() {
       if (!voice.R) return toast("This browser can't hear speech");
       if (this.on) return;
-      this.on = true; tts.stop(); hum.sync();
+      this.on = true; this.isMuted = false; tts.stop(); hum.sync();
       try { this.ctx ||= new (window.AudioContext || window.webkitAudioContext)(); await this.ctx.resume(); } catch (_) {}
       this.outAn = this.ctx.createAnalyser(); this.outAn.fftSize = 1024; this.outAn.smoothingTimeConstant = .6; this.outAn.connect(this.ctx.destination);
       this.draw();
@@ -2464,7 +2464,7 @@ const BAgent = (function () {
       try { this.rec?.abort(); } catch (_) {}
       this.rec = null; this.cut();
       this.mic?.getTracks().forEach(t => t.stop()); this.mic = null; this.micAn = null;
-      cancelAnimationFrame(this.raf); this.el?.remove(); this.el = null; root.classList.remove("living"); sendState(); drawBusy(); hum.sync();
+      cancelAnimationFrame(this.raf); this.el?.remove(); this.el = null; root.classList.remove("living"); this.isMuted = false; sendState(); drawBusy(); drawMic(); hum.sync();
     },
     draw() {
       const el = this.el = document.createElement("div");
@@ -2472,8 +2472,8 @@ const BAgent = (function () {
       el.innerHTML = `<div class="lv-top"><span class="lv-state" aria-live="polite"></span><button class="lv-test" type="button" title="Measures how much of its voice the microphone picks up">Echo test</button></div>
         <button class="lv-orb" type="button" aria-label="Interrupt"><span class="lv-aura"></span><span class="lv-ring"></span><span class="lv-waves"></span>${LOGO_SPIN}</button>
         <div class="lv-said"></div>
-        <div class="lv-bar"><button class="lv-mute" type="button" aria-pressed="false" aria-label="Mute the microphone"><svg viewBox="0 0 20 20"><rect x="7.5" y="2.5" width="5" height="9.5" rx="2.5"/><path d="M4.5 9.5a5.5 5.5 0 0 0 11 0M10 15v2.5"/><path class="x" d="M3 3l14 14"/></svg></button></div>`;
-      $("#ag-composer").before(el); root.classList.add("living"); sendState();   // in the chat, just above the message box: the talk stays in view above
+`;
+      $("#ag-composer").before(el); root.classList.add("living"); sendState(); drawMic();   // in the chat, just above the message box: the talk stays in view above
       el.addEventListener("keydown", e => { if (e.key === "Escape") this.stop(); });
       // each stone gets its own band of the voice, and moves out along its own direction from the ember
       const svg = el.querySelector(".lv-orb .logo-spin");
@@ -2484,14 +2484,15 @@ const BAgent = (function () {
         p.style.setProperty("--dx", (dx / n).toFixed(3)); p.style.setProperty("--dy", (dy / n).toFixed(3)); }
       el.querySelector(".lv-test").onclick = () => this.echoTest();
       el.querySelector(".lv-orb").onclick = () => this.interrupt();
-      el.querySelector(".lv-mute").onclick = e => {
-        const b = e.currentTarget, m = b.getAttribute("aria-pressed") !== "true";
-        b.setAttribute("aria-pressed", String(m));
-        if (m) { try { this.rec?.abort(); } catch (_) {} this.set("muted"); } else if (!this.speaking()) this.listen();
-      };
       el.addEventListener("keydown", e => { if (e.key === "Escape") this.stop(); });
     },
-    muted() { return this.el?.querySelector(".lv-mute").getAttribute("aria-pressed") === "true"; },
+    // live: the message box's mic button mutes and unmutes you
+    mute() {
+      const m = !this.isMuted; this.isMuted = m; drawMic();
+      if (m) { const r = this.rec; this.rec = null; if (r) { r.onresult = r.onend = null; try { r.abort(); } catch (_) {} } this.set("muted"); }
+      else if (!this.speaking() && !S.busy) this.listen(); else this.listen(true);
+    },
+    muted() { return this.on && this.isMuted; },
     set(state, said) {
       this.state = state;
       if (!this.el) return;
@@ -2873,9 +2874,10 @@ const BAgent = (function () {
     catch (_) {}                               // the first open, before these exist: nothing is playing yet
   }
   function drawMic() {
-    const m = $("#ag-mic"), on = !!voice.rec;
-    m.classList.toggle("listening", on); m.classList.toggle("hands", voice.hands());
-    m.title = on ? "Stop listening" : voice.hands() ? "Talk (hands-free: sends when you pause)" : "Talk: speak your message";
+    const m = $("#ag-mic"), on = !!voice.rec, lv = typeof live !== "undefined" && live.on;
+    m.classList.toggle("listening", on && !lv); m.classList.toggle("hands", voice.hands() && !lv);
+    m.classList.toggle("muted", lv && live.isMuted); m.setAttribute("aria-pressed", String(lv && !!live.isMuted));
+    m.title = lv ? (live.isMuted ? "Unmute" : "Mute the microphone") : on ? "Stop listening" : voice.hands() ? "Talk (hands-free: sends when you pause)" : "Talk: speak your message";
   }
   function drawAutoplay() {                    // the auto-play switch under the message box: Settings › Voice › Speak replies
     const b = $("#ag-autoplay"), on = voice.speak();
@@ -2892,7 +2894,7 @@ const BAgent = (function () {
       drawAutoplay(); hum.sync();
     };
   } else $("#ag-autoplay").hidden = true;
-  if (voice.R) { $("#ag-mic").hidden = false; $("#ag-mic").onclick = () => voice.listen(); drawMic(); }
+  if (voice.R) { $("#ag-mic").hidden = false; $("#ag-mic").onclick = () => live.on ? live.mute() : voice.listen(); drawMic(); }
   // a reply's copy: the text of every message the agent wrote since your message, steps left out
   $("#ag-log").addEventListener("click", async ev => {
     const b = ev.target.closest("[data-rc]"); if (!b) return;
