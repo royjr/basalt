@@ -1456,3 +1456,5 @@
 /* where an open chat works: shown, not a control (it's set when the chat starts) */
 .ag .pick.place.fixed { cursor: default; padding-right: 9px; background-image: none; opacity: .6; }
 .ag .pick.place.fixed:hover { color: inherit; background-color: transparent; }
+/* a reply's button row sits close under its last line (the buttons' own padding already spaces it) */
+.ag .turn > .msg + .meta-line { margin-top: -12px; }

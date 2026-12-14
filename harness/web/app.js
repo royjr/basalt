@@ -225,6 +225,8 @@ const BAgent = (function () {
   function mdUserRender(text) {
     if (!mdUser) { mdRender(""); if (md) { mdUser = new marked.Marked({ gfm: true, breaks: true }); mdUser.use(md._fork); } }
     if (!mdUser) return `<p dir="auto">${esc(text).replace(/\n/g, "<br>")}</p>`;
+    // a block typed (or pasted) on one line, ```chart {...}```: Markdown would make it inline code; it is the block
+    text = text.replace(/```([a-z][\w+-]*)[ \t]+([^\n`][^\n]*?)```/gi, "\n```$1\n$2\n```\n");
     const m = window.BRich ? BRich.protect(text) : { text, restore: h => h };
     try { return blockDirs(m.restore(mdUser.parse(m.text || ""))); } catch (_) { return `<p dir="auto">${esc(text)}</p>`; }
   }

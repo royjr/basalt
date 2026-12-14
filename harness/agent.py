@@ -72,7 +72,8 @@ _ECHO = re.compile(r"^\W*none\W*$|\b(predict|guess)\w*\b.*\bmessage\b|^\W*(the\s
 
 
 def _not_a_guess(text: str) -> bool:
-    return bool(_ECHO.search(text))
+    # a guess is words someone types: not code, a chart or data (a model imitating the chat's blocks)
+    return bool(_ECHO.search(text)) or "`" in text or bool(re.search(r"[{}<>]|^\s*[\[#|]", text))
 
 
 def _attached(files) -> str:
@@ -942,7 +943,8 @@ class Agent:
                 return
             msgs.append({"role": "user", "content": [{"type": "text", "text":
                 "[Not from the user: guess what the user will type to you next. Reply with ONLY that message, written as "
-                "they would type it, under 12 words, no quotes or labels. If the conversation is over or nothing natural "
+                "they would type it, under 12 words, in plain words: no quotes, labels, code, markup or data. If the "
+                "conversation is over or nothing natural "
                 "follows, reply with exactly NONE.]"}]})
             system = prompts.system(self.cwd if not self.sandbox else "/sandbox", mode=self.mode, sandbox=bool(self.sandbox), style=self.session.meta.get("style") or "",
                                     model=self._model(), kind=self.kind, context=self.m.context_length(self._model()))
