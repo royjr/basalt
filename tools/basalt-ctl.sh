@@ -8,7 +8,7 @@
 #   basalt                        an interactive menu of these (in a terminal; else this help)
 #   basalt serve [flags]          the server in the foreground (Ctrl-C stops it)
 #   basalt build [MODEL...]       build the engine and the Python environment: every model, or the ones named
-#   basalt update                 latest upstream: rebase this branch on it, build, test, restart (rolls back on failure)
+#   basalt update                 latest upstream: merge it into this branch, build, test, restart (rolls back on failure)
 #   basalt enable|disable         start at boot and restart after a crash (a systemd user service), or not
 #   basalt pull [REPO [FILE]]     download a .basalt model from Hugging Face (no repo: browse; no file: list them)
 #   basalt models                 the models here, what their headers say, and their own settings
@@ -282,12 +282,13 @@ update() {
   if [[ "$behind" == 0 ]]; then
     say "$branch already has the latest upstream"
   else
-    say "rebasing $branch ($(git rev-list --count upstream/main..HEAD) commits of ours) on $behind new upstream commits..."
-    if ! git rebase --quiet upstream/main; then
+    # a merge, not a rebase: the branch is published, so its history stays as pushed and a conflict is met once
+    say "merging $behind new upstream commits into $branch..."
+    if ! git merge --quiet --no-edit -m "merge upstream" upstream/main; then
       local files
       files=$(git diff --name-only --diff-filter=U | tr '\n' ' ')
-      git rebase --abort
-      die "our commits conflict with upstream in: $files; nothing changed (resolve with: git rebase upstream/main)"
+      git merge --abort
+      die "our changes conflict with upstream in: $files; nothing changed (resolve with: git merge upstream/main)"
     fi
   fi
   rollback() {
@@ -300,7 +301,7 @@ update() {
   fork_tests || rollback "the fork tests"
   if [[ "$behind" != 0 ]] && server_pids >/dev/null; then restart_server; fi
   say "up to date at $(git rev-parse --short HEAD) ($branch: $(git log --oneline upstream/main..HEAD | wc -l) fork commits on upstream)"
-  [[ "$behind" != 0 ]] && say "the branch was rebased: publish it with  git push --force-with-lease origin $branch"
+  [[ "$behind" != 0 ]] && say "publish it with  git push origin $branch"
   return 0
 }
 

@@ -50,7 +50,7 @@ A config that serves every model in the folder, loading each on its first reques
 | `basalt models` | the models here: what each file's header says (family, shape, context, quantization, drafters, vision, sampling) and its own settings |
 | `basalt set FILE KEY=VALUE...` | a model's own setting: `alias`, `max-context`, `kv`, `max-running`, `spec`, `ple-io`, `vision`, `reasoning-effort`, `temperature`, `top-p`, `top-k`, `min-p`, `idle-unload`; an empty value goes back to the shared one; `basalt restart` applies it |
 | `basalt build [MODEL...]` | builds the engine and the Python environment: every model, or only those named (`qwen4exp`, `deepseek41`, ...) |
-| `basalt update` | fetches upstream, rebases this branch on it, builds (with the models of the last build), runs the fork tests and restarts a running server; any failure rolls back and leaves the server alone |
+| `basalt update` | fetches upstream, merges it into this branch, builds (with the models of the last build), runs the fork tests and restarts a running server; any failure rolls back and leaves the server alone |
 | `basalt enable` / `disable` | a systemd user service: starts at boot, restarts after a crash |
 | `basalt key [new\|show\|off]` | the optional API key; clients send `Authorization: Bearer <key>` |
 | `basalt agent [start\|stop\|restart\|status\|logs\|enable\|disable]` | the agent's own systemd user service (`basalt-agent.service`); `enable` also starts it at boot |
@@ -118,10 +118,11 @@ Each addition lives in files of its own. Where upstream code has to call it, the
 
 ## Keeping in step with upstream
 
-`basalt update` replays the fork's commits on the newest upstream `main` (with `git rerere` on, so a conflict resolved
-once is resolved again the same way). A rebased branch is published with `git push --force-with-lease origin royjr`.
+`basalt update` merges the newest upstream `main` into this branch (with `git rerere` on, so a conflict resolved once
+is resolved again the same way). A merge keeps the published history as it is, so a plain `git push origin royjr`
+publishes it, and each conflict is met once rather than once per replayed commit.
 
-When the rebase stops on a conflict, nothing changes; resolve it by hand with `git rebase upstream/main`, then
+When the merge stops on a conflict, nothing changes; resolve it by hand with `git merge upstream/main`, then
 `basalt build` and `basalt restart`.
 
 Rules that keep conflicts rare:
