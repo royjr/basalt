@@ -219,6 +219,9 @@ const BAgent = (function () {
       return `<${tag} dir="auto"${n && ar / n > .6 ? ' class="ar"' : ""}>${body}`;
     });
   }
+  // the languages speech is heard in (Settings › Voice); English and Arabic unless chosen otherwise
+  const STT_LANGS = [["en,ar", "English and Arabic"], ["en", "English only"], ["ar", "Arabic only"], ["any", "Any language"]];
+  const sttLangs = () => { const v = localStorage.getItem("ag-stt-langs"); return STT_LANGS.some(([k]) => k === v) ? v : "en,ar"; };
   function mdUserRender(text) {
     if (!mdUser) { mdRender(""); if (md) { mdUser = new marked.Marked({ gfm: true, breaks: true }); mdUser.use(md._fork); } }
     if (!mdUser) return `<p dir="auto">${esc(text).replace(/\n/g, "<br>")}</p>`;
@@ -911,15 +914,21 @@ const BAgent = (function () {
   }).observe(root, { childList: true, subtree: true });
   /* speeds while it works, from Basalt's own /slots: while the model reads the prompt, how far and how fast (on the
      "Reading" row); while it thinks, how fast it writes (on the live Thought card) */
-  let ppTimer = 0, ppLast = null, ppSeen = 0;
+  let ppTimer = 0, ppLast = null, ppSeen = 0, ppSkew = 0;
   function ppStop() { clearInterval(ppTimer); ppTimer = 0; ppLast = null; document.querySelectorAll("#ag-log .working .pp, #ag-log .think .tg").forEach(x => x.remove()); }
   async function ppTick() {
     if (!S.busy) return ppStop();
     let rows;
-    try { rows = await (await fetch("/slots", { cache: "no-store" })).json(); } catch (_) { return; }
+    try {
+      const res = await fetch("/slots", { cache: "no-store" }), at = Date.now() / 1000;
+      // this device's clock may be off from the server's (a phone, another computer): its Date header says by how much
+      const sv = Date.parse(res.headers.get("Date") || "") / 1000;
+      if (sv) { const off = sv + 0.5 - at; ppSkew = Math.abs(off - ppSkew) > 2 ? off : ppSkew; }
+      rows = await res.json();
+    } catch (_) { return; }
     rows = Array.isArray(rows) ? rows : [];
     // this chat's request: the one that started as its "Reading" began (other chats may be running at the same time)
-    const t0 = S.reqT0 || 0;
+    const t0 = (S.reqT0 || 0) + ppSkew;
     const ours = st => rows.filter(x => x.state === st && x.started && Math.abs(x.started - t0) < 5)
       .sort((a, b) => Math.abs(a.started - t0) - Math.abs(b.started - t0))[0];
     const w = $("#ag-log .working"), r = ours("prefill"), d = ours("decoding");
@@ -934,7 +943,7 @@ const BAgent = (function () {
     let pp = w?.querySelector(".pp"), text = "";
     if (reading && r && r.prompt_tokens) {
       const base = r.reused || 0, done = Math.max(0, (r.prefill_done || 0) - base), total = Math.max(1, r.prompt_tokens - base);
-      const secs = Date.now() / 1000 - (r.started || 0), rate = done > 0 && secs > 0.05 ? done / secs : 0;
+      const secs = Date.now() / 1000 + ppSkew - (r.started || 0), rate = done > 0 && secs > 0.05 ? done / secs : 0;
       if (total >= MIN_READ && r.prefill_done == null) text = `${kfmt(total)} tokens${last ? ` · ${rateTxt(last)} last read` : ""}`;   // no progress reported yet
       else if (total >= MIN_READ) text = `${kfmt(done)} / ${kfmt(total)} · ${Math.min(100, Math.round(100 * done / total))}%${rate ? ` · ${rateTxt(rate)}` : last ? ` · ${rateTxt(last)} last read` : ""}`;
       else if (last) text = `${rateTxt(last)} · last read`;
@@ -2615,7 +2624,7 @@ const BAgent = (function () {
       if (key() || !("WebSocket" in window)) return Promise.resolve(null);
       return new Promise(ok => {
         let ws, opened = false;
-        try { ws = new WebSocket(location.origin.replace(/^http/, "ws") + "/agent/api/voice/ws" + (speak ? "?speak=1" : "")); } catch (_) { return ok(null); }
+        try { ws = new WebSocket(location.origin.replace(/^http/, "ws") + "/agent/api/voice/ws" + `?langs=${sttLangs() === "any" ? "" : sttLangs()}` + (speak ? "&speak=1" : "")); } catch (_) { return ok(null); }
         ws.binaryType = "arraybuffer";
         const t = setTimeout(() => { if (!opened) { ws.onclose = null; try { ws.close(); } catch (_) {} ok(null); } }, 2000);
         ws.onmessage = m => {
@@ -3726,6 +3735,8 @@ const BAgent = (function () {
     b.querySelector(".pi").innerHTML = p.sandbox ? I.box : I.folder;
     b.querySelector(".pv").textContent = p.sandbox ? "Sandbox" : (base(p.cwd) || "/");
     b.title = p.sandbox ? "Works in a sandbox: an isolated scratch folder, seen as /sandbox" : `Works in ${tilde(p.cwd || "")}`;
+    // a chat's place is set when it starts: in one, it only shows where (picked on the start screen)
+    b.classList.toggle("fixed", !!S.id); b.setAttribute("aria-disabled", String(!!S.id)); b.tabIndex = S.id ? -1 : 0;
   }
   /* ---- background processes: every session's commands still running (servers, watchers), so one left in an old session
      isn't forgotten; each can be stopped from here ---- */
@@ -3892,19 +3903,11 @@ const BAgent = (function () {
   }
   $("#ag-place").onclick = e => {
     const p = placeOf(), b = e.currentTarget;
-    if (!S.id) {
-      popMenu(b, "Where it works", [
-        { icon: I.box, label: "Sandbox", sub: "Isolated scratch space", on: !!p.sandbox, run: () => setWhere({ sandbox: true }) },
-        ...(!p.sandbox && p.cwd ? [{ icon: I.folder, label: base(p.cwd) || "/", sub: tilde(p.cwd), on: true, run: () => {} }] : []),
-        { icon: I.folder, label: "Choose a folder…", sub: "Work in a project on this machine", run: () => newDialog(p.cwd || info.home, w => setWhere(w)) },
-      ]);
-      return;
-    }
-    const here = p.sandbox ? "/sandbox" : tilde(p.cwd);
-    popMenu(b, p.sandbox ? "Sandbox" : here, [
-      ...(p.sandbox ? [] : [{ icon: I.folder, label: "Copy the path", sub: p.cwd, run: () => copy(p.cwd).then(() => toast("Copied")) }]),
-      { icon: p.sandbox ? I.box : I.folder, label: p.sandbox ? "New sandbox session" : "New session in this folder", run: () => { setWhere(p); open(null, true); } },
-      { icon: I.folder, label: "New session in another folder…", sub: "Pick a folder", run: () => newDialog(p.cwd || info.home, w => { setWhere(w); open(null, true); }) },
+    if (S.id) return;                            // set when the chat started: shown, not changed
+    popMenu(b, "Where it works", [
+      { icon: I.box, label: "Sandbox", sub: "Isolated scratch space", on: !!p.sandbox, run: () => setWhere({ sandbox: true }) },
+      ...(!p.sandbox && p.cwd ? [{ icon: I.folder, label: base(p.cwd) || "/", sub: tilde(p.cwd), on: true, run: () => {} }] : []),
+      { icon: I.folder, label: "Choose a folder…", sub: "Work in a project on this machine", run: () => newDialog(p.cwd || info.home, w => setWhere(w)) },
     ]);
   };
 
@@ -4115,6 +4118,8 @@ const BAgent = (function () {
       </section>
       <section class="vs-sec"><h4>Replies</h4>
         ${voice.R || navigator.mediaDevices ? row("Hands-free", "The mic sends your message when you pause", sw("ag-hands", voice.hands())) : ""}
+        ${row("Languages I speak", "What it listens for: each phrase is heard as one of these", `<select id="ag-langs">${STT_LANGS.map(([k, t]) =>
+          `<option value="${k}"${sttLangs() === k ? " selected" : ""}>${t}</option>`).join("")}</select>`)}
         ${row("Read aloud", "", `<select id="ag-read"><option value="">Key details</option><option value="all">Everything</option></select>`)}
       </section>
       <section class="vs-sec"><h4>Sounds</h4>
@@ -4188,6 +4193,7 @@ const BAgent = (function () {
     };
     $("#ag-dlg").addEventListener("close", () => hum.stopPreview(), { once: true });
     $(".set-tabs")?.addEventListener("click", () => hum.stopPreview(), { once: true });
+    $("#ag-langs").onchange = e => localStorage.setItem("ag-stt-langs", e.target.value);   // the next mic or live start uses it
     const h = $("#ag-hands"); if (h) h.onchange = e => {
       localStorage.setItem("ag-hands", e.target.checked ? "1" : "");
       drawMic();
