@@ -468,10 +468,19 @@
 .ag .procc:not(.folded):has(+ .turn > :is(.think, .tool):not(.folded):first-child) {
   margin-bottom: 0; border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
 
-/* the agent's words between its steps: kept out of the stack of cards, and said in one line under it */
+/* the agent's words between its steps: a "Step" card of the stack (its message itself hidden); a click shows it whole */
 .ag .msg.mid { display: none; }
-.ag .said { margin: 8px auto 18px; color: var(--fg-2); font-size: 13.5px; line-height: 1.55; }
-.ag .said > p { margin: 0 0 8px; } .ag .said > p:last-child { margin-bottom: 0; }
+.ag .tool.say .tic svg { fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linejoin: round; }
+.ag .tool.say.open .ts { white-space: normal; overflow: visible; font-family: var(--font-sans, inherit); line-height: 1.5; }
+.ag .tool.say.open > .th { align-items: flex-start; }
+
+/* the same, past a message hidden behind its "Step" card */
+.ag :is(.think, .tool):not(.folded) + .msg.mid + :is(.think, .tool):not(.folded),
+.ag .turn:has(> :is(.think, .tool):not(.folded) + .msg.mid:last-child) + .turn > :is(.think, .tool):not(.folded):first-child {
+  margin-top: -1px; border-top-left-radius: 0; border-top-right-radius: 0; }
+.ag :is(.think, .tool):not(.folded):has(+ .msg.mid + :is(.think, .tool):not(.folded)),
+.ag .turn:has(+ .turn > :is(.think, .tool):not(.folded):first-child) > :is(.think, .tool):not(.folded):has(+ .msg.mid:last-child) {
+  margin-bottom: 0; border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
 
 /* an answered permission: one line among the steps */
 .ag .tool.perm > .th { cursor: default; }

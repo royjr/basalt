@@ -906,13 +906,14 @@ const BAgent = (function () {
     && el.dataset.name !== "Agent";
   // the agent's words between its steps ("Page loaded. Clicking Talk now.") go with the steps: only words no step
   // follows (the reply itself) stand on their own
+  const I_STEP = `<svg viewBox="0 0 16 16"><path d="M2.5 3.2h11v7.3H8.2L5 13v-2.5H2.5z"/></svg>`;   // a speech bubble: what it said
   const isSaid = el => el.matches(".msg.md") && !el.classList.contains("user");
   function stepRuns() {
     const runs = []; let run = [], said = [];
     const end = () => { if (run.length) runs.push(run); run = []; said = []; };
     for (const top of $("#ag-log").children) {
       for (const el of top.classList.contains("turn") ? top.children : [top]) {
-        if (el.classList.contains("stepsum") || el.classList.contains("said") || el.hidden || el.classList.contains("perm")) continue;
+        if (el.classList.contains("stepsum") || el.classList.contains("say") || el.hidden || el.classList.contains("perm")) continue;
         if (isStep(el)) { run.push(...said, el); said = []; }
         else if (isSaid(el)) said.push(el);              // joins the run if a step comes after it
         else end();
@@ -970,23 +971,27 @@ const BAgent = (function () {
     const log = $("#ag-log");
     log.querySelectorAll(":scope .stepsum").forEach(x => x._seen = false);
     const mids = new Set(log.querySelectorAll(".msg.mid"));
-    log.querySelectorAll(".said").forEach(x => x._seen = false);
+    log.querySelectorAll(".tool.say").forEach(x => x._seen = false);
     const runs = condense ? stepRuns() : [];
     runs.forEach((run, i) => {
       const live = S.busy && i === runs.length - 1;       // the steps under way: open, to watch
       const first = run[0];
       let sum = first.previousElementSibling?.classList.contains("stepsum") ? first.previousElementSibling : null;
-      // the words between the steps: out of the stack, joined into one line under it (in place while it works)
-      const said = run.filter(isSaid), steps = run.filter(el => !isSaid(el)), lastStep = steps.at(-1);
-      let line = lastStep?.nextElementSibling?.classList.contains("said") ? lastStep.nextElementSibling : null;
-      if (live || !said.length) { said.forEach(el => el.classList.remove("mid")); line?.remove(); }
-      else {
-        said.forEach(el => el.classList.add("mid"));
-        const lines = said.map(el => el.textContent.replace(/\s+/g, " ").trim()).filter(Boolean), key = lines.join("\n");
-        if (!line) { line = document.createElement("div"); line.className = "said"; lastStep.after(line); }
-        line._seen = true;
-        if (line._key !== key) { line._key = key; line.replaceChildren(...lines.map(t => Object.assign(document.createElement("p"), { textContent: t }))); }
-      }
+      // the words between the steps: a "Step" card of the stack in place of the message
+      run.filter(isSaid).forEach(el => {
+        el.classList.add("mid");
+        const text = el.textContent.replace(/\s+/g, " ").trim();
+        let row = el.previousElementSibling?._for === el ? el.previousElementSibling : null;
+        if (!row) {
+          row = frag(`<div class="tool say"><button class="th" type="button" aria-expanded="false"><span class="tic">${I_STEP}</span><span class="tn">Step</span><span class="ts"></span></button></div>`);
+          row._for = el;
+          row.querySelector(".th").onclick = () => { const o = row.classList.toggle("open"); row.querySelector(".th").setAttribute("aria-expanded", String(o)); };
+          el.before(row);
+        }
+        row._seen = true;
+        if (row._text !== text) { row._text = text; row.querySelector(".ts").textContent = text; }
+        row.classList.toggle("folded", el.classList.contains("folded"));
+      });
       if (run.length < 2 || live) { run.forEach(el => el.classList.remove("folded")); return; }
       if (!sum) {
         sum = document.createElement("div");
@@ -1013,10 +1018,11 @@ const BAgent = (function () {
       sum.classList.toggle("has-err", !!failed);
       sum.querySelector(".th").setAttribute("aria-expanded", String(open));
       run.forEach(el => el.classList.toggle("folded", !open));
+      run.filter(isSaid).forEach(el => { const r = el.previousElementSibling; if (r?._for === el) r.classList.toggle("folded", !open); });
     });
     runs.flat().forEach(el => mids.delete(el));
     mids.forEach(el => el.classList.remove("mid", "folded"));   // words that turned out to be the reply after all
-    log.querySelectorAll(".said").forEach(x => { if (!x._seen) x.remove(); });
+    log.querySelectorAll(".tool.say").forEach(x => { if (!x._seen) x.remove(); });
     log.querySelectorAll(":scope .stepsum").forEach(x => { if (!x._seen) { (x._run || []).forEach(el => el.classList.remove("folded")); x.remove(); } });
     if (!condense) log.querySelectorAll(".folded").forEach(el => el.classList.remove("folded"));
   }
