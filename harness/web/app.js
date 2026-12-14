@@ -296,6 +296,8 @@ const BAgent = (function () {
     if (!md && typeof marked !== "undefined") {
       md = new marked.Marked({ gfm: true, breaks: false });
       const ext = { renderer: { html(t) { return esc(t.text || t.raw || ""); },
+        // only ~~two tildes~~ strike through: one is "about" ("~$500 ... ~$600"), which GFM would cross out between them
+        del(t) { const inner = this.parser.parseInline(t.tokens); return /^~~/.test(t.raw || "") ? `<del>${inner}</del>` : `~${inner}~`; },
         link(t) { const href = esc(t.href || ""); const safe = /^(https?:|mailto:|#|\/)/i.test(t.href || "");
           return safe ? `<a href="${href}" target="_blank" rel="noopener noreferrer">${this.parser.parseInline(t.tokens)}</a>` : this.parser.parseInline(t.tokens); },
         // a picture from the chat's own files shows inline (a tap opens it in Files); one on the web is only a link, so

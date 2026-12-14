@@ -486,7 +486,7 @@ window.BRich = (() => {
   };
   function live(root) {
     if (!root) return;
-    try { cards(root); window.BUI?.render(root, figure); } catch (_) {}   // a finished cards or ui block draws at once; one still coming stays as code
+    try { cards(root); window.BUI?.render(root, figure, true); } catch (_) {}   // a finished cards or ui block draws at once; one still coming stays as code
     const spans = root.querySelectorAll("span.math:not(.done)");
     if (spans.length) {
       if (typeof katex === "undefined") { style("katex/katex.min.css"); script("katex/katex.min.js").catch(() => {}); }

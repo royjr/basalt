@@ -16,7 +16,8 @@ window.BUI = (() => {
   const tone = t => TONE[String(t || "").toLowerCase()] || "";
   const str = v => v == null ? "" : typeof v === "object" ? (Array.isArray(v) ? v.join(", ") : JSON.stringify(v)) : String(v);
   // text: escaped, with **bold**, *italic* and `code`
-  const tx = v => esc(str(v)).replace(/`([^`]+)`/g, "<code>$1</code>").replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>")
+  const CARET = "\u2063";                       // marks where a streaming string is still being written
+  const tx = v => esc(str(v)).replace(CARET, '<span class="u-caret"></span>').replace(/`([^`]+)`/g, "<code>$1</code>").replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>")
     .replace(/(^|[^*\w])\*([^*\s][^*]*?)\*(?!\w)/g, "$1<i>$2</i>");
   const pic = p => typeof p === "string" && p && !/^(javascript|data|vbscript|file):/i.test(p) ? (/^https?:/i.test(p) ? p : imgUrl(p)) : "";
   const url = u => typeof u === "string" && /^https?:\/\//i.test(u) ? u : "";
@@ -251,13 +252,63 @@ window.BUI = (() => {
   }
 
   // every finished ```ui block under root, drawn; one still streaming (not yet JSON) is left as code
-  function render(root, figure) {
+  /* JSON still coming in, made whole: the open string ended (with the caret in it), a key with no value yet or a
+     half-typed word dropped, the open brackets closed. What's there so far, drawn as it will look; null if nothing yet */
+  function partial(src) {
+    const stack = []; let inStr = false, esc_ = false, strStart = -1;
+    for (let i = 0; i < src.length; i++) {
+      const ch = src[i];
+      if (inStr) { if (esc_) esc_ = false; else if (ch === "\\") esc_ = true; else if (ch === '"') inStr = false; continue; }
+      if (ch === '"') { inStr = true; strStart = i; }
+      else if (ch === "{" || ch === "[") stack.push(ch === "{" ? "}" : "]");
+      else if (ch === "}" || ch === "]") stack.pop();
+    }
+    let t = src;
+    if (inStr) t = t.replace(/\\(u[0-9a-fA-F]{0,3})?$/, "") + CARET + '"';
+    const close = () => stack.slice().reverse().join("");
+    const RULES = [/,$/,                                         // a comma before the next item
+      /("(?:[^"\\]|\\.)*")\s*:$/,                                // a key, its value not begun
+      /:$/, /(?:-|\d+\.|tr?u?|fa?l?s?|nu?l?)$/,                     // half a number or a word
+      /(?<=[{,]\s*)"(?:[^"\\]|\\.)*"$/];                          // a key cut short (its string closed above)
+    for (let k = 0; k < 8; k++) {                                  // one fix at a time, tried after each
+      try { return JSON.parse(t + close()); } catch (_) {}
+      t = t.replace(/\s+$/, "");
+      const r = RULES.find(r => r.test(t)); if (!r) break;
+      t = t.replace(r, "");
+    }
+    try { return JSON.parse(t + close()); } catch (_) { return null; }
+  }
+
+  // a block as written, or as a model often writes it: two blocks side by side ({...}, {...}) or a comma before a bracket
+  function whole(src) {
+    for (const t of [src, `[${src}]`, src.replace(/,(\s*[}\]])/g, "$1"), `[${src.replace(/,(\s*[}\]])/g, "$1")}]`]) { try { return JSON.parse(t); } catch (_) {} }
+    return undefined;
+  }
+  function several(src) {                      // a first block closed, and more after it
+    let depth = 0, inStr = false, esc_ = false;
+    for (let i = 0; i < src.length; i++) {
+      const ch = src[i];
+      if (inStr) { if (esc_) esc_ = false; else if (ch === "\\") esc_ = true; else if (ch === '"') inStr = false; continue; }
+      if (ch === '"') inStr = true; else if (ch === "{" || ch === "[") depth++;
+      else if ((ch === "}" || ch === "]") && --depth === 0) return /\S/.test(src.slice(i + 1));
+    }
+    return false;
+  }
+
+  // every ```ui block under root, drawn. A finished reply: only whole JSON (a broken block stays as code). A reply still
+  // streaming (live): a block still coming is drawn as far as it has come, with a placeholder where the rest will go
+  function render(root, figure, live) {
     for (const c of root.querySelectorAll("pre > code.language-ui")) {
       const src = c.textContent;
-      let spec; try { spec = JSON.parse(src); } catch (_) { continue; }
-      const html = node(spec, 0); if (!html) continue;
-      const fig = figure ? figure("ui", src) : document.createElement("figure");
+      let spec, growing = false;
+      spec = whole(src);
+      if (spec === undefined) { if (!live) continue; spec = partial(several(src) ? `[${src}` : src); growing = true; }
+      let html = spec == null ? "" : node(spec, 0);
+      if (!html && !growing) continue;
+      if (growing) html += `<div class="u-skel" aria-hidden="true"><i></i><i></i><i></i></div>`;
+      const fig = figure && !growing ? figure("ui", src) : document.createElement("figure");
       fig.classList.add("rich", "ui");
+      if (live) fig.classList.add("streaming");
       const box = document.createElement("div"); box.className = "u-root"; box.innerHTML = html;
       wire(box);
       (fig.querySelector(".rv") || fig).append(box);

@@ -1851,3 +1851,15 @@
 .ag .u-root .u-table table { display: table; width: 100%; font-family: inherit; max-width: none; }
 .ag .u-root .u-table :is(th, td) { font-family: inherit; font-size: 13px; }
 .ag .u-rv { white-space: nowrap; }
+/* a ```ui block still streaming: drawn as it comes, the text being written ends in a caret, a shimmer where the rest
+   will go; nothing animates in (it's drawn again every frame) till the finished block draws once more */
+.ag figure.rich.ui.streaming * { animation-duration: 0s !important; transition: none !important; }
+.ag figure.rich.ui.streaming .u-skel i { animation-duration: 1.2s !important; } .ag figure.rich.ui.streaming .u-caret { animation-duration: 1s !important; }
+.ag .u-caret { display: inline-block; width: 2px; height: 1em; margin-left: 1px; vertical-align: -.15em; background: var(--accent); border-radius: 1px; animation: u-blink 1s steps(2, start) infinite !important; }
+@keyframes u-blink { to { visibility: hidden; } }
+.ag .u-skel { display: flex; flex-direction: column; gap: 8px; padding: 14px 16px; border: 1px dashed var(--line); border-radius: var(--u-r, 12px); }
+.ag .u-skel i { display: block; height: 10px; border-radius: 6px; background: linear-gradient(90deg, var(--raised) 0%, color-mix(in srgb, var(--fg) 12%, var(--raised)) 50%, var(--raised) 100%);
+  background-size: 200% 100%; animation: u-skel 1.2s ease-in-out infinite !important; }
+.ag .u-skel i:nth-child(1) { width: 45%; } .ag .u-skel i:nth-child(2) { width: 85%; } .ag .u-skel i:nth-child(3) { width: 65%; }
+@keyframes u-skel { from { background-position: 100% 0; } to { background-position: -100% 0; } }
+@media (prefers-reduced-motion: reduce) { .ag .u-skel i, .ag .u-caret { animation: none !important; } }
