@@ -138,6 +138,13 @@ CAVEMAN_NUDGE = ("[Style: Caveman. Answer first. No greeting, hedging, recap, cl
                  "fine, one idea per sentence. Keep every fact; code, commands, paths, numbers and errors exact.]")
 
 
+def style_switched(was: str, now: str) -> str:
+    """The note a mid-chat style change leaves in the conversation (server.py settings)."""
+    return (f"the user switched the reply style from {STYLE_NAMES.get(was, 'Normal')} to {STYLE_NAMES.get(now, 'Normal')}. "
+            "Your replies above were written in the old style: do not match their length or tone. Follow the new style "
+            "from your next reply on")
+
+
 def style_nudge(style: str) -> str:
     return CAVEMAN_NUDGE if style in ("caveman", "both") else ""
 
