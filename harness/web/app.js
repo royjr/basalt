@@ -1131,12 +1131,19 @@ const BAgent = (function () {
       if (t && (c._clock || !t.textContent)) { c._clock = true; t.textContent = dur(n); }
     }
     log.querySelectorAll(".stepsum").forEach(sumTime);
+    soloTime();
   }, 1000);
+  function soloTime() {
+    if (!foldSolo) return;
+    const t = foldSolo.at(-1)?.querySelector(":scope > .th > .tt, :scope > summary > .tt"); if (!t) return;
+    const txt = dur(foldSolo.reduce((a, el) => a + stepSecs(el), 0)); if (t.textContent !== txt) t.textContent = txt;
+  }
   function fold() {
     const log = $("#ag-log");
     log.querySelectorAll(":scope .stepsum").forEach(x => x._seen = false);
     const runs = condense ? stepRuns() : [];
     foldSolo = null;
+    if (!S.busy || localStorage.getItem("ag-steps") !== "folded") log.querySelectorAll(".solo-last").forEach(x => x.classList.remove("solo-last"));
     runs.forEach((run, i) => {
       // the steps under way: open, to watch. Settings › Chat › Folded: only the latest shows (or "Reading" in its place),
       // and the summary line comes once they're done
@@ -1148,6 +1155,12 @@ const BAgent = (function () {
         foldSolo = run;
         const w = log.querySelector(":scope > .working");
         run.forEach((el, k) => el.classList.toggle("folded", !!w || k < run.length - 1));
+        // the one step shown stands for them all: its clock is their time together, going on from step to step
+        log.querySelectorAll(".solo-last").forEach(x => x !== run.at(-1) && x.classList.remove("solo-last"));
+        const last = run.at(-1), head = last.querySelector(":scope > .th, :scope > summary");
+        last.classList.add("solo-last");
+        if (head && !head.querySelector(":scope > .tt")) head.append(frag(`<span class="tt"></span>`));
+        soloTime();
         return;
       }
       if (sum?.hidden) sum.hidden = false;
