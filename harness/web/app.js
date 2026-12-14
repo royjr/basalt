@@ -799,6 +799,7 @@ const BAgent = (function () {
       else if (S.busy && !busy && !m.waiting) sfx.play("done");
     }
     if (S.busy && !busy && S.metaId === S.id) { if (live.on) live.turnEnded(); else voice.turnEnded(); }
+    if (!S.busy && busy && S.metaId === S.id && live.on) live.turnStarted();   // a new reply, however it was asked: it's spoken
     S.metaId = S.id;
     S.busy = busy;
     if (document.activeElement !== $("#ag-title")) $("#ag-title").value = S.meta.title || "New session";
@@ -2445,7 +2446,7 @@ const BAgent = (function () {
     async start() {
       if (!voice.R) return toast("This browser can't hear speech");
       if (this.on) return;
-      this.on = true; this.isMuted = false; tts.stop(); hum.sync();
+      this.on = true; this.isMuted = false; tts.stop(); hum.unlock(); hum.sync();
       try { this.ctx ||= new (window.AudioContext || window.webkitAudioContext)(); await this.ctx.resume(); } catch (_) {}
       this.outAn = this.ctx.createAnalyser(); this.outAn.fftSize = 1024; this.outAn.smoothingTimeConstant = .6; this.outAn.connect(this.ctx.destination);
       this.outGain = this.ctx.createGain(); this.outGain.connect(this.outAn);   // its voice goes through here: ducked while you might be cutting in
@@ -2495,6 +2496,7 @@ const BAgent = (function () {
     },
     muted() { return this.on && this.isMuted; },
     set(state, said) {
+      if (this.state !== state) { this.state = state; setTimeout(() => hum.sync()); }   // the thinking sound follows the orb
       this.state = state;
       if (!this.el) return;
       this.el.dataset.state = state;
@@ -2642,6 +2644,12 @@ const BAgent = (function () {
       if (!byVoice && this.rec) { const r = this.rec; this.rec = null; r.onresult = r.onend = null; try { r.abort(); } catch (_) {} }   // a tap: start clean
       if (this.rec) this.set("listening", this.heard); else this.listen();
     },
+    // a new turn began (your words, a typed message, anything): its reply is spoken, whatever cut the last one off
+    turnStarted() {
+      if (this.speaking()) this.cut();
+      this.buf = ""; this.fence = false; this.ended = false; this.started = false; this.hush = false;
+      this.set("thinking");
+    },
     turnEnded() { this.flush(true); this.ended = true; this.maybeListen(); },
     maybeListen() {
       if (!(this.on && this.ended && !this.speaking() && !S.busy)) return;
@@ -2771,7 +2779,8 @@ const BAgent = (function () {
     unlock() {                                 // a tap made it allowed (iOS): the context exists from then on
       try { this.ctx ||= new (window.AudioContext || window.webkitAudioContext)(); this.ctx.resume?.(); } catch (_) {}
     },
-    want: () => sfx.on() && S.busy && !S.meta.waiting && !tts.on && !tts.waiting && !speechSynthesis.speaking,
+    want: () => live.on ? live.state === "thinking" && !live.speaking() && !live.testing   // live: while the orb thinks
+      : sfx.on() && S.busy && !S.meta.waiting && !tts.on && !tts.waiting && !speechSynthesis.speaking,
     // the thinking sounds to choose from (Settings › Voice): each a short phrase, repeated every `every` seconds
     styles: {
       breath:  { name: "Breath",  every: 2.2 },
@@ -3003,7 +3012,7 @@ const BAgent = (function () {
         await newSession({ ...w, mode: $("#ag-mode").value, effort: $("#ag-effort").value, style: $("#ag-style").value });
         stick = true;
         if (goal) await api(`/agent/api/sessions/${S.id}/goal`, { text: goal[1].trim() });   // a chat that starts with its goal
-        else await api(`/agent/api/sessions/${S.id}/message`, { text, images, files, voice: voice.speak() });
+        else await api(`/agent/api/sessions/${S.id}/message`, { text, images, files, voice: voice.speak() && !live.on, live: live.on }   /* typed in live mode: answered to be spoken */);
       } catch (x) {               // the chat may exist by now (only its message failed): the words and pictures come back either way
         toast(x.message); input.value = typed; atts = heldAtts; drawAtts(); back(); grow();
       }
@@ -3015,7 +3024,7 @@ const BAgent = (function () {
     const { images, files } = outgoing(atts), heldAtts = atts;
     input.value = ""; atts = []; drawAtts(); grow();
     stick = true;
-    try { await api(`/agent/api/sessions/${S.id}/message`, { text, images, files, voice: voice.speak() }); }
+    try { await api(`/agent/api/sessions/${S.id}/message`, { text, images, files, voice: voice.speak() && !live.on, live: live.on }   /* typed in live mode: answered to be spoken */); }
     catch (x) { toast(x.message); input.value = typed; atts = heldAtts; drawAtts(); back(); grow(); }
   }
   function cycleMode() { const i = MODE_ORDER.indexOf(S.meta.mode || "default"); setMode(MODE_ORDER[(i + 1) % MODE_ORDER.length]); }
