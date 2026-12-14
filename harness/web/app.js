@@ -983,16 +983,18 @@ const BAgent = (function () {
     const el = hit.closest(".tool, .think, .working");
     if (!el.classList.contains("working") && !run.includes(el)) return;
     e.preventDefault(); e.stopPropagation();
-    foldOpen.add(run[0]); stick = false; keepPlace(el, fold);
+    // the summary line takes the clicked line's place, the steps open down from it
+    foldOpen.add(run[0]); stick = false; keepPlace(el, fold, () => run[0].previousElementSibling?.classList.contains("stepsum") ? run[0].previousElementSibling : el);
   }, true);
   // a fold opened or closed by a click: the line clicked stays where it was on screen, the chat doesn't jump around it
   // Near the chat's end a fold closing leaves too little below to scroll to: room is held at the bottom for it,
   // given back when the chat next grows
-  function keepPlace(el, change) {
+  function keepPlace(el, change, then) {
     const log = $("#ag-log"), y = el.getBoundingClientRect().top;
     log.style.paddingBottom = "";
     change();
-    if (!el.offsetParent) return;
+    if (then) el = then();
+    if (!el?.offsetParent) return;
     const want = log.scrollTop + el.getBoundingClientRect().top - y, max = log.scrollHeight - log.clientHeight;
     if (want > max) log.style.paddingBottom = `${parseFloat(getComputedStyle(log).paddingBottom) + want - max}px`;
     log.scrollTop = want;
