@@ -590,6 +590,7 @@ class Agent:
                                      content="not run: this turn has used all its steps", display={})
                 break
             self._state("tools")
+            self._began = reply.tool_began              # a step's time counts from when the model began writing it
             self._run_calls(calls)
             for warn in filter(None, map(guard.see, calls)):   # the same call again and again: say so
                 self.session.add("note", text=warn, to_model=True)
@@ -752,7 +753,9 @@ class Agent:
                 res = Result(f"Error: {e}", is_error=True)
             except Exception as e:
                 res = Result(f"Error: {type(e).__name__}: {e}", is_error=True)
-            res.display["seconds"] = res.display.get("seconds", round(time.time() - started, 2))
+            # from when the model began writing the call (a long Memory note or file takes a while), not just its run
+            began = min(started, (getattr(self, "_began", None) or {}).get(call["id"], started))
+            res.display["seconds"] = res.display.get("seconds", round(time.time() - began, 2))
             self.session.emit("tool_done", {"id": call["id"]})
             self.session.add("tool_result", tool_use_id=call["id"], name=call["name"], content=res.content,
                              is_error=res.is_error, display=res.display)

@@ -1512,8 +1512,9 @@ const BAgent = (function () {
     if (pending) liveOutput(b.id, pending, true);
     return c;
   }
+  const toolBegan = new Map();                  // a step's id: when the model began writing it (its clock counts from there)
   function setStatus(c, st) {
-    if (st === "run") c._t0 ||= Date.now(); else if (c._t0) { c._t0 = 0; if (c._clock) { c._clock = false; const t = c.querySelector(":scope > .th > .tm"); if (t && !c.dataset.secs) t.textContent = ""; } }
+    if (st === "run") c._t0 ||= toolBegan.get(c.dataset.id) || Date.now(); else if (c._t0) { c._t0 = 0; if (c._clock) { c._clock = false; const t = c.querySelector(":scope > .th > .tm"); if (t && !c.dataset.secs) t.textContent = ""; } }
     const s = c.querySelector(".st");
     s.className = "st " + st;
     s.innerHTML = st === "ok" ? I.check : st === "err" || st === "stop" ? I.x : st === "wait" ? I.pause : st === "run" ? LOGO_SPIN : "";
@@ -1707,7 +1708,7 @@ const BAgent = (function () {
     let el;
     if (b.type === "thinking") { el = thinkEl(b.thinking || "", true); el.hidden = !(b.thinking || "").trim(); }
     else if (b.type === "text") { el = frag(`<div class="msg md"></div>`); el._text = b.text || ""; el._shown = 0; }
-    else if (b.type === "tool_use") { el = toolCard({ id: b.id, name: b.name, input: {} }); el.querySelector(".ts").textContent = "…"; S.cards.delete(b.id); el._json = b.partial_input || ""; }
+    else if (b.type === "tool_use") { el = toolCard({ id: b.id, name: b.name, input: {} }); el.querySelector(".ts").textContent = "…"; S.cards.delete(b.id); el._json = b.partial_input || ""; if (b.id) { toolBegan.set(b.id, toolBegan.get(b.id) || Date.now()); setStatus(el, "run"); } }
     else return;
     S.draft.set(i, { el, b: { ...b } });
     if (b.type === "text") setPhase("writing"); else if (b.type === "tool_use") setPhase("calling a tool");

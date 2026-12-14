@@ -22,6 +22,7 @@ class Reply:
     usage: dict = field(default_factory=dict)
     timings: dict = field(default_factory=dict)
     think_seconds: dict = field(default_factory=dict)   # a thinking block's place in content: how long it took
+    tool_began: dict = field(default_factory=dict)      # a tool call's id: when the model began writing it
 
 
 class Model:
@@ -148,6 +149,8 @@ class Model:
                         blk["_json"] = ""
                     partial[i] = blk
                     started[i] = time.time()
+                    if blk["type"] == "tool_use" and blk.get("id"):
+                        reply.tool_began[blk["id"]] = started[i]
                     on_event("block_start", {"index": i, "block": _public(blk)})
                 elif t == "content_block_delta":
                     i, d = data["index"], data["delta"]
