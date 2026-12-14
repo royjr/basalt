@@ -1,9 +1,9 @@
 /* Arabic: Geist has none, and the fallback draws it small beside Latin. A local Arabic font, for Arabic letters only,
    drawn a size up to sit level with the text around it */
-/* a Mac's Arabic (Geeza Pro, SF Arabic) is already as big as the Latin beside it: as it is. The smaller ones elsewhere
+/* a Mac's Arabic (Geeza Pro, SF Arabic) is nearly as big as the Latin beside it: a little up. The smaller ones elsewhere
    (Noto, Segoe, Tahoma, DejaVu) are brought up to it */
-@font-face { font-family: "Basalt Arabic Mac"; src: local("Geeza Pro"), local("GeezaPro"), local("SF Arabic"), local("SFArabic-Regular"); unicode-range: U+0600-06FF, U+0750-077F, U+0870-08FF, U+FB50-FDFF, U+FE70-FEFF; }
-@font-face { font-family: "Basalt Arabic Mac"; font-weight: 600 800; src: local("Geeza Pro Bold"), local("GeezaPro-Bold"), local("SF Arabic Bold"), local("SFArabic-Bold"); unicode-range: U+0600-06FF, U+0750-077F, U+0870-08FF, U+FB50-FDFF, U+FE70-FEFF; }
+@font-face { font-family: "Basalt Arabic Mac"; size-adjust: 112%; src: local("Geeza Pro"), local("GeezaPro"), local("SF Arabic"), local("SFArabic-Regular"); unicode-range: U+0600-06FF, U+0750-077F, U+0870-08FF, U+FB50-FDFF, U+FE70-FEFF; }
+@font-face { font-family: "Basalt Arabic Mac"; font-weight: 600 800; size-adjust: 112%; src: local("Geeza Pro Bold"), local("GeezaPro-Bold"), local("SF Arabic Bold"), local("SFArabic-Bold"); unicode-range: U+0600-06FF, U+0750-077F, U+0870-08FF, U+FB50-FDFF, U+FE70-FEFF; }
 @font-face { font-family: "Basalt Arabic"; size-adjust: 125%;
   src: local("Noto Sans Arabic"), local("NotoSansArabic-Regular"), local("Noto Naskh Arabic"), local("Segoe UI"), local("Tahoma"), local("DejaVu Sans");
   unicode-range: U+0600-06FF, U+0750-077F, U+0870-08FF, U+FB50-FDFF, U+FE70-FEFF; }
@@ -1462,3 +1462,6 @@
 .ag .pick.place.fixed:hover { color: inherit; background-color: transparent; }
 /* a reply's button row sits close under its last line (the buttons' own padding already spaces it) */
 .ag .turn > .msg + .meta-line { margin-top: -12px; }
+/* Arabic: room between the lines for the marks above and below; the marks themselves a shade lighter than the letters */
+.ag .ar { line-height: 2; }
+.ag .hk { color: color-mix(in srgb, currentColor 45%, transparent); }

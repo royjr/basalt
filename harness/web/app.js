@@ -213,12 +213,15 @@ const BAgent = (function () {
   // each block takes its direction from its own words (an Arabic paragraph reads right to left, its full stop at its
   // end); one mostly in Arabic is marked "ar", for the wider spaces its larger letters need
   const AR = /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]/g, LETTER = /\p{L}/gu;
+  const HARAKAT = /[\u064B-\u065F\u0670\u06D6-\u06ED]+/g;
   function blockDirs(html) {
     return html.replace(/<(p|li|h[1-6]|blockquote|td|th)>([\s\S]*?)(?=<\/\1>|<(?:p|li|h[1-6]|blockquote|td|th|ul|ol)\b)/g, (all, tag, body) => {
       const txt = body.replace(/<[^>]*>/g, ""), ar = (txt.match(AR) || []).length, n = (txt.match(LETTER) || []).length;
       // the line's direction is its main language's: mostly Arabic reads right to left; English with an Arabic phrase in
       // it stays left to right, its own "?" at its end (dir=auto went by the first letter only)
       const most = n && ar / n > .6;
+      // tashkeel (the vowel marks) a shade lighter than the letters: there for reading, quieter than the words
+      if (ar) body = body.split(/(<[^>]*>)/).map((x, i) => i % 2 ? x : x.replace(HARAKAT, '<span class="hk">$&</span>')).join("");
       return `<${tag} dir="${most ? "rtl" : ar ? "ltr" : "auto"}"${most ? ' class="ar"' : ""}>${body}`;
     });
   }
