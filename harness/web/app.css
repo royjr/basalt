@@ -860,7 +860,8 @@
 .ag .set-tab { background: none; border: 0; border-bottom: 2px solid transparent; color: var(--fg-2); padding: 8px 10px; font: inherit; font-size: 14px; cursor: pointer; margin-bottom: -1px; }
 .ag .set-tab:hover { color: var(--fg); }
 .ag .set-tab.on { color: var(--fg); border-bottom-color: var(--fg); }
-.ag .set-body { display: flex; flex-direction: column; gap: 14px; overflow: auto; min-height: 0; }
+.ag .set-body { display: flex; flex-direction: column; gap: 14px; overflow: auto; min-height: 0; margin: 0 -22px; padding: 0 22px; scrollbar-gutter: stable; }   /* to the dialog's edges: the scrollbar sits at its edge, not over the rows */
+.ag #ag-dlg:has(.set-body) { overflow: hidden; }   /* Settings scrolls in its body only: one scrollbar, at the edge */
 .ag .set-intro { margin: 0; font-size: 13px; }
 .ag .mem-group { display: flex; flex-direction: column; gap: 6px; }
 .ag .mem-group h4 { margin: 4px 0 2px; font-size: 13px; font-weight: 600; }
