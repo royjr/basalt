@@ -1440,3 +1440,5 @@
 @media (prefers-reduced-motion: reduce) { .ag .si .dot.busy { animation: none; } }
 .ag .si:has(.dot:is(.new, .busy, .wait, .err)) .run-dot { display: none; }
 .ag .si:has(.dot:is(.new, .busy, .wait, .err)):has(.run-dot) { padding-right: 26px; }
+/* a summary line's "1 failed": in the line's own type, a touch smaller, not the wide mono that read as shouting */
+.ag .stepsum > .th .tm { font: 400 12px/1.35 var(--font-sans, inherit); }
