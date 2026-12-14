@@ -1,13 +1,15 @@
 {
   "manifest_version": 3,
   "name": "Basalt Agent",
-  "version": "1.1",
+  "version": "1.2",
   "description": "Lets the Basalt+ agent on this computer browse in tabs of its own, without Chrome asking each time.",
   "permissions": [
     "debugger",
     "tabs",
     "tabGroups",
-    "alarms"
+    "alarms",
+    "storage",
+    "webNavigation"
   ],
   "host_permissions": [
     "http://127.0.0.1:8081/*"
