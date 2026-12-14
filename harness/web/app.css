@@ -471,6 +471,7 @@
 /* the agent's words between its steps: kept out of the stack of cards, and said in one line under it */
 .ag .msg.mid { display: none; }
 .ag .said { margin: 8px auto 18px; color: var(--fg-2); font-size: 13.5px; line-height: 1.55; }
+.ag .said > p { margin: 0 0 8px; } .ag .said > p:last-child { margin-bottom: 0; }
 
 /* an answered permission: one line among the steps */
 .ag .tool.perm > .th { cursor: default; }

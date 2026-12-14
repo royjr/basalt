@@ -982,10 +982,10 @@ const BAgent = (function () {
       if (live || !said.length) { said.forEach(el => el.classList.remove("mid")); line?.remove(); }
       else {
         said.forEach(el => el.classList.add("mid"));
-        const text = said.map(el => el.textContent.replace(/\s+/g, " ").trim()).filter(Boolean).join(" ");
+        const lines = said.map(el => el.textContent.replace(/\s+/g, " ").trim()).filter(Boolean), key = lines.join("\n");
         if (!line) { line = document.createElement("div"); line.className = "said"; lastStep.after(line); }
         line._seen = true;
-        if (line.textContent !== text) line.textContent = text;
+        if (line._key !== key) { line._key = key; line.replaceChildren(...lines.map(t => Object.assign(document.createElement("p"), { textContent: t }))); }
       }
       if (run.length < 2 || live) { run.forEach(el => el.classList.remove("folded")); return; }
       if (!sum) {
