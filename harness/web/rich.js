@@ -323,6 +323,83 @@ window.BRich = (() => {
     return fetchOut(await blobOf(out), `${name}.png`);
   }
 
+  /* a diagram or picture zooms: the − / % / + buttons, a pinch or Ctrl/⌘ + scroll (about the point under it), a double
+     click; zoomed in, a drag moves it about. Full screen gives it the whole window (Esc or the button again to leave) */
+  function zoomable(fig) {
+    const rv = fig.querySelector(".rv"), cap = fig.querySelector("figcaption");
+    const z = { s: 1, x: 0, y: 0 };
+    const ui = document.createElement("span"); ui.className = "rich-zoom";
+    ui.innerHTML = `<button type="button" data-z="out" title="Zoom out" aria-label="Zoom out">−</button><button type="button" data-z="reset" title="Back to fit" class="zp">100%</button><button type="button" data-z="in" title="Zoom in" aria-label="Zoom in">+</button><button type="button" data-z="full" title="Full screen">Full screen</button>`;
+    cap.prepend(ui);
+    const target = () => rv.querySelector(":scope > svg, :scope > img, :scope > .pic > svg, :scope > *");
+    const draw = () => {
+      const t = target(); if (!t) return;
+      if (z.s <= 1.001) { z.s = 1; z.x = 0; z.y = 0; }
+      t.style.transformOrigin = "0 0";
+      t.style.transform = z.s === 1 ? "" : `translate(${z.x}px, ${z.y}px) scale(${z.s})`;
+      fig.classList.toggle("zoomed", z.s > 1);
+      ui.querySelector(".zp").textContent = Math.round(z.s * 100) + "%";
+    };
+    // zoom to s about a point given in the box's own pixels, so what is under it stays under it
+    const to = (s, px, py) => {
+      const t = target(); if (!t) return;
+      s = Math.min(12, Math.max(1, s));
+      if (px == null) { px = rv.clientWidth / 2; py = rv.clientHeight / 2; }
+      // where the drawing sits unzoomed, inside the box (an SVG has no offsetLeft: from its box, less the move it has now)
+      const tr = t.getBoundingClientRect(), br = rv.getBoundingClientRect();
+      const o = tr.left - br.left + rv.scrollLeft - z.x, oy = tr.top - br.top + rv.scrollTop - z.y;
+      const lx = (px - o - z.x) / z.s, ly = (py - oy - z.y) / z.s;
+      z.x = px - o - lx * s; z.y = py - oy - ly * s; z.s = s; draw();
+    };
+    const at = e => { const r = rv.getBoundingClientRect(); return [e.clientX - r.left + rv.scrollLeft, e.clientY - r.top + rv.scrollTop]; };
+    ui.onclick = e => {
+      const b = e.target.closest("button"); if (!b) return;
+      if (b.dataset.z === "in") to(z.s * 1.5); else if (b.dataset.z === "out") to(z.s / 1.5);
+      else if (b.dataset.z === "reset") { z.s = 1; draw(); }
+      else full(!fig.classList.contains("zfull"));
+    };
+    // full screen: the figure goes into a modal dialog where it stands, which the browser draws above everything (the
+    // chat's header and message box included) while the page's styles still reach it; Esc closes the dialog
+    let dlg = null;
+    function full(on) {
+      if (on && !dlg) {
+        dlg = document.createElement("dialog"); dlg.className = "rich-full";
+        fig.before(dlg); dlg.append(fig);
+        dlg.addEventListener("cancel", e => { e.preventDefault(); full(false); });
+        dlg.showModal();
+      } else if (!on && dlg) {
+        const d = dlg; dlg = null; d.close(); d.replaceWith(fig);
+      }
+      fig.classList.toggle("zfull", on);
+      ui.querySelector('[data-z="full"]').textContent = on ? "Exit full screen" : "Full screen";
+      z.s = 1; draw();
+    }
+    rv.addEventListener("wheel", e => {
+      if (!(e.ctrlKey || e.metaKey) && !fig.classList.contains("zfull")) return;   // plain scrolling still scrolls the chat
+      e.preventDefault();
+      const [px, py] = at(e); to(z.s * Math.exp(-e.deltaY * (e.ctrlKey ? .01 : .002)), px, py);
+    }, { passive: false });
+    rv.addEventListener("dblclick", e => { if (e.target.closest("a")) return; const [px, py] = at(e); to(z.s * 2, px, py); });
+    // dragging (one pointer) moves it; two pointers pinch
+    const pts = new Map(); let pinch = null;
+    rv.addEventListener("pointerdown", e => {
+      if (z.s === 1 && e.pointerType === "mouse") return;
+      pts.set(e.pointerId, [e.clientX, e.clientY]);
+      if (pts.size === 2) { const [a, b] = [...pts.values()]; pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), s: z.s }; }
+      if (z.s > 1 || pts.size === 2) { rv.setPointerCapture(e.pointerId); e.preventDefault(); }
+    });
+    rv.addEventListener("pointermove", e => {
+      if (!pts.has(e.pointerId)) return;
+      const [ox, oy] = pts.get(e.pointerId); pts.set(e.pointerId, [e.clientX, e.clientY]);
+      if (pts.size === 2 && pinch) {
+        const [a, b] = [...pts.values()], r = rv.getBoundingClientRect();
+        to(pinch.s * Math.hypot(a[0] - b[0], a[1] - b[1]) / pinch.d, (a[0] + b[0]) / 2 - r.left, (a[1] + b[1]) / 2 - r.top);
+      } else if (z.s > 1) { z.x += e.clientX - ox; z.y += e.clientY - oy; draw(); }
+    });
+    const up = e => { pts.delete(e.pointerId); if (pts.size < 2) pinch = null; };
+    rv.addEventListener("pointerup", up); rv.addEventListener("pointercancel", up);
+  }
+
   function figure(kind, src) {
     const fig = document.createElement("figure");
     fig.className = `rich ${kind}`;
@@ -331,6 +408,7 @@ window.BRich = (() => {
     fig.querySelectorAll(".rich-dl").forEach(b => b.onclick = () => save(fig, kind, b.dataset.as, src).catch(e => {
       b.textContent = "Failed"; b.title = String(e.message || e); setTimeout(() => { b.textContent = b.dataset.as.toUpperCase(); }, 1600); }));
     fig.querySelector(".rich-src").onclick = () => fig.classList.toggle("src-open");
+    if (kind === "diagram" || kind === "picture") zoomable(fig);
     fig.querySelector(".rich-copy").onclick = e => navigator.clipboard?.writeText(src).then(() => {
       e.target.textContent = "Copied"; setTimeout(() => { e.target.textContent = "Copy"; }, 1200); });
     return fig;

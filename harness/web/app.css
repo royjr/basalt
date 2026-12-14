@@ -921,6 +921,18 @@
 .ag .md figure.rich figcaption button:hover { color: var(--fg); background: var(--raised); }
 .ag .md figure.rich .rs { display: none; margin: 0; border: 0; border-top: 1px solid var(--line-soft); border-radius: 0; }
 .ag .md figure.rich.src-open .rs { display: block; }
+/* diagram zoom (rich.js, zoomable) */
+.ag .md figure.rich .rich-zoom { display: inline-flex; gap: 2px; margin-right: auto; }
+.ag .md figure.rich .rich-zoom .zp { min-width: 48px; font-variant-numeric: tabular-nums; }
+.ag .md figure.rich.zoomed .rv { overflow: hidden; cursor: grab; touch-action: none; }
+.ag .md figure.rich.zoomed .rv:active { cursor: grabbing; }
+.ag .md figure.rich .rv > * { will-change: auto; }
+.ag .md dialog.rich-full { position: fixed; inset: 0; width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 12px; border: 0; background: none; }
+.ag .md dialog.rich-full::backdrop { background: rgba(0,0,0,.6); }
+.ag .md figure.rich.zfull { height: 100%; margin: 0; display: flex; flex-direction: column; box-shadow: 0 20px 80px rgba(0,0,0,.6); }
+.ag .md figure.rich.zfull .rv { flex: 1; overflow: hidden; display: flex; align-items: center; justify-content: center; touch-action: none; }
+.ag .md figure.rich.zfull .rv > svg { max-width: 100% !important; max-height: 100%; width: 100%; height: 100%; }
+.ag .md figure.rich.zfull .rs { max-height: 30vh; overflow: auto; }
 .ag .md .rich-err { font-size: 13px; color: var(--err); }
 
 .ag .msg.md, .ag .as-text.md { line-height: 1.62; }
