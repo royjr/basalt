@@ -347,7 +347,8 @@ class Handler(BaseHTTPRequestHandler):
                                         "failed": voice._hstate["failed"]})
             try:
                 return self._json(200, {"events": voice.hear(str(body.get("id") or ""), str(body.get("pcm") or ""),
-                                                             bool(body.get("reset")), bool(body.get("flush")))})
+                                                             bool(body.get("reset")), bool(body.get("flush")),
+                                                             opts={"sens": str(body.get("sens") or "auto")[:4], "meter": bool(body.get("meter"))} if body.get("reset") else None)})
             except RuntimeError as e:
                 return self._error(503, str(e))
         if method == "POST" and path in ("/api/tts", "/api/tts/warm"):   # speech: Kokoro (harness/voice.py) or Chatterbox

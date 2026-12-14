@@ -241,6 +241,8 @@ const BAgent = (function () {
   }
   // the languages speech is heard in (Settings › Voice); English and Arabic unless chosen otherwise
   const STT_LANGS = [["en,ar", "English and Arabic"], ["en", "English only"], ["ar", "Arabic only"], ["any", "Any language"]];
+  // the mic's sensitivity (Settings › Voice): "auto" (the room's own sound sets the line) or 0..100, higher = hears softer
+  const micSens = () => { const v = localStorage.getItem("ag-mic-sens") || "auto"; return /^(auto|\d{1,3})$/.test(v) ? v : "auto"; };
   const sttLangs = () => { const v = localStorage.getItem("ag-stt-langs"); return STT_LANGS.some(([k]) => k === v) ? v : "en,ar"; };
   function mdUserRender(text) {
     if (!mdUser) { mdRender(""); if (md) { mdUser = new marked.Marked({ gfm: true, breaks: true }); mdUser.use(md._fork); } }
@@ -2813,7 +2815,7 @@ const BAgent = (function () {
       try { const r = await api("/agent/api/stt/warm", {}); return !!(r.available && r.ready && !r.failed); } catch (_) { return false; }
     },
     // ctx + source: where the microphone comes from; onEvent(e); paused(): drop the audio (muted); onFail(): it went away
-    async open(ctx, source, { onEvent, paused = () => false, onFail = () => {}, speak = false }) {
+    async open(ctx, source, { onEvent, paused = () => false, onFail = () => {}, speak = false, meter = false, sens = micSens() }) {
       ctx.__cap ||= ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([`class P extends AudioWorkletProcessor {
         process(i) { const c = i[0] && i[0][0]; if (c) this.port.postMessage(c.slice(0)); return true; } }
         registerProcessor("lv-cap", P);`], { type: "application/javascript" })));
@@ -2826,7 +2828,7 @@ const BAgent = (function () {
         if (e.type === "finished") h.done?.();
         else if (e.type === "error") { if (h.open) { h.close(); onFail(); } }
         else onEvent(e);
-      }, () => { if (h.open) { h.close(); onFail(); } }, speak);
+      }, () => { if (h.open) { h.close(); onFail(); } }, speak, `&sens=${sens}${meter ? "&meter=1" : ""}`);
       if (ws) onEvent(ws.hello);
       const step = ctx.sampleRate / 16000; let pos = 0, out = new Int16Array(1600), n = 0;
       const b64 = parts => {
@@ -2849,7 +2851,7 @@ const BAgent = (function () {
         if (paused() && !flush) { h.q = []; h.reset = true; return; }   // nothing heard while muted
         const parts = h.q; h.q = []; h.busy = true;
         try {
-          const r = await api("/agent/api/stt", { id: h.id, pcm: b64(parts), reset: h.reset, flush });
+          const r = await api("/agent/api/stt", { id: h.id, pcm: b64(parts), reset: h.reset, flush, ...(h.reset ? { sens, meter } : {}) });
           h.reset = false;
           for (const e of r.events || []) onEvent(e);
         } catch (_) { if (h.open) { h.close(); onFail(); } }
@@ -2877,11 +2879,11 @@ const BAgent = (function () {
       return h;
     },
     // a socket to the hearing, or null (none through a key, or it didn't open in 2 s: the requests do instead)
-    socket(onMsg, onLost, speak) {
+    socket(onMsg, onLost, speak, extra = "") {
       if (key() || !("WebSocket" in window)) return Promise.resolve(null);
       return new Promise(ok => {
         let ws, opened = false;
-        try { ws = new WebSocket(location.origin.replace(/^http/, "ws") + "/agent/api/voice/ws" + `?langs=${sttLangs() === "any" ? "" : sttLangs()}` + (speak ? "&speak=1" : "")); } catch (_) { return ok(null); }
+        try { ws = new WebSocket(location.origin.replace(/^http/, "ws") + "/agent/api/voice/ws" + `?langs=${sttLangs() === "any" ? "" : sttLangs()}` + (speak ? "&speak=1" : "") + extra); } catch (_) { return ok(null); }
         ws.binaryType = "arraybuffer";
         const t = setTimeout(() => { if (!opened) { ws.onclose = null; try { ws.close(); } catch (_) {} ok(null); } }, 2000);
         ws.onmessage = m => {
@@ -4512,6 +4514,13 @@ const BAgent = (function () {
         ${voice.R || navigator.mediaDevices ? row("Hands-free", "The mic sends your message when you pause", sw("ag-hands", voice.hands())) : ""}
         ${row("Languages I speak", "What it listens for: each phrase is heard as one of these", `<select id="ag-langs">${STT_LANGS.map(([k, t]) =>
           `<option value="${k}"${sttLangs() === k ? " selected" : ""}>${t}</option>`).join("")}</select>`)}
+        ${navigator.mediaDevices ? `<div class="vs-row vs-col"><div class="vs-l"><b>Mic sensitivity</b><span class="dim">Auto follows your room: a steady fan or hum raises the line, so only your voice crosses it. Test it to see what sets it off.</span></div>
+          <div class="ms-ctl"><div class="sfx-sets" role="radiogroup"><button type="button" class="sfx-set${micSens() === "auto" ? " on" : ""}" data-ms="auto">Auto</button><button type="button" class="sfx-set${micSens() !== "auto" ? " on" : ""}" data-ms="manual">Manual</button></div>
+            <input type="range" id="ag-ms" min="0" max="100" step="5" value="${micSens() === "auto" ? 50 : micSens()}"${micSens() === "auto" ? " hidden" : ""} aria-label="Sensitivity"><span class="dim ms-ends"${micSens() === "auto" ? " hidden" : ""}>less · more</span>
+            <button type="button" class="btn ms-test" id="ag-ms-test">Test</button></div>
+          <div class="ms-pre" id="ag-ms-pre" hidden><div class="ms-meter"><i class="ms-lv"></i><b class="ms-floor" title="Your room"></b><b class="ms-gate" title="The line: louder speech than this sets it off"></b></div>
+            <div class="ms-key dim"><span><b class="k-floor"></b>Room</span><span><b class="k-gate"></b>Line</span><span class="ms-state" id="ag-ms-state">Listening…</span></div>
+            <div class="ms-heard" id="ag-ms-heard"></div></div></div>` : ""}
         ${row("Read aloud", "", `<select id="ag-read"><option value="">Key details</option><option value="all">Everything</option></select>`)}
       </section>
       <section class="vs-sec"><h4>Sounds</h4>
@@ -4586,10 +4595,59 @@ const BAgent = (function () {
     $("#ag-dlg").addEventListener("close", () => hum.stopPreview(), { once: true });
     $(".set-tabs")?.addEventListener("click", () => hum.stopPreview(), { once: true });
     $("#ag-langs").onchange = e => localStorage.setItem("ag-stt-langs", e.target.value);   // the next mic or live start uses it
+    micTestWire();
     const h = $("#ag-hands"); if (h) h.onchange = e => {
       localStorage.setItem("ag-hands", e.target.checked ? "1" : "");
       drawMic();
     };
+  }
+  /* Settings › Voice: the mic's sensitivity, and a test of it: the level as you talk against your room's sound and the line
+     speech must cross, with what it then heard written below (the same hearing live voice and dictation use) */
+  const MT = { h: null, ctx: null, stream: null };
+  async function micTestStop() {
+    MT.h?.close(); MT.h = null; MT.stream?.getTracks().forEach(t => t.stop()); MT.stream = null;
+    try { await MT.ctx?.close(); } catch (_) {} MT.ctx = null;
+    const b = $("#ag-ms-test"); if (b) b.textContent = "Test";
+  }
+  async function micTestStart() {
+    const pre = $("#ag-ms-pre"), st = $("#ag-ms-state"), heard = $("#ag-ms-heard"), btn = $("#ag-ms-test");
+    pre.hidden = false; btn.textContent = "Stop"; st.textContent = "Starting…"; heard.innerHTML = "";
+    if (!(await ear.ready())) { st.textContent = "The hearing is starting on this machine: try again in a moment"; btn.textContent = "Test"; return; }
+    try {
+      MT.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+      MT.ctx = new (window.AudioContext || window.webkitAudioContext)(); await MT.ctx.resume();
+      const pos = db => `${Math.max(0, Math.min(100, (db + 80) / 70 * 100))}%`;   // -80 dB .. -10 dB across the bar
+      let cur = null;
+      MT.h = await ear.open(MT.ctx, MT.ctx.createMediaStreamSource(MT.stream), { meter: true, onFail: () => { st.textContent = "The hearing went away"; micTestStop(); },
+        onEvent: e => {
+          if (e.type === "level") {
+            pre.style.setProperty("--lv", pos(e.db)); pre.style.setProperty("--floor", pos(e.floor)); pre.style.setProperty("--gate", pos(e.gate));
+            pre.classList.toggle("over", e.db > e.gate); if (!cur) st.textContent = e.db > e.gate ? (e.p > .4 ? "Speech?" : "Loud, not speech") : "Quiet";
+          } else if (e.type === "start") {
+            cur = document.createElement("div"); cur.className = "ms-line live"; cur.textContent = "Triggered…"; heard.prepend(cur); st.textContent = "Triggered";
+          } else if (e.type === "partial" && cur) cur.textContent = e.text;
+          else if ((e.type === "final" || e.type === "end") && cur) {
+            cur.classList.remove("live");
+            if (e.type === "final") cur.textContent = e.text; else { cur.textContent = "Triggered, no words (noise)"; cur.classList.add("noise"); }
+            cur = null; while (heard.childElementCount > 6) heard.lastElementChild.remove();
+          }
+        } });
+      st.textContent = "Quiet";
+    } catch (x) { st.textContent = /denied|not allowed|permission/i.test(String(x && (x.name + x.message))) ? "The microphone is blocked for this page" : "Couldn't open the mic: " + (x.message || x); btn.textContent = "Test"; }
+  }
+  function micTestWire() {
+    const r = $("#ag-ms"); if (!r) return;
+    const restart = () => { if (MT.h) micTestStop().then(micTestStart); };   // the test hears with the new setting
+    document.querySelectorAll("[data-ms]").forEach(b => b.onclick = () => {
+      const auto = b.dataset.ms === "auto";
+      document.querySelectorAll("[data-ms]").forEach(x => x.classList.toggle("on", x === b));
+      r.hidden = auto; $(".ms-ends").hidden = auto;
+      localStorage.setItem("ag-mic-sens", auto ? "auto" : r.value); restart();
+    });
+    r.onchange = () => { localStorage.setItem("ag-mic-sens", r.value); restart(); };
+    $("#ag-ms-test").onclick = () => MT.h || MT.stream ? micTestStop() : micTestStart();
+    $("#ag-dlg").addEventListener("close", micTestStop, { once: true });
+    $(".set-tabs")?.addEventListener("click", micTestStop, { once: true });
   }
   function notifyHtml(d) {
     const on = !!d.mine;

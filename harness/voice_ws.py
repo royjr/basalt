@@ -52,7 +52,7 @@ def serve(h):
                 st["pcm"].clear()
                 st["reset"] = st["finish"] = False
             try:
-                for e in voice.hear(sid, base64.b64encode(pcm).decode(), reset, finish, langs if reset else None):
+                for e in voice.hear(sid, base64.b64encode(pcm).decode(), reset, finish, langs if reset else None, opts if reset else None):
                     say(e)
             except Exception as x:             # the worker went away: the page goes back to its own recognition
                 say({"type": "error", "message": str(x)})
@@ -93,6 +93,9 @@ def serve(h):
     q = urllib.parse.parse_qs(h.path.partition("?")[2] or "")
     # the languages the user speaks (Settings › Voice): each phrase is heard as one of them; none given, any language
     langs = [x for x in (q.get("langs", [""])[0]).split(",") if re.fullmatch(r"[a-z]{2,3}", x)][:8]
+    # the mic's sensitivity (Settings › Voice: "auto" or 0..100) and, for the test there, a level reading per piece
+    sens = (q.get("sens", ["auto"])[0])[:4]
+    opts = {"sens": sens if re.fullmatch(r"auto|\d{1,3}", sens) else "auto", "meter": q.get("meter", [""])[0] == "1"}
     talk = "speak=1" in (h.path.partition("?")[2] or "")   # live voice (?speak=1) starts the expressive voice; dictation doesn't
     if talk:
         cbox.warm()

@@ -25,6 +25,18 @@ PREROLL = int(0.35 * SR)         # kept from before the start, so the first syll
 PARTIAL_EVERY = 0.5              # seconds of new speech between partials
 MAX_UTT = 28 * SR
 ON, OFF = 0.5, 0.35              # speech probability to count a frame as speech, and as quiet once talking
+# the room: a frame only starts speech if it is also louder than the room's own sound (its floor, followed as it goes:
+# down at once, up slowly, so a steady fan or hum sets it, not a voice) by a margin the sensitivity sets
+FLOOR0, FLOOR_MIN, FLOOR_MAX = -60.0, -85.0, -25.0     # dBFS
+
+
+def tuning(sens):
+    """sensitivity 0..100 (or "auto", which is 50: the room's floor does the rest) -> (speech probability, dB over the floor)"""
+    try:
+        s = max(0.0, min(100.0, float(sens)))
+    except (TypeError, ValueError):
+        s = 50.0
+    return 0.8 - 0.4 * s / 100, 20.0 - 16.0 * s / 100
 JUNK = {"", "you", "thank you", "thank you.", "thanks for watching!", "thanks for watching.", "bye.", "bye", ".", "so",
         "thank you very much.", "okay.", "uh", "um", "hmm"}
 
@@ -41,7 +53,7 @@ def main():
     def new():
         return {"audio": np.zeros(0, np.float32), "rest": np.zeros(0, np.float32), "h": np.zeros((1, 1, 128), np.float32),
                 "c": np.zeros((1, 1, 128), np.float32), "ctx": np.zeros((1, 64), np.float32), "talking": False,
-                "on": 0, "off": 0, "start": 0, "said": 0}
+                "on": 0, "off": 0, "start": 0, "said": 0, "floor": None, "tune": tuning("auto"), "meter": False}
 
     def hear(audio: np.ndarray, langs=None) -> str:
         if langs:
@@ -75,6 +87,10 @@ def main():
             if req.get("reset") or sid not in streams:
                 streams[sid] = new()
             st = streams[sid]
+            if "sens" in req:
+                st["tune"] = tuning(req.get("sens"))
+            if "meter" in req:
+                st["meter"] = bool(req.get("meter"))
             if "langs" in req:
                 st["langs"] = [x for x in req.get("langs") or [] if isinstance(x, str)][:8] or None
             pcm = np.frombuffer(base64.b64decode(req.get("pcm") or ""), np.int16).astype(np.float32) / 32768
@@ -83,6 +99,8 @@ def main():
             n = len(work) // FRAME
             st["rest"] = work[n * FRAME:]
             events = []
+            on_p, margin = st["tune"]
+            top_db, top_p = -120.0, 0.0
             base = len(st["audio"]) - len(st["rest"]) - n * FRAME      # where these frames start in audio
             for i in range(n):
                 fr = work[i * FRAME:(i + 1) * FRAME][None, :]
@@ -91,8 +109,16 @@ def main():
                 st["ctx"] = fr[:, -64:]
                 p = float(out.reshape(-1)[0])
                 at = base + (i + 1) * FRAME
+                db = float(20 * np.log10(np.sqrt(np.mean(fr * fr)) + 1e-9))
+                fl = st["floor"]
+                if fl is None:
+                    fl = min(max(db, FLOOR_MIN), FLOOR0)
+                elif not st["talking"]:
+                    fl += (db - fl) * (0.25 if db < fl else 0.008)
+                st["floor"] = fl = min(max(fl, FLOOR_MIN), FLOOR_MAX)
+                top_db, top_p = max(top_db, db), max(top_p, p)
                 if not st["talking"]:
-                    st["on"] = st["on"] + 1 if p > ON else 0
+                    st["on"] = st["on"] + 1 if p > on_p and db > fl + margin else 0
                     if st["on"] >= START_FRAMES:
                         st.update(talking=True, off=0, start=max(0, at - START_FRAMES * FRAME - PREROLL), said=at)
                         events.append({"type": "start"})
@@ -102,6 +128,10 @@ def main():
                         text = hear(st["audio"][st["start"]:at], st.get("langs"))
                         events.append({"type": "final", "text": text} if text else {"type": "end"})
                         st.update(talking=False, on=0, off=0)
+            if st["meter"] and n:                       # the test meter (Settings › Voice): how loud, the room, the line
+                fl = st["floor"] if st["floor"] is not None else FLOOR0
+                events.insert(0, {"type": "level", "db": round(top_db, 1), "floor": round(fl, 1), "gate": round(fl + margin, 1),
+                                  "p": round(top_p, 2), "talking": st["talking"]})
             if st["talking"] and len(st["audio"]) - st["said"] >= PARTIAL_EVERY * SR:
                 st["said"] = len(st["audio"])
                 text = hear(st["audio"][st["start"]:], st.get("langs"))

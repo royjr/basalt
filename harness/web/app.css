@@ -1923,3 +1923,28 @@
   background: color-mix(in srgb, var(--bg) 72%, transparent); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
   -webkit-mask: radial-gradient(closest-side, #000 62%, transparent); mask: radial-gradient(closest-side, #000 62%, transparent); }
 .ag .live-v .lv-orb { isolation: isolate; }
+/* Settings › Voice: mic sensitivity and its test */
+.ag .ms-ctl { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.ag .ms-ctl input[type=range] { flex: 1 1 160px; min-width: 120px; accent-color: var(--accent); }
+.ag .ms-ends { font-size: 12px; }
+.ag .ms-test { margin-left: auto; }
+.ag .ms-pre { --lv: 0%; --floor: 0%; --gate: 0%; display: flex; flex-direction: column; gap: 8px; margin-top: 4px; }
+.ag .ms-meter { position: relative; height: 14px; border-radius: 7px; background: var(--raised); border: 1px solid var(--line); overflow: hidden; }
+.ag .ms-lv { position: absolute; inset: 0 auto 0 0; width: var(--lv); background: color-mix(in srgb, var(--fg) 35%, transparent); transition: width .1s linear, background .15s; }
+.ag .ms-pre.over .ms-lv { background: var(--accent); }
+.ag .ms-floor, .ag .ms-gate { position: absolute; top: -1px; bottom: -1px; width: 2px; margin-left: -1px; transition: left .3s; }
+.ag .ms-floor { left: var(--floor); background: var(--fg-3); }
+.ag .ms-gate { left: var(--gate); background: var(--accent); box-shadow: 0 0 0 1px var(--bg); }
+.ag .ms-key { display: flex; gap: 14px; font-size: 12px; align-items: center; }
+.ag .ms-key b { display: inline-block; width: 10px; height: 2px; margin-right: 5px; vertical-align: middle; }
+.ag .ms-key .k-floor { background: var(--fg-3); } .ag .ms-key .k-gate { background: var(--accent); }
+.ag .ms-state { margin-left: auto; color: var(--fg-2); }
+.ag .ms-heard { display: flex; flex-direction: column; gap: 4px; min-height: 1.5em; }
+.ag .ms-line { font-size: 13.5px; padding: 6px 10px; border-radius: 8px; background: var(--raised); border: 1px solid var(--line-soft); }
+.ag .ms-line.live { border-color: var(--accent-line); }
+.ag .ms-line.noise { color: var(--fg-3); font-style: italic; }
+.ag .ms-meter { height: 16px; overflow: visible; }
+.ag .ms-lv { border-radius: 7px; }
+.ag .ms-floor { width: 2px; background: color-mix(in srgb, var(--fg) 55%, transparent); top: -3px; bottom: -3px; }
+.ag .ms-gate { width: 3px; background: var(--fg); top: -4px; bottom: -4px; border-radius: 2px; box-shadow: 0 0 0 1.5px var(--bg); }
+.ag .ms-key .k-floor { background: color-mix(in srgb, var(--fg) 55%, transparent); } .ag .ms-key .k-gate { background: var(--fg); height: 3px; }
