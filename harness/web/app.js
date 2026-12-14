@@ -15,7 +15,7 @@ const BAgent = (function () {
       <button class="new-btn" id="ag-new" title="New session" aria-label="New session"><svg viewBox="0 0 20 20"><path d="M10 4v12M4 10h12"/></svg></button>
     </div>
     <nav class="sessions" id="ag-sessions" aria-label="Sessions"></nav>
-    <div class="side-foot"><button class="btn ghost wide bg-btn" id="ag-bg" hidden aria-haspopup="dialog" title="Tasks still running in the background, in every session"><span class="bg-dot"></span>Background <b id="ag-bg-n"></b></button><button class="btn ghost wide" id="ag-settings"><svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="2.6"/><path d="M10 2.5v2M10 15.5v2M2.5 10h2M15.5 10h2M4.7 4.7l1.4 1.4M13.9 13.9l1.4 1.4M4.7 15.3l1.4-1.4M13.9 6.1l1.4-1.4"/></svg>Settings</button><span class="conn" id="ag-conn" hidden></span></div>
+    <div class="side-foot"><button class="btn ghost wide bg-btn" id="ag-bg" hidden aria-haspopup="dialog" title="Tasks still running in the background, in every session"><span class="bg-dot"></span>Background <b id="ag-bg-n"></b></button><button class="btn ghost wide" id="ag-arts" title="Everything the agent made, in every chat"><svg viewBox="0 0 20 20"><rect x="3" y="3" width="6" height="6" rx="1.5"/><rect x="11" y="3" width="6" height="6" rx="1.5"/><rect x="3" y="11" width="6" height="6" rx="1.5"/><rect x="11" y="11" width="6" height="6" rx="1.5"/></svg>Artifacts</button><button class="btn ghost wide" id="ag-settings"><svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="2.6"/><path d="M10 2.5v2M10 15.5v2M2.5 10h2M15.5 10h2M4.7 4.7l1.4 1.4M13.9 13.9l1.4 1.4M4.7 15.3l1.4-1.4M13.9 6.1l1.4-1.4"/></svg>Settings</button><span class="conn" id="ag-conn" hidden></span></div>
   </aside>
   <div class="scrim" id="ag-scrim" hidden></div>
 
@@ -4380,7 +4380,8 @@ const BAgent = (function () {
     if (setTab === "phone" && $("#ag-qr")) {
       const link = (info.addresses || [])[0];
       $("#ag-qr").innerHTML = typeof QR !== "undefined" ? QR.svg(link) : "";
-      $("#ag-pair-copy").onclick = () => copy(link).then(() => copied($("#ag-pair-copy"), "Copied"));
+      document.querySelectorAll(".pair-link [data-copy]").forEach(b => b.onclick = () => copy(b.dataset.copy).then(() => {
+        b.classList.add("done"); b.title = "Copied"; setTimeout(() => { b.classList.remove("done"); b.title = "Copy"; }, 1400); }));
     }
     $("#ag-dlg").classList.add("wide");
     $("#ag-dlg").addEventListener("close", () => { $("#ag-dlg").classList.remove("wide"); memEdit = null; rtEdit = null; }, { once: true });
@@ -4711,6 +4712,65 @@ const BAgent = (function () {
     } catch (x) { toast(x.message); }
   });
   $("#ag-settings").onclick = () => settingsDialog();
+
+  // ---------- Artifacts: every file the agent made, in every chat, to look through without finding the chat first ----------
+  const ART = { list: null, q: "", kind: "all" };
+  const artKinds = [["all", "All"], ["page", "Pages"], ["doc", "Documents"], ["image", "Images"], ["code", "Code"], ["data", "Data"], ["media", "Media"]];
+  const artUrl = (a, how) => `/agent/api/sessions/${encodeURIComponent(a.sid)}/${how === "view" ? `view${a.path.split("/").map(encodeURIComponent).join("/")}` : `file?path=${encodeURIComponent(a.path)}${how === "dl" ? "&download=1" : ""}`}`;
+  const artIcon = k => ({ page: "◧", doc: "≣", image: "▣", code: "</>", data: "▦", media: "♪" })[k] || "•";
+  async function artifactsDialog() {
+    dialog(`<div class="set-head"><h3>Artifacts</h3><button class="ib" data-close aria-label="Close"><svg viewBox="0 0 16 16"><path d="m4 4 8 8M12 4l-8 8"/></svg></button></div>
+      <div class="art-bar"><input type="search" id="art-q" placeholder="Search by name or chat" value="${esc(ART.q)}" autocomplete="off"><div class="art-kinds" role="tablist"></div></div>
+      <div class="art-grid" id="art-grid"><div class="art-empty">Loading…</div></div>`);
+    $("#ag-dlg").classList.add("arts");
+    $("#ag-dlg").addEventListener("close", () => $("#ag-dlg").classList.remove("arts"), { once: true });
+    $("#art-q").oninput = e => { ART.q = e.target.value; drawArts(); };
+    try { ART.list = (await api("/agent/api/artifacts")).artifacts; } catch (x) { $("#art-grid").innerHTML = `<div class="art-empty">${esc(x.message)}</div>`; return; }
+    drawArts();
+  }
+  function drawArts() {
+    const all = (ART.list || []).filter(a => a.exists);
+    const counts = all.reduce((m, a) => (m[a.kind] = (m[a.kind] || 0) + 1, m), {});
+    $(".art-kinds").innerHTML = artKinds.filter(([k]) => k === "all" || counts[k]).map(([k, t]) =>
+      `<button class="art-k${ART.kind === k ? " on" : ""}" data-k="${k}">${t} <span>${k === "all" ? all.length : counts[k]}</span></button>`).join("");
+    $(".art-kinds").querySelectorAll("button").forEach(b => b.onclick = () => { ART.kind = b.dataset.k; drawArts(); });
+    const q = ART.q.trim().toLowerCase();
+    const shown = all.filter(a => (ART.kind === "all" || a.kind === ART.kind) && (!q || a.name.toLowerCase().includes(q) || a.chat.toLowerCase().includes(q))).slice(0, 300);
+    const grid = $("#art-grid");
+    if (!shown.length) { grid.innerHTML = `<div class="art-empty">${all.length ? "Nothing matches." : "Nothing yet: files the agent writes in any chat show up here."}</div>`; return; }
+    grid.innerHTML = shown.map((a, i) => `<button class="art" data-i="${i}" title="${esc(a.path)}">
+      <div class="art-pv ${a.kind}">${a.kind === "image" ? `<img src="${esc(artUrl(a))}" alt="" loading="lazy">` : `<span class="art-ic">${artIcon(a.kind)}</span>`}</div>
+      <div class="art-meta"><b>${esc(a.name)}</b><span>${esc(a.chat)}</span><small>${ago(a.t)}${a.edits > 1 ? ` · ${a.edits} edits` : ""}</small></div></button>`).join("");
+    // previews as they scroll into view: a page drawn small, the start of a text file
+    const io = new IntersectionObserver(es => es.forEach(e => {
+      if (!e.isIntersecting) return; io.unobserve(e.target);
+      const a = shown[+e.target.dataset.i], pv = e.target.querySelector(".art-pv");
+      if (a.kind === "page") {                    // a still picture of the page: no scripts run, nothing plays or starts
+        fetch(artUrl(a)).then(r => r.ok ? r.text() : "").then(t => {
+          if (!t.trim()) return;
+          const base = `<base href="${esc(new URL(artUrl(a, "view"), location.href).href)}"><style>html,body{overflow:hidden!important;scrollbar-width:none}</style>`;
+          const fr = document.createElement("iframe");
+          fr.tabIndex = -1; fr.setAttribute("sandbox", ""); fr.setAttribute("aria-hidden", "true"); fr.title = "";
+          fr.setAttribute("allow", "autoplay 'none'; microphone 'none'; camera 'none'");
+          fr.srcdoc = /<head[^>]*>/i.test(t) ? t.replace(/<head[^>]*>/i, m => m + base) : base + t;
+          fr.onload = () => fr.classList.add("ready");   // shown once drawn: no white box first
+          pv.append(fr);
+        }).catch(() => {});
+      }
+      else if ((a.kind === "doc" || a.kind === "code" || a.kind === "data") && a.size < 400000 && !/\.(pdf|docx|xlsx|db)$/i.test(a.name))
+        fetch(artUrl(a)).then(r => r.ok ? r.text() : "").then(t => { if (t.trim()) pv.innerHTML = `<pre>${esc(t.slice(0, 900))}</pre>`; }).catch(() => {});
+    }), { root: grid, rootMargin: "200px" });
+    grid.querySelectorAll(".art").forEach(el => {
+      io.observe(el);
+      el.onclick = async () => {                     // its chat, with the file open in Files
+        const a = shown[+el.dataset.i];
+        $("#ag-dlg").close();
+        if (S.id !== a.sid) { open(a.sid); try { await F.pre?.p; } catch (_) {} }
+        setTimeout(() => showFile(a.path), 250);
+      };
+    });
+  }
+  $("#ag-arts").onclick = () => artifactsDialog();
   function helpDialog() {
     dialog(`<h3>Basalt+ Agent</h3><div class="md" style="font-size:14px">${mdRender(`The agent reads, searches and edits files, runs commands (also in the background), searches and fetches the web, plans, keeps a todo list and hands work to subagents. It works in the session's folder, or in a sandbox.
 
@@ -4736,8 +4796,7 @@ Messages sent while it works join at its next step. Reloading the page, or openi
   function phoneHtml() {
     const links = info.addresses || [];
     return `<p class="dim set-intro">Scan with your phone, or open the link on any device in your tailnet.${info.key_required ? " It asks for the Basalt API key." : ""}</p>
-      ${links[0] ? `<div class="qr" id="ag-qr"></div>` : ""}${links.map(l => `<div class="pair-link">${esc(l)}</div>`).join("") || `<p class="dim">This machine has no Tailscale address.</p>`}
-      ${links[0] ? `<div><button class="btn" id="ag-pair-copy">Copy link</button></div>` : ""}`;
+      ${links[0] ? `<div class="qr" id="ag-qr"></div>` : ""}${links.map(l => `<div class="pair-link"><span>${esc(l)}</span><button class="ib" data-copy="${esc(l)}" title="Copy" aria-label="Copy ${esc(l)}"><svg viewBox="0 0 16 16"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 3.5v-.5c0-.8-.7-1.5-1.5-1.5H4c-.8 0-1.5.7-1.5 1.5v5c0 .8.7 1.5 1.5 1.5h.5"/></svg></button></div>`).join("") || `<p class="dim">This machine has no Tailscale address.</p>`}`;
   }
 
   // ---------- the sidebar ----------

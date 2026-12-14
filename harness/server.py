@@ -321,6 +321,9 @@ class Handler(BaseHTTPRequestHandler):
             from harness import browser
             return self._json(200, {**browser.settings(), "chrome": browser.chrome_state(),
                                     "ext_dir": str(Path(__file__).resolve().parent / "chrome-extension")})
+        if path == "/api/artifacts":              # every file the agent made, in every chat (the Artifacts page)
+            from harness import artifacts
+            return self._json(200, {"artifacts": artifacts.listing(app.store)})
         if path == "/api/routines":
             from harness import routines
             return self._json(200, {"routines": routines.listing()})

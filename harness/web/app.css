@@ -1874,3 +1874,42 @@
   .ag .set-tabs { margin: -4px -16px 0; padding: 0 16px; gap: 0; }
   .ag .set-tab { padding: 10px 10px; font-size: 14px; }
 }
+
+/* ---------- Artifacts: every file the agent made, in every chat ---------- */
+.ag .dlg.arts { width: min(1120px, calc(100vw - 24px)); height: min(86dvh, 900px); }
+.ag .dlg.arts > div { height: 100%; box-sizing: border-box; }
+.ag .art-bar { flex: none; display: flex; flex-direction: column; gap: 10px; }
+.ag .art-bar input { background: var(--bg); border: 1px solid var(--line); border-radius: 9px; padding: 8px 12px; color: var(--fg); font: inherit; font-size: 14px; outline: none; }
+.ag .art-bar input:focus { border-color: var(--accent-line); box-shadow: 0 0 0 3px var(--accent-soft); }
+.ag .art-kinds { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; }
+.ag .art-k { flex: none; border: 1px solid var(--line); background: var(--surface); color: var(--fg-2); border-radius: 999px; padding: 4px 12px; font: inherit; font-size: 13px; cursor: pointer; }
+.ag .art-k span { color: var(--fg-3); font-variant-numeric: tabular-nums; margin-left: 2px; }
+.ag .art-k:hover { color: var(--fg); } .ag .art-k.on { color: var(--fg); border-color: var(--accent-line); background: var(--accent-soft); }
+.ag .art-grid { flex: 1 1 auto; min-height: 0; overflow-y: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); grid-auto-rows: max-content; gap: 12px; align-content: start;
+  margin: 0 -22px; padding: 2px 22px 4px; scrollbar-gutter: stable; }
+.ag .art-empty { grid-column: 1 / -1; color: var(--fg-3); padding: 40px 0; text-align: center; }
+.ag .art { display: flex; flex-direction: column; text-align: left; padding: 0; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--fg); font: inherit; cursor: pointer; overflow: hidden; transition: border-color .15s, transform .15s, box-shadow .15s; }
+.ag .art:hover { border-color: color-mix(in srgb, var(--fg) 25%, var(--line)); transform: translateY(-2px); box-shadow: 0 8px 20px -12px color-mix(in srgb, var(--shade) calc(60% * var(--shade-k)), transparent); }
+.ag .art-pv { position: relative; aspect-ratio: 16 / 10; background: var(--raised); overflow: hidden; display: grid; place-items: center; border-bottom: 1px solid var(--line-soft); }
+.ag .art-pv img { width: 100%; height: 100%; object-fit: cover; margin: 0; border-radius: 0; }
+.ag .art-pv iframe { position: absolute; top: 0; left: 0; width: 400%; height: 400%; transform: scale(.25); transform-origin: 0 0; border: 0; pointer-events: none; background: transparent; color-scheme: normal; opacity: 0; transition: opacity .25s; }
+.ag .art-pv iframe.ready { opacity: 1; }
+.ag .art-pv pre { position: absolute; inset: 0; margin: 0; padding: 10px 12px; font: 10px/1.45 var(--font-mono); color: var(--fg-2); white-space: pre-wrap; word-break: break-word; overflow: hidden; background: none; border: 0;
+  -webkit-mask: linear-gradient(#000 60%, transparent); mask: linear-gradient(#000 60%, transparent); }
+.ag .art-ic { font: 600 22px var(--font-mono); color: var(--fg-3); }
+.ag .art-pv.page .art-ic { color: var(--accent); }
+.ag .art-meta { display: flex; flex-direction: column; gap: 1px; padding: 9px 12px 11px; min-width: 0; }
+.ag .art-meta b { font-weight: 600; font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ag .art-meta span { font-size: 12.5px; color: var(--fg-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ag .art-meta small { font-size: 11.5px; color: var(--fg-3); }
+@media (max-width: 600px) { .ag .dlg.arts { height: calc(100dvh - 24px); } .ag .art-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 0 -16px; padding: 2px 16px 4px; } }
+.ag .art, .ag .art-pv, .ag .art-meta { flex: none; }
+/* Phone: each link with its own copy button at its end */
+.ag .pair-link { display: flex; align-items: center; gap: 8px; padding: 6px 6px 6px 12px; }
+.ag .pair-link span { flex: 1; min-width: 0; }
+.ag .pair-link .ib { flex: none; }
+.ag .pair-link .ib.done { color: var(--ok); }
+/* Settings: one size for every tab, so the tab row never moves */
+.ag .dlg.wide:has(.set-body) { height: min(720px, calc(100dvh - 40px)); }
+.ag .dlg.wide:has(.set-body) > div { height: 100%; box-sizing: border-box; }
+@media (max-width: 600px) { .ag .dlg.wide:has(.set-body) { height: calc(100dvh - 24px); } }
