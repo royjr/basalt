@@ -31,6 +31,7 @@ const BAgent = (function () {
         <div class="hbg">
           <button class="hb bg-pill" id="ag-bg-here" hidden aria-haspopup="dialog" title="This session's tasks still running in the background"><span class="bg-dot"></span><b></b></button>
           <button class="hb cons-btn" id="ag-cons" hidden title="This page's warnings and errors" aria-label="Page warnings and errors" aria-haspopup="dialog"><svg viewBox="0 0 16 16"><path d="M8 2.2 14.3 13H1.7z M8 6.4v3.2 M8 11.3v.1"/></svg><b id="ag-cons-n"></b></button>
+          <button class="hb files-btn" id="ag-agents-btn" hidden title="The agents this session started" aria-label="Agents" aria-haspopup="menu"><svg viewBox="0 0 16 16"><circle cx="8" cy="5" r="2.3"/><path d="M3.6 13.5c.5-2.4 2.3-3.8 4.4-3.8s3.9 1.4 4.4 3.8"/><circle cx="3.2" cy="6.6" r="1.5"/><circle cx="12.8" cy="6.6" r="1.5"/></svg><b id="ag-agents-n"></b></button>
           <button class="hb files-btn" id="ag-files-btn" hidden title="The files this session made" aria-label="Files"><svg viewBox="0 0 16 16"><path d="M4 1.8h5l3.5 3.5v8.9H4z M9 1.8v3.5h3.5"/></svg><b id="ag-files-n"></b></button>
           <div class="hb ctx" id="ag-ctx" title="Context used" role="button" tabindex="0" aria-haspopup="dialog"><svg class="brain" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3.4v9.4M8 3.4C7.4 2.4 5.6 2.1 4.7 3.1c-.9-.1-1.8.6-1.7 1.6-1 .4-1.4 1.6-.9 2.5-.8.7-.8 2 .1 2.7-.3 1 .5 2 1.5 2 .4 1 1.6 1.4 2.5.9.8.1 1.6-.2 1.8-.9M8 3.4c.6-1 2.4-1.3 3.3-.3.9-.1 1.8.6 1.7 1.6 1 .4 1.4 1.6.9 2.5.8.7.8 2-.1 2.7.3 1-.5 2-1.5 2-.4 1-1.6 1.4-2.5.9-.8.1-1.6-.2-1.8-.9M5.6 6.2c.8 0 1.4.5 1.6 1.2M10.4 6.2c-.8 0-1.4.5-1.6 1.2"/></svg><span class="n"></span></div>
           <button class="hb dots" id="ag-more" aria-label="Session menu" title="Session menu"><svg width="16" height="4" viewBox="0 0 16 4" aria-hidden="true"><circle cx="2" cy="2" r="1.5" fill="currentColor"/><circle cx="8" cy="2" r="1.5" fill="currentColor"/><circle cx="14" cy="2" r="1.5" fill="currentColor"/></svg></button>
@@ -372,6 +373,33 @@ const BAgent = (function () {
 
   // ---------- the session list ----------
   let picked = null;              // the row the arrow keys are on, from the search box
+  /* the subagents this chat started, by a button beside Files: how many (a dot while one works), and a menu that opens
+     each one's own session */
+  let subs = [], subsFor = null, subsAt = 0;   // subagents aren't in the chat list (hidden): asked for, by chat
+  async function loadSubs() {
+    const id = S.id; if (!id) { subs = []; subsFor = null; return drawAgentsBtn(); }
+    subsAt = Date.now();
+    try { const r = await api(`/agent/api/sessions/${id}/agents`); if (S.id !== id) return; subs = r.agents || []; subsFor = id; } catch (_) { return; }
+    drawAgentsBtn();
+  }
+  setInterval(() => {                     // while the chat works or one of them does: new ones, and who's done
+    if (S.id && Date.now() - subsAt > 2500 && (S.busy && $("#ag-log").querySelector('.tool[data-name="Agent"]') || subs.some(x => x.state && x.state !== "idle"))) loadSubs();
+  }, 1000);
+  function drawAgentsBtn() {
+    const b = $("#ag-agents-btn"); if (!b) return;
+    if (subsFor !== S.id) subs = [];
+    const busy = subs.filter(x => x.state && x.state !== "idle").length;
+    b.hidden = !subs.length;
+    $("#ag-agents-n").textContent = subs.length || "";
+    for (const x of subs) { const c = x.call && S.cards.get(x.call); if (c && !c.dataset.session) agentLink(c, x.id); }   // a page loaded mid-run: its cards' Open
+    b.classList.toggle("working", !!busy);
+    b.title = busy ? `${busy} of ${subs.length} agents working` : "The agents this session started";
+  }
+  $("#ag-agents-btn").onclick = e => {
+    popMenu(e.currentTarget, "Agents", subs.map(x => ({
+      label: x.title || "Agent", sub: x.state && x.state !== "idle" ? (x.waiting ? "waiting for you" : "working") : "done",
+      icon: `<span class="bg-dot${x.state && x.state !== "idle" ? "" : " off"}"></span>`, run: () => open(x.id, true) })));
+  };
   function drawSessions() {
     const f = $("#ag-filter").value.trim().toLowerCase();
     const list = sessions.filter(s => !s.archived && (!f || `${s.title} ${s.cwd} ${s.preview}`.toLowerCase().includes(f)));
@@ -739,6 +767,7 @@ const BAgent = (function () {
     setTimeout(viewingTick, 400);                       // this chat is on screen now: no pushes for it
     if (S.stream) S.stream.stop();
     Object.assign(S, { id, meta: {}, events: [], last: -1, since: 0, busy: false, live: {} });
+    loadSubs();
     S.els = new Map(); S.cards = new Map(); S.draft = new Map(); S.reacts = {};
     $("#ag-log").innerHTML = "";
     $("#ag-log").classList.remove("arrive"); $("#ag-log").classList.toggle("waiting", !!id); S.arrive = !!id;   // held back until its log comes
@@ -1055,8 +1084,7 @@ const BAgent = (function () {
   // before the next paint (a microtask, not a frame): a new step never shows unfolded for a moment
   function regroup() { if (!foldQ) { foldQ = 1; queueMicrotask(() => { foldQ = 0; fold(); markAgents(); foldWatch?.takeRecords(); }); } }
   // an agent it started is never folded away with the reads and searches: its card is the way into that agent's chat
-  const isStep = el => el.matches(".think, .tool, .procc") && !el.classList.contains("stepsum") && !el.classList.contains("perm")
-    && el.dataset.name !== "Agent";
+  const isStep = el => el.matches(".think, .tool, .procc") && !el.classList.contains("stepsum") && !el.classList.contains("perm");
   function stepRuns() {
     const runs = []; let run = [];
     const end = () => { if (run.length) runs.push(run); run = []; };
@@ -1118,8 +1146,14 @@ const BAgent = (function () {
     if (el.dataset.secs) return +el.dataset.secs;
     return el._t0 && el.querySelector(":scope > .th .st.run, :scope > summary .st:not(.ok)") ? (Date.now() - el._t0) / 1000 : 0;
   }
+  function runSecs(run) {                // steps one after another add up; those of one reply ran side by side: the longest
+    let total = 0; const grp = new Map();
+    for (const el of run) { const n = stepSecs(el); if (el._grp == null) total += n; else grp.set(el._grp, Math.max(grp.get(el._grp) || 0, n)); }
+    for (const n of grp.values()) total += n;
+    return total;
+  }
   function sumTime(sum) {
-    const total = (sum._run || []).reduce((a, el) => a + stepSecs(el), 0);
+    const total = runSecs(sum._run || []);
     const txt = [sum._ft, dur(total)].filter(Boolean).join(" · "), tm = sum.querySelector(".tm");
     if (tm.textContent !== txt) tm.textContent = txt;
   }
@@ -1136,7 +1170,7 @@ const BAgent = (function () {
   function soloTime() {
     if (!foldSolo) return;
     const t = foldSolo.at(-1)?.querySelector(":scope > .th > .tt, :scope > summary > .tt"); if (!t) return;
-    const txt = dur(foldSolo.reduce((a, el) => a + stepSecs(el), 0)); if (t.textContent !== txt) t.textContent = txt;
+    const txt = dur(runSecs(foldSolo)); if (t.textContent !== txt) t.textContent = txt;
   }
   function fold() {
     const log = $("#ag-log");
@@ -1147,14 +1181,14 @@ const BAgent = (function () {
     runs.forEach((run, i) => {
       // the steps under way: open, to watch. Settings › Chat › Folded: only the latest shows (or "Reading" in its place),
       // and the summary line comes once they're done
-      const under = S.busy && i === runs.length - 1, live = under && localStorage.getItem("ag-steps") !== "folded";
+      const under = S.busy && i === runs.length - 1, live = under && (localStorage.getItem("ag-steps") !== "folded" || run.some(el => el.dataset.name === "Agent"));
       const first = run[0];
       let sum = first.previousElementSibling?.classList.contains("stepsum") ? first.previousElementSibling : null;
       if (under && !live && !foldOpen.has(first)) {      // opened by a click: shown in full, under their summary line
         if (sum) { sum.hidden = true; sum._seen = true; sum._run = run; }
         foldSolo = run;
         const w = log.querySelector(":scope > .working");
-        run.forEach((el, k) => el.classList.toggle("folded", !!w || k < run.length - 1));
+        run.forEach((el, k) => el.classList.toggle("folded", (!!w || k < run.length - 1) && el.dataset.name !== "Agent"));
         // the one step shown stands for them all: its clock is their time together, going on from step to step
         log.querySelectorAll(".solo-last").forEach(x => x !== run.at(-1) && x.classList.remove("solo-last"));
         const last = run.at(-1), head = last.querySelector(":scope > .th, :scope > summary");
@@ -1185,7 +1219,7 @@ const BAgent = (function () {
       sum._ft = ft; sumTime(sum);
       sum.classList.toggle("has-err", !!failed);
       sum.querySelector(".th").setAttribute("aria-expanded", String(open));
-      run.forEach(el => el.classList.toggle("folded", !open));
+      run.forEach(el => el.classList.toggle("folded", !open && el.dataset.name !== "Agent"));   // an agent's card stays: its Open
     });
     log.querySelectorAll(":scope .stepsum").forEach(x => { if (!x._seen) { (x._run || []).forEach(el => el.classList.remove("folded")); x.remove(); } });
     if (!condense) log.querySelectorAll(".folded").forEach(el => el.classList.remove("folded"));
@@ -1288,7 +1322,7 @@ const BAgent = (function () {
         (e.content || []).forEach((b, j) => {
           if (b.type === "thinking" && (b.thinking || "").trim()) { const t = thinkEl(b.thinking, false, (e.think_seconds || {})[j]); t.open = !!keep[nth++]; box.append(t); }
           else if (b.type === "text" && b.text?.trim()) { const m = frag(`<div class="msg md">${mdRender(b.text)}</div>`); decorate(m); box.append(m); }
-          else if (b.type === "tool_use") box.append(toolCard(b));
+          else if (b.type === "tool_use") { const c = toolCard(b); c._grp = e.seq; c._t0 = toolBegan.get(b.id) || (e.t ? (e.t - ppSkew) * 1000 : Date.now()); box.append(c); }
         });
         if (e.stop_reason === "end_turn" || e.stop_reason === "max_tokens") {
           const t = e.timings || {}, u = e.usage || {};
@@ -1333,7 +1367,7 @@ const BAgent = (function () {
   const I_SPEAK = `<svg viewBox="0 0 16 16"><path d="M2.5 6h2.2L8 3.2v9.6L4.7 10H2.5z"/><path d="M10.6 5.6a3.3 3.3 0 0 1 0 4.8M12.4 3.9a5.7 5.7 0 0 1 0 8.2"/></svg>`;
   const I_STOP = `<svg viewBox="0 0 16 16"><rect x="4" y="4" width="8" height="8" rx="1.5" fill="currentColor" stroke="none"/></svg>`;
   const dur = n => n < 1 ? "" : n < 60 ? `${Math.floor(n)}s` : secs(n);   // a step's time, whole seconds counted up: none under 1s
-  const secs = n => n < 60 ? `${Math.max(1, Math.round(n))}s` : `${Math.floor(n / 60)}m ${Math.round(n % 60)}s`;
+  const secs = n => n < 60 ? `${Math.max(1, Math.round(n))}s` : `${Math.floor(n / 60)}m ${Math.floor(n % 60)}s`;
   const THINK_ICON = `<svg viewBox="0 0 16 16"><path d="M6 12.5h4M6.5 14.5h3M8 1.8a4.4 4.4 0 0 0-2.6 8c.4.3.6.8.6 1.2v.5h4V11c0-.4.2-.9.6-1.2A4.4 4.4 0 0 0 8 1.8z"/></svg>`;
   function thinkEl(text, live, seconds) {
     const d = document.createElement("details");
@@ -1708,7 +1742,7 @@ const BAgent = (function () {
     let el;
     if (b.type === "thinking") { el = thinkEl(b.thinking || "", true); el.hidden = !(b.thinking || "").trim(); }
     else if (b.type === "text") { el = frag(`<div class="msg md"></div>`); el._text = b.text || ""; el._shown = 0; }
-    else if (b.type === "tool_use") { el = toolCard({ id: b.id, name: b.name, input: {} }); el.querySelector(".ts").textContent = "…"; S.cards.delete(b.id); el._json = b.partial_input || ""; if (b.id) { toolBegan.set(b.id, toolBegan.get(b.id) || Date.now()); setStatus(el, "run"); } }
+    else if (b.type === "tool_use") { el = toolCard({ id: b.id, name: b.name, input: {} }); el.querySelector(".ts").textContent = "…"; S.cards.delete(b.id); el._json = b.partial_input || ""; el._grp = "draft"; if (b.id) { toolBegan.set(b.id, toolBegan.get(b.id) || Date.now()); setStatus(el, "run"); } }
     else return;
     S.draft.set(i, { el, b: { ...b } });
     if (b.type === "text") setPhase("writing"); else if (b.type === "tool_use") setPhase("calling a tool");

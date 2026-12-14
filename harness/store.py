@@ -190,7 +190,7 @@ class Session:
                 preview = unsaid(" ".join(b.get("text", "") for b in last.get("content", []) if b.get("type") == "text"))
         return {"id": self.id, "title": m.get("title"), "cwd": m.get("cwd"), "sandbox": m.get("sandbox", False),
                 "mode": m.get("mode"), "model": m.get("model"), "state": m.get("state", "idle"),
-                "created": m.get("created"), "updated": m.get("updated"), "parent": m.get("parent"),
+                "created": m.get("created"), "updated": m.get("updated"), "parent": m.get("parent"), "call": m.get("call"),
                 "preview": preview[:200], "waiting": m.get("waiting", False), "archived": m.get("archived", False),
                 "seen": m.get("seen") or (m.get("updated") or 0 if (m.get("updated") or 0) < self.seen_from else 0)}
 

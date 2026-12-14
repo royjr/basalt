@@ -1483,3 +1483,6 @@
 .ag .msg.user .rtag { display: inline-flex; align-items: center; gap: 5px; margin-bottom: 4px; font: 500 11.5px var(--font-sans, inherit);
   color: var(--accent); letter-spacing: .02em; }
 .ag .msg.user .rtag svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; }
+/* the Agents button (beside Files): its count lit while one of them works; done ones' dots grey in its menu */
+.ag #ag-agents-btn.working { color: var(--ok, #4cc38a); }
+.ag .bg-dot.off { background: var(--fg-3); box-shadow: none; animation: none; }

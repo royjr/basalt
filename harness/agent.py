@@ -800,7 +800,8 @@ class Agent:
         else:
             child_s = self.m.store.create(title=description, cwd=self.cwd, sandbox=bool(self.sandbox), mode=self.mode,
                                           model=self.session.meta.get("model"), parent=self.session.id, hidden=True,
-                                          kind=kind, style=self.session.meta.get("style"))   # Ponytail carries to its code
+                                          kind=kind, style=self.session.meta.get("style"),   # Ponytail carries to its code
+                                          call=ctx.call_id)          # the Agent step that started it: the page links its card
             child = self.m.attach(child_s, kind="explore" if kind == "explore" else "general", parent=self)
             if self.sandbox:
                 child.sandbox = self.sandbox

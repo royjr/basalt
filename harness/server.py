@@ -278,9 +278,12 @@ class Handler(BaseHTTPRequestHandler):
             a = self._session(m.group(1))
             s = a.session
             return self._json(200, {"meta": s.meta, "events": s.events, "busy": a.busy})
-        m = re.fullmatch(r"/api/sessions/([\w-]+)/(file|files|files\.zip|context)", path)
+        m = re.fullmatch(r"/api/sessions/([\w-]+)/(file|files|files\.zip|context|agents)", path)
         if m:
             a = self._session(m.group(1))
+            if m.group(2) == "agents":            # the subagents it started (hidden from the chat list): the Agents button
+                kids = [app.store.get(k) for k, x in list(app.store.sessions.items()) if x.meta.get("parent") == a.session.id]
+                return self._json(200, {"agents": sorted((k.summary() for k in kids if k), key=lambda x: x.get("created") or 0)})
             if m.group(2) == "context":
                 return self._json(200, a.context_report())
             if m.group(2) == "files":
