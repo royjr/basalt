@@ -93,7 +93,10 @@
 .ag .ctx .brain { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
 .ag .ctx .n { font-variant-numeric: tabular-nums; }
 .ag .ctx.hi { color: var(--warn); }
-.ag .log { flex: 1; overflow-y: auto; overscroll-behavior: contain; overflow-anchor: none; padding: 18px 22px 30px; scroll-padding-bottom: 40px; }
+.ag .log { flex: 1; overflow-y: auto; overscroll-behavior: contain; overflow-anchor: none; padding: 18px 22px 56px; scroll-padding-bottom: 64px; }
+/* the chat fades into the message box below it, not cut off at a line (the last of it sits in the padding when at the end) */
+.ag .log { -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 64px), transparent);
+           mask-image: linear-gradient(to bottom, #000 calc(100% - 64px), transparent); }
 .ag .log > * { max-width: var(--measure); margin-left: auto; margin-right: auto; }
 .ag .jump { position: absolute; left: 50%; transform: translateX(-50%); bottom: 150px; z-index: 5; width: 36px; height: 36px; padding: 0;
   display: grid; place-items: center; border-radius: 50%;
@@ -289,7 +292,7 @@
     transition: transform .2s ease; padding-top: env(safe-area-inset-top, 0px); background: var(--basalt-900); }
   .ag.side-open .side { transform: none; }
   .ag .chat-head { padding: 8px 14px; min-height: 52px; }
-  .ag .log { padding: 12px 14px 24px; }
+  .ag .log { padding: 12px 14px 56px; }
   .ag .dock { padding: 0 10px calc(10px + var(--safe-b)); }
   .ag .slash { left: 10px; right: 10px; }
   .ag .composer textarea { font-size: 16px; }
