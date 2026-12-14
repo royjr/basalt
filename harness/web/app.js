@@ -888,7 +888,8 @@ const BAgent = (function () {
         const say = { tools: "Running tools…", compacting: "Summarizing the conversation…" }[S.meta.state] || (S.phase === "thinking" ? "Thinking…" : "Reading…");   // before its first word: the model reading the chat
         if (!w.firstChild) { w.innerHTML = `${LOGO_SPIN}<span class="wt"></span>`; S.reqT0 = Date.now() / 1000; }   // a model call begins   // drawn once: redrawing would restart the animation
         if (w.lastChild.textContent !== say) w.lastChild.textContent = say;
-        $("#ag-log").append(w);
+        const echo = $("#ag-log .say-live");      // its latest words stay last, under the "Reading…" card
+        if (echo) { if (echo.previousElementSibling !== w) echo.before(w); } else if ($("#ag-log").lastElementChild !== w) $("#ag-log").append(w);
       }
     }
     drawSessions();
@@ -907,13 +908,13 @@ const BAgent = (function () {
   // the agent's words between its steps ("Page loaded. Clicking Talk now.") go with the steps: only words no step
   // follows (the reply itself) stand on their own
   const I_STEP = `<svg viewBox="0 0 16 16"><path d="M2.5 3.2h11v7.3H8.2L5 13v-2.5H2.5z"/></svg>`;   // a speech bubble: what it said
-  const isSaid = el => el.matches(".msg.md") && !el.classList.contains("user");
+  const isSaid = el => el.matches(".msg.md") && !el.classList.contains("user") && !el.classList.contains("say-live");
   function stepRuns() {
     const runs = []; let run = [], said = [];
     const end = () => { if (run.length) runs.push(run); run = []; said = []; };
     for (const top of $("#ag-log").children) {
       for (const el of top.classList.contains("turn") ? top.children : [top]) {
-        if (el.classList.contains("stepsum") || el.classList.contains("say") || el.hidden || el.classList.contains("perm")) continue;
+        if (el.classList.contains("stepsum") || el.classList.contains("say") || el.classList.contains("say-live") || el.hidden || el.classList.contains("perm")) continue;
         if (isStep(el)) { run.push(...said, el); said = []; }
         else if (isSaid(el)) said.push(el);              // joins the run if a step comes after it
         else end();
@@ -971,7 +972,7 @@ const BAgent = (function () {
     const log = $("#ag-log");
     log.querySelectorAll(":scope .stepsum").forEach(x => x._seen = false);
     const mids = new Set(log.querySelectorAll(".msg.mid"));
-    log.querySelectorAll(".tool.say").forEach(x => x._seen = false);
+    log.querySelectorAll(".tool.say, .say-live").forEach(x => x._seen = false);
     const runs = condense ? stepRuns() : [];
     runs.forEach((run, i) => {
       const live = S.busy && i === runs.length - 1;       // the steps under way: open, to watch
@@ -992,6 +993,17 @@ const BAgent = (function () {
         if (row._text !== text) { row._text = text; row.querySelector(".ts").textContent = text; }
         row.classList.toggle("folded", el.classList.contains("folded"));
       });
+      // while it works, its latest words are also said at the bottom, as chat, under the cards and the "Reading…" card:
+      // until newer words stream in (they take the place) or the reply comes
+      const lastSaid = live ? run.filter(isSaid).at(-1) : null, tail = run.at(-1);
+      const streaming = !!$("#ag-draft .msg.md"), after = tail.nextElementSibling && isSaid(tail.nextElementSibling);
+      if (lastSaid && !streaming && !after) {
+        let echo = log.querySelector(":scope > .say-live");
+        if (!echo) { echo = document.createElement("div"); echo.className = "msg md say-live"; }
+        if (log.lastElementChild !== echo) log.append(echo);
+        echo._seen = true;
+        if (echo._for !== lastSaid || echo._html !== lastSaid.innerHTML) { echo._for = lastSaid; echo._html = lastSaid.innerHTML; echo.innerHTML = lastSaid.innerHTML; }
+      }
       if (run.length < 2 || live) { run.forEach(el => el.classList.remove("folded")); return; }
       if (!sum) {
         sum = document.createElement("div");
@@ -1022,7 +1034,7 @@ const BAgent = (function () {
     });
     runs.flat().forEach(el => mids.delete(el));
     mids.forEach(el => el.classList.remove("mid", "folded"));   // words that turned out to be the reply after all
-    log.querySelectorAll(".tool.say").forEach(x => { if (!x._seen) x.remove(); });
+    log.querySelectorAll(".tool.say, .say-live").forEach(x => { if (!x._seen) x.remove(); });
     log.querySelectorAll(":scope .stepsum").forEach(x => { if (!x._seen) { (x._run || []).forEach(el => el.classList.remove("folded")); x.remove(); } });
     if (!condense) log.querySelectorAll(".folded").forEach(el => el.classList.remove("folded"));
   }
@@ -1043,7 +1055,7 @@ const BAgent = (function () {
     if (el) {
       S.els.set(e.seq, el);
       const w = $("#ag-log .working");
-      $("#ag-log").insertBefore(el, $("#ag-draft") || w || null);
+      $("#ag-log").insertBefore(el, $("#ag-draft") || w || $("#ag-log > .say-live") || null);
     }
     scrollEnd();
   }
@@ -1520,7 +1532,7 @@ const BAgent = (function () {
   // ---------- the reply being written ----------
   function draftBox() {
     let d = $("#ag-draft");
-    if (!d) { d = document.createElement("div"); d.id = "ag-draft"; d.className = "turn"; $("#ag-log").insertBefore(d, $("#ag-log .working")); }
+    if (!d) { d = document.createElement("div"); d.id = "ag-draft"; d.className = "turn"; $("#ag-log").insertBefore(d, $("#ag-log .working") || $("#ag-log > .say-live")); }
     return d;
   }
   function draftStart(i, b) {
