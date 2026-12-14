@@ -220,6 +220,19 @@ const BAgent = (function () {
   // live voice's mood tags: the agent may open a sentence with one to set how its voice says it (harness/prompts.py);
   // they are for the voice (live.queue), never shown or read
   const MOODS = { calm: .3, gentle: .35, serious: .35, sad: .45, warm: .5, happy: .7, playful: .75, excited: .95 };
+  // Chatterbox's voice and how much feeling it shows (Settings › Voice): a mood is a strength, and, in a voice made for
+  // it (harness/cbox_voices.py), that voice saying a line in that mood, which its lines take after
+  const CVOICES = [["", "Default"], ["heart", "Heart · warm"], ["bella", "Bella · bright"], ["emma", "Emma · British"],
+    ["michael", "Michael · steady"], ["fenrir", "Fenrir · deep"], ["george", "George · British"]];
+  const cvoice = {
+    name: () => localStorage.getItem("ag-cvoice") || "",
+    level: () => localStorage.getItem("ag-express") || "",              // "off", "" (normal) or "strong"
+    of(mood) {
+      const lv = this.level(), m = mood && MOODS[mood] != null ? mood : "", ex = m ? MOODS[m] : .5;
+      if (lv === "off") return { voice: this.name(), mood: "", ex: .3 };
+      return { voice: this.name(), mood: m, ex: lv === "strong" ? Math.min(1.25, ex * 1.35 + .1) : ex };
+    },
+  };
   const MOOD_RE = /\[(calm|gentle|serious|sad|warm|happy|playful|excited)\]\s?/gi;
   // the language of a line to be spoken (the expressive voice needs to be told): its script, else its commonest words
   function langOf(t) {
@@ -1493,7 +1506,7 @@ const BAgent = (function () {
       if (!pending) return null;                 // once answered, the AskUserQuestion step shows the answers
       const qs = p.questions || [], paged = pending && qs.length > 1;
       const el = frag(`<div class="ask${pending ? "" : " done"}${paged ? " paged" : ""}" data-ask="${esc(e.id)}"${paged ? ` data-page="0"` : ""}>
-        <h4>${I.q} ${qs.length > 1 ? `${qs.length} questions for you` : "A question for you"}${who}${paged ? `<span class="qnav-n"></span>` : ""}</h4>
+        ${qs.length > 1 || who ? `<h4>${I.q} ${qs.length > 1 ? `${qs.length} questions` : "A question"}${who}${paged ? `<span class="qnav-n"></span>` : ""}</h4>` : ""}
         ${paged ? `<div class="qdots">${qs.map((q, i) => `<button class="qdot" data-go="${i}" title="${esc(q.header || q.question)}">${esc(q.header || `${i + 1}`)}</button>`).join("")}</div>` : ""}
         ${qs.map((q, i) => `<div class="qpage" data-p="${i}"><div class="q">${esc(q.question)}${q.multiSelect ? ` <span class="dim" style="font-weight:400">(pick any)</span>` : ""}</div>
           ${pending ? `<div class="opts" data-q="${i}" data-multi="${q.multiSelect ? 1 : ""}">${(q.options || []).map(o => `<button class="opt" aria-pressed="false" data-v="${esc(o.label)}"><span><b>${esc(o.label)}</b>${o.description ? `<span>${esc(o.description)}</span>` : ""}</span></button>`).join("")}
@@ -2278,7 +2291,15 @@ const BAgent = (function () {
     } catch (x) { toast(x.message); return false; }
   }
   $("#ag-log").addEventListener("click", ev => { const b = ev.target.closest("[data-react-pick]"); if (b) reactPicker(b); });
-  $("#ag-log").addEventListener("click", ev => { const im = ev.target.closest(".rimg img"); if (im) showFile(im.dataset.img); });
+  function fullImg(src) {                       // a picture in the chat, over everything; a click or Esc closes it
+    const ov = document.createElement("div");
+    ov.className = "uimg-full"; ov.innerHTML = `<img src="${esc(src)}" alt="">`;
+    const close = () => { ov.remove(); removeEventListener("keydown", esc_); };
+    const esc_ = k => { if (k.key === "Escape") close(); };
+    ov.onclick = close; addEventListener("keydown", esc_);
+    document.body.append(ov);
+  }
+  $("#ag-log").addEventListener("click", ev => { const im = ev.target.closest(".rimg img"); if (im) fullImg(im.src); });
   $("#ag-log").addEventListener("click", ev => {      // a screenshot the agent got: full screen
     const im = ev.target.closest(".shots img"); if (!im) return;
     ev.stopPropagation();
@@ -2291,7 +2312,7 @@ const BAgent = (function () {
   });
   $("#ag-log").addEventListener("click", ev => {      // a picture you sent: its saved copy in Files, or (older messages) full screen
     const im = ev.target.closest(".msg.user img.uimg"); if (!im) return;
-    if (im.dataset.path) { showFile(im.dataset.path); return; }
+    if (im.dataset.path) { fullImg(im.src); return; }
     const ov = document.createElement("div");
     ov.className = "uimg-full"; ov.innerHTML = `<img src="${im.src}" alt="">`;
     const close = () => { ov.remove(); removeEventListener("keydown", esc_); };
@@ -2400,9 +2421,10 @@ const BAgent = (function () {
     },
     // a sentence or so at a time: the next is made while one plays, so it reads without gaps
     clip(text, speed) {
-      let ex = this.mood ?? .5; text = text.replace(MOOD_RE, (_, m) => { ex = this.mood = MOODS[m.toLowerCase()]; return ""; });
+      text = text.replace(MOOD_RE, (_, m) => { this.mood = m.toLowerCase(); return ""; });
+      const c = cvoice.of(this.mood);
       return fetch("/agent/api/tts", { method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text, voice: this.voiceName(), speed, engine: live.engine(), lang: langOf(text), ex }) })
+        body: JSON.stringify({ text, voice: live.engine() === "cbox" ? c.voice : this.voiceName(), speed, engine: live.engine(), lang: langOf(text), ex: c.ex, mood: c.mood }) })
         .then(r => { if (!r.ok) throw new Error("the voice isn't running"); return r.arrayBuffer(); })
         .then(b => hum.ctx.decodeAudioData(b));
     },
@@ -2849,7 +2871,7 @@ const BAgent = (function () {
       .replace(/<!--[\s\S]*?(-->|$)/g, "").replace(/^\s*(#+|>|[-*+]|\d+[.)])\s+/gm, "").replace(/[*_~#|]/g, "").replace(/\s+/g, " ").trim(),
     queue(raw, last = false) {
       if (this.hush) return;
-      raw = raw.replace(MOOD_RE, (_, m) => { this.mood = MOODS[m.toLowerCase()]; return ""; });   // [excited]: how it's said, never said
+      raw = raw.replace(MOOD_RE, (_, m) => { this.mood = m.toLowerCase(); return ""; });   // [excited]: how it's said, never said
       let text = this.clean(raw);
       const say = this.cb && this.earH?.ws?.readyState === 1;
       if (say) {                               // the expressive voice: short lines go with the next (alone, it may run on)
@@ -2876,7 +2898,7 @@ const BAgent = (function () {
       const id = this.gen + "-" + (++this.lineN), lang = langOf(text);
       this.lines.set(id, { text, gen: this.gen, live: 0, done: false, heard: false });
       this.pending++;
-      this.earH.ws.send(JSON.stringify({ type: "say", id, text, lang, ex: this.mood ?? 0.5 }));
+      this.earH.ws.send(JSON.stringify({ type: "say", id, text, lang, ...cvoice.of(this.mood) }));
     },
     voiceEvent(e) {
       if (e.type === "hello" || e.type === "speak_ready") { if (e.type === "speak_ready" || e.speak) this.cb = live.engine() === "cbox"; return; }
@@ -4003,6 +4025,10 @@ const BAgent = (function () {
       `<option value="${k}"${tts.voiceName() === k ? " selected" : ""}>${esc(t)}</option>`).join("")}</optgroup>`).join("");
     return `<section class="vs-sec"><h4>Voice</h4>
         ${row("Voice source", "For read-aloud, spoken replies and live voice", `<select id="ag-engine"><option value="">Chatterbox: feeling, 23 languages</option><option value="kokoro">Kokoro: English, 28 voices</option></select><button type="button" class="vs-try" id="ag-voice-test" title="Try it" aria-label="Try it">${play}</button>`)}
+        <div id="ag-cbox-rows"${live.engine() === "kokoro" ? " hidden" : ""}>
+        ${row("Voice", "", `<select id="ag-cvoice">${CVOICES.map(([k, t]) => `<option value="${k}"${cvoice.name() === k ? " selected" : ""}>${esc(t)}</option>`).join("")}</select>`)}
+        ${row("Expressiveness", "How much feeling its voice shows, as the agent sets the mood", `<select id="ag-express"><option value="off">Off: even</option><option value="">Normal</option><option value="strong">Strong</option></select>`)}
+        </div>
         <div id="ag-kokoro-rows"${live.engine() === "kokoro" ? "" : " hidden"}>
         ${row("Voice", "", `<select id="ag-voice">${voices}</select>`)}
         ${row("Speed", "", `<input type="range" id="ag-rate" min="0.5" max="2" step="0.1" value="${tts.rate()}"><b class="vs-val" id="ag-rate-v">${tts.rate().toFixed(1)}×</b>`)}
@@ -4029,11 +4055,14 @@ const BAgent = (function () {
     const sel = $("#ag-voice"); if (!sel) return;
     const eng = $("#ag-engine"); eng.value = localStorage.getItem("ag-engine") || "";
     eng.onchange = () => {
-      localStorage.setItem("ag-engine", eng.value); $("#ag-kokoro-rows").hidden = eng.value !== "kokoro";
+      localStorage.setItem("ag-engine", eng.value); $("#ag-kokoro-rows").hidden = eng.value !== "kokoro"; $("#ag-cbox-rows").hidden = eng.value === "kokoro";
       api("/agent/api/tts/warm", { engine: live.engine() }).catch(() => {});
       if (live.on) toast("Live voice changes the next time you start it");
     };
     sel.onchange = () => { localStorage.setItem("ag-live-voice", sel.value); tts.say("This is how I'll sound.", null); };
+    const cv = $("#ag-cvoice"), xp = $("#ag-express"); xp.value = cvoice.level();
+    cv.onchange = () => { localStorage.setItem("ag-cvoice", cv.value); tts.stop(); tts.say("[warm] Hi, this is how I'll sound. مرحبا!", null); };
+    xp.onchange = () => { localStorage.setItem("ag-express", xp.value); tts.stop(); tts.say("[excited] Oh wow, that's amazing news! [sad] But I'll miss you.", null); };
     $("#ag-rate").oninput = e => { localStorage.setItem("ag-rate", e.target.value); $("#ag-rate-v").textContent = (+e.target.value).toFixed(1) + "×"; };
     $("#ag-rate").onchange = () => tts.say("This is how fast I'll talk.", null);
     $("#ag-voice-test").onclick = () => tts.on || tts.playing ? tts.stop() : tts.say(live.engine() === "kokoro" ? "Hi! This is how replies and live voice will sound." : "[happy] Hi! This is how I'll sound. مرحبا! Y también hablo español.", null);

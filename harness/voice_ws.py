@@ -4,7 +4,7 @@ heard down at the same time, in place of a request every 100 ms; the line duplex
 Up:   binary frames: 16 kHz 16-bit mono PCM, any length
       text: {"type": "reset"} (what came before is not part of what follows: after a mute), {"type": "finish"} (the
       end: what is being said is heard now, not after a pause; answered with {"type": "finished"})
-      {"type": "say", "id", "text", "lang", "ex"}: say this line in the expressive voice (harness/cbox.py), after any
+      {"type": "say", "id", "text", "lang", "ex", "voice", "mood"}: say this line in the expressive voice (harness/cbox.py), after any
       before it; {"type": "hush"}: drop what's waiting and stop the line being said
 Down: text: {"type": "hello", "hearing": bool, "speak": bool}, then each thing heard as it is: {"type": "start" |
       "partial" | "final" | "end", "text"?} (harness/stt_worker.py), {"type": "error", "message"} if the hearing fails;
@@ -74,7 +74,8 @@ def serve(h):
                     sock.send(b, ws.BINARY)
                 except (OSError, ws.Closed):
                     cbox.cancel(rid)
-            ok = cbox.speak(rid, str(item.get("text") or ""), str(item.get("lang") or "en"), float(item.get("ex") or 0.5), piece)
+            ok = cbox.speak(rid, str(item.get("text") or ""), str(item.get("lang") or "en"), float(item.get("ex") or 0.5), piece,
+                            str(item.get("voice") or ""), str(item.get("mood") or ""))
             now["id"] = None
             say({"type": "say_end", "id": rid, "ok": ok})
 

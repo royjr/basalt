@@ -631,6 +631,10 @@
 /* a question for you: the app's own greys, the choice picked in white, Answer the one solid button */
 .ag .ask { border-color: var(--line); background: var(--surface); padding: 14px 16px; }
 .ag .ask h4 svg { color: var(--accent); }
+/* a question hangs from the "Asking" step that put it: one card, not two */
+.ag .turn:has(> .tool[data-name="AskUserQuestion"]:last-child) + .ask { margin-top: -1px; border-top-left-radius: 0; border-top-right-radius: 0; }
+.ag .turn:has(> .tool[data-name="AskUserQuestion"]:last-child):has(+ .ask) { margin-bottom: 0; padding-bottom: 0; }
+.ag .turn:has(> .tool[data-name="AskUserQuestion"]:last-child):has(+ .ask) > .tool:last-child { margin-bottom: 0; border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
 .ag .ask .opt { position: relative; background: none; color: var(--fg); padding: 10px 40px 10px 12px; transition: background .12s, border-color .12s; }
 .ag .ask .opt b { color: var(--fg); }
 .ag .ask .opt:hover { border-color: var(--basalt-500); background: var(--raised); }

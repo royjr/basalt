@@ -61,7 +61,7 @@ def warm():
     threading.Thread(target=go, daemon=True).start()
 
 
-def speak(rid: str, text: str, lang: str, ex: float, on_pcm) -> bool:
+def speak(rid: str, text: str, lang: str, ex: float, on_pcm, voice: str = "", mood: str = "") -> bool:
     """Says the line, calling on_pcm(bytes) with each piece (16-bit mono PCM, 24 kHz) as it's made. False if it
     couldn't (not up, or it failed); a cancelled line returns True with what was made so far already handed over."""
     if not ready():
@@ -73,7 +73,7 @@ def speak(rid: str, text: str, lang: str, ex: float, on_pcm) -> bool:
         try:
             with _wlock:
                 p.stdin.write(json.dumps({"id": rid, "text": text, "lang": lang if lang in LANGS else "en",
-                                          "ex": ex}).encode() + b"\n")
+                                          "ex": ex, "voice": voice, "mood": mood}).encode() + b"\n")
                 p.stdin.flush()
             while True:
                 head = json.loads(p.stdout.readline() or b"{}")
@@ -93,13 +93,13 @@ def speak(rid: str, text: str, lang: str, ex: float, on_pcm) -> bool:
             return False
 
 
-def wav(text: str, lang: str, ex: float) -> bytes | None:
+def wav(text: str, lang: str, ex: float, voice: str = "", mood: str = "") -> bytes | None:
     """The whole line as a WAV file (read-aloud, one sentence at a time); None if it couldn't."""
     import io
     import uuid
     import wave
     out = bytearray()
-    if not speak("r-" + uuid.uuid4().hex[:10], text, lang, ex, out.extend) or not out:
+    if not speak("r-" + uuid.uuid4().hex[:10], text, lang, ex, out.extend, voice, mood) or not out:
         return None
     b = io.BytesIO()
     with wave.open(b, "wb") as w:
@@ -127,3 +127,9 @@ def stop():
     if p and p.poll() is None:
         p.kill()
         p.wait(timeout=5)
+
+
+def voices() -> list[str]:
+    """The voices made for it (VOICES/<name>/base.wav), besides its own."""
+    d = HOME / "voices"
+    return sorted(p.parent.name for p in d.glob("*/base.wav")) if d.exists() else []

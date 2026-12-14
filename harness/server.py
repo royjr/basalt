@@ -350,14 +350,17 @@ class Handler(BaseHTTPRequestHandler):
                     cbox.warm()
                 voice.warm()                                               # Kokoro too: it speaks while Chatterbox loads
                 return self._json(200, {"available": voice.available() or expressive, "voices": list(voice.VOICES),
-                                        "expressive": cbox.ready()})
+                                        "expressive": cbox.ready(), "cvoices": cbox.voices()})
             try:
-                wav = cbox.wav(str(body.get("text") or ""), str(body.get("lang") or "en"), float(body.get("ex") or 0.5)) \
+                wav = cbox.wav(str(body.get("text") or ""), str(body.get("lang") or "en"), float(body.get("ex") or 0.5),
+                               str(body.get("voice") or ""), str(body.get("mood") or "")) \
                     if expressive and cbox.ready() else None
                 if wav is None:                                            # not up yet (or it failed): Kokoro says it
                     if expressive:
                         cbox.warm()
-                    wav = voice.speak(str(body.get("text") or ""), str(body.get("voice") or "af_heart"), float(body.get("speed") or 1.0))
+                    from harness.cbox_voices import VOICES as MADE     # a Chatterbox voice: the Kokoro one it was made from
+                    kv = str(body.get("voice") or "af_heart")
+                    wav = voice.speak(str(body.get("text") or ""), MADE.get(kv, kv), float(body.get("speed") or 1.0))
             except RuntimeError as e:
                 return self._error(503, str(e))
             return self._send(200, wav, "audio/wav")

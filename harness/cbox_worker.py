@@ -24,6 +24,7 @@ HOME = os.path.expanduser("~/.basalt/voice/chatterbox/models")
 # which speech model: "v3" (Multilingual V3: more natural, steadier, needs no alignment checker) if its weights are here,
 # unless CBOX_MODEL says "v2"
 V3 = os.environ.get("CBOX_MODEL", "v3") != "v2" and os.path.exists(os.path.join(HOME, "t3_mtl23ls_v3.safetensors"))
+VOICES = os.path.expanduser("~/.basalt/voice/chatterbox/voices")   # <voice>/base.wav and <voice>/<mood>.wav
 FIRST, EVERY = 14, 24                     # tokens before the first piece (25 a second), then per piece
 LOOK, HOLD = 3600, 960                    # the last 150 ms can still change with the next tokens: not sent yet; 40 ms blended
 
@@ -34,6 +35,7 @@ def main():
     import torch.nn.functional as F
     from chatterbox.mtl_tts import ChatterboxMultilingualTTS, SUPPORTED_LANGUAGES, punc_norm
     from chatterbox.models.t3.modules.cond_enc import T3Cond
+    from chatterbox.mtl_tts import Conditionals
     from transformers.generation.logits_process import MinPLogitsWarper, RepetitionPenaltyLogitsProcessor, TopPLogitsWarper
 
     out = sys.stdout.buffer
@@ -52,6 +54,36 @@ def main():
         if v is not None and torch.is_floating_point(v):
             setattr(m.conds.t3, k, v.to(torch.bfloat16))
     t3, gen = m.t3, m.s3gen
+    builtin = m.conds
+    made: dict = {}
+
+    def conds(voice: str, mood: str):
+        """The voice to speak in: VOICES/<voice>/<mood>.wav (that voice saying a line in that mood: its delivery carries
+        over), else its base.wav, else the built-in voice. Each is prepared once, kept on disk beside its clip."""
+        voice = "".join(ch for ch in str(voice or "") if ch.isalnum() or ch in "_-")
+        mood = "".join(ch for ch in str(mood or "") if ch.isalpha())
+        for name in ([mood] if mood else []) + ["base"]:
+            if not voice:
+                break
+            wav = os.path.join(VOICES, voice, name + ".wav")
+            if not os.path.exists(wav):
+                continue
+            key = (voice, name)
+            if key not in made:
+                pt = wav[:-4] + ".pt"
+                if os.path.exists(pt) and os.path.getmtime(pt) >= os.path.getmtime(wav):
+                    c = Conditionals.load(pt, map_location="cpu").to("cuda")
+                else:
+                    m.prepare_conditionals(wav, exaggeration=0.5)
+                    c = m.conds
+                    c.save(pt)
+                for k in ("speaker_emb", "cond_prompt_speech_emb", "emotion_adv"):
+                    v = getattr(c.t3, k, None)
+                    if v is not None and torch.is_floating_point(v):
+                        setattr(c.t3, k, v.to(torch.bfloat16))
+                made[key] = c
+            return made[key]
+        return builtin
     cancelled: set = set()
     jobs: queue.Queue = queue.Queue()
 
@@ -136,6 +168,7 @@ def main():
         ex = min(1.5, max(0.0, float(req.get("ex") or 0.5)))
         if not text:
             return send({"id": rid, "done": True})
+        m.conds = conds(req.get("voice"), req.get("mood"))
         toks, sent, tail, nxt = [], 0, None, FIRST
         with torch.inference_mode():
             for t in tokens(text, lang, ex, rid):
