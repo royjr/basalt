@@ -82,7 +82,6 @@ const BAgent = (function () {
                 <option value="">Normal</option><option value="caveman">Caveman</option><option value="ponytail">Ponytail</option><option value="both">Both</option>
               </select>
             </div>
-            <button type="button" class="pick voice" id="ag-autoplay" aria-pressed="false" title="Read replies aloud as they finish"><svg viewBox="0 0 16 16"><path d="M2.5 6h2.2L8 3.2v9.6L4.7 10H2.5z"/><path class="vw" d="M10.6 5.6a3.3 3.3 0 0 1 0 4.8M12.4 3.9a5.7 5.7 0 0 1 0 8.2"/><path class="vx" d="m10.5 6 4 4m0-4-4 4"/></svg><span class="pv">Voice off</span></button>
             <button type="button" class="pick place" id="ag-place" aria-haspopup="menu"><span class="pi"></span><span class="pv"></span></button>
           </div>
         </form>
@@ -2529,7 +2528,7 @@ const BAgent = (function () {
   const voice = {
     R: window.SpeechRecognition || window.webkitSpeechRecognition,
     rec: null, heard: "", sent: false,
-    speak: () => localStorage.getItem("ag-speak") === "1",
+    speak: () => false,                        // replies read aloud as they finish: gone, live voice does it (the button still reads one)
     hands: () => localStorage.getItem("ag-hands") === "1",
     turnEnded() {                              // the chat on screen finished a turn
       if (!this.speak() || S.meta.waiting) return;
@@ -3127,7 +3126,7 @@ const BAgent = (function () {
   // sound effects for the moments that matter when you aren't looking: sent, mic on and off, done, needs you, error.
   // Played with Voice on, or always if Settings › Voice says so; every one made here (Web Audio), short and quiet
   var sfx = {
-    on: () => localStorage.getItem("ag-sfx") === "always" || (localStorage.getItem("ag-sfx") !== "off" && voice.speak()),
+    on: () => localStorage.getItem("ag-sfx") === "always" || (localStorage.getItem("ag-sfx") !== "off" && live.on),
     unlock() { if (this.on()) hum.unlock(); },
     // each: [frequency Hz, start s, length s, loudness] notes, and a wave shape
     // sets to choose from in Settings › Voice: each the same moments, a different character
@@ -3191,21 +3190,7 @@ const BAgent = (function () {
     m.classList.toggle("muted", lv && live.isMuted); m.setAttribute("aria-pressed", String(lv && !!live.isMuted));
     m.title = lv ? (live.isMuted ? "Unmute" : "Mute the microphone") : on ? "Stop listening" : voice.hands() ? "Talk (hands-free: sends when you pause)" : "Talk: speak your message";
   }
-  function drawAutoplay() {                    // the auto-play switch under the message box: Settings › Voice › Speak replies
-    const b = $("#ag-autoplay"), on = voice.speak();
-    b.classList.toggle("on", on); b.setAttribute("aria-pressed", on);
-    b.querySelector(".pv").textContent = on ? "Voice on" : "Voice off";
-    b.title = on ? "Replies are read aloud as they finish: tap to stop" : "Read replies aloud as they finish";
-  }
-  {
-    drawAutoplay();
-    $("#ag-autoplay").onclick = () => {
-      const on = !voice.speak();
-      localStorage.setItem("ag-speak", on ? "1" : "");
-      if (on) voice.prime(); else tts.stop();
-      drawAutoplay(); hum.sync();
-    };
-  }
+  localStorage.removeItem("ag-speak");
   if (voice.R || navigator.mediaDevices?.getUserMedia) { $("#ag-mic").hidden = false; $("#ag-mic").onclick = () => live.on ? live.mute() : voice.listen(); drawMic(); }
   // a reply's copy: the text of every message the agent wrote since your message, steps left out
   $("#ag-log").addEventListener("click", async ev => {
@@ -3994,12 +3979,11 @@ const BAgent = (function () {
         </div>
       </section>
       <section class="vs-sec"><h4>Replies</h4>
-        ${row("Speak replies", "Read each reply aloud when it's done", sw("ag-speak", voice.speak()))}
-        ${voice.R || navigator.mediaDevices ? row("Hands-free", "The mic sends when you pause, and listens again after", sw("ag-hands", voice.hands())) : ""}
+        ${voice.R || navigator.mediaDevices ? row("Hands-free", "The mic sends your message when you pause", sw("ag-hands", voice.hands())) : ""}
         ${row("Read aloud", "", `<select id="ag-read"><option value="">Key details</option><option value="all">Everything</option></select>`)}
       </section>
       <section class="vs-sec"><h4>Sounds</h4>
-        ${row("Sound effects", "", `<select id="ag-sfx"><option value="">With Voice on</option><option value="always">Always</option><option value="off">Off</option></select>`)}
+        ${row("Sound effects", "", `<select id="ag-sfx"><option value="">In live voice</option><option value="always">Always</option><option value="off">Off</option></select>`)}
         <div class="vs-row vs-col"><div class="vs-l"><b>Sound set</b></div>
           <div class="sfx-sets" role="radiogroup">${Object.entries(sfx.sets).map(([k, v]) =>
             `<button type="button" class="sfx-set${sfx.set() === v ? " on" : ""}" data-sfx-set="${k}" role="radio" aria-checked="${sfx.set() === v}">${v.name}</button>`).join("")}</div>
@@ -4066,10 +4050,8 @@ const BAgent = (function () {
     };
     $("#ag-dlg").addEventListener("close", () => hum.stopPreview(), { once: true });
     $(".set-tabs")?.addEventListener("click", () => hum.stopPreview(), { once: true });
-    $("#ag-speak").onchange = e => { localStorage.setItem("ag-speak", e.target.checked ? "1" : ""); voice.prime(); if (!e.target.checked) tts.stop(); drawAutoplay(); };
     const h = $("#ag-hands"); if (h) h.onchange = e => {
       localStorage.setItem("ag-hands", e.target.checked ? "1" : "");
-      if (e.target.checked && !voice.speak()) { localStorage.setItem("ag-speak", "1"); $("#ag-speak").checked = true; voice.prime(); drawAutoplay(); }
       drawMic();
     };
   }
