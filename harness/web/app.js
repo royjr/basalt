@@ -2579,8 +2579,20 @@ const BAgent = (function () {
     on: null, playing: false, gen: 0, src: null, ok: true,
     voiceName: () => { const v = localStorage.getItem("ag-live-voice"); return KOKORO[v] ? v : "af_heart"; },
     rate() { return +localStorage.getItem("ag-rate") || 1; },
+    // pictures aren't read: an image, its caption, and the source line under it ("*BuzzFeed*"); a line left empty goes
+    unpic(d) {
+      d.querySelectorAll(".rimg, figure").forEach(r => {
+        let n = r.nextSibling; while (n && n.nodeType === 3 && !n.data.trim()) n = n.nextSibling;
+        if (n?.nodeName === "BR") { const b = n; n = n.nextSibling; while (n && n.nodeType === 3 && !n.data.trim()) n = n.nextSibling; b.remove(); }
+        if (n && /^(EM|I|SMALL|SUB)$/.test(n.nodeName)) n.remove();
+        r.remove();
+      });
+      d.querySelectorAll("img").forEach(i => i.remove());
+      d.querySelectorAll("p").forEach(x => { if (!x.textContent.trim()) x.remove(); });
+      return d;
+    },
     plain(md) {                                // what a listener needs: words, not code or link addresses
-      const d = document.createElement("div"); d.innerHTML = mdRender(md);
+      const d = document.createElement("div"); d.innerHTML = mdRender(md); this.unpic(d);
       d.querySelectorAll("pre").forEach(p => p.replaceWith(" (code block) "));
       d.querySelectorAll(".katex, .math").forEach(m => m.replaceWith(" (formula) "));
       d.querySelectorAll("li, p, h1, h2, h3, h4, tr").forEach(x => x.append(/[.!?:;]\s*$/.test(x.textContent) ? " " : ". "));   // a pause at each line
@@ -2598,7 +2610,7 @@ const BAgent = (function () {
     // the key details of a long reply: its opening point, the lead of each of the first list's items (their bold words,
     // or the words before a colon or dash), and a closing question or next step; code, formulas and tables are left out
     gist(md) {
-      const d = document.createElement("div"); d.innerHTML = mdRender(md);
+      const d = document.createElement("div"); d.innerHTML = mdRender(md); this.unpic(d);
       d.querySelectorAll("pre, .katex, .math, table, img, hr, details").forEach(x => x.remove());
       const words = el => el.textContent.replace(/\s+/g, " ").trim();
       const sents = t => t.match(/[^.!?]+(?:[.!?]+["')\]]*|$)/g)?.map(x => x.trim()).filter(Boolean) || [];
@@ -2855,7 +2867,7 @@ const BAgent = (function () {
       if (turn !== this.turn) { this.turn = turn; this.from = 0; }
       const out = [];
       for (const md of turn ? turn.querySelectorAll(".msg.md") : []) {
-        const w = document.createTreeWalker(md, NodeFilter.SHOW_TEXT, { acceptNode: n => n.parentElement.closest(".hk-top, pre, .katex") ? 2 : 1 });
+        const w = document.createTreeWalker(md, NodeFilter.SHOW_TEXT, { acceptNode: n => n.parentElement.closest(".hk-top, pre, .katex, .rimg") ? 2 : 1 });
         for (let n; (n = w.nextNode());) out.push(n);
       }
       return out;
