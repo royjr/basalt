@@ -768,7 +768,7 @@ const BAgent = (function () {
       case "tool_start": { const c = S.cards.get(ev.id); if (c) setStatus(c, "run"); return; }
       case "tool_output": liveOutput(ev.id, ev.text); return;
       case "tool_done": return;
-      case "queued": drawQueued(ev); return;
+      case "queued": drawQueued(ev); if (live.on) live.onQueued(ev); return;
       case "subagent": { const c = S.cards.get(ev.id); if (c) { agentLink(c, ev.session); if (!c.querySelector(":scope > .tbody").hidden) agentSteps(c); } return; }
       default:
         if (typeof ev.seq === "number") { if (ev.kind === "error") sfx.play("error"); addEvent(ev); }
@@ -2139,7 +2139,7 @@ const BAgent = (function () {
     if ((e.key === "ArrowUp" || e.key === "ArrowDown") && !e.shiftKey && !e.altKey && !e.metaKey && !e.ctrlKey && !e.isComposing && recall(e.key === "ArrowUp" ? -1 : 1)) { e.preventDefault(); return; }
     if (e.key === "Enter" && !e.shiftKey && !e.isComposing && !touch) { e.preventDefault(); send(); }
     else if (e.key === "Tab" && e.shiftKey) { e.preventDefault(); cycleMode(); }
-    else if (e.key === "Escape" && S.busy) { stopTurn(); }
+    else if (e.key === "Escape" && S.busy && !live.on) { stopTurn(); }   // live: Esc ends live mode, the turn goes on
   });
   $("#ag-composer").addEventListener("submit", e => {
     e.preventDefault(); voice.rec?.abort(); tts.stop(); hum.stopPreview(); voice.prime(); sfx.unlock();
@@ -2474,9 +2474,12 @@ const BAgent = (function () {
     // dictation heard on this machine (Whisper): the words fill the box as you talk; tap again to stop (hands-free: a pause sends)
     async listenHere() {
       tts.stop(); this.prime();
-      const base = input.value.replace(/\s*$/, m => input.value ? " " : "");
-      let said = "", now = "", ctx, stream, h, ended = false;
-      const show = () => { input.value = base + [said, now].filter(Boolean).join(" "); grow(); };
+      const lead = () => input.value.replace(/\s*$/, m => input.value ? " " : "");
+      let base = lead(), said = "", now = "", ctx, stream, h, ended = false, wrote = input.value;
+      const show = () => {
+        if (input.value !== wrote) { base = lead(); said = ""; }   // sent (Enter), cleared or edited since: go on from what's there
+        input.value = base + [said, now].filter(Boolean).join(" "); wrote = input.value; grow();
+      };
       const end = async send => {
         if (ended) return; ended = true;
         try { await h?.finish(); } catch (_) {}
@@ -2505,15 +2508,20 @@ const BAgent = (function () {
     listenBrowser() {
       if (!this.R) return toast("This browser can't take dictation");
       tts.stop(); this.prime();
-      const r = this.rec = new this.R(), base = input.value.replace(/\s*$/, m => input.value ? " " : "");
+      const lead = () => input.value.replace(/\s*$/, m => input.value ? " " : "");
+      const r = this.rec = new this.R();
+      let base = lead(), wrote = input.value, from = 0;
       r.lang = navigator.language || "en-US"; r.interimResults = true;
       r.continuous = !this.hands();           // hands-free: it ends at a pause, and sends
       this.heard = "";
       r.onresult = ev => {
+        if (input.value !== wrote) {          // sent (Enter), cleared or edited since: go on from what's there, without the old words
+          base = lead(); from = 0; for (const x of ev.results) if (x.isFinal) from++;
+        }
         let fin = "", mid = "";
-        for (const x of ev.results) (x.isFinal ? (fin += x[0].transcript) : (mid += x[0].transcript));
+        [...ev.results].slice(from).forEach(x => x.isFinal ? (fin += x[0].transcript) : (mid += x[0].transcript));
         this.heard = (fin + mid).trim();
-        input.value = base + this.heard; grow();
+        input.value = base + this.heard; wrote = input.value; grow();
       };
       r.onerror = ev => {
         if (ev.error === "not-allowed" || ev.error === "service-not-allowed") toast("The microphone is blocked for this page: allow it in the browser's site settings");
@@ -2646,21 +2654,39 @@ const BAgent = (function () {
     // one misheard). Those are marked by word pairs the reply has; what's left at the ends is cut, and the rest is you.
     mine(t) {
       const norm = w => w.toLowerCase().replace(/[^\p{L}\p{N}']/gu, "");
-      const said = new Set(this.recent.join(" ").replace(/%/g, " percent").replace(/°/g, " degrees ").split(/[\s:,.;!?()—–-]+/).map(norm).filter(Boolean));
+      const said = this.recent.join(" ").replace(/%/g, " percent").replace(/°/g, " degrees ").split(/[\s:,.;!?()—–-]+/).map(norm).filter(Boolean);
       const toks = t.split(/\s+/).filter(Boolean), w = toks.map(norm);
-      // read aloud, numbers, units and times come back in other shapes ("60°F": "60 degrees F", "11:06": "11 0 6")
-      const could = x => said.has(x) || /\d/.test(x) || /^(degrees?|percent|f|c|am|pm|a|o|oh)$/.test(x);
-      const c = w.map(could);
-      const e = c.map((x, i) => x && (c[i - 1] || c[i + 1]));            // its own speech comes in runs, not lone words
-      for (let i = 1; i < w.length - 1; i++) if (!e[i] && e[i - 1] && e[i + 1]) e[i] = true;   // one misheard word inside a run
+      // a short answer is you, even when the reply used the word: echo comes back as runs of its sentence, not one "yes"
+      if (/^(yes|yeah|yep|yup|no|nope|nah|okay|ok|sure|right|correct|exactly|go on|go ahead|thanks|thank you|please|got it)\W*$/i.test(t.trim())) return { you: true, text: t.trim() };
+      // its own voice comes back as a run of the reply's words in the reply's order (read aloud, numbers and units change
+      // shape: "60°F" is "60 degrees F"). A run is 3 words or more, one misheard word allowed inside; words of yours that
+      // the reply also used somewhere ("tell me about") are not a run, so they stay yours.
+      const unit = x => /^(degrees?|percent|f|c|am|pm|a|o|oh)$/.test(x), num = x => /\d/.test(x);
+      const eq = (a, b) => a === b || (num(a) && num(b)) || (unit(a) && unit(b)) || (num(a) && unit(b)) || (unit(a) && num(b));
+      const run = i => {                      // the longest stretch from w[i] that the reply has, in order
+        let best = 0;
+        for (let j = 0; j < said.length; j++) {
+          if (!eq(w[i], said[j])) continue;
+          let k = 1, miss = 0;
+          while (i + k < w.length && j + k < said.length) {
+            if (eq(w[i + k], said[j + k])) k++;
+            else if (!miss && i + k + 1 < w.length && eq(w[i + k + 1], said[j + k + 1] ?? "")) { miss = 1; k++; }
+            else break;
+          }
+          best = Math.max(best, k);
+        }
+        return best;
+      };
+      const e = new Array(w.length).fill(false);
+      for (let i = 0; i < w.length;) { const k = run(i); if (k >= 3) { e.fill(true, i, i + k); i += k; } else i++; }
+      if (w.length && w.length < 3 && w.every(x => said.includes(x) || num(x) || unit(x))) e.fill(true);   // a lone scrap of it
       let a = 0, b = w.length; while (a < b && e[a]) a++; while (b > a && e[b - 1]) b--;
       const text = toks.slice(a, b).join(" ");
       if (/^(stop|wait|hold on|pause|hang on|hey|excuse me)\b/i.test(text)) return { you: true, text };   // a cue to stop
-      // a short answer is you, even when the reply used the word: echo comes back as runs of its sentence, not one "yes"
-      if (/^(yes|yeah|yep|yup|no|nope|nah|okay|ok|sure|right|correct|exactly|go on|go ahead|thanks|thank you|please|got it)\W*$/i.test(t.trim())) return { you: true, text: t.trim() };
       const fresh = w.filter((x, i) => !e[i] && x.length > 1).length;
-      return { you: fresh >= 2 || (fresh >= 1 && w.length <= 3), text };   // a few words with one of its own, or more
+      return { you: fresh >= 2 || (fresh >= 1 && w.length <= 3), text };
     },
+
     async say(text) {
       this.set("thinking", text); this.last = text;
       this.buf = ""; this.fence = false; this.ended = false; this.started = false; this.hush = false; this.gen++;
@@ -2671,7 +2697,11 @@ const BAgent = (function () {
           await newSession({ ...w, mode: $("#ag-mode").value, effort: $("#ag-effort").value, style: $("#ag-style").value });
           stick = true;
         }
-        await api(`/agent/api/sessions/${S.id}/message`, { text, live: true, voice: false });
+        if (S.busy) {                          // it's still working: your words steer the turn under way, never stop it
+          this.hush = true; this.steering = true;   // what it says from here is spoken once it has taken them in (onQueued)
+          await api(`/agent/api/sessions/${S.id}/message`, { text, live: true, voice: false });
+          await api(`/agent/api/sessions/${encodeURIComponent(S.id)}/steer`, {}).catch(() => {});
+        } else await api(`/agent/api/sessions/${S.id}/message`, { text, live: true, voice: false });
         this.listen(true);
       } catch (x) { toast(x.message); this.set("listening", ""); this.listen(); }
     },
@@ -2731,8 +2761,7 @@ const BAgent = (function () {
     interrupt(byVoice) {
       if (!this.on) return;
       const was = this.speaking() || S.busy;
-      this.cut(); this.pending = 0; this.hush = true;
-      if (S.busy) stopTurn();
+      this.cut(); this.pending = 0; this.hush = true;   // quiet now; the turn goes on, and what you say next steers it
       if (!byVoice && !was && this.state === "listening") return;
       this.ended = true;
       if (!byVoice && this.rec) { const r = this.rec; this.rec = null; r.onresult = r.onend = null; try { r.abort(); } catch (_) {} }   // a tap: start clean
@@ -2740,9 +2769,15 @@ const BAgent = (function () {
     },
     // a new turn began (your words, a typed message, anything): its reply is spoken, whatever cut the last one off
     turnStarted() {
+      this.steering = false;
       if (this.speaking()) this.cut();
       this.buf = ""; this.fence = false; this.ended = false; this.started = false; this.hush = false;
       this.set("thinking");
+    },
+    onQueued(ev) {                             // the queue emptied: the agent took your words in, and what follows is for them
+      if (!this.on || !this.steering || ev.count) return;
+      this.steering = false;
+      this.buf = ""; this.fence = false; this.ended = false; this.started = false; this.hush = false;
     },
     turnEnded() { this.flush(true); this.ended = true; this.maybeListen(); },
     maybeListen() {
