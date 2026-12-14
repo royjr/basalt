@@ -1285,7 +1285,9 @@
 .ag .tool.stepsum > .shots img { height: 96px; }
 @media (max-width: 520px) { .ag .tool > .shots img { height: 90px; max-width: 160px; } }
 .uimg-full { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; padding: 24px; background: rgba(0,0,0,.85); cursor: zoom-out; }
-.uimg-full img { width: 100%; height: 100%; object-fit: contain; }   /* as big as the screen allows, small pictures too */
+/* the whole picture in view, as big as the screen allows (small pictures too): pinned to the screen's edges, since in the
+   grid a percentage height followed the picture's own height and a tall one opened zoomed in */
+.uimg-full img { position: absolute; inset: 24px; width: calc(100% - 48px); height: calc(100% - 48px); object-fit: contain; }
 
 /* voice mode: the mic by the message box */
 .ag #ag-mic { align-self: flex-end; }
