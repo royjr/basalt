@@ -1878,7 +1878,9 @@ const BAgent = (function () {
         else if (html && !F.raw) {
           body.innerHTML = `<iframe class="fv-html" sandbox="allow-scripts allow-popups allow-forms allow-modals" referrerpolicy="no-referrer" title="${esc(name)}"></iframe>`;
           const fr = body.querySelector("iframe");
-          if (key()) fr.srcdoc = text;
+          fr.name = "__basalt_store=" + pageStore.get(path);   // what the page saved before (web/pagestore.js reads it)
+          fr._store = pageStore.key(path);
+          if (key()) fr.srcdoc = await pageStore.inline(text);
           else fr.src = viewUrl(path);
         }
         else body.innerHTML = `<pre class="fv-code">${esc(text.length > 400000 ? text.slice(0, 400000) + "\n…" : text)}</pre>`;
@@ -1886,6 +1888,27 @@ const BAgent = (function () {
       if (quiet) body.scrollTop = top; else body.scrollTop = 0;
     } catch (x) { body.innerHTML = `<p class="dim fp-msg">${esc(x.message)}</p>`; body._text = undefined; }
   }
+  /* a page's own storage in the Files panel: its frame has no origin (so no localStorage of its own), and web/pagestore.js
+     stands in for it there; what the page saves comes here and is kept on this device, per chat and file */
+  const pageStore = {
+    key: path => `ag-page:${S.id}:${path}`,
+    get(path) { try { return localStorage.getItem(this.key(path)) || "{}"; } catch (_) { return "{}"; } },
+    js: null,
+    async inline(text) {                    // a page given as text: the stand-in goes in it as the server puts it in a served one
+      this.js = this.js || await fetch("/agent/pagestore.js").then(r => r.text()).catch(() => "");
+      const tag = `<script>${this.js.replace(/<\/script/gi, "<\\/script")}<\/script>`;
+      const m = text.slice(0, 4096).match(/<head\b[^>]*>|<html\b[^>]*>|<!doctype[^>]*>/i);
+      return m ? text.slice(0, m.index + m[0].length) + tag + text.slice(m.index + m[0].length) : tag + text;
+    },
+  };
+  addEventListener("message", e => {
+    const d = e.data; if (!d || typeof d !== "object" || !d.basaltStore || typeof d.basaltStore !== "object") return;
+    const fr = [...document.querySelectorAll("iframe.fv-html")].find(f => f.contentWindow === e.source);
+    if (!fr || !fr._store) return;            // only a page the panel is showing, into its own slot
+    const json = JSON.stringify(d.basaltStore);
+    if (json.length > 1_000_000) return;      // a page's store, not a dump: kept small
+    try { localStorage.setItem(fr._store, json); } catch (_) {}
+  });
   /* the Files panel's width: dragged from its left edge, kept for next time; double-click goes back to the default */
   const FW = { min: 280, chat: 360 };
   function setFilesWidth(w) {

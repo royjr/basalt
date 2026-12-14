@@ -574,7 +574,10 @@ class Handler(BaseHTTPRequestHandler):
         ctype = mimetypes.guess_type(f.name)[0] or "application/octet-stream"
         if ctype.startswith("text/") or ctype in ("application/javascript", "application/json", "image/svg+xml"):
             ctype += "; charset=utf-8"
-        self._send(200, f.read_bytes(), ctype, {
+        data = f.read_bytes()
+        if ctype.startswith("text/html"):
+            data = with_pagestore(data)              # storage that works in the walled-off frame (web/pagestore.js)
+        self._send(200, data, ctype, {
             "Content-Security-Policy": "sandbox allow-scripts allow-popups allow-forms allow-modals; "
                                        "default-src * data: blob: 'unsafe-inline' 'unsafe-eval'",
             "Referrer-Policy": "no-referrer"})
@@ -859,6 +862,18 @@ def search_chats(store, query: str, limit: int = 30) -> list[dict]:
             out.append({"id": s.id, "title": m.get("title") or "", "snippet": snip, "updated": m.get("updated") or 0})
     out.sort(key=lambda r: -r["updated"])
     return out[:limit]
+
+
+def with_pagestore(html: bytes) -> bytes:
+    """A page for the Files viewer, with web/pagestore.js first in it (before its own scripts): just after <head>, else
+    after <html> or the doctype, so it never lands ahead of the doctype (which would put the page in quirks mode)."""
+    js = (Path(__file__).resolve().parent / "web" / "pagestore.js").read_bytes()
+    tag = b"<script>" + js.replace(b"</script", b"<\\/script") + b"</script>"
+    for pat in (rb"<head\b[^>]*>", rb"<html\b[^>]*>", rb"<!doctype[^>]*>"):
+        m = re.search(pat, html[:4096], re.I)
+        if m:
+            return html[:m.end()] + tag + html[m.end():]
+    return tag + html
 
 
 def clean_title(t: str) -> str:
