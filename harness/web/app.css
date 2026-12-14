@@ -1401,3 +1401,4 @@
 /* a reply's time, speed and length: the page's own type, sized to sit level with the icons beside it */
 .ag .meta-line .meta-info { font: 500 12.5px/1 var(--font-sans, inherit); font-variant-numeric: tabular-nums; letter-spacing: .01em; color: var(--fg-3); margin-left: 8px; }
 .ag .msg.user .mact time { font: 500 12.5px/1 var(--font-sans, inherit); font-variant-numeric: tabular-nums; letter-spacing: .01em; color: var(--fg-3); margin-right: 6px; }
+.ag .si .run-dot { display: inline-block; vertical-align: middle; margin: -2px 6px 0 0; }

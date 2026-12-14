@@ -359,6 +359,7 @@ const BAgent = (function () {
     if (more.length) $("#ag-sessions").insertAdjacentHTML("beforeend", `<div class="grp"><span>In messages</span></div>` + more.map(r =>
       `<button class="si${r.id === picked ? " kb" : ""}" data-sid="${esc(r.id)}"><span class="dot"></span><span class="b"><span class="t">${esc(r.title || "New session")}</span>
         <span class="p">${esc(r.snippet)}</span></span></button>`).join(""));
+    markRunning();
     appBadge();
   }
   /* the find box searches inside chats too, a moment after you stop typing */
@@ -3623,7 +3624,17 @@ const BAgent = (function () {
     try { const all = (await api("/agent/api/procs")).procs || []; agentsNow = all.filter(p => p.kind === "agent"); procs = all.filter(p => !p.foreground); } catch { return; }
     drawProcs();
   }
+  // a session with a service of its own still running (a server, a watcher; its agents' too): a green dot on its row
+  function markRunning() {
+    const on = $("#ag-sessions")._run || new Set();
+    document.querySelectorAll("#ag-sessions .si[data-sid]").forEach(b => {
+      const has = on.has(b.dataset.sid), d = b.querySelector(".run-dot");
+      if (has && !d) b.querySelector(".t")?.insertAdjacentHTML("afterbegin", `<span class="bg-dot run-dot" title="A service is running"></span>`);
+      else if (!has && d) d.remove();
+    });
+  }
   function drawProcs() {
+    $("#ag-sessions")._run = new Set(procs.filter(p => p.kind !== "agent").map(p => p.root)); markRunning();
     $("#ag-bg").hidden = !procs.length;
     $("#ag-bg-n").textContent = procs.length || "";
     const here = procs.filter(p => p.root === S.id);
