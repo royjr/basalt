@@ -4270,7 +4270,8 @@ const BAgent = (function () {
     const folders = p.access === "folders" ? [
       { head: "Folders it writes in" },
       ...p.folders.map((f, i) => ({ icon: I.folder, label: (base(f) || "/") + (i ? "" : " · works here"), sub: tilde(f), run: () => {},
-        x: p.folders.length > 1 ? `Remove ${base(f)}` : "", remove: () => setAccess("folders", p.folders.filter(g => g !== f)) })),
+        // the last one too: with no folder left the chat drops to Read (it still reads; it writes only its scratch folder)
+        x: `Remove ${base(f)}`, remove: () => { const rest = p.folders.filter(g => g !== f); setAccess(rest.length ? "folders" : "read", rest); } })),
       { icon: I.plus, label: "Add a folder…", run: () => pickFolder(p.folders[0], add) },
     ] : [];
     popMenu(b, "What it can reach", [...["sandbox", "read", "folders", "everything"].map(step), ...(folders.length ? [{ sep: true }, ...folders] : [])]);
