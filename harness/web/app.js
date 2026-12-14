@@ -892,6 +892,14 @@ const BAgent = (function () {
     return `<svg class="logo-spin" viewBox="8 9 48 46" aria-hidden="true">${ring.map((p, i) => `<polygon class="ls" style="--i:${i}" points="${p}"/>`).join("")}`
       + `<polygon class="lc" points="32.00,23.90 39.01,27.95 39.01,36.05 32.00,40.10 24.99,36.05 24.99,27.95"/></svg>`;
   })();
+  // every spinning mark keeps one beat: a new one (the next step's, "Reading…") joins the page's clock, not starting over
+  new MutationObserver(ms => {
+    for (const m of ms) for (const n of m.addedNodes) {
+      if (n.nodeType !== 1) continue;
+      for (const sv of n.matches(".logo-spin") ? [n] : n.querySelectorAll(".logo-spin"))
+        for (const an of sv.getAnimations({ subtree: true })) if (an.animationName === "ls-step" || an.animationName === "ls-core") an.startTime = 0;
+    }
+  }).observe(root, { childList: true, subtree: true });
   /* speeds while it works, from Basalt's own /slots: while the model reads the prompt, how far and how fast (on the
      "Reading…" row); while it thinks, how fast it writes (on the live Thought card) */
   let ppTimer = 0, ppLast = null, ppSeen = 0;
