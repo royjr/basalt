@@ -1390,10 +1390,11 @@
   .ag .turn:hover .meta-line :is(.meta-info, .ib, .react-add), .ag .meta-line:focus-within :is(.meta-info, .ib, .react-add) { opacity: 1; }
 }
 /* the buttons under messages (react, read aloud, copy, retry, fork, edit) and reactions: bigger, easier to hit */
-.ag .meta-line .ib, .ag .msg.user .mact .ib { width: 34px; height: 34px; margin-left: 0; }
-.ag .meta-line .ib svg, .ag .msg.user .mact .ib svg { width: 19px; height: 19px; stroke-width: 1.5; }
-.ag .meta-line { gap: 2px; }
+.ag .meta-line .ib, .ag .msg.user .mact .ib { width: 27px; height: 27px; margin-left: 0; }
+.ag .meta-line .ib svg, .ag .msg.user .mact .ib svg { width: 17px; height: 17px; stroke-width: 1.5; }
+.ag .meta-line, .ag .msg.user .mact { gap: 0; }
+.ag .meta-line > :first-child { margin-left: -5px; }
 .ag .meta-line .meta-info { margin-left: 6px; }
-.ag .react-chip { font-size: 18px; line-height: 26px; padding: 1px 10px; }
-.react-pop button { font-size: 26px; width: 46px; height: 46px; }
-.react-pop button.rm { font-size: 17px; }
+.ag .react-chip { font-size: 16px; line-height: 22px; padding: 1px 8px; }
+.react-pop button { font-size: 23px; width: 40px; height: 40px; }
+.react-pop button.rm { font-size: 15px; }
