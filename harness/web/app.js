@@ -666,6 +666,7 @@ const BAgent = (function () {
   // ---------- opening a session ----------
   function open(id, push) {
     if (id !== S.id) quiet();
+    if (live.on && S.id && id !== S.id) live.stop();    // live voice belongs to the chat it was started in: leaving it ends it
     setTimeout(viewingTick, 400);                       // this chat is on screen now: no pushes for it
     if (S.stream) S.stream.stop();
     Object.assign(S, { id, meta: {}, events: [], last: -1, since: 0, busy: false, live: {} });
@@ -832,7 +833,7 @@ const BAgent = (function () {
   function sendState() {         // the send button, from the box alone: what typing changes
     const empty = !$("#ag-input").value.trim() && !atts.length;
     const on = root.classList.contains("living");          // live: the button is its X, to end it
-    const talk = empty && (!S.busy || on) && $("#ag-live").dataset.ok === "1";   // nothing typed: live voice in the send button's place
+    const talk = empty && $("#ag-live").dataset.ok === "1";   // nothing typed: live voice in the send button's place (busy: beside Stop, to rejoin)
     $("#ag-live").setAttribute("aria-label", on ? "End live voice" : "Live voice");
     if (on) $("#ag-stop").hidden = true;                  // live: the orb interrupts, the X ends
     $("#ag-live").hidden = !talk;
@@ -2562,6 +2563,10 @@ const BAgent = (function () {
       this.loop();
       this.listen();
       this.tryHearing();
+      if (S.busy) {                            // joined mid-turn (after a reload): the rest of the reply is spoken, from its next sentence
+        this.buf = ""; this.fence = false; this.ended = false; this.hush = false; this.started = true; this.joining = true;
+        this.set("thinking");
+      }
     },
     stop() {
       if (!this.on) return;
@@ -2708,6 +2713,10 @@ const BAgent = (function () {
     // reply text as it streams: whole sentences go to the voice; code blocks are never read out
     feed(t) {
       if (this.hush) return;                  // a reply you cut off: its last words, still arriving, are not said
+      if (this.joining) {                     // joined mid-sentence: start at the next one
+        const m = /[.!?…:]["'”’)\]]*\s+|\n+/.exec(t); if (!m) return;
+        t = t.slice(m.index + m[0].length); this.joining = false;
+      }
       if (this.state === "thinking") this.set("thinking", this.last);
       this.buf += t;
       for (;;) {
@@ -2769,7 +2778,7 @@ const BAgent = (function () {
     },
     // a new turn began (your words, a typed message, anything): its reply is spoken, whatever cut the last one off
     turnStarted() {
-      this.steering = false;
+      this.steering = false; this.joining = false;
       if (this.speaking()) this.cut();
       this.buf = ""; this.fence = false; this.ended = false; this.started = false; this.hush = false;
       this.set("thinking");
