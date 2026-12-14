@@ -22,7 +22,7 @@ _state = {"starting": False, "failed": "", "up": False}
 
 
 def available() -> bool:
-    return PY.exists() and (HOME / "models/t3_mtl23ls_v2.safetensors").exists()
+    return PY.exists() and any((HOME / f"models/t3_mtl23ls_{v}.safetensors").exists() for v in ("v3", "v2"))
 
 
 def ready() -> bool:

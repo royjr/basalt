@@ -39,11 +39,11 @@ def main():
     out = sys.stdout.buffer
     # its speech model in bfloat16 (2.3 GB at most in all, not 3.4: the graphics card is shared with Basalt's model,
     # which grows as it works, and with the hearing)
+    if V3:                                       # the same model, other weights: the installed code asks for V2's by name
+        import chatterbox.mtl_tts as mt
+        load = mt.load_safetensors
+        mt.load_safetensors = lambda f, *a, **k: load(str(f).replace("t3_mtl23ls_v2", "t3_mtl23ls_v3"), *a, **k)
     m = ChatterboxMultilingualTTS.from_local(HOME, device="cpu")
-    if V3:                                       # the same model, other weights (installed code loads V2's by name)
-        from safetensors.torch import load_file
-        st = load_file(os.path.join(HOME, "t3_mtl23ls_v3.safetensors"))
-        m.t3.load_state_dict(st["model"][0] if "model" in st else st)
     m.t3 = m.t3.to("cuda", dtype=torch.bfloat16)
     m.s3gen, m.ve, m.device = m.s3gen.to("cuda"), m.ve.to("cuda"), "cuda"
     m.conds = m.conds.to("cuda")
