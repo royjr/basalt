@@ -83,6 +83,9 @@ class Ext:
 
     @classmethod
     def ask(cls, cmd: str, args: dict, timeout: float = 30) -> dict:
+        t0 = time.time()
+        while not cls.state()["connected"] and time.time() - t0 < 10:   # just after a restart: it calls back within seconds
+            time.sleep(0.2)
         if not cls.state()["connected"]:
             raise BrowserError("the Basalt Agent extension isn't connected: in Chrome, load it from Settings > Browser (or "
                                "switch the browser to Fresh there)")
@@ -323,7 +326,7 @@ CURSOR_JS = r"""
     host.style.cssText = 'position:fixed;left:0;top:0;width:0;height:0;z-index:2147483647;pointer-events:none';
     const root = host.attachShadow({ mode: 'closed' });
     root.innerHTML = `<style>
-      .c{position:fixed;left:0;top:0;width:22px;height:22px;transition:transform .28s cubic-bezier(.3,.7,.3,1),opacity .4s;
+      .c{position:fixed;left:0;top:0;width:30px;height:30px;transition:transform .28s cubic-bezier(.3,.7,.3,1),opacity .4s;
          filter:drop-shadow(0 1px 2px rgba(0,0,0,.45));will-change:transform}
       .r{position:fixed;left:0;top:0;width:34px;height:34px;margin:-17px 0 0 -17px;border-radius:50%%;border:2px solid #F2662B;
          opacity:0;pointer-events:none}
@@ -570,12 +573,22 @@ class Browser:
               const l = ((e.getAttribute('aria-label') || e.innerText || e.value || e.placeholder || e.title || e.alt || '') + ' ' + (e.href || '')).replace(/\\s+/g, ' ');
               if (q.every(w => l.toLowerCase().includes(w))) out.push(`[${{e.dataset.bref}}] ${{e.tagName.toLowerCase() === 'a' ? 'link' : e.tagName.toLowerCase()}} "${{l.trim().slice(0, 120)}}"`);
               if (out.length >= 40) break; }}
+            if (!out.length) {{     // no link or button says it: the text itself (a menu that opens on hover, a label), numbered
+              let n = Math.max(0, ...[...document.querySelectorAll('[data-bref]')].map(e => +e.dataset.bref));
+              const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+              for (let t; (t = w.nextNode()) && out.length < 20;) {{
+                const e = t.parentElement, l = (t.textContent || '').replace(/\\s+/g, ' ').trim();
+                if (!e || !l || l.length > 200 || e.dataset.bref || !q.every(x => l.toLowerCase().includes(x))) continue;
+                const r = e.getBoundingClientRect(); if (r.width < 1 || r.height < 1) continue;
+                e.setAttribute('data-bref', ++n); out.push(`[${{n}}] text "${{l.slice(0, 120)}}"`);
+              }}
+            }}
             return out; }})()""") or []
 
     def run_js(self, code: str):
         # a script's value comes back as JSON: a window, an element or a promise that never settles would hold the
         # answer, so it is turned to text in the page and given 10 seconds
-        wrapped = (f"(async () => {{ const v = await (async () => ({code}))(); try {{ if (v instanceof Node) return (v.outerHTML || v.textContent || "").slice(0, 5000); return v === undefined ? null : "
+        wrapped = (f"(async () => {{ let v = await (async () => ({code}))(); if (typeof v === 'function') v = await v(); try {{ if (v instanceof Node) return (v.outerHTML || v.textContent || '').slice(0, 5000); return v === undefined ? null : "
                    f"JSON.parse(JSON.stringify(v)); }} catch (_) {{ return String(v); }} }})()")
         try:
             r = self.call("Runtime.evaluate", {"expression": wrapped, "returnByValue": True, "awaitPromise": True,
@@ -669,7 +682,7 @@ class ExtBrowser(Browser):
     shown = True
 
     def __init__(self):
-        self.tab = Ext.ask("open", {}, 20)["tab"]
+        self.tab = Ext.ask("open", {}, 40)["tab"]      # just after a restart of the agent, the extension takes a moment to call back
         self.n, self.used = 0, time.time()
         for m, p in (("Page.enable", {}), ("Page.setDownloadBehavior", {"behavior": "deny"}),
                      ("Emulation.setFocusEmulationEnabled", {"enabled": True})):   # a background tab still draws

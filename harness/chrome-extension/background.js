@@ -199,8 +199,8 @@ async function loop() {
       chrome.runtime.getPlatformInfo(() => {});      // an extension call: keeps this worker from sleeping mid-poll
       let r;
       try { r = await fetch(`${AGENT}/poll?v=${VERSION}`, { headers: { "X-Basalt-Ext": "1" } }); }
-      catch (_) { await new Promise(res => setTimeout(res, 5000)); continue; }   // the agent is restarting, or off
-      if (!r.ok) { await new Promise(res => setTimeout(res, 5000)); continue; }
+      catch (_) { await new Promise(res => setTimeout(res, 1000)); continue; }   // the agent is restarting, or off
+      if (!r.ok) { await new Promise(res => setTimeout(res, 1000)); continue; }
       lastOk = Date.now();
       const { jobs = [] } = await r.json();
       jobs.forEach(answer);                           // at once: the agent may run several tabs, one per chat
