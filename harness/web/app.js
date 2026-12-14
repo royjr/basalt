@@ -732,6 +732,7 @@ const BAgent = (function () {
     // where its files stand on disk, asked now, while its log loads, not after: the Files button shows without a wait
     F.pre = id ? { id, p: api(`/agent/api/sessions/${encodeURIComponent(id)}/files`).catch(() => null) } : null;
     $("#ag-welcome").hidden = !!id; root.classList.toggle("no-session", !id);
+    setPad(0);                                   // room held under the last chat's end isn't this one's
     if (!id) {                                          // the mark assembles again, and the screen rises in as a chat does
       const m = $("#ag-welcome .hero-mark"), w = $("#ag-welcome");
       m.classList.remove("play"); w.classList.remove("arrive"); void w.offsetWidth; m.classList.add("play"); w.classList.add("arrive");
@@ -1784,7 +1785,8 @@ const BAgent = (function () {
       return;
     }
     scrollQueued = true;
-    requestAnimationFrame(() => { scrollQueued = false; if (stick && !userBusy()) log.scrollTop = log.scrollHeight; });
+    // following the end: room held for a closed fold isn't needed (it would only scroll the chat up into empty space)
+    requestAnimationFrame(() => { scrollQueued = false; if (stick && !userBusy()) { setPad(0); log.scrollTop = log.scrollHeight; } });
   }
   $("#ag-jump").onclick = () => scrollEnd(true);
   // opening or closing a step is reading, not following: the line clicked stays where it is and the step opens downward
