@@ -2266,9 +2266,7 @@ const BAgent = (function () {
     else if (e.key === "Escape" && S.busy && !live.on) { stopTurn(); }   // live: Esc ends live mode, the turn goes on
   });
   $("#ag-composer").addEventListener("submit", e => {
-    e.preventDefault(); voice.rec?.abort(); tts.stop(); hum.stopPreview(); voice.prime(); sfx.unlock();
-    if (input.value.trim() || atts.length) sfx.play("send");
-    send();
+    e.preventDefault(); voice.rec?.abort(); send();
   });
   $("#ag-stop").onclick = () => stopTurn();
   // not "stop": that is the view's own (below), which shuts this page's streams when it hides, and a second function of the
@@ -2736,7 +2734,7 @@ const BAgent = (function () {
     async start() {
       if (!voice.R) return toast("This browser can't hear speech");
       if (this.on) return;
-      this.on = true; this.isMuted = false; this.cb = false; tts.stop(); hum.unlock(); hum.sync();
+      this.on = true; this.isMuted = false; this.cb = false; tts.stop(); hum.unlock(); hum.sync(); sfx.play("listen");
       try { this.ctx ||= new (window.AudioContext || window.webkitAudioContext)(); await this.ctx.resume(); } catch (_) {}
       this.outAn = this.ctx.createAnalyser(); this.outAn.fftSize = 1024; this.outAn.smoothingTimeConstant = .6; this.outAn.connect(this.ctx.destination);
       this.outGain = this.ctx.createGain(); this.outGain.connect(this.outAn);   // its voice goes through here: ducked while you might be cutting in
@@ -2757,6 +2755,7 @@ const BAgent = (function () {
     },
     stop() {
       if (!this.on) return;
+      sfx.play("unlisten");                    // while still live: sounds "in live voice" still play
       this.on = false; this.gen++;
       try { this.rec?.abort(); } catch (_) {}
       this.rec = null; this.cut();
@@ -2784,7 +2783,7 @@ const BAgent = (function () {
     },
     // live: the message box's mic button mutes and unmutes you
     mute() {
-      const m = !this.isMuted; this.isMuted = m; drawMic();
+      const m = !this.isMuted; this.isMuted = m; drawMic(); sfx.play(m ? "unlisten" : "listen");
       if (m) { const r = this.rec; this.rec = null; if (r) { r.onresult = r.onend = null; try { r.abort(); } catch (_) {} } this.set("muted"); }
       else if (!this.speaking() && !S.busy) this.listen(); else this.listen(true);
     },
@@ -3344,7 +3343,10 @@ const BAgent = (function () {
   async function send() {
     const typed = input.value, held = quotes;
     const text = withQuotes(typed);
+    // every way of sending (Enter, the button, dictation) wakes the page's sound on this tap, then plays "Sent"
+    tts.stop(); hum.stopPreview(); voice.prime(); sfx.unlock();
     if (!text.trim() && !atts.length) return;
+    sfx.play("send");
     quotes = []; drawQuotes();
     const back = () => { if (!quotes.length) { quotes = held; drawQuotes(); } };   // a failed send puts the quotes back
     askNotify();                                 // the first send asks once whether it may notify
