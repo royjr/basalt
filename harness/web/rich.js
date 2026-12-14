@@ -374,6 +374,9 @@ window.BRich = (() => {
       ui.querySelector('[data-z="full"]').textContent = on ? "Exit full screen" : "Full screen";
       z.s = 1; draw();
     }
+    // a click on it opens it full screen (once there, a double click zooms, as before)
+    rv.addEventListener("click", e => { if (!fig.classList.contains("zfull") && !e.target.closest("a, button")) full(true); });
+    rv.style.cursor = "zoom-in";
     rv.addEventListener("wheel", e => {
       if (!(e.ctrlKey || e.metaKey) && !fig.classList.contains("zfull")) return;   // plain scrolling still scrolls the chat
       e.preventDefault();
@@ -408,7 +411,7 @@ window.BRich = (() => {
     fig.querySelectorAll(".rich-dl").forEach(b => b.onclick = () => save(fig, kind, b.dataset.as, src).catch(e => {
       b.textContent = "Failed"; b.title = String(e.message || e); setTimeout(() => { b.textContent = b.dataset.as.toUpperCase(); }, 1600); }));
     fig.querySelector(".rich-src").onclick = () => fig.classList.toggle("src-open");
-    if (kind === "diagram" || kind === "picture") zoomable(fig);
+    if (kind === "diagram" || kind === "picture" || kind === "chart") zoomable(fig);
     fig.querySelector(".rich-copy").onclick = e => navigator.clipboard?.writeText(src).then(() => {
       e.target.textContent = "Copied"; setTimeout(() => { e.target.textContent = "Copy"; }, 1200); });
     return fig;

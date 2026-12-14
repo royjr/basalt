@@ -937,6 +937,8 @@
 .ag .md figure.rich.zfull .rv { flex: 1; overflow: hidden; display: flex; align-items: center; justify-content: center; touch-action: none; }
 .ag .md figure.rich.zfull .rv > svg { max-width: 100% !important; max-height: 100%; width: 100%; height: 100%; }
 .ag .md figure.rich.zfull .rs { max-height: 30vh; overflow: auto; }
+.ag .md figure.rich.zfull .rv { cursor: default !important; }
+.ag .md figure.rich.zfull .chart-box { height: 100%; width: 100%; }   /* a chart redraws to fill the screen */
 .ag .md .rich-err { font-size: 13px; color: var(--err); }
 
 .ag .msg.md, .ag .as-text.md { line-height: 1.62; }
@@ -1259,7 +1261,7 @@
 .ag .tool.stepsum > .shots img { height: 96px; }
 @media (max-width: 520px) { .ag .tool > .shots img { height: 90px; max-width: 160px; } }
 .uimg-full { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; padding: 24px; background: rgba(0,0,0,.85); cursor: zoom-out; }
-.uimg-full img { max-width: 100%; max-height: 100%; border-radius: 8px; box-shadow: 0 10px 40px rgba(0,0,0,.5); }
+.uimg-full img { width: 100%; height: 100%; object-fit: contain; }   /* as big as the screen allows, small pictures too */
 
 /* voice mode: the mic by the message box */
 .ag #ag-mic { align-self: flex-end; }
