@@ -1473,3 +1473,10 @@
 .ag.living #ag-log { padding-bottom: 4px; scroll-padding-bottom: 8px; }
 /* the composer's settings: no down arrows, just the icon and the value */
 .ag .pick { background-image: none !important; padding-right: 9px !important; }
+/* thinking: its icon warms with the level, cool to hot (the default stays plain) */
+.ag #ag-effort-pick[data-v="none"] svg { color: var(--fg-3); }
+.ag #ag-effort-pick[data-v="minimal"] svg { color: var(--glass); }
+.ag #ag-effort-pick[data-v="low"] svg { color: var(--olivine); }
+.ag #ag-effort-pick[data-v="medium"] svg { color: var(--sulfur); }
+.ag #ag-effort-pick[data-v="high"] svg { color: var(--ember-hot); }
+.ag #ag-effort-pick[data-v="max"] svg { color: var(--ember); }
