@@ -2448,15 +2448,17 @@ const BAgent = (function () {
       this.on = true; this.isMuted = false; tts.stop(); hum.sync();
       try { this.ctx ||= new (window.AudioContext || window.webkitAudioContext)(); await this.ctx.resume(); } catch (_) {}
       this.outAn = this.ctx.createAnalyser(); this.outAn.fftSize = 1024; this.outAn.smoothingTimeConstant = .6; this.outAn.connect(this.ctx.destination);
+      this.outGain = this.ctx.createGain(); this.outGain.connect(this.outAn);   // its voice goes through here: ducked while you might be cutting in
       this.draw();
       api("/agent/api/tts/warm", {}).catch(() => {});
       try {
         this.mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
-        const src = this.ctx.createMediaStreamSource(this.mic);
+        const src = this.micSrc = this.ctx.createMediaStreamSource(this.mic);
         this.micAn = this.ctx.createAnalyser(); this.micAn.fftSize = 1024; this.micAn.smoothingTimeConstant = .6; src.connect(this.micAn);
       } catch (_) { this.mic = null; }            // no level meter: tapping the orb still interrupts
       this.loop();
       this.listen();
+      this.tryHearing();
     },
     stop() {
       if (!this.on) return;
@@ -2464,14 +2466,14 @@ const BAgent = (function () {
       try { this.rec?.abort(); } catch (_) {}
       this.rec = null; this.cut();
       this.mic?.getTracks().forEach(t => t.stop()); this.mic = null; this.micAn = null;
+      this.stopHearing(); this.draft("");
       cancelAnimationFrame(this.raf); this.el?.remove(); this.el = null; root.classList.remove("living"); this.isMuted = false; sendState(); drawBusy(); drawMic(); hum.sync();
     },
     draw() {
       const el = this.el = document.createElement("div");
       el.className = "live-v"; el.setAttribute("role", "region"); el.setAttribute("aria-label", "Live voice");
-      el.innerHTML = `<div class="lv-top"><span class="lv-state" aria-live="polite"></span><button class="lv-test" type="button" title="Measures how much of its voice the microphone picks up">Echo test</button></div>
+      el.innerHTML = `<div class="lv-top"><span class="lv-state" aria-live="polite"></span></div>
         <button class="lv-orb" type="button" aria-label="Interrupt"><span class="lv-aura"></span><span class="lv-ring"></span><span class="lv-waves"></span>${LOGO_SPIN}</button>
-        <div class="lv-said"></div>
 `;
       $("#ag-composer").before(el); root.classList.add("living"); sendState(); drawMic();   // in the chat, just above the message box: the talk stays in view above
       el.addEventListener("keydown", e => { if (e.key === "Escape") this.stop(); });
@@ -2482,7 +2484,6 @@ const BAgent = (function () {
       this.stones = [...svg.querySelectorAll(".ls")];
       for (const p of this.stones) { const b = p.getBBox(), dx = b.x + b.width / 2 - 32, dy = b.y + b.height / 2 - 32, n = Math.hypot(dx, dy) || 1;
         p.style.setProperty("--dx", (dx / n).toFixed(3)); p.style.setProperty("--dy", (dy / n).toFixed(3)); }
-      el.querySelector(".lv-test").onclick = () => this.echoTest();
       el.querySelector(".lv-orb").onclick = () => this.interrupt();
       el.addEventListener("keydown", e => { if (e.key === "Escape") this.stop(); });
     },
@@ -2498,12 +2499,26 @@ const BAgent = (function () {
       if (!this.el) return;
       this.el.dataset.state = state;
       this.el.querySelector(".lv-state").textContent = { listening: "Listening", thinking: "Thinking", speaking: "Speaking", muted: "Microphone off" }[state] || "";
-      if (said !== undefined) this.el.querySelector(".lv-said").textContent = said;
+      if (state === "listening" && said !== undefined) this.draft(said);
+    },
+    // your words as you say them: a message bubble at the end of the chat, until the real message takes its place
+    draft(t) {
+      let d = $("#ag-log .msg.user.live-draft");
+      if (!t) { d?.remove(); return; }
+      if (!d) {
+        d = document.createElement("div"); d.className = "msg user live-draft"; d.innerHTML = `<div class="bubble"><div class="md"></div></div>`;
+        this.watch ||= new MutationObserver(ms => { if (ms.some(m => [...m.addedNodes].some(n => n.matches?.(".msg.user[data-seq]")))) $("#ag-log .live-draft")?.remove(); });
+        this.watch.observe($("#ag-log"), { childList: true });
+      }
+      if (d !== $("#ag-log").lastElementChild) $("#ag-log").append(d);
+      d.querySelector(".md").textContent = t;
+      const log = $("#ag-log"); log.scrollTop = log.scrollHeight;
     },
     speaking() { return this.pending > 0 || this.playing.length > 0; },
     // over: listening while it thinks or talks, for you speaking over it (its own voice, heard back, doesn't count)
     listen(over = false) {
-      if (!this.on || this.muted() || this.rec || this.testing) return;
+      if (this.on && this.hearing) { if (!over && !this.muted()) this.set("listening"); return; }   // this machine hears
+      if (!this.on || this.muted() || this.rec) return;
       const r = this.rec = new voice.R();
       r.lang = navigator.language || "en-US"; r.interimResults = true; r.continuous = false;
       this.heard = ""; if (!over) this.set("listening", "");
@@ -2600,7 +2615,7 @@ const BAgent = (function () {
     },
     play(buf, text) {
       return new Promise(done => {
-        const src = this.ctx.createBufferSource(); src.buffer = buf; src.connect(this.outAn);
+        const src = this.ctx.createBufferSource(); src.buffer = buf; src.connect(this.outGain);
         this.playing.push(src); this.set("speaking", text);
         if (!this.rec) this.listen(true);
         src.onended = () => { this.playing = this.playing.filter(x => x !== src); if (!this.playing.length) this.quietAt = performance.now(); done(); };
@@ -2611,6 +2626,7 @@ const BAgent = (function () {
       this.gen++; this.buf = ""; this.fence = false;
       for (const s of this.playing) { try { s.onended = null; s.stop(); } catch (_) {} }
       if (this.playing.length) this.quietAt = performance.now();
+      this.duck(false);
       this.playing = []; this.chain = Promise.resolve(); this.making = Promise.resolve();
     },
     interrupt(byVoice) {
@@ -2656,59 +2672,88 @@ const BAgent = (function () {
       };
       tick();
     },
-    // echo test: how much of its own voice reaches the microphone, with the browser's echo cancellation and without.
-    // You stay quiet: a second of the room, then a spoken sentence; the rise in each stream is the echo. The numbers are
-    // shown, and kept on the server (~/.basalt/voice/echo-tests.jsonl) to read later.
-    async echoTest() {
-      if (this.testing || !this.ctx) return;
-      this.testing = true; this.cut(); this.hush = false;
-      if (S.busy) stopTurn();
-      if (this.rec) { const r = this.rec; this.rec = null; r.onresult = r.onend = null; try { r.abort(); } catch (_) {} }
-      const show = t => { this.set("testing", t); this.el.querySelector(".lv-state").textContent = "Echo test"; };
-      const plain = { noiseSuppression: false, autoGainControl: false };
-      const streams = [];
-      try {
-        show("Stay quiet for a few seconds…");
-        const kinds = [["cancelled", { ...plain, echoCancellation: true }], ["raw", { ...plain, echoCancellation: false }],
-                       ["as used", { echoCancellation: true, noiseSuppression: true, autoGainControl: true }]];
-        const meters = [];
-        for (const [name, c] of kinds) {
-          try {
-            const st = await navigator.mediaDevices.getUserMedia({ audio: c }); streams.push(st);
-            const an = this.ctx.createAnalyser(); an.fftSize = 2048; this.ctx.createMediaStreamSource(st).connect(an);
-            meters.push({ name, an, settings: st.getAudioTracks()[0]?.getSettings?.() || {}, quiet: [], loud: [] });
-          } catch (x) { meters.push({ name, error: String(x.message || x) }); }
-        }
-        const rms = an => { const d = new Float32Array(an.fftSize); an.getFloatTimeDomainData(d); let q = 0; for (const v of d) q += v * v; return Math.sqrt(q / d.length); };
-        const sample = (key, ms) => new Promise(done => { const t0 = performance.now(), out = [];
-          const iv = setInterval(() => { for (const m of meters) if (m.an) m[key].push(rms(m.an)); out.push(rms(this.outAn));
-            if (performance.now() - t0 > ms) { clearInterval(iv); done(out); } }, 25); });
-        await sample("quiet", 1500);
-        show("Playing a sentence: stay quiet…");
-        const r = await fetch("/agent/api/tts", { method: "POST", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ text: "This is an echo test. I am talking out loud, so the microphone can tell how much of my voice comes back to it.", voice: this.voiceName() }) });
-        const buf = await this.ctx.decodeAudioData(await r.arrayBuffer());
-        const src = this.ctx.createBufferSource(); src.buffer = buf; src.connect(this.outAn); src.start();
-        const out = await sample("loud", buf.duration * 1000);
-        try { src.stop(); } catch (_) {}
-        const mean = a => a.reduce((x, y) => x + y, 0) / Math.max(1, a.length), db = x => 20 * Math.log10(Math.max(x, 1e-6));
-        const outLvl = mean(out.filter(v => v > .005));
-        const res = { browser: navigator.userAgent, voice_db: +db(outLvl).toFixed(1), streams: meters.map(m => m.error ? { name: m.name, error: m.error } : {
-          name: m.name, room_db: +db(mean(m.quiet)).toFixed(1), during_voice_db: +db(mean(m.loud)).toFixed(1),
-          rise_db: +(db(mean(m.loud)) - db(mean(m.quiet))).toFixed(1),
-          settings: { echoCancellation: m.settings.echoCancellation, noiseSuppression: m.settings.noiseSuppression, autoGainControl: m.settings.autoGainControl, deviceId: (m.settings.deviceId || "").slice(0, 8) } }) };
-        const by = n => res.streams.find(x => x.name === n);
-        if (by("raw")?.rise_db != null && by("cancelled")?.rise_db != null) res.cancelled_by_db = +(by("raw").rise_db - by("cancelled").rise_db).toFixed(1);
-        api("/agent/api/voice/echo", res).catch(() => {});
-        show(res.streams.map(x => x.error ? `${x.name}: ${x.error}` : `${x.name}: +${x.rise_db} dB`).join(" · ")
-          + (res.cancelled_by_db != null ? ` · cancellation removes ${res.cancelled_by_db} dB` : ""));
-      } catch (x) { show("The test failed: " + (x.message || x)); }
-      finally {
-        streams.forEach(st => st.getTracks().forEach(t => t.stop()));
-        this.testing = false;
-        setTimeout(() => { if (this.on && !this.speaking()) this.listen(); }, 4000);   // the numbers stay up a moment
+    // hearing on this machine (harness/stt_worker.py: speech detection, then Whisper on the GPU), from the microphone the
+    // browser echo-cancels, so its own voice mostly doesn't reach it. Until it's up, or if it fails, the browser's
+    // recognizer hears instead. The audio goes in pieces of 100 ms; each answer carries what was heard.
+    async tryHearing() {
+      for (let i = 0; i < 30 && this.on; i++) {
+        let r = null; try { r = await api("/agent/api/stt/warm", {}); } catch (_) {}
+        if (!r?.available || r.failed) return;
+        if (r.ready) return this.mic && this.on && this.startHearing();
+        await new Promise(ok => setTimeout(ok, 1000));
       }
     },
+    async startHearing() {
+      try {
+        if (!live.capUrl) {
+          const code = `class P extends AudioWorkletProcessor { process(i) { const c = i[0] && i[0][0]; if (c) this.port.postMessage(c.slice(0)); return true; } }
+            registerProcessor("lv-cap", P);`;
+          live.capUrl = URL.createObjectURL(new Blob([code], { type: "application/javascript" }));
+          await this.ctx.audioWorklet.addModule(live.capUrl);
+        }
+        const node = this.cap = new AudioWorkletNode(this.ctx, "lv-cap");
+        const sink = this.ctx.createGain(); sink.gain.value = 0; node.connect(sink); sink.connect(this.ctx.destination);
+        this.micSrc.connect(node);
+        const step = this.ctx.sampleRate / 16000; let pos = 0, out = new Int16Array(1600), n = 0;
+        this.hid = Math.random().toString(36).slice(2); this.hreset = true; this.hq = []; this.hbusy = false;
+        node.port.onmessage = e => {                      // to 16 kHz, 16-bit: what the speech models take
+          const x = e.data;
+          for (; pos < x.length; pos += step) {
+            const k = Math.floor(pos), f = pos - k, v = k + 1 < x.length ? x[k] * (1 - f) + x[k + 1] * f : x[k];
+            out[n++] = Math.max(-32768, Math.min(32767, v * 32767));
+            if (n === out.length) { this.hq.push(out); out = new Int16Array(1600); n = 0; this.sendHeard(); }
+          }
+          pos -= x.length;
+        };
+        this.hearing = true;
+        if (this.rec) { const r = this.rec; this.rec = null; r.onresult = r.onend = null; try { r.abort(); } catch (_) {} }
+        if (this.state === "listening") this.draft("");
+      } catch (_) { this.stopHearing(); }
+    },
+    stopHearing() {
+      if (this.cap) { try { this.cap.port.onmessage = null; this.cap.disconnect(); this.micSrc?.disconnect(this.cap); } catch (_) {} }
+      this.cap = null; this.hearing = false; this.hq = []; this.barge = false;
+    },
+    async sendHeard() {
+      if (this.hbusy || !this.hq.length || !this.hearing) return;
+      if (this.muted()) { this.hq = []; this.hreset = true; return; }   // nothing heard while muted
+      const parts = this.hq; this.hq = [];
+      const all = new Int16Array(parts.reduce((a, p) => a + p.length, 0)); let o = 0; for (const p of parts) { all.set(p, o); o += p.length; }
+      const b = new Uint8Array(all.buffer); let bin = ""; for (let i = 0; i < b.length; i += 8192) bin += String.fromCharCode(...b.subarray(i, i + 8192));
+      this.hbusy = true;
+      try {
+        const r = await api("/agent/api/stt", { id: this.hid, pcm: btoa(bin), reset: this.hreset });
+        this.hreset = false;
+        for (const e of r.events || []) this.heardEvent(e);
+      } catch (_) {                                     // the hearing went away: back to the browser's recognizer
+        this.stopHearing(); if (this.on && !this.speaking() && !S.busy) this.listen();
+      } finally { this.hbusy = false; if (this.hq.length) this.sendHeard(); }
+    },
+    heardEvent(e) {
+      if (!this.on || this.muted()) return;
+      const over = this.speaking() || S.busy || performance.now() - this.quietAt < 1500;
+      if (e.type === "start") {
+        this.uttOver = over;                            // spoken over its voice: words that are its own are trimmed
+        if (this.speaking()) { this.barge = true; this.duck(true); }   // maybe you: quieter at once, cut once words show it is
+        else if (!over) { this.set("listening"); this.draft("…"); }
+        return;
+      }
+      const t = this.uttOver ? this.mine(e.text || "") : { you: !!e.text, text: e.text || "" };
+      if (e.type === "partial") {
+        if (this.barge) { if (!t.you) return; this.barge = false; this.interrupt(true); }
+        else if (S.busy && this.uttOver && t.you && !this.speaking()) this.interrupt(true);   // over its thinking
+        if (t.text && (t.you || !this.uttOver)) this.draft(t.text);
+      } else if (e.type === "final") {
+        if (this.barge) { this.barge = false; if (!t.you) { this.duck(false); return; } this.interrupt(true); }
+        if (!t.text || (this.uttOver && !t.you)) { this.draft(""); return; }
+        if (S.busy) { this.interrupt(true); }
+        this.say(t.text);
+      } else if (e.type === "end") {
+        if (this.barge) { this.barge = false; this.duck(false); }
+        if (this.state === "listening") this.draft("");
+      }
+    },
+    duck(on) { try { this.outGain?.gain.setTargetAtTime(on ? .25 : 1, this.ctx.currentTime, .04); } catch (_) {} },
     wave(its) {
       const box = this.el?.querySelector(".lv-waves"); if (!box || box.childElementCount > 5) return;
       box.insertAdjacentHTML("beforeend", `<svg class="lv-wave${its ? " its" : ""}" viewBox="0 0 100 100"><polygon points="50,4 89.8,27 89.8,73 50,96 10.2,73 10.2,27"/></svg>`);

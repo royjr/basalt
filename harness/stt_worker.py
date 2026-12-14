@@ -1,0 +1,110 @@
+"""Live voice's hearing: speech detection (Silero VAD) and transcription (Whisper large-v3-turbo, faster-whisper, on the
+GPU), run by harness/voice.py in ~/.basalt/voice/.venv. The page streams the microphone (echo-cancelled by the browser,
+16 kHz mono, 16-bit) in pieces of about 100 ms; each piece comes in as one JSON line and its events go out as one:
+
+  in:  {"id": stream, "pcm": base64 of int16 samples, "reset": bool}     or {"id": stream, "close": true}
+  out: {"ok": true, "events": [{"type": "start"} | {"type": "partial", "text": ...} | {"type": "final", "text": ...}
+                               | {"type": "end"}]}
+
+start: someone began talking (about 0.2 s of speech); partial: what they have said so far (every half second);
+final: what they said, once they paused (about 0.6 s); end: the speech stopped but held no words."""
+from __future__ import annotations
+
+import base64
+import json
+import sys
+
+import numpy as np
+
+SR = 16000
+FRAME = 512                      # Silero's window: 32 ms
+START_FRAMES = 6                 # ~0.2 s of speech starts an utterance
+END_FRAMES = 19                  # ~0.6 s of quiet ends it
+PREROLL = int(0.35 * SR)         # kept from before the start, so the first syllable isn't cut
+PARTIAL_EVERY = 0.5              # seconds of new speech between partials
+MAX_UTT = 28 * SR
+ON, OFF = 0.5, 0.35              # speech probability to count a frame as speech, and as quiet once talking
+JUNK = {"", "you", "thank you", "thank you.", "thanks for watching!", "thanks for watching.", "bye.", "bye", ".", "so",
+        "thank you very much.", "okay.", "uh", "um", "hmm"}
+
+
+def main():
+    from faster_whisper import WhisperModel
+    from faster_whisper.vad import get_vad_model
+    from pathlib import Path
+    whisper = WhisperModel(str(Path.home() / ".basalt/voice/models/whisper-turbo"), device="cuda", compute_type="float16")
+    vad = get_vad_model().session
+    whisper.transcribe(np.zeros(SR, np.float32), language="en", beam_size=1)   # the GPU's first run is the slow one
+    streams: dict[str, dict] = {}
+
+    def new():
+        return {"audio": np.zeros(0, np.float32), "rest": np.zeros(0, np.float32), "h": np.zeros((1, 1, 128), np.float32),
+                "c": np.zeros((1, 1, 128), np.float32), "ctx": np.zeros((1, 64), np.float32), "talking": False,
+                "on": 0, "off": 0, "start": 0, "said": 0}
+
+    def hear(audio: np.ndarray) -> str:
+        segs, _ = whisper.transcribe(audio, language="en", beam_size=1, vad_filter=False, condition_on_previous_text=False,
+                                     without_timestamps=True)
+        words = []
+        for s in segs:
+            if s.no_speech_prob > 0.6 and s.avg_logprob < -0.8:
+                continue                                  # noise Whisper made words of
+            words.append(s.text.strip())
+        t = " ".join(words).strip()
+        return "" if t.lower() in JUNK else t
+
+    print(json.dumps({"ok": True, "ready": True}), flush=True)
+    for line in sys.stdin:
+        try:
+            req = json.loads(line)
+            sid = str(req.get("id") or "")
+            if req.get("close"):
+                streams.pop(sid, None)
+                print(json.dumps({"ok": True, "events": []}), flush=True)
+                continue
+            if req.get("reset") or sid not in streams:
+                streams[sid] = new()
+            st = streams[sid]
+            pcm = np.frombuffer(base64.b64decode(req.get("pcm") or ""), np.int16).astype(np.float32) / 32768
+            st["audio"] = np.concatenate([st["audio"], pcm])
+            work = np.concatenate([st["rest"], pcm])
+            n = len(work) // FRAME
+            st["rest"] = work[n * FRAME:]
+            events = []
+            base = len(st["audio"]) - len(st["rest"]) - n * FRAME      # where these frames start in audio
+            for i in range(n):
+                fr = work[i * FRAME:(i + 1) * FRAME][None, :]
+                x = np.concatenate([st["ctx"], fr], 1)
+                out, st["h"], st["c"] = vad.run(None, {"input": x, "h": st["h"], "c": st["c"]})
+                st["ctx"] = fr[:, -64:]
+                p = float(out.reshape(-1)[0])
+                at = base + (i + 1) * FRAME
+                if not st["talking"]:
+                    st["on"] = st["on"] + 1 if p > ON else 0
+                    if st["on"] >= START_FRAMES:
+                        st.update(talking=True, off=0, start=max(0, at - START_FRAMES * FRAME - PREROLL), said=at)
+                        events.append({"type": "start"})
+                else:
+                    st["off"] = st["off"] + 1 if p < OFF else 0
+                    if st["off"] >= END_FRAMES or at - st["start"] > MAX_UTT:
+                        text = hear(st["audio"][st["start"]:at])
+                        events.append({"type": "final", "text": text} if text else {"type": "end"})
+                        st.update(talking=False, on=0, off=0)
+            if st["talking"] and len(st["audio"]) - st["said"] >= PARTIAL_EVERY * SR:
+                st["said"] = len(st["audio"])
+                text = hear(st["audio"][st["start"]:])
+                if text:
+                    events.append({"type": "partial", "text": text})
+            if not st["talking"] and len(st["audio"]) > 2 * PREROLL:       # idle: keep only what a start could need
+                drop = len(st["audio"]) - PREROLL
+                st["audio"] = st["audio"][drop:]
+            elif st["talking"] and st["start"] > 0:                         # talking: from the utterance's start on
+                st["audio"] = st["audio"][st["start"]:]
+                st["said"] -= st["start"]; st["start"] = 0
+            print(json.dumps({"ok": True, "events": events}), flush=True)
+        except Exception as e:                                             # one bad piece never ends the worker
+            print(json.dumps({"ok": False, "error": str(e)[:300], "events": []}), flush=True)
+
+
+if __name__ == "__main__":
+    main()

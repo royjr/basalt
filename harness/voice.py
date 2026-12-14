@@ -67,3 +67,76 @@ def _try_start():
         _worker()
     except Exception:
         pass
+
+
+# hearing: Silero VAD + Whisper on the GPU (harness/stt_worker.py), for live mode's echo-cancelled microphone
+WHISPER = MODELS / "whisper-turbo"
+_hlock = threading.Lock()
+_hproc: subprocess.Popen | None = None
+_hstate = {"starting": False, "failed": ""}
+
+
+def can_hear() -> bool:
+    return VENV_PY.exists() and (WHISPER / "model.bin").exists()
+
+
+def _env():
+    import os, glob
+    env = dict(os.environ)
+    libs = glob.glob(str(HOME / ".venv/lib/python*/site-packages/nvidia/*/lib"))   # cuBLAS and cuDNN, from the venv
+    env["LD_LIBRARY_PATH"] = ":".join(libs + [env.get("LD_LIBRARY_PATH", "")]).strip(":")
+    return env
+
+
+def _hworker() -> subprocess.Popen:
+    global _hproc
+    if _hproc is None or _hproc.poll() is not None:
+        _hproc = subprocess.Popen([str(VENV_PY), str(Path(__file__).with_name("stt_worker.py"))], env=_env(),
+                                  stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+        _hstate["up"] = False
+        ready = json.loads(_hproc.stdout.readline() or b"{}")
+        if not ready.get("ready"):
+            _hproc.kill(); _hproc = None
+            raise RuntimeError("the hearing did not start")
+        _hstate["up"] = True
+    return _hproc
+
+
+def hearing_ready() -> bool:
+    return _hproc is not None and _hproc.poll() is None and _hstate.get("up", False)
+
+
+def warm_hearing():
+    """Start the hearing in the background (it takes ~10 s: the model, then the GPU's first run)."""
+    if not can_hear() or hearing_ready() or _hstate["starting"]:
+        return
+    _hstate["starting"] = True
+
+    def go():
+        try:
+            with _hlock:
+                _hworker()
+            _hstate["failed"] = ""
+        except Exception as e:
+            _hstate["failed"] = str(e)
+        finally:
+            _hstate["starting"] = False
+    threading.Thread(target=go, daemon=True).start()
+
+
+def hear(stream: str, pcm_b64: str, reset: bool = False) -> list:
+    """The events for one piece of a stream's audio (see stt_worker.py). Only once the hearing is up: never waits for it."""
+    if not hearing_ready():
+        raise RuntimeError("the hearing is not running")
+    with _hlock:
+        p = _hworker()
+        try:
+            p.stdin.write(json.dumps({"id": stream, "pcm": pcm_b64, "reset": reset}).encode() + b"\n")
+            p.stdin.flush()
+            out = json.loads(p.stdout.readline() or b"{}")
+        except (BrokenPipeError, ValueError):
+            p.kill()
+            raise RuntimeError("the hearing stopped")
+    if not out.get("ok", False) and out.get("error"):
+        raise RuntimeError(out["error"])
+    return out.get("events", [])
