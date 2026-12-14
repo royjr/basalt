@@ -322,6 +322,12 @@ class Handler(BaseHTTPRequestHandler):
 
     def _post(self, method: str, path: str, body: dict):
         app = self.app
+        if method == "POST" and path == "/api/voice/echo":   # live voice: an echo test's numbers, kept to read later
+            from harness import voice
+            rec = {"at": time.strftime("%Y-%m-%d %H:%M:%S"), **{k: body[k] for k in list(body)[:40]}}
+            with open(voice.HOME / "echo-tests.jsonl", "a") as f:
+                f.write(json.dumps(rec) + "\n")
+            return self._json(200, {"ok": True})
         if method == "POST" and path in ("/api/tts", "/api/tts/warm"):   # live voice: Kokoro (harness/voice.py)
             from harness import voice
             if path == "/api/tts/warm":

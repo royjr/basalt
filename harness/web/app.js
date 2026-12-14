@@ -2464,7 +2464,7 @@ const BAgent = (function () {
     draw() {
       const el = this.el = document.createElement("div");
       el.className = "live-v"; el.setAttribute("role", "dialog"); el.setAttribute("aria-label", "Live voice");
-      el.innerHTML = `<div class="lv-top"><span class="lv-state" aria-live="polite"></span></div>
+      el.innerHTML = `<div class="lv-top"><span class="lv-state" aria-live="polite"></span><button class="lv-test" type="button" title="Measures how much of its voice the microphone picks up">Echo test</button></div>
         <button class="lv-orb" type="button" aria-label="Interrupt"><span class="lv-aura"></span><span class="lv-ring"></span><span class="lv-waves"></span>${LOGO_SPIN}</button>
         <div class="lv-said"></div>
         <div class="lv-bar"><button class="lv-mute" type="button" aria-pressed="false" aria-label="Mute the microphone"><svg viewBox="0 0 20 20"><rect x="7.5" y="2.5" width="5" height="9.5" rx="2.5"/><path d="M4.5 9.5a5.5 5.5 0 0 0 11 0M10 15v2.5"/><path class="x" d="M3 3l14 14"/></svg></button>
@@ -2478,6 +2478,7 @@ const BAgent = (function () {
       for (const p of this.stones) { const b = p.getBBox(), dx = b.x + b.width / 2 - 32, dy = b.y + b.height / 2 - 32, n = Math.hypot(dx, dy) || 1;
         p.style.setProperty("--dx", (dx / n).toFixed(3)); p.style.setProperty("--dy", (dy / n).toFixed(3)); }
       el.querySelector(".lv-end").onclick = () => this.stop();
+      el.querySelector(".lv-test").onclick = () => this.echoTest();
       el.querySelector(".lv-orb").onclick = () => this.interrupt();
       el.querySelector(".lv-mute").onclick = e => {
         const b = e.currentTarget, m = b.getAttribute("aria-pressed") !== "true";
@@ -2497,7 +2498,7 @@ const BAgent = (function () {
     speaking() { return this.pending > 0 || this.playing.length > 0; },
     // over: listening while it thinks or talks, for you speaking over it (its own voice, heard back, doesn't count)
     listen(over = false) {
-      if (!this.on || this.muted() || this.rec) return;
+      if (!this.on || this.muted() || this.rec || this.testing) return;
       const r = this.rec = new voice.R();
       r.lang = navigator.language || "en-US"; r.interimResults = true; r.continuous = false;
       this.heard = ""; if (!over) this.set("listening", "");
@@ -2649,6 +2650,59 @@ const BAgent = (function () {
         this.raf = requestAnimationFrame(tick);
       };
       tick();
+    },
+    // echo test: how much of its own voice reaches the microphone, with the browser's echo cancellation and without.
+    // You stay quiet: a second of the room, then a spoken sentence; the rise in each stream is the echo. The numbers are
+    // shown, and kept on the server (~/.basalt/voice/echo-tests.jsonl) to read later.
+    async echoTest() {
+      if (this.testing || !this.ctx) return;
+      this.testing = true; this.cut(); this.hush = false;
+      if (S.busy) stopTurn();
+      if (this.rec) { const r = this.rec; this.rec = null; r.onresult = r.onend = null; try { r.abort(); } catch (_) {} }
+      const show = t => { this.set("testing", t); this.el.querySelector(".lv-state").textContent = "Echo test"; };
+      const plain = { noiseSuppression: false, autoGainControl: false };
+      const streams = [];
+      try {
+        show("Stay quiet for a few seconds…");
+        const kinds = [["cancelled", { ...plain, echoCancellation: true }], ["raw", { ...plain, echoCancellation: false }],
+                       ["as used", { echoCancellation: true, noiseSuppression: true, autoGainControl: true }]];
+        const meters = [];
+        for (const [name, c] of kinds) {
+          try {
+            const st = await navigator.mediaDevices.getUserMedia({ audio: c }); streams.push(st);
+            const an = this.ctx.createAnalyser(); an.fftSize = 2048; this.ctx.createMediaStreamSource(st).connect(an);
+            meters.push({ name, an, settings: st.getAudioTracks()[0]?.getSettings?.() || {}, quiet: [], loud: [] });
+          } catch (x) { meters.push({ name, error: String(x.message || x) }); }
+        }
+        const rms = an => { const d = new Float32Array(an.fftSize); an.getFloatTimeDomainData(d); let q = 0; for (const v of d) q += v * v; return Math.sqrt(q / d.length); };
+        const sample = (key, ms) => new Promise(done => { const t0 = performance.now(), out = [];
+          const iv = setInterval(() => { for (const m of meters) if (m.an) m[key].push(rms(m.an)); out.push(rms(this.outAn));
+            if (performance.now() - t0 > ms) { clearInterval(iv); done(out); } }, 25); });
+        await sample("quiet", 1500);
+        show("Playing a sentence: stay quiet…");
+        const r = await fetch("/agent/api/tts", { method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ text: "This is an echo test. I am talking out loud, so the microphone can tell how much of my voice comes back to it.", voice: this.voiceName() }) });
+        const buf = await this.ctx.decodeAudioData(await r.arrayBuffer());
+        const src = this.ctx.createBufferSource(); src.buffer = buf; src.connect(this.outAn); src.start();
+        const out = await sample("loud", buf.duration * 1000);
+        try { src.stop(); } catch (_) {}
+        const mean = a => a.reduce((x, y) => x + y, 0) / Math.max(1, a.length), db = x => 20 * Math.log10(Math.max(x, 1e-6));
+        const outLvl = mean(out.filter(v => v > .005));
+        const res = { browser: navigator.userAgent, voice_db: +db(outLvl).toFixed(1), streams: meters.map(m => m.error ? { name: m.name, error: m.error } : {
+          name: m.name, room_db: +db(mean(m.quiet)).toFixed(1), during_voice_db: +db(mean(m.loud)).toFixed(1),
+          rise_db: +(db(mean(m.loud)) - db(mean(m.quiet))).toFixed(1),
+          settings: { echoCancellation: m.settings.echoCancellation, noiseSuppression: m.settings.noiseSuppression, autoGainControl: m.settings.autoGainControl, deviceId: (m.settings.deviceId || "").slice(0, 8) } }) };
+        const by = n => res.streams.find(x => x.name === n);
+        if (by("raw")?.rise_db != null && by("cancelled")?.rise_db != null) res.cancelled_by_db = +(by("raw").rise_db - by("cancelled").rise_db).toFixed(1);
+        api("/agent/api/voice/echo", res).catch(() => {});
+        show(res.streams.map(x => x.error ? `${x.name}: ${x.error}` : `${x.name}: +${x.rise_db} dB`).join(" · ")
+          + (res.cancelled_by_db != null ? ` · cancellation removes ${res.cancelled_by_db} dB` : ""));
+      } catch (x) { show("The test failed: " + (x.message || x)); }
+      finally {
+        streams.forEach(st => st.getTracks().forEach(t => t.stop()));
+        this.testing = false;
+        setTimeout(() => { if (this.on && !this.speaking()) this.listen(); }, 4000);   // the numbers stay up a moment
+      }
     },
     wave(its) {
       const box = this.el?.querySelector(".lv-waves"); if (!box || box.childElementCount > 5) return;

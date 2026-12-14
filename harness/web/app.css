@@ -1311,7 +1311,9 @@
   padding: max(28px, env(safe-area-inset-top)) 24px max(28px, env(safe-area-inset-bottom)); background: color-mix(in srgb, var(--bg) 94%, transparent);
   backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); --lv: 0; animation: lv-in .25s ease-out; }
 @keyframes lv-in { from { opacity: 0; } }
-.ag .lv-top { height: 24px; }
+.ag .lv-top { height: 24px; position: relative; width: 100%; display: flex; justify-content: center; }
+.ag .lv-test { position: absolute; right: 0; top: 0; background: none; border: 1px solid var(--line); color: var(--fg-3); border-radius: 999px; padding: 3px 10px; font-size: 12px; }
+.ag .lv-test:hover { color: var(--fg); }
 .ag .lv-state { font: 500 13px var(--font-sans); letter-spacing: .04em; color: var(--fg-3); text-transform: uppercase; }
 .ag .lv-orb { position: relative; width: 190px; height: 190px; border: 0; padding: 0; background: none; cursor: pointer; flex: none; }
 /* the orb: the Basalt mark. Each stone rides its own band of the voice, out from the ember; ripples leave on each swell

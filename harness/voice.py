@@ -9,7 +9,8 @@ import threading
 from pathlib import Path
 
 VENV_PY = Path.home() / ".basalt/voice/.venv/bin/python"
-MODELS = Path.home() / ".basalt/voice/models"
+HOME = Path.home() / ".basalt/voice"
+MODELS = HOME / "models"
 VOICES = ("af_heart", "af_bella", "af_nicole", "am_michael", "am_fenrir", "bf_emma", "bm_george")
 
 _lock = threading.Lock()
