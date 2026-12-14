@@ -1715,8 +1715,6 @@ const BAgent = (function () {
       const el = frag(`<div class="ask${pending ? "" : " done"}" data-ask="${esc(e.id)}"><h4>${I.q} ${esc(p.tool)} needs your OK${who}</h4>
         ${p.why ? `<div class="why">Auto mode asks: ${esc(p.why)}</div>` : ""}<div class="what">${esc(what)}</div>${preview && pending ? `<details><summary class="dim" style="font-size:13px;cursor:pointer">Preview</summary><div class="what">${esc(preview)}</div></details>` : ""}
         ${pending ? `<div class="acts"><button class="btn primary sm" data-a="allow">Allow</button>
-          ${p.rule ? `<button class="btn sm" data-a="always" title="Allow ${esc(p.rule)} in this project from now on">Always allow <code style="font-size:11px">${esc(p.rule)}</code></button>` : ""}
-          <button class="btn sm" data-a="mode" title="Allow this, and stop asking about edits">Allow, accept edits</button>
           <button class="btn danger sm" data-a="deny">Deny</button>
           <input class="note" placeholder="Or tell the agent what to do instead, and deny" data-note></div>`
           : done(e.status === "answered" ? (e.answer?.allow ? (e.answer.always ? `Always allowed: ${p.rule}` : "Allowed") : `Denied${e.answer?.message ? ": " + e.answer.message : ""}`) : "Not answered")}</div>`);
@@ -1768,8 +1766,6 @@ const BAgent = (function () {
     const id = el.dataset.ask, note = el.querySelector("[data-note]")?.value.trim() || "";
     let answer;
     if (a === "allow") answer = { allow: true };
-    else if (a === "always") answer = { allow: true, always: true };
-    else if (a === "mode") answer = { allow: true, mode: "acceptEdits" };
     else if (a === "deny") answer = { allow: false, message: note };
     else if (a === "answer") {
       answer = {};
@@ -2461,11 +2457,9 @@ const BAgent = (function () {
     ["/compact", "Summarize the conversation to free context", "[focus]"],
     ["/clear", "A new session in the same folder"],
     ["/new", "A new session (pick a folder)"],
-    ["/mode", "Permission mode: default, acceptEdits, auto, bypass or plan", "MODE"],
     ["/plan", "Plan mode: investigate and propose before changing anything"],
     ["/rename", "Rename this session", "TITLE"],
     ["/stop", "Stop the agent"],
-    ["/permissions", "The rules that allow tools without asking"],
     ["/export", "Copy this conversation as Markdown"],
     ["/help", "What the agent can do, and the keys"],
   ];
@@ -2509,7 +2503,6 @@ const BAgent = (function () {
       case "/clear": setWhere(S.meta.sandbox ? { sandbox: true } : { cwd: S.meta.cwd }); open(null, true); return true;   // the start page, set to this chat's place: the chat is made when you send
       case "/new": newDialog(); return true;
       case "/plan": await setMode("plan"); return true;
-      case "/mode": if (MODES[arg]) await setMode(arg); else toast("Modes: " + MODE_ORDER.join(", ")); return true;
       case "/goal":
         if (!arg || arg === "stop") { await api(`/agent/api/sessions/${S.id}/goal`, { stop: true }); return true; }
         stick = true; await api(`/agent/api/sessions/${S.id}/goal`, { text: arg }); return true;
@@ -2518,7 +2511,6 @@ const BAgent = (function () {
         stick = true; await api(`/agent/api/sessions/${S.id}/research`, { text: arg }); return true;
       case "/rename": if (arg) await api(`/agent/api/sessions/${S.id}/settings`, { title: arg }); return true;
       case "/stop": await stopTurn(); return true;
-      case "/permissions": permissionsDialog(); return true;
       case "/export": await copy(exportMd()); toast("Copied the conversation as Markdown"); return true;
       case "/help": helpDialog(); return true;
     }
@@ -4287,7 +4279,6 @@ const BAgent = (function () {
       catch (x) { t.value = was; toast(x.message); }
     }, "", "M3 12.5h3l7-7-3-3-7 7zM9 4.5l3 3M2 14.5h12"],
     ["Copy as Markdown", () => command("/export"), "", "M5.5 5.5V3.2c0-.4.3-.7.7-.7h6.6c.4 0 .7.3.7.7v6.6c0 .4-.3.7-.7.7h-2.3M3.2 5.5h6.6c.4 0 .7.3.7.7v6.6c0 .4-.3.7-.7.7H3.2c-.4 0-.7-.3-.7-.7V6.2c0-.4.3-.7.7-.7z"],
-    ["Permissions", () => permissionsDialog(), "", "M8 1.8 13 3.6v4c0 3.1-2.1 5.5-5 6.6-2.9-1.1-5-3.5-5-6.6v-4zM5.8 8l1.6 1.6L10.4 6.6"],
     ["New session in this folder", () => command("/clear"), "", "M2 4.2c0-.6.5-1 1-1h3.2l1.4 1.6H13c.6 0 1 .4 1 1v6.8c0 .6-.4 1-1 1H3c-.5 0-1-.4-1-1zM8 7.4v4M6 9.4h4"],
     ["Archive", () => api(`/agent/api/sessions/${S.id}/settings`, { archived: true }).then(() => open(null, true)), "", "M2 3h12v3H2zM3 6v7h10V6M6.5 8.8h3"],
     ["Delete", () => { if (confirm("Delete this session and its log? This cannot be undone.")) api(`/agent/api/sessions/${S.id}/delete`, {}).then(() => { sessions = sessions.filter(s => s.id !== S.id); open(null, true); }).catch(x => toast(x.message)); }, "danger", "M2.5 4h11M6 4V2.5h4V4M4 4l.7 9.5h6.6L12 4M6.8 6.5v4.5M9.2 6.5v4.5"],
@@ -4300,7 +4291,7 @@ const BAgent = (function () {
     try { data = setTab === "memory" ? await api("/agent/api/memory") : setTab === "rules" ? await api("/agent/api/permissions")
       : setTab === "routines" ? await api("/agent/api/routines") : setTab === "notify" ? await pushState()
       : setTab === "browser" ? await api("/agent/api/browser") : null; } catch (x) { return toast(x.message); }
-    const tabs = [["memory", "Memory"], ["routines", "Routines"], ["notify", "Notifications"], ["rules", "Permissions"], ["browser", "Browser"], ["voice", "Voice"], ["chat", "Chat"], ["phone", "Phone"]].map(([k, t]) =>
+    const tabs = [["memory", "Memory"], ["routines", "Routines"], ["notify", "Notifications"], ["browser", "Browser"], ["voice", "Voice"], ["chat", "Chat"], ["phone", "Phone"]].map(([k, t]) =>
       `<button class="set-tab${k === setTab ? " on" : ""}" data-tab="${k}" role="tab" aria-selected="${k === setTab}">${t}</button>`).join("");
     dialog(`<div class="set-head"><h3>Settings</h3><button class="ib" data-close aria-label="Close"><svg viewBox="0 0 16 16"><path d="m4 4 8 8M12 4l-8 8"/></svg></button></div>
       <div class="set-tabs" role="tablist">${tabs}</div><div class="set-body">${setTab === "memory" ? memoryHtml(data) : setTab === "rules" ? rulesHtml(data) : setTab === "routines" ? routinesHtml(data.routines) : setTab === "notify" ? notifyHtml(data) : setTab === "browser" ? browserHtml(data) : setTab === "voice" ? voiceHtml() : setTab === "chat" ? chatHtml() : phoneHtml()}</div>`);
@@ -4649,7 +4640,6 @@ const BAgent = (function () {
     } catch (x) { toast(x.message); }
   });
   $("#ag-settings").onclick = () => settingsDialog();
-  async function permissionsDialog() { return settingsDialog("rules"); }
   function helpDialog() {
     dialog(`<h3>Basalt+ Agent</h3><div class="md" style="font-size:14px">${mdRender(`The agent reads, searches and edits files, runs commands (also in the background), searches and fetches the web, plans, keeps a todo list and hands work to subagents. It works in the session's folder, or in a sandbox.
 
