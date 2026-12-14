@@ -1065,6 +1065,7 @@ const BAgent = (function () {
     if (S.busy && !ppTimer) { ppTick(); ppTimer = setInterval(ppTick, 200); } else if (!S.busy && ppTimer) ppStop();
     if (!S.busy) $("#ag-log").querySelectorAll(".tool .st.run").forEach(st => setStatus(st.closest(".tool"), "stop"));  // cut off
     $("#ag-stop").hidden = !S.busy;
+    if (!S.busy) stopDone();
     hum?.sync();
     sendState();
     let w = $("#ag-log .working");
@@ -2445,7 +2446,13 @@ const BAgent = (function () {
   $("#ag-stop").onclick = () => stopTurn();
   // not "stop": that is the view's own (below), which shuts this page's streams when it hides, and a second function of the
   // same name would replace this one
-  async function stopTurn() { if (S.id) { try { await api(`/agent/api/sessions/${S.id}/stop`, {}); toast("Stopping…"); } catch (x) { toast(x.message); } } }
+  // Stop: the button spins till the turn has ended (drawBusy clears it), no words
+  async function stopTurn() {
+    if (!S.id) return;
+    const b = $("#ag-stop"); b.classList.add("stopping"); b.setAttribute("aria-label", "Stopping");
+    try { await api(`/agent/api/sessions/${S.id}/stop`, {}); } catch (x) { toast(x.message); stopDone(); }
+  }
+  function stopDone() { const b = $("#ag-stop"); b.classList.remove("stopping"); b.setAttribute("aria-label", "Stop"); }
 
   const COMMANDS = [
     ["/goal", "Keep working until a goal is met (checked after every turn)", "GOAL"],
@@ -4076,7 +4083,7 @@ const BAgent = (function () {
     const all = m.querySelector(".bgp-all");
     if (all) all.onclick = async () => {
       if (!confirm(`Stop all ${list.length} background tasks${m._only ? " in this session" : ", in every session"}?`)) return;
-      all.disabled = true; all.textContent = "Stopping…";
+      all.disabled = true; all.classList.add("stopping"); all.setAttribute("aria-label", "Stopping");
       let n = 0;
       for (const p of list) {
         try { procs = ((await api("/agent/api/procs/kill", { session: p.session, id: p.id, kind: p.kind })).procs || []).filter(x => !x.foreground); n++; } catch (x) { toast(x.message); }
@@ -4086,7 +4093,7 @@ const BAgent = (function () {
     };
     m.querySelectorAll("[data-k]").forEach(b => b.onclick = async () => {
       const p = list[+b.dataset.k];
-      b.disabled = true; b.textContent = "Stopping…";
+      b.disabled = true; b.classList.add("stopping"); b.setAttribute("aria-label", "Stopping");
       try { procs = ((await api("/agent/api/procs/kill", { session: p.session, id: p.id, kind: p.kind })).procs || []).filter(x => !x.foreground); toast(`Stopped ${p.kind === "agent" ? "the subagent" : p.id}`); }
       catch (x) { toast(x.message); }
       drawProcs();
