@@ -319,8 +319,6 @@ class Handler(BaseHTTPRequestHandler):
 
     def _post(self, method: str, path: str, body: dict):
         app = self.app
-        if method == "POST" and path == "/api/speak":   # a reply as it should be heard: its key details, briefly
-            return self._json(200, {"text": speakable(app.model, str(body.get("text") or ""))})
         if method == "POST" and path == "/api/sessions":
             sandbox = bool(body.get("sandbox"))
             cwd = body.get("cwd") or ""
@@ -859,33 +857,6 @@ def search_chats(store, query: str, limit: int = 30) -> list[dict]:
             out.append({"id": s.id, "title": m.get("title") or "", "snippet": snip, "updated": m.get("updated") or 0})
     out.sort(key=lambda r: -r["updated"])
     return out[:limit]
-
-
-SPEAK_PROMPT = ("You turn an AI assistant's written reply into what a voice assistant says out loud. Give only the key "
-                "details: the answer, the result, what changed, and anything the listener must do or decide. Two to four "
-                "short, natural sentences, as the assistant speaking (\"I fixed...\", \"It's...\"). Never read out code, "
-                "commands, file paths, links, tables or lists: say what they amount to. No markdown, no preamble like "
-                "\"Here's a summary\", nothing but the spoken words, in the reply's language.")
-_spoken: dict[str, str] = {}
-
-
-def speakable(model, text: str) -> str:
-    """The reply, made fit for listening: its key details in a few sentences (the page's voice mode reads this, not the
-    whole reply). Kept per text, so reading a reply again doesn't ask the model again."""
-    text = text.strip()
-    if not text:
-        return ""
-    key = str(hash(text))
-    if key not in _spoken:
-        out = model.once(SPEAK_PROMPT, f"The reply:\n\n{text[:12000]}\n\nWhat you say out loud:", max_tokens=220, timeout=40)
-        out = re.sub(r"<think>.*?</think>", "", out, flags=re.S).strip().strip('"')
-        out = re.sub(r"[*_`#>]+", "", out)
-        if not out:
-            raise ValueError("the model gave nothing to say")
-        if len(_spoken) > 200:
-            _spoken.clear()
-        _spoken[key] = out
-    return _spoken[key]
 
 
 def clean_title(t: str) -> str:

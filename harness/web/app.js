@@ -2210,19 +2210,55 @@ const BAgent = (function () {
       d.querySelectorAll("li, p, h1, h2, h3, h4, tr").forEach(x => x.append(/[.!?:;]\s*$/.test(x.textContent) ? " " : ". "));   // a pause at each line
       return d.textContent.replace(/\s+/g, " ").trim();
     },
-    // a reply read aloud: its key details, which the model says briefly (/api/speak), unless Settings › Voice says
-    // everything; a short reply is read as it is, and if the model can't be asked, its first sentences are
+    // a reply read aloud: its key details, picked here at once (no model call), unless Settings › Voice says everything;
+    // a short reply is read as it is
     read(md, btn, done) {
       const full = this.plain(md);
       if (localStorage.getItem("ag-read") === "all" || full.length < 320) return this.say(full, btn, done);
-      this.stop();
-      if (btn) { this.on = btn; btn.classList.add("speaking"); btn.innerHTML = I_STOP; btn.title = "Stop reading"; }
-      const want = this.waiting = {};
-      hum.sync();
-      api("/agent/api/speak", { text: md }).then(r => r.text || this.gist(full), () => this.gist(full))
-        .then(t => { if (this.waiting === want) { this.waiting = null; this.say(t, btn, done); } });
+      this.say(this.gist(md) || full.split(/(?<=[.!?])\s+/).slice(0, 3).join(" "), btn, done);
     },
-    gist(full) { return full.split(/(?<=[.!?])\s+/).slice(0, 3).join(" "); },
+    // the key details of a long reply: its opening point, the lead of each of the first list's items (their bold words,
+    // or the words before a colon or dash), and a closing question or next step; code, formulas and tables are left out
+    gist(md) {
+      const d = document.createElement("div"); d.innerHTML = mdRender(md);
+      d.querySelectorAll("pre, .katex, .math, table, img, hr, details").forEach(x => x.remove());
+      const words = el => el.textContent.replace(/\s+/g, " ").trim();
+      const sents = t => t.match(/[^.!?]+(?:[.!?]+["')\]]*|$)/g)?.map(x => x.trim()).filter(Boolean) || [];
+      const clip = (t, n) => { const w = t.split(" "); return w.length > n ? w.slice(0, n).join(" ").replace(/[,;:—–-]+$/, "") + "…" : t; };
+      const end = t => /[.!?…]$/.test(t) ? t : t.replace(/[\s:;,—–-]+$/, "") + ".";
+      const blocks = [...d.children].filter(b => words(b));
+      const paras = blocks.filter(b => /^(P|BLOCKQUOTE)$/.test(b.tagName));
+      const out = [];
+      if (blocks[0] && /^H[1-3]$/.test(blocks[0].tagName)) out.push(words(blocks[0]));   // a titled reply: its title
+      if (paras[0]) out.push(...sents(words(paras[0])).slice(0, 2).map(t => clip(t, 30)));
+      // a long document in sections says what they are, rather than reading one section's list
+      const hs = blocks.filter((b, i) => i && /^H[2-4]$/.test(b.tagName)), top = Math.min(...hs.map(b => +b.tagName[1]));
+      const heads = hs.filter(b => +b.tagName[1] === top).map(b => words(b).replace(/^\d+[.)]\s*/, ""));
+      const list = heads.length < 3 && blocks.find(b => /^(UL|OL)$/.test(b.tagName));
+      if (heads.length >= 3) {
+        const named = heads.slice(0, 4).map(h => h.toLowerCase());
+        out.push(`It covers ${named.join(", ")}${heads.length > 4 ? `, and ${heads.length - 4} more` : ""}.`);
+      }
+      if (list) {
+        const items = [...list.children].filter(li => li.tagName === "LI");
+        for (const li of items.slice(0, 4)) {
+          const lead = li.firstElementChild && /^(STRONG|B)$/.test(li.firstElementChild.tagName) && li.textContent.trim().startsWith(words(li.firstElementChild)) ? words(li.firstElementChild) : "";
+          const c = li.cloneNode(true); c.querySelectorAll("ul, ol").forEach(x => x.remove());
+          const own = words(c).split(/\s[—–-]\s|:\s/)[0];
+          const t = (lead || own).replace(/[:.]+$/, "");
+          if (t) out.push(end(clip(t, 14)));
+        }
+        if (items.length > 4) out.push(`And ${items.length - 4} more.`);
+      }
+      const last = paras.at(-1);
+      if (last && last !== paras[0]) {
+        const ss = sents(words(last)), q = ss.filter(t => /\?$/.test(t)).pop();
+        out.push(clip(q || ss[0], 30));
+      }
+      let text = out.map(end).join(" ");
+      if (text.length > 600) text = sents(text).reduce((a, t) => (a + " " + t).length > 600 ? a : (a + " " + t).trim(), "");
+      return text;
+    },
     stop() { this.waiting = null; speechSynthesis.cancel(); if (this.on) { this.on.classList.remove("speaking"); this.on.innerHTML = I_SPEAK; this.on.title = "Read aloud"; } this.on = null; },
     say(text, btn, done) {
       this.stop();
