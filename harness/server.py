@@ -368,19 +368,28 @@ class Handler(BaseHTTPRequestHandler):
                 return self._error(503, str(e))
             return self._send(200, wav, "audio/wav")
         if method == "POST" and path == "/api/sessions":
-            sandbox = bool(body.get("sandbox"))
-            cwd = body.get("cwd") or ""
-            if not sandbox:
-                cwd = str(Path(os.path.expanduser(cwd or str(Path.home()))).resolve())
-                if not Path(cwd).is_dir():
-                    raise ValueError(f"no folder {cwd}")
-            mode = body.get("mode") or "default"
-            if mode not in permissions.MODES:
-                raise ValueError("mode: " + ", ".join(permissions.MODES))
-            s = app.store.create(title=(body.get("title") or "").strip() or None, cwd=cwd if not sandbox else "",
-                                 root=cwd if not sandbox else "", sandbox=sandbox, mode=mode,
+            # {access: sandbox|read|folders|everything, folders: [...]}; older pages: {sandbox: true} or {cwd}
+            from harness import access as acc
+            step = body.get("access") or ("sandbox" if body.get("sandbox") else "folders")
+            if step not in acc.STEPS:
+                raise ValueError("access: " + ", ".join(acc.STEPS))
+            folders = body.get("folders") or ([body["cwd"]] if body.get("cwd") else [])
+            folders = list(dict.fromkeys(str(Path(os.path.expanduser(f)).resolve()) for f in folders if f))
+            if step == "folders" and not folders:
+                folders = [str(Path.home())]
+            for f in folders:
+                if not Path(f).is_dir():
+                    raise ValueError(f"no folder {f}")
+            mode = permissions.normal(body.get("mode") or "auto")
+            here = folders[0] if folders and step in ("folders", "everything") else ""
+            s = app.store.create(title=(body.get("title") or "").strip() or None, cwd=here, root=here,
+                                 sandbox=step == "sandbox", access=step, folders=folders, mode=mode,
                                  model=body.get("model") or None, effort=body.get("effort") or None,
                                  style=body.get("style") or None)
+            if not here:                           # Read, or no folder: it starts in its scratch folder
+                box = acc.scratch(s.meta, s.id)
+                box.mkdir(parents=True, exist_ok=True)
+                s.set(cwd=str(box))
             app.manager.attach(s)
             return self._json(200, {"session": s.summary()})
         if method == "POST" and path == "/api/procs/kill":     # {session, id}: one background process, from any page
@@ -546,6 +555,8 @@ class Handler(BaseHTTPRequestHandler):
         if act == "settings":
             if "mode" in body:
                 a.set_mode(body["mode"])
+            if "access" in body or "folders" in body:      # what the chat can reach: from its next step on
+                a.top.set_access(body.get("access") or a.access[0], body["folders"] if "folders" in body else None)
             upd = {k: body[k] for k in ("model", "title", "effort", "style", "archived", "pinned", "compact_at") if k in body}
             if upd.get("compact_at") not in (None, "off", "0.5", "0.6", "0.7", "0.9"):
                 raise ValueError("compact_at: one of 0.5, 0.6, 0.7, 0.9 or off")

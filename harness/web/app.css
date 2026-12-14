@@ -452,6 +452,13 @@
 .ag .pk .pk-ok { width: 15px; height: 15px; flex: none; fill: none; stroke: var(--accent); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; visibility: hidden; }
 .ag .pk [aria-selected="true"] .pk-ok { visibility: visible; }
 .ag .pop.pk { position: fixed; }
+.ag .pk .pk-h2 { padding-top: 8px; }
+.ag .pk .pk-row { display: flex; align-items: center; gap: 2px; }
+.ag .pk .pk-row > [data-i] { flex: 1; min-width: 0; }
+.ag .pk .pk-row .pk-t span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ag .pk .pk-x { flex: none; width: 30px; height: 30px; padding: 0; justify-content: center; color: var(--fg-3); }
+.ag .pk .pk-x:hover { color: var(--fg); }
+.ag .pk .pk-x svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; }
 
 /* where the session works */
 .ag .pick.place { padding-right: 10px; background-image: none; max-width: 220px; }
@@ -1532,3 +1539,7 @@
   font: 500 12.5px/1 var(--font-sans, inherit); color: var(--fg-3, #888); cursor: pointer; white-space: nowrap; }
 .ag .tks-labels button:first-child { transform: translateX(-9px); } .ag .tks-labels button:last-child { transform: translateX(calc(-100% + 9px)); }
 .ag .tks-labels button.on { color: var(--fg); }
+
+/* an ask past the chat's access: besides Allow (this once), a link that gives the chat that folder */
+.ag .ask .grant { background: none; border: 0; padding: 4px 2px; color: var(--accent); font-size: 13px; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+.ag .ask .grant:hover { color: var(--fg); }

@@ -1,10 +1,12 @@
-"""What a tool call may do without asking. Modes as in Claude Code:
+"""What a tool call may do without asking. Four modes, which say when it asks (harness/access.py says what it can reach):
 
-  default      reads run; edits and commands ask
-  acceptEdits  reads and edits run; commands ask
-  auto         everything runs, except a step that is hard to undo or reaches past this machine (see `risky`): it asks
-  bypass       everything runs, never asking
+  default      (shown as Ask) reads run; edits and commands ask
+  auto         everything runs, except a step that is hard to undo, reaches past this machine (see `risky`) or past the
+               chat's access: it asks
+  bypass       everything runs, never asking; a step past the chat's access is refused
   plan         reads only: edits and commands are refused until the plan is approved (ExitPlanMode)
+
+Accept edits, an older mode, reads as auto. Under every mode a few machine-wrecking commands never run (`catastrophic`).
 
 Rules let a call through without asking: "Bash(git status:*)" (a command starting with these words), "Bash(npm test)"
 (exactly this command), "Edit" or "Write" (every edit), "WebFetch(domain:docs.python.org)". They are kept per project
@@ -30,7 +32,7 @@ from urllib.parse import urlsplit
 
 from harness.store import HOME
 
-MODES = ("default", "acceptEdits", "auto", "bypass", "plan")
+MODES = ("default", "auto", "bypass", "plan")   # shown as Ask, Auto, Bypass, Plan
 FILE = HOME / "permissions.json"
 _lock = threading.Lock()
 
@@ -346,7 +348,7 @@ def _outside(path: str, cwd: str, sandboxed: bool) -> bool:
         if os.path.commonpath([f, c]) == c:
             return False
         own = getattr(_own, "scratch", "")
-        return not (own and os.path.commonpath([f, own]) == own)
+        return not any(w and os.path.commonpath([f, w]) == w for w in [own, *getattr(_own, "writable", ())])
     except ValueError:
         return True
 
@@ -577,16 +579,62 @@ def catastrophic(command: str) -> str:
 NEVER = "never allowed, in any mode: this {why}. If the user truly wants it, they run it themselves in a terminal"
 
 
-def decide(mode: str, tool, inp: dict, cwd: str, sandboxed: bool = False, scratch: str = "") -> tuple[str, str]:
-    """("allow" | "ask" | "deny", why). An "ask" with a why is auto mode's (the step looked risky) or an ask rule's.
-    scratch: the chat's own scratch folder, which counts as inside its project."""
+def decide(mode: str, tool, inp: dict, cwd: str, sandboxed: bool = False, scratch: str = "", step: str = "everything",
+           writable: list | tuple = ()) -> tuple[str, str]:
+    """("allow" | "ask" | "deny", why). An "ask" with a why is auto mode's (the step looked risky), an ask rule's, or a
+    step past the chat's access (OUTSIDE). scratch: the chat's own scratch folder; writable: every place it may write
+    (scratch, /shared, its folders), which count as inside. step: its access (harness/access.py)."""
+    from harness import access
     _own.scratch = os.path.realpath(scratch) if scratch else ""
+    _own.writable = [os.path.realpath(w) for w in writable]
+    access._cur.scratch = _own.scratch
     if tool.name == "Bash" and (why := catastrophic(inp.get("command", ""))):
         return "deny", NEVER.format(why=why)
     try:
-        return _decide(mode, tool, inp, cwd, sandboxed)
+        if step in ("read", "folders") and not sandboxed and (why := past_access(tool, inp, cwd, step)):
+            if mode in ("bypass", "plan"):
+                return "deny", (f"this chat's access doesn't allow it: {why}. Access is {access.LABEL[step]}; only the "
+                                "user can change that (the access chip under the message box), so ask them if it's needed")
+            return "ask", OUTSIDE + why
+        return _decide(normal(mode), tool, inp, cwd, sandboxed)
     finally:
         _own.scratch = ""
+        _own.writable = []
+        access._cur.scratch = ""
+
+
+OUTSIDE = "outside this chat's access: "
+
+
+def _tilde(p: str) -> str:
+    h = os.path.expanduser("~")
+    return "~" + p[len(h):] if p == h or p.startswith(h + "/") else p
+
+
+def normal(mode: str) -> str:
+    """The four modes: plan, default (shown as Ask), auto, bypass. Accept edits, gone, reads as auto."""
+    return "auto" if mode == "acceptEdits" else mode if mode in MODES else "default"
+
+
+def past_access(tool, inp: dict, cwd: str, step: str) -> str:
+    """On the read and folders steps, what a call reaches past the access: a file tool writing outside the writable
+    places or reading a hidden one (keys, tokens), or a command that says it must (outside: true), or one that writes
+    outside by its words. "" when it stays within. Commands run walled in anyway: this only lets the user say yes."""
+    from harness import access
+    where = "its folders" if step == "folders" else "its scratch folder"
+    if tool.name == "Bash":
+        if inp.get("outside"):
+            return f"the command needs to reach past {where} (outside: true)"
+        why = risky(tool, inp, cwd)
+        return f"{why[:why.index(' outside')]} outside {where}" if " outside the project" in why else ""
+    ps = [p for p in _paths(tool.name, inp) if p]
+    if tool.kind in ("read", "meta"):
+        hit = next((p for p in ps if access.secret(os.path.join(cwd, os.path.expanduser(p)))), "")
+        return f"reads {_tilde(hit)}, a hidden file (keys, tokens, browser data)" if hit else ""
+    if tool.kind == "edit" or tool.name in EDIT_TOOLS:
+        hit = next((p for p in ps if _outside(p, cwd, False)), "")
+        return f"writes {_tilde(hit)}, outside {where}" if hit else ""
+    return ""
 
 
 def _decide(mode: str, tool, inp: dict, cwd: str, sandboxed: bool = False) -> tuple[str, str]:
@@ -617,10 +665,6 @@ def _decide(mode: str, tool, inp: dict, cwd: str, sandboxed: bool = False) -> tu
                     _safe(p) or _matches(r, "Bash", inp, p) for p in parts(inp.get("command", "")))):
                 return "allow", r
         return "ask", why
-    if sandboxed and mode != "default":
-        return "allow", ""
-    if tool.kind == "edit" and mode == "acceptEdits":
-        return "allow", ""
     rules = rules_for(cwd)
     if tool.name == "Bash":
         cmd = inp.get("command", "").strip()

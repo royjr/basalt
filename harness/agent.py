@@ -7,6 +7,7 @@ messages are rebuilt from the log, and a turn the restart cut off ends with a no
 from __future__ import annotations
 
 import json
+import os
 import re
 import secrets
 import threading
@@ -16,6 +17,8 @@ from concurrent.futures import ThreadPoolExecutor
 
 from harness import permissions, prompts, research
 from harness.model import Model, ModelError
+from harness import access
+from harness import sandbox as sandbox_mod
 from harness.sandbox import Sandbox
 from harness.store import Session, Store
 from harness.tools import ALL, BY_NAME, READ_ONLY, Context, Procs, Result, ToolError
@@ -113,10 +116,130 @@ class Agent:
         self.wake = threading.Event()         # set when something arrives: Wait returns
         self.asks: dict[str, dict] = {}
         self.preanswered: dict[str, dict] = {}   # answers to questions asked before a restart, for the call that asks again
-        # a subagent works in its parent chat's sandbox: one folder per chat, whatever ran in it
-        self.sandbox = Sandbox(session.meta.get("parent") or session.id) if session.meta.get("sandbox") else None
+        self._box = None                  # the Sandbox, made once (a subagent's is its parent chat's room)
         if self.sandbox and not session.meta.get("cwd"):
             session.set(cwd=str(self.sandbox.root))
+
+    # ---- access (harness/access.py): read from the chat's settings at every step, so a change counts at once ----
+    @property
+    def top(self) -> "Agent":
+        a = self
+        while a.parent:
+            a = a.parent
+        return a
+
+    @property
+    def access(self) -> tuple[str, list[str]]:
+        """(step, folders): the chat's, for a subagent its parent chat's."""
+        return access.of(self.top.session.meta)
+
+    @property
+    def sandbox(self):
+        """The walled room on the Sandbox step, else None."""
+        if self.access[0] != "sandbox":
+            return None
+        if self._box is None:
+            self._box = Sandbox(self.session.meta.get("parent") or self.session.id)
+        return self._box
+
+    @property
+    def walls(self):
+        """Walls for commands on the Read and Folders steps (None on Everything, or without bubblewrap)."""
+        if self.access[0] not in ("read", "folders") or not sandbox_mod.available():
+            return None
+        return access.Walls(self.writable())
+
+    def writable(self) -> list[str]:
+        t = self.top
+        return access.writable(t.session.meta, t.session.id)
+
+    def set_access(self, step: str, folders: list[str] | None = None):
+        """Change what the chat can reach, from its next step on: the access step and, for Folders, its folders (the
+        first is where it works). The model hears of it in a note, with where its files are now when that moved."""
+        if step not in access.STEPS:
+            raise ValueError(f"access: one of {', '.join(access.STEPS)}")
+        m = self.session.meta
+        was_step, was_folders = self.access
+        if folders is None:
+            folders = was_folders
+        folders = list(dict.fromkeys(os.path.realpath(os.path.expanduser(f)) for f in folders if f))
+        for f in folders:
+            if not os.path.isdir(f):
+                raise ValueError(f"no folder {f}")
+        if step == "folders" and not folders:
+            raise ValueError("Folders needs at least one folder")
+        scratch = str(access.scratch(m, self.session.id))
+        os.makedirs(scratch, exist_ok=True)
+        cwd = m.get("cwd") or scratch
+        if step == "sandbox":
+            cwd = scratch
+        elif was_step == "sandbox" or (folders[:1] != was_folders[:1]) or not os.path.isdir(cwd):
+            cwd = folders[0] if folders and step in ("folders", "everything") else scratch
+        self.session.set(access=step, folders=folders, sandbox=step == "sandbox", cwd=cwd,
+                         root=folders[0] if folders and step != "sandbox" else "")
+        if (step, folders) == (was_step, was_folders) or not any(e["kind"] in ("user", "assistant") for e in self.session.events):
+            return
+        here = lambda f: f.replace(os.path.expanduser("~"), "~", 1)
+        what = {"sandbox": "Sandbox: you see and write only your own folder, /sandbox (and /shared); the rest of the "
+                           "computer is out of sight",
+                "read": "Read: you can read the whole computer (keys and other secrets stay hidden) but write only in "
+                        f"your scratch folder {here(scratch)} and /shared",
+                "folders": "Folders: you can read the whole computer (keys and other secrets stay hidden) and write in "
+                           + ", ".join(here(f) for f in folders) + f", your scratch folder {here(scratch)} and /shared",
+                "everything": "Everything: you can read and write anything the user can"}[step]
+        text = f"The user changed this chat's access to {what}."
+        if step != "sandbox" and was_step == "sandbox":
+            text += f" What you had in /sandbox is at {here(scratch)} now; /shared is at {here(str(sandbox_mod.SHARED_HOST))}."
+        elif step == "sandbox" and was_step != "sandbox":
+            text += f" Your scratch folder {here(scratch)} is /sandbox now."
+        if cwd != m.get("cwd"):
+            text += f" Commands now start in {'/sandbox' if step == 'sandbox' else here(cwd)}."
+        before = [i for i in list(self.procs.items.values()) if i.get("p") and i["p"].poll() is None]
+        if before and access.STEPS.index(step) < access.STEPS.index(was_step):
+            text += (" Background processes started before this keep the access they started with: "
+                     + ", ".join(i["id"] for i in before) + ".")
+        text += " This replaces any access mentioned earlier in the conversation."
+        shown = ", ".join(os.path.basename(f) or f for f in folders)
+        last = self.session.events[-1]
+        if last["kind"] == "note" and last.get("access"):     # changed again with nothing in between: one note, the latest
+            self.session.update(last["seq"], text=text, access=step, folders=shown)
+        else:
+            self.session.add("note", text=text, access=step, folders=shown, to_model=True)
+
+    def access_line(self) -> str:
+        """The system prompt's line on what this chat can reach (the Sandbox step has its own section)."""
+        step, folders = self.access
+        here = lambda f: f.replace(os.path.expanduser("~"), "~", 1)
+        scratch = here(self._scratch())
+        if step == "read":
+            return (f"- Access: Read. You can read the whole computer (keys and other secrets are hidden), but write only "
+                    f"in your scratch folder {scratch} and /shared; elsewhere files are read-only. Put what you make in "
+                    "the scratch folder. If a task needs to change files elsewhere, ask the user to give this chat that folder.")
+        if step == "folders":
+            return (f"- Access: Folders. You can read the whole computer (keys and other secrets are hidden) and write in "
+                    + ", ".join(here(f) for f in folders) + f", your scratch folder {scratch} (for throwaway files: tests, "
+                    "drafts, pages that don't belong in the project) and /shared. Everywhere else files are read-only.")
+        if step == "everything":
+            return f"- Access: Everything. You can read and write anything the user can. Your scratch folder for throwaway files is {scratch}."
+        return ""
+
+    def grant_for(self, tool, inp: dict, step: str) -> dict | None:
+        """What an ask past the access can offer besides Allow: the folder to add (moving Read up to Folders). None
+        for a hidden file, or when the folder would be the home folder or the system's."""
+        paths = permissions._paths(tool.name, inp) if tool.name != "Bash" else [
+            w for p in (permissions.parts(inp.get("command", "")) or []) for w in p[1:] if not w.startswith("-")]
+        for p in paths:
+            if not p or not permissions._outside(p, self.cwd, False):
+                continue
+            f = os.path.realpath(os.path.join(self.cwd, os.path.expanduser(p)))
+            d = f if os.path.isdir(f) else os.path.dirname(f)
+            while d and not os.path.isdir(d):
+                d = os.path.dirname(d)
+            home = os.path.expanduser("~")
+            if not d or d in ("/", home, os.path.dirname(home)) or not d.startswith(home + "/") or access.secret(d):
+                return None
+            return {"step": "folders", "folder": d, "shown": "~" + d[len(home):]}
+        return None
 
     # ---- settings ----
     @property
@@ -129,18 +252,18 @@ class Agent:
 
     @property
     def mode(self) -> str:
-        return self.session.meta.get("mode", "default")
+        return permissions.normal(self.session.meta.get("mode", "default"))
 
     MODE_NOTES = {
         "plan": "plan mode: only read and investigate, then present a plan with ExitPlanMode; edits and commands are refused",
-        "default": "ask first: edits and commands run once the user allows them",
-        "acceptEdits": "accept edits: file edits run without asking; commands still ask the user",
-        "auto": "auto: tools run without asking, except steps that are hard to undo or reach past this machine (pushing, "
-                "deleting outside the project, sudo, installing system packages, uploading): those ask the user first",
-        "bypass": "bypass: every tool runs without asking",
+        "default": "ask: edits and commands run once the user allows them",
+        "auto": "auto: tools run without asking, except steps that are risky or reach past this chat's access (pushing, "
+                "writing outside its folders, sudo, installing system packages, uploading): those ask the user first",
+        "bypass": "bypass: every tool runs without asking, still within this chat's access (steps past it are refused)",
     }
 
     def set_mode(self, mode: str):
+        mode = permissions.normal(mode) if mode == "acceptEdits" else mode
         if mode not in permissions.MODES:
             raise ValueError(f"mode: one of {', '.join(permissions.MODES)}")
         was = self.mode
@@ -392,15 +515,21 @@ class Agent:
         if self.kind == "explore" and tool.name == "WebFetch" and not permissions.private_url(inp.get("url", "")) \
                 and not permissions.rule_verdict(tool, inp, self.cwd if not self.sandbox else "(sandbox)")[0]:
             return True, ""                     # a read-only subagent reads the public web as it searches it: no prompt
+        step, folders = self.access
         verdict, why = permissions.decide(self.mode, tool, inp, self.cwd if not self.sandbox else "(sandbox)",
-                                          sandboxed=bool(self.sandbox), scratch=self._scratch())
+                                          sandboxed=bool(self.sandbox), scratch=self._scratch(), step=step,
+                                          writable=self.writable())
         if verdict == "allow":
             return True, ""
         if verdict == "deny":
             return False, why
         rule = "" if why.startswith(permissions.RULE_ASKS) else permissions.suggest_rule(tool, inp)   # no "always": the rule asks
+        past = why.startswith(permissions.OUTSIDE)
+        if not past and tool.name == "Bash" and self.walls and " outside the project" in permissions.risky(tool, inp, self.cwd):
+            past, why = True, permissions.OUTSIDE + permissions.past_access(tool, inp, self.cwd, step)   # Ask mode asks anyway: say why
         ans = self.ask_user(ctx, {"type": "permission", "tool": tool.name, "input": inp, "summary": tool.summary(inp),
-                                  "rule": rule, "call_id": ctx.call_id, "why": why})
+                                  "rule": rule, "call_id": ctx.call_id, "why": why,
+                                  "grant": self.grant_for(tool, inp, step) if past else None})
         if ans is None:
             return False, "stopped by the user"
         if ans.get("always") and rule:
@@ -408,6 +537,11 @@ class Agent:
         if ans.get("mode"):
             self.set_mode(ans["mode"])
         if ans.get("allow"):
+            if ans.get("grant") and past:           # "add this folder" / "let it read": the chat's access changes
+                g = ans["grant"]
+                self.top.set_access(g.get("step") or step, folders + [g["folder"]] if g.get("folder") else None)
+            elif past and tool.name == "Bash":
+                ctx.unwalled = True                 # allowed once: this command runs without the walls
             return True, ""
         note = (ans.get("message") or "").strip()
         if note:                            # a denial with a note: the model hears it and carries on
@@ -540,7 +674,7 @@ class Agent:
             self.maybe_compact(model)
             reply = self.m.model.stream(
                 model=model,
-                system=prompts.system(self.cwd if not self.sandbox else "/sandbox", mode=self.mode, sandbox=bool(self.sandbox), style=self.session.meta.get("style") or "",
+                system=prompts.system(self.cwd if not self.sandbox else "/sandbox", mode=self.mode, sandbox=bool(self.sandbox), access=self.access_line(), style=self.session.meta.get("style") or "",
                                       model=model, kind=self.kind, context=self.m.context_length(model), voice=bool(self.session.meta.get("voice")),
                                       live=self.live_turn()),
                 messages=self.messages(),
@@ -809,8 +943,6 @@ class Agent:
                                           kind=kind, style=self.session.meta.get("style"),   # Ponytail carries to its code
                                           call=ctx.call_id)          # the Agent step that started it: the page links its card
             child = self.m.attach(child_s, kind="explore" if kind == "explore" else "general", parent=self)
-            if self.sandbox:
-                child.sandbox = self.sandbox
         cs = child.session
         self.session.emit("subagent", {"id": ctx.call_id, "session": cs.id, "description": description})
         cs.add("user", text=prompt, images=[], brief=True)      # from the agent that started it, not the user
@@ -856,7 +988,7 @@ class Agent:
                                                                     tools=tools, extra=self._extra())
         from concurrent.futures import ThreadPoolExecutor
         pool = ThreadPoolExecutor(1)                  # one at a time: the server counts them one by one anyway
-        system = prompts.system(self.cwd if not self.sandbox else "/sandbox", mode=self.mode, sandbox=bool(self.sandbox), style=self.session.meta.get("style") or "",
+        system = prompts.system(self.cwd if not self.sandbox else "/sandbox", mode=self.mode, sandbox=bool(self.sandbox), access=self.access_line(), style=self.session.meta.get("style") or "",
                                 model=model, kind=self.kind, context=self.m.context_length(model))
         i_sk, i_in = system.find("\n# Skills\n"), system.find("\n# Project instructions from ")
         cut = [x for x in (i_sk, i_in) if x >= 0]
@@ -961,7 +1093,7 @@ class Agent:
                 "they would type it, under 12 words, in plain words: no quotes, labels, code, markup or data. If the "
                 "conversation is over or nothing natural "
                 "follows, reply with exactly NONE.]"}]})
-            system = prompts.system(self.cwd if not self.sandbox else "/sandbox", mode=self.mode, sandbox=bool(self.sandbox), style=self.session.meta.get("style") or "",
+            system = prompts.system(self.cwd if not self.sandbox else "/sandbox", mode=self.mode, sandbox=bool(self.sandbox), access=self.access_line(), style=self.session.meta.get("style") or "",
                                     model=self._model(), kind=self.kind, context=self.m.context_length(self._model()))
             reply = self.m.model.stream(model=self._model(), system=system, messages=msgs,
                                         tools=[t.declaration() for t in self.tools()], max_tokens=60,

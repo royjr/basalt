@@ -170,7 +170,7 @@ def unsaid(text: str) -> str:
     return SAY.sub("", text or "")
 
 
-def system(cwd: str, *, mode: str, sandbox: bool, model: str, kind: str = "main", context: int = 0, style: str = "",
+def system(cwd: str, *, mode: str, sandbox: bool, model: str, access: str = "", kind: str = "main", context: int = 0, style: str = "",
            voice: bool = False, live: bool = False) -> str:
     parts = [BASE]
     if voice and kind == "main" and not live:
@@ -187,6 +187,8 @@ def system(cwd: str, *, mode: str, sandbox: bool, model: str, kind: str = "main"
            f"- Platform: {platform.system()} {platform.release()}; shell: bash",
            f"- Date: {time.strftime('%Y-%m-%d (%A)')}",
            f"- Model: {model}"]
+    if access:
+        env.append(access)
     ip = tailnet_ip()
     if ip:
         env.append(f"- Tailnet address: {ip}. The user reaches this machine over Tailscale, often from a phone, so for a "

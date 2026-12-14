@@ -30,6 +30,7 @@ class Context:
     cancelled: threading.Event = field(default_factory=threading.Event)
     agent: Any = None                  # the Agent, for subagents and the background processes
     sandbox: Any = None                # sandbox.Sandbox, or None
+    unwalled: bool = False             # the user allowed this one command past the chat's walls (agent.permit)
 
     def path(self, p: str) -> Path:
         """A path the model named, made absolute against the session's folder; in a sandbox it must stay inside."""

@@ -24,6 +24,11 @@ def new_id() -> str:
     return f"{h[:8]}-{h[8:12]}-{h[12:16]}-{h[16:20]}-{h[20:]}"
 
 
+def _access(m, i=0):
+    from harness import access
+    return access.of(m)[i]
+
+
 class Session:
     seen_from = 0.0                         # the store's: read marks are kept from then on (see _seen_from)
     def __init__(self, sid: str, meta: dict | None = None):
@@ -189,7 +194,8 @@ class Session:
                 from harness.prompts import unsaid     # its hidden spoken line isn't shown
                 preview = unsaid(" ".join(b.get("text", "") for b in last.get("content", []) if b.get("type") == "text"))
         return {"id": self.id, "title": m.get("title"), "cwd": m.get("cwd"), "sandbox": m.get("sandbox", False),
-                "mode": m.get("mode"), "model": m.get("model"), "state": m.get("state", "idle"),
+                "access": _access(m), "folders": _access(m, 1),
+                "mode": "auto" if m.get("mode") == "acceptEdits" else m.get("mode"), "model": m.get("model"), "state": m.get("state", "idle"),
                 "created": m.get("created"), "updated": m.get("updated"), "parent": m.get("parent"), "call": m.get("call"),
                 "preview": preview[:200], "waiting": m.get("waiting", False), "archived": m.get("archived", False),
                 "seen": m.get("seen") or (m.get("updated") or 0 if (m.get("updated") or 0) < self.seen_from else 0)}

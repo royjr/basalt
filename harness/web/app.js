@@ -70,7 +70,7 @@ const BAgent = (function () {
             <div class="pick" id="ag-mode-pick" title="Permissions: what the agent may do without asking">
               <svg viewBox="0 0 16 16"><path d="M8 1.8 13 3.6v4c0 3.2-2.2 5.6-5 6.6-2.8-1-5-3.4-5-6.6v-4z"/></svg>
               <select id="ag-mode" aria-label="Permissions">
-                <option value="plan">Plan</option><option value="default">Ask first</option><option value="acceptEdits">Accept edits</option><option value="auto">Auto</option><option value="bypass">Bypass</option>
+                <option value="plan">Plan</option><option value="default">Ask</option><option value="auto">Auto</option><option value="bypass">Bypass</option>
               </select>
             </div>
             <div class="pick" id="ag-effort-pick" title="Thinking: how much the model reasons before it answers">
@@ -117,6 +117,9 @@ const BAgent = (function () {
     x: `<svg viewBox="0 0 16 16"><path d="m4.5 4.5 7 7m0-7-7 7"/></svg>`,
     pause: `<svg viewBox="0 0 16 16"><path d="M6 4v8m4-8v8"/></svg>`,
     folder: `<svg viewBox="0 0 20 20"><path d="M2.5 5.5a1.5 1.5 0 0 1 1.5-1.5h3.6l1.8 2h6.6a1.5 1.5 0 0 1 1.5 1.5v7a1.5 1.5 0 0 1-1.5 1.5H4a1.5 1.5 0 0 1-1.5-1.5v-9Z"/></svg>`,
+    eye: `<svg viewBox="0 0 20 20"><path d="M2 10s3-5.5 8-5.5 8 5.5 8 5.5-3 5.5-8 5.5S2 10 2 10Z"/><circle cx="10" cy="10" r="2.3"/></svg>`,
+    unlock: `<svg viewBox="0 0 20 20"><rect x="4" y="9" width="12" height="8.5" rx="1.5"/><path d="M7 9V6.5a3 3 0 0 1 5.8-1"/></svg>`,
+    plus: `<svg viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"/></svg>`,
     box: `<svg viewBox="0 0 20 20"><path d="m10 2.5 7 3.8v7.4l-7 3.8-7-3.8V6.3l7-3.8Zm0 0v15M3 6.3l7 3.9 7-3.9"/></svg>`,
     file: `<svg viewBox="0 0 16 16"><path d="M4 1.8h5l3.5 3.5v8.9H4z M9 1.8v3.5h3.5"/></svg>`,
     edit: `<svg viewBox="0 0 16 16"><path d="m10.5 2.5 3 3-8 8H2.5v-3z"/></svg>`,
@@ -132,8 +135,9 @@ const BAgent = (function () {
     Bash: "term", BashOutput: "term", KillShell: "term", Wait: "pause", WebFetch: "globe", WebSearch: "globe", Agent: "agent",
     TodoWrite: "list", AskUserQuestion: "q", ExitPlanMode: "list", Skill: "gear", Cd: "folder", Worktree: "folder",
     SessionSearch: "search", SessionRead: "file", RenameSession: "edit" };
-  const MODES = { default: "Ask first", acceptEdits: "Accept edits", auto: "Auto", bypass: "Bypass", plan: "Plan" };
-  const MODE_ORDER = ["plan", "default", "acceptEdits", "auto", "bypass"];      // least to most the agent may do alone
+  const OUTSIDE = "outside this chat's access: ";       // an ask past the access (harness/permissions.py)
+  const MODES = { default: "Ask", acceptEdits: "Auto", auto: "Auto", bypass: "Bypass", plan: "Plan" };   // Accept edits, gone, is Auto now
+  const MODE_ORDER = ["plan", "default", "auto", "bypass"];      // least to most the agent may do alone
 
   // ---------- the key and the API ----------
   /* The agent is served by the Basalt server under /agent, so it uses the Console's key when the server has one (the
@@ -754,16 +758,18 @@ const BAgent = (function () {
   })();
   function drawStarts() {
     if (!lastGreet) $("#ag-where-q").textContent = greeting();
-    if (!where || (!where.sandbox && !where.cwd)) where = { sandbox: true };
-    const folder = !where.sandbox;
+    where = accessOf(where);
+    const p = where, folder = p.access === "folders", f = p.folders[0];
     const chip = (attr, on, ic, label, sub) => `<button class="wh" ${attr} role="radio" aria-checked="${on}"><span class="ic">${ic}</span><span><b>${esc(label)}</b><span>${esc(sub)}</span></span></button>`;
     $("#ag-starts").innerHTML =
-      chip("data-sandbox", !!where.sandbox, I.box, "Sandbox", "isolated scratch space") +
-      chip("data-open-folder", folder, I.folder, folder ? base(where.cwd) : "A folder…", folder ? tilde(where.cwd) : "pick a project");
+      chip("data-sandbox", p.access === "sandbox", I.box, "Sandbox", "can't see your files") +
+      chip("data-open-folder", folder, I.folder, folder && f ? base(f) + (p.folders.length > 1 ? ` +${p.folders.length - 1}` : "") : "A folder…",
+           folder && f ? tilde(f) : "pick a project");
   }
   function setWhere(w) { where = w; try { localStorage.setItem("agent.where", JSON.stringify(w)); } catch (_) {} drawStarts(); drawPlace(); if (matchMedia("(hover: hover)").matches) input.focus(); }
   async function newSession(opts) {
-    const { session } = await api("/agent/api/sessions", { cwd: opts.cwd, sandbox: !!opts.sandbox, mode: opts.mode || lastMode(),
+    const a = accessOf(opts);
+    const { session } = await api("/agent/api/sessions", { access: a.access, folders: a.folders, mode: opts.mode || lastMode(),
                                                           effort: opts.effort || null, style: opts.style || null });
     if (!sessions.some(s => s.id === session.id)) sessions.unshift(session);
     open(session.id, true);
@@ -963,7 +969,7 @@ const BAgent = (function () {
     drawPlace();
     drawGoal();
     // no "working / running tools / waiting for you" under the title: the chat and its sidebar dot already show it
-    const mode = S.meta.mode || "default";
+    const mode = S.meta.mode === "acceptEdits" ? "auto" : S.meta.mode || "default";
     $("#ag-mode").value = mode; $("#ag-mode-pick").dataset.v = mode;
     showEffort(S.meta.effort || ""); showStyle(S.meta.style);
     $("#ag-input").placeholder = !S.busy && S.meta.suggest ? S.meta.suggest : "";   // the guessed next message, greyed: → takes it
@@ -1400,8 +1406,9 @@ const BAgent = (function () {
       case "btw": { document.querySelector(`#ag-log .btw[data-btw="${CSS.escape(e.id || "")}"]:not([data-seq])`)?.remove(); return btwEl(e); }
       case "note": {
         // a permission-mode change: said plainly; a run of them shows only the last (older chats kept every one)
-        const m = e.mode || ({ "plan mode": "plan", "ask first": "default", "accept edits": "acceptEdits", "auto": "auto", "bypass": "bypass" })[(/^The user changed the permission mode to ([a-z ]+):/.exec(e.text || "") || [])[1]];
+        const m = e.mode || ({ "plan mode": "plan", "ask first": "default", "ask": "default", "accept edits": "acceptEdits", "auto": "auto", "bypass": "bypass" })[(/^The user changed the permission mode to ([a-z ]+):/.exec(e.text || "") || [])[1]];
         if (m) return frag(`<div class="note-line modenote" title="${esc(e.text)}">Mode changed to ${esc(MODES[m] || m)}</div>`);
+        if (e.access) return frag(`<div class="note-line modenote" title="${esc(e.text)}">Access changed to ${esc({ sandbox: "Sandbox", read: "Read", folders: "Folders", everything: "Everything" }[e.access] || e.access)}${e.access === "folders" && e.folders ? `: ${esc(e.folders)}` : ""}</div>`);
         if (e.background === "reaction" || e.background === "nudge" || e.background === "proc") return null;   // the chip / the command's own step says it; nudges are for the model
         if (/^the user interrupted your reply with a new message/.test(e.text || "")) return null;   // for the model: your message shows it
         if (/^the command's cd to .* was not kept:/.test(e.text || "")) return null;   // older chats: for the model, now said in the command's result
@@ -1712,10 +1719,11 @@ const BAgent = (function () {
       const preview = p.tool === "Edit" ? `--- ${p.input.file_path}\n` + (p.input.old_string || "").split("\n").map(l => "- " + l).join("\n") + "\n" + (p.input.new_string || "").split("\n").map(l => "+ " + l).join("\n")
         : p.tool === "Write" ? (p.input.content || "").slice(0, 3000) : p.tool === "ApplyPatch" ? p.input.patch : "";
       if (!pending) return null;    // answered: the call itself shows it, done as usual, or failed when denied
-      const el = frag(`<div class="ask${pending ? "" : " done"}" data-ask="${esc(e.id)}"><h4>${I.q} ${esc(p.tool)} needs your OK${who}</h4>
-        ${p.why ? `<div class="why">Auto mode asks: ${esc(p.why)}</div>` : ""}<div class="what">${esc(what)}</div>${preview && pending ? `<details><summary class="dim" style="font-size:13px;cursor:pointer">Preview</summary><div class="what">${esc(preview)}</div></details>` : ""}
+      const el = frag(`<div class="ask${pending ? "" : " done"}" data-ask="${esc(e.id)}"${p.grant ? ` data-grant="${esc(JSON.stringify(p.grant))}"` : ""}><h4>${I.q} ${esc(p.tool)} needs your OK${who}</h4>
+        ${p.why ? `<div class="why">${p.why.startsWith(OUTSIDE) ? `Outside this chat's access: ${esc(p.why.slice(OUTSIDE.length))}` : `Auto mode asks: ${esc(p.why)}`}</div>` : ""}<div class="what">${esc(what)}</div>${preview && pending ? `<details><summary class="dim" style="font-size:13px;cursor:pointer">Preview</summary><div class="what">${esc(preview)}</div></details>` : ""}
         ${pending ? `<div class="acts"><button class="btn primary sm" data-a="allow">Allow</button>
           <button class="btn danger sm" data-a="deny">Deny</button>
+          ${p.grant ? `<button class="grant" data-a="grant">${accessOf(S.meta).access === "folders" ? `Add ${esc(p.grant.shown || tilde(p.grant.folder))} to this chat` : `Let this chat write in ${esc(p.grant.shown || tilde(p.grant.folder))}`}</button>` : ""}
           <input class="note" placeholder="Or tell the agent what to do instead, and deny" data-note></div>`
           : done(e.status === "answered" ? (e.answer?.allow ? (e.answer.always ? `Always allowed: ${p.rule}` : "Allowed") : `Denied${e.answer?.message ? ": " + e.answer.message : ""}`) : "Not answered")}</div>`);
       return el;
@@ -1739,8 +1747,7 @@ const BAgent = (function () {
     }
     if (p.type === "plan") {
       const el = frag(`<div class="ask${pending ? "" : " done"}" data-ask="${esc(e.id)}"><h4>${I.list} The plan${who}</h4><div class="plan md"></div>
-        ${pending ? `<div class="acts"><button class="btn primary sm" data-a="plan-auto">Approve, run it automatically</button><button class="btn sm" data-a="plan-edits">Approve, accept edits</button>
-          <button class="btn sm" data-a="plan-default">Approve, ask first</button><button class="btn danger sm" data-a="plan-no">Keep planning</button>
+        ${pending ? `<div class="acts"><button class="btn primary sm" data-a="plan-auto">Approve, run it automatically</button><button class="btn sm" data-a="plan-default">Approve, ask first</button><button class="btn danger sm" data-a="plan-no">Keep planning</button>
           <input class="note" placeholder="What should change in the plan?" data-note></div>` : done(e.answer?.approve ? `Approved (${MODES[e.answer.mode] || e.answer.mode})` : `Not approved${e.answer?.message ? ": " + e.answer.message : ""}`)}</div>`);
       el.querySelector(".plan").innerHTML = mdRender(p.plan || "");
       return el;
@@ -1766,6 +1773,7 @@ const BAgent = (function () {
     const id = el.dataset.ask, note = el.querySelector("[data-note]")?.value.trim() || "";
     let answer;
     if (a === "allow") answer = { allow: true };
+    else if (a === "grant") answer = { allow: true, grant: JSON.parse(el.dataset.grant || "null") };
     else if (a === "deny") answer = { allow: false, message: note };
     else if (a === "answer") {
       answer = {};
@@ -1776,7 +1784,7 @@ const BAgent = (function () {
         answer[i] = o.dataset.multi ? (own ? [...picked, own] : picked) : own || picked[0] || "";
       });
     } else if (a.startsWith("plan-")) {
-      answer = a === "plan-no" ? { approve: false, message: note } : { approve: true, mode: { "plan-auto": "auto", "plan-edits": "acceptEdits", "plan-default": "default" }[a] };
+      answer = a === "plan-no" ? { approve: false, message: note } : { approve: true, mode: { "plan-auto": "auto", "plan-default": "default" }[a] };
     }
     el.querySelectorAll("button, input").forEach(x => x.disabled = true);
     try { await api(`/agent/api/sessions/${S.id}/answer`, { ask_id: id, answer }); } catch (x) { toast(x.message); el.querySelectorAll("button, input").forEach(b => b.disabled = false); }
@@ -2500,7 +2508,7 @@ const BAgent = (function () {
         return true;
       }
       case "/compact": await api(`/agent/api/sessions/${S.id}/compact`, { focus: arg }); toast("Summarizing…"); return true;
-      case "/clear": setWhere(S.meta.sandbox ? { sandbox: true } : { cwd: S.meta.cwd }); open(null, true); return true;   // the start page, set to this chat's place: the chat is made when you send
+      case "/clear": setWhere(accessOf(S.meta)); open(null, true); return true;   // the start page, set to this chat's place: the chat is made when you send
       case "/new": newDialog(); return true;
       case "/plan": await setMode("plan"); return true;
       case "/goal":
@@ -3162,7 +3170,7 @@ const BAgent = (function () {
       this.recent = this.recent.slice(-6);    // the last reply's tail can still come back while this one starts
       try {
         if (!S.id) {
-          const w = where && (where.sandbox || where.cwd) ? where : { sandbox: true };
+          const w = accessOf(where);
           await newSession({ ...w, mode: $("#ag-mode").value, effort: $("#ag-effort").value, style: $("#ag-style").value });
           stick = true;
         }
@@ -3639,7 +3647,7 @@ const BAgent = (function () {
       const goal = text.match(/^\/goal\s+([\s\S]+)/), research = text.match(/^\/research\s+([\s\S]+)/);
       if (text.startsWith("/") && !goal && !research) { toast("Commands work in a session: send a message first"); return; }
       const { images, files } = outgoing(atts), heldAtts = atts;
-      const w = where && (where.sandbox || where.cwd) ? where : { sandbox: true };
+      const w = accessOf(where);
       input.value = ""; atts = []; drawAtts(); grow();
       try {
         await newSession({ ...w, mode: $("#ag-mode").value, effort: $("#ag-effort").value, style: $("#ag-style").value });
@@ -3661,9 +3669,9 @@ const BAgent = (function () {
     try { await api(`/agent/api/sessions/${S.id}/message`, { text, images, files, voice: voice.speak() && !live.on, live: live.on }   /* typed in live mode: answered to be spoken */); }
     catch (x) { toast(x.message); input.value = typed; atts = heldAtts; drawAtts(); back(); grow(); }
   }
-  function cycleMode() { const i = MODE_ORDER.indexOf(S.meta.mode || "default"); setMode(MODE_ORDER[(i + 1) % MODE_ORDER.length]); }
+  function cycleMode() { const i = MODE_ORDER.indexOf(S.meta.mode === "acceptEdits" ? "auto" : S.meta.mode || "default"); setMode(MODE_ORDER[(i + 1) % MODE_ORDER.length]); }
   /* the permission mode last picked carries to new sessions; plan mode is for one task, so it doesn't */
-  function lastMode() { try { const m = localStorage.getItem("agent.mode"); return m && MODES[m] && m !== "plan" ? m : "default"; } catch (_) { return "default"; } }
+  function lastMode() { try { const m = localStorage.getItem("agent.mode"); return m === "acceptEdits" ? "auto" : m && MODES[m] && m !== "plan" ? m : "auto"; } catch (_) { return "auto"; } }
   async function setMode(m) { if (m !== "plan") try { localStorage.setItem("agent.mode", m); } catch (_) {}
     if (!S.id) { S.meta.mode = m; return; } try { await api(`/agent/api/sessions/${S.id}/settings`, { mode: m }); } catch (x) { toast(x.message); } }
   $("#ag-mode").onchange = e => { $("#ag-mode-pick").dataset.v = e.target.value; setMode(e.target.value); };
@@ -3936,8 +3944,8 @@ const BAgent = (function () {
 
   // ---------- the composer's pickers: a menu of our own over each <select>, which keeps the value ----------
   const PICK_INFO = {
-    "ag-mode": { title: "Permissions", d: { default: "Asks before edits and commands", acceptEdits: "Edits run; commands still ask",
-      auto: "Runs freely; asks before risky steps", bypass: "Everything runs, never asks", plan: "Reads only, then proposes a plan" } },
+    "ag-mode": { title: "Permissions", d: { default: "Asks before every edit and command",
+      auto: "Runs freely; asks before risky steps", bypass: "Never asks; still limited by its access", plan: "Reads only, then proposes a plan" } },
     "ag-effort": { title: "Thinking", d: { "": "The model's default", none: "Answers straight away; fastest", minimal: "Barely thinks",
       low: "A quick think first", medium: "Thinks it through", high: "Thinks hard", max: "Thinks longest; slowest" } },
     "ag-style": { title: "Style", d: { "": "Replies and code as usual", caveman: "Terse replies, no filler; code stays whole",
@@ -4048,18 +4056,41 @@ const BAgent = (function () {
 
   /* Where the session works, beside the other two: in a session its folder (or the sandbox), with a menu to copy
      the path or start again there or elsewhere; on the start page the same choice as the cards above. */
-  function placeOf() {
-    if (S.id) return S.meta.sandbox ? { sandbox: true } : { cwd: S.meta.cwd || "" };
-    return where && (where.sandbox || where.cwd) ? where : { sandbox: true };
+  /* What the chat can reach (harness/access.py): one ladder, Sandbox < Read < Folders < Everything, and for Folders the
+     folders it may write in. Older chats and the start page's older choice ({sandbox} or {cwd}) read onto it. */
+  const ACCESS = {
+    sandbox: { label: "Sandbox", icon: () => I.box, sub: "Sees and writes only its own scratch folder" },
+    read: { label: "Read", icon: () => I.eye, sub: "Reads your files; writes only its scratch folder" },
+    folders: { label: "Folders", icon: () => I.folder, sub: "Reads your files; writes in the folders you pick" },
+    everything: { label: "Everything", icon: () => I.unlock, sub: "Reads and writes anything you can" },
+  };
+  function accessOf(m) {
+    m = m || {};
+    if (ACCESS[m.access]) return { access: m.access, folders: m.folders || [] };
+    if (m.sandbox || !(m.root || m.cwd)) return { access: "sandbox", folders: [] };
+    return { access: "folders", folders: [m.root || m.cwd] };
   }
+  function placeOf() { return accessOf(S.id ? S.meta : where); }
   function drawPlace() {
-    const p = placeOf(), b = $("#ag-place");
-    b.querySelector(".pi").innerHTML = p.sandbox ? I.box : I.folder;
-    b.querySelector(".pv").textContent = p.sandbox ? "Sandbox" : (base(p.cwd) || "/");
-    b.title = p.sandbox ? "Works in a sandbox: an isolated scratch folder, seen as /sandbox" : `Works in ${tilde(p.cwd || "")}`;
-    // a chat's place is set when it starts: in one, it only shows where (picked on the start screen)
-    b.classList.toggle("fixed", !!S.id); b.setAttribute("aria-disabled", String(!!S.id)); b.tabIndex = S.id ? -1 : 0;
+    const p = placeOf(), b = $("#ag-place"), f = p.folders;
+    b.querySelector(".pi").innerHTML = ACCESS[p.access].icon();
+    b.querySelector(".pv").textContent = p.access === "folders" ? (base(f[0] || "") || "/") + (f.length > 1 ? ` +${f.length - 1}` : "") : ACCESS[p.access].label;
+    b.title = p.access === "folders" ? `Access: Folders. Writes in ${f.map(tilde).join(", ")}` : `Access: ${ACCESS[p.access].label}. ${ACCESS[p.access].sub}`;
+    // a subagent's access is its chat's: shown, not changed there
+    const fixed = !!S.meta?.parent;
+    b.classList.toggle("fixed", fixed); b.setAttribute("aria-disabled", String(fixed)); b.tabIndex = fixed ? -1 : 0;
   }
+  // a change: on the start page it's kept for the next chat; in a chat it counts from the agent's next step
+  async function setAccess(access, folders) {
+    const p = placeOf();
+    folders = folders || p.folders;
+    if (!S.id) { setWhere({ access, folders }); return; }
+    try {
+      const r = await api(`/agent/api/sessions/${S.id}/settings`, { access, folders });
+      setMeta(r.meta || { ...S.meta, access, folders, sandbox: access === "sandbox" });
+    } catch (x) { toast(x.message); }
+  }
+  const pickFolder = (from, done) => newDialog(from || info.home, w => done(w.cwd));
   /* ---- background processes: every session's commands still running (servers, watchers), so one left in an old session
      isn't forgotten; each can be stopped from here ---- */
   let procs = [];
@@ -4202,9 +4233,11 @@ const BAgent = (function () {
     document.querySelector(".pop")?.remove();
     const m = document.createElement("div");
     m.className = "pop pk"; m.setAttribute("role", "menu"); m._anchor = anchor;
+    const row = (it, i) => `<button role="menuitem" data-i="${i}" aria-selected="${!!it.on}"><span class="pk-ic">${it.icon || ""}</span><span class="pk-t"><b>${esc(it.label)}</b>${it.sub ? `<span>${esc(it.sub)}</span>` : ""}</span>
+        <svg class="pk-ok" viewBox="0 0 16 16"><path d="m3.5 8.5 3 3 6-7"/></svg></button>`;
     m.innerHTML = `<div class="pk-h">${esc(title)}</div>` + items.map((it, i) => it.sep ? `<div class="pk-sep"></div>` :
-      `<button role="menuitem" data-i="${i}" aria-selected="${!!it.on}"><span class="pk-ic">${it.icon || ""}</span><span class="pk-t"><b>${esc(it.label)}</b>${it.sub ? `<span>${esc(it.sub)}</span>` : ""}</span>
-        <svg class="pk-ok" viewBox="0 0 16 16"><path d="m3.5 8.5 3 3 6-7"/></svg></button>`).join("");
+      it.head ? `<div class="pk-h pk-h2">${esc(it.head)}</div>` :
+      it.x ? `<div class="pk-row">${row(it, i)}<button role="menuitem" class="pk-x" data-x="${i}" aria-label="${esc(it.x)}" title="${esc(it.x)}">${I.x}</button></div>` : row(it, i)).join("");
     root.append(m);
     const r = anchor.getBoundingClientRect();
     m.style.left = `${Math.max(8, Math.min(r.left, innerWidth - m.offsetWidth - 8))}px`;
@@ -4215,7 +4248,11 @@ const BAgent = (function () {
     const close = refocus => { m.remove(); anchor.setAttribute("aria-expanded", "false"); document.removeEventListener("click", off, true); if (refocus) anchor.focus(); };
     const off = e => { if (!m.contains(e.target) && !anchor.contains(e.target)) close(); };
     setTimeout(() => document.addEventListener("click", off, true), 0);
-    m.onclick = e => { const b = e.target.closest("[data-i]"); if (b) { close(true); items[+b.dataset.i].run(); } };
+    m.onclick = e => {
+      const x = e.target.closest("[data-x]");
+      if (x) { close(true); items[+x.dataset.x].remove(); return; }
+      const b = e.target.closest("[data-i]"); if (b) { close(true); items[+b.dataset.i].run(); }
+    };
     m.onkeydown = e => {
       const i = btns.indexOf(document.activeElement);
       if (e.key === "ArrowDown") { e.preventDefault(); btns[(i + 1) % btns.length].focus(); }
@@ -4225,12 +4262,17 @@ const BAgent = (function () {
   }
   $("#ag-place").onclick = e => {
     const p = placeOf(), b = e.currentTarget;
-    if (S.id) return;                            // set when the chat started: shown, not changed
-    popMenu(b, "Where it works", [
-      { icon: I.box, label: "Sandbox", sub: "Isolated scratch space", on: !!p.sandbox, run: () => setWhere({ sandbox: true }) },
-      ...(!p.sandbox && p.cwd ? [{ icon: I.folder, label: base(p.cwd) || "/", sub: tilde(p.cwd), on: true, run: () => {} }] : []),
-      { icon: I.folder, label: "Choose a folder…", sub: "Work in a project on this machine", run: () => newDialog(p.cwd || info.home, w => setWhere(w)) },
-    ]);
+    if (S.meta?.parent) return;                  // a subagent: its chat's access
+    const step = k => ({ icon: ACCESS[k].icon(), label: ACCESS[k].label, sub: ACCESS[k].sub, on: p.access === k,
+      run: () => k === "folders" && !p.folders.length ? pickFolder(info.home, d => setAccess("folders", [d])) : setAccess(k) });
+    const add = d => setAccess(p.access === "folders" || p.access === "everything" ? p.access : "folders", [...p.folders.filter(f => f !== d), d]);
+    const folders = p.access === "folders" ? [
+      { head: "Folders it writes in" },
+      ...p.folders.map((f, i) => ({ icon: I.folder, label: (base(f) || "/") + (i ? "" : " · works here"), sub: tilde(f), run: () => {},
+        x: p.folders.length > 1 ? `Remove ${base(f)}` : "", remove: () => setAccess("folders", p.folders.filter(g => g !== f)) })),
+      { icon: I.plus, label: "Add a folder…", run: () => pickFolder(p.folders[0], add) },
+    ] : [];
+    popMenu(b, "What it can reach", [...["sandbox", "read", "folders", "everything"].map(step), ...(folders.length ? [{ sep: true }, ...folders] : [])]);
   };
 
   /* The thinking levels the loaded model really has (the agent renders each tier and merges the ones that make the
@@ -4379,7 +4421,7 @@ const BAgent = (function () {
         <label data-for="once">Date<input type="date" name="date" value="${esc(r.date || new Date().toISOString().slice(0, 10))}"></label>
         <label>Where<select name="where">${opt("sandbox", "A sandbox", r.sandbox ? "sandbox" : "folder")}${opt("folder", "A folder", r.sandbox ? "sandbox" : "folder")}</select></label>
         <label data-for-where="folder">Folder<input type="text" name="cwd" value="${esc(r.cwd || "")}" placeholder="${esc(info.home || "/home")}/project"></label>
-        <label>Permissions<select name="mode">${["default", "acceptEdits", "auto", "plan"].map(m => opt(m, MODES[m] || m, r.mode)).join("")}</select></label>
+        <label>Permissions<select name="mode">${["default", "auto", "plan"].map(m => opt(m, MODES[m] || m, r.mode)).join("")}</select></label>
       </div>
       <div class="acts">${r.id ? `<button type="button" class="btn sm danger" data-rt-del>Delete</button><span style="flex:1"></span>` : ""}<button type="button" class="btn sm" data-cancel>Cancel</button><button class="btn sm primary">Save</button></div></form>`;
   }
@@ -4698,9 +4740,8 @@ Messages sent while it works join at its next step. Reloading the page, or openi
   $("#ag-new").onclick = () => open(null, true);           // the start page: a folder, or a sandbox
   $("#ag-starts").addEventListener("click", e => {
     const b = e.target.closest("button"); if (!b) return;
-    if (b.hasAttribute("data-sandbox")) setWhere({ sandbox: true });
-    else if (b.hasAttribute("data-open-folder")) newDialog(where && where.cwd ? where.cwd : info.home, w => {
-      setWhere(w); });
+    if (b.hasAttribute("data-sandbox")) setWhere({ access: "sandbox", folders: accessOf(where).folders });
+    else if (b.hasAttribute("data-open-folder")) pickFolder(accessOf(where).folders[0], d => setWhere({ access: "folders", folders: [d] }));
   });
   /* on a wide screen the sidebar can be hidden (and stays so); the ☰ button brings it back. On a narrow one it slides over */
   const wide = () => innerWidth > 860;

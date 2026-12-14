@@ -41,6 +41,10 @@ def _argv(ctx: Context, command: str, tag: str, cwd_file: str, rc_file: str, cwd
         at = lambda f: f"/run/agent/{os.path.basename(f)}" if f else ""
         return ctx.sandbox.wrap(["bash", "-c", _script(command, tag, at(cwd_file), at(rc_file), at(exit_file))], cwd,
                                 binds=[(os.path.dirname(cwd_file), "/run/agent")])
+    walls = ctx.agent.walls if ctx.agent and not ctx.unwalled else None
+    if walls:                    # the Read and Folders steps: all read-only but the chat's writable places (harness/access.py)
+        return walls.wrap(["bash", "-c", _script(command, tag, cwd_file, rc_file, exit_file)], cwd,
+                          binds=[os.path.dirname(cwd_file)])
     return ["bash", "-c", _script(command, tag, cwd_file, rc_file, exit_file)]
 
 
@@ -236,12 +240,15 @@ going; you are told when it finishes. For servers, watchers and long builds set 
 you get an id at once; BashOutput reads its output, KillShell stops it, and you are told when it ends (no need to poll
 or sleep; use Wait to wait for it). Prefer Read, Grep, Glob and Edit over cat, grep, find and sed. Nothing is
 interactive: no stdin, so pass -y and similar flags and never open an editor or pager. Independent commands can be
-several Bash calls in one reply; they run at the same time. Quote paths with spaces."""
+several Bash calls in one reply; they run at the same time. Quote paths with spaces. Commands run within this chat's
+access: outside the folders it may write, files are read-only ("Read-only file system"). When one truly has to write
+there, set outside: true and the user is asked; don't look for ways around it."""
     schema = schema({"command": {"type": "string"},
                      "description": {"type": "string", "description": "What it does, in 5-10 words"},
                      "timeout": {"type": "integer", "description": "Seconds before it moves to the background (default 120, at most 600)"},
                      "workdir": {"type": "string", "description": "Run it in this folder instead of the working folder"},
-                     "run_in_background": {"type": "boolean"}}, ["command"])
+                     "run_in_background": {"type": "boolean"},
+                     "outside": {"type": "boolean", "description": "It must write past this chat's access (asks the user)"}}, ["command"])
 
     def summary(self, inp):
         return inp.get("command", "")

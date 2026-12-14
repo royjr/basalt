@@ -14,7 +14,7 @@ off; the user turns it on with one click, so tell them that.
 prompt: the whole task, self-contained: a run sees nothing of this chat. Say what to check, do and report.
 repeat: every (minutes, at least 10), daily, weekdays, weekly (day) or once (date YYYY-MM-DD). time: HH:MM, 24 hour,
 this machine's clock (not for every). where: "sandbox" (default) or "folder" for this chat's folder. mode: the run's
-permissions, default (asks first), acceptEdits, auto or plan; a run nobody watches can't answer a question, so auto
+permissions, default (asks first), auto or plan; a run nobody watches can't answer a question, so auto
 suits most routines."""
     schema = schema({"name": {"type": "string", "description": "A short title"},
                      "prompt": {"type": "string"},
@@ -23,7 +23,7 @@ suits most routines."""
                      "day": {"type": "string", "enum": ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]},
                      "date": {"type": "string"},
                      "where": {"type": "string", "enum": ["sandbox", "folder"]},
-                     "mode": {"type": "string", "enum": ["default", "acceptEdits", "auto", "plan"]}},
+                     "mode": {"type": "string", "enum": ["default", "auto", "plan"]}},
                     ["prompt", "repeat"])
 
     def summary(self, inp):

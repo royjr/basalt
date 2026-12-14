@@ -16,7 +16,7 @@ from harness.store import HOME
 FILE = HOME / "routines.json"
 REPEATS = ("every", "daily", "weekdays", "weekly", "once")
 DAYS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
-MODES = ("default", "acceptEdits", "auto", "bypass", "plan")
+MODES = ("default", "auto", "bypass", "plan")      # Ask, Auto, Bypass, Plan
 _lock = threading.Lock()
 
 
@@ -41,7 +41,7 @@ def check(r: dict) -> dict:
            "time": str(r.get("time") or "09:00").strip(), "day": str(r.get("day") or "").lower().strip(),
            "date": str(r.get("date") or "").strip(), "minutes": r.get("minutes"),
            "sandbox": bool(r.get("sandbox", not r.get("cwd"))), "cwd": str(r.get("cwd") or "").strip(),
-           "mode": r.get("mode") or "default", "enabled": bool(r.get("enabled", True)),
+           "mode": "auto" if r.get("mode") == "acceptEdits" else r.get("mode") or "default", "enabled": bool(r.get("enabled", True)),
            "proposed": bool(r.get("proposed")), "last_run": r.get("last_run"), "last_session": r.get("last_session"),
            "created": r.get("created") or time.time()}
     if not out["prompt"]:
