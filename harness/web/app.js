@@ -1011,6 +1011,7 @@ const BAgent = (function () {
   const condense = true;
   try { localStorage.removeItem("agent.condense"); } catch (_) {}
   const foldOpen = new WeakSet();               // runs opened by a click, known by their first step
+  const foldShut = new WeakSet();               // steps under way, folded by a click on their summary line
   let foldSolo = null;                          // Folded: the steps under way, shown as their latest alone
   // a click on that one line (or "Reading" in its place) opens them all, the summary line above to fold them again
   root.addEventListener("click", e => {
@@ -1150,20 +1151,21 @@ const BAgent = (function () {
         return;
       }
       if (sum?.hidden) sum.hidden = false;
-      if (run.length < 2 || live) { run.forEach(el => el.classList.remove("folded")); return; }
+      if (run.length < 2) { if (sum) { sum.hidden = true; sum._seen = true; } run.forEach(el => el.classList.remove("folded")); return; }
       if (!sum) {
         sum = document.createElement("div");
         sum.className = "tool stepsum";
         sum.innerHTML = `<button class="th" type="button" aria-expanded="false"><span class="tic"><svg viewBox="0 0 16 16"><path d="M3 4.5h10M3 8h10M3 11.5h6"/></svg></span><span class="ts"></span><span class="tm"></span></button>`;
         sum.querySelector(".th").onclick = () => {
           const f = sum._run?.[0]; if (!f) return;
-          if (foldOpen.has(f)) foldOpen.delete(f); else foldOpen.add(f);
+          const set = sum._live ? foldShut : foldOpen;   // under way they show open: a click folds them
+          if (set.has(f)) set.delete(f); else set.add(f);
           stick = false; touched?.(); keepPlace(sum, fold);
         };
         first.before(sum);
       }
-      sum._seen = true; sum._run = run;
-      const open = foldOpen.has(first), failed = run.filter(el => el.querySelector(":scope > .th > .st.err")).length;
+      sum._seen = true; sum._run = run; sum._live = live;   // under way: its line shows over them too, with their time so far
+      const open = live ? !foldShut.has(first) : foldOpen.has(first), failed = run.filter(el => el.querySelector(":scope > .th > .st.err")).length;
       // only on a change: rewriting it under a click would swallow the click
       const words = stepWords(run), ts = sum.querySelector(".ts"), tm = sum.querySelector(".tm"), ft = failed ? `${failed} failed` : "";
       if (sum._words !== words) { sum._words = words; ts.innerHTML = words; }
