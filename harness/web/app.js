@@ -2465,7 +2465,7 @@ const BAgent = (function () {
       const el = this.el = document.createElement("div");
       el.className = "live-v"; el.setAttribute("role", "dialog"); el.setAttribute("aria-label", "Live voice");
       el.innerHTML = `<div class="lv-top"><span class="lv-state" aria-live="polite"></span></div>
-        <button class="lv-orb" type="button" aria-label="Interrupt"><span></span></button>
+        <button class="lv-orb" type="button" aria-label="Interrupt">${LOGO_SPIN}</button>
         <div class="lv-said"></div>
         <div class="lv-bar"><button class="lv-mute" type="button" aria-pressed="false" aria-label="Mute the microphone"><svg viewBox="0 0 20 20"><rect x="7.5" y="2.5" width="5" height="9.5" rx="2.5"/><path d="M4.5 9.5a5.5 5.5 0 0 0 11 0M10 15v2.5"/><path class="x" d="M3 3l14 14"/></svg></button>
         <button class="lv-end" type="button" aria-label="End live voice"><svg viewBox="0 0 20 20"><path d="M5 5l10 10M15 5 5 15"/></svg></button></div>`;

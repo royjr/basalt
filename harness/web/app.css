@@ -1314,14 +1314,16 @@
 .ag .lv-top { height: 24px; }
 .ag .lv-state { font: 500 13px var(--font-sans); letter-spacing: .04em; color: var(--fg-3); text-transform: uppercase; }
 .ag .lv-orb { position: relative; width: 190px; height: 190px; border: 0; padding: 0; background: none; cursor: pointer; flex: none; }
-.ag .lv-orb span { position: absolute; inset: 0; border-radius: 50%;
-  background: radial-gradient(circle at 38% 32%, #ffc59a 0%, var(--accent) 38%, #a8401a 78%, #5a1f0c 100%);
-  box-shadow: 0 0 calc(30px + 90px * var(--lv)) color-mix(in srgb, var(--accent) 55%, transparent);
-  transform: scale(calc(.78 + .32 * var(--lv))); transition: transform .08s linear, box-shadow .08s linear; }
-.ag .live-v[data-state="thinking"] .lv-orb span { animation: lv-think 1.4s ease-in-out infinite; }
-.ag .live-v[data-state="listening"] .lv-orb span { filter: saturate(.85); }
-.ag .live-v[data-state="muted"] .lv-orb span { filter: grayscale(.9) brightness(.6); transform: scale(.7); }
-@keyframes lv-think { 50% { transform: scale(.86); filter: brightness(1.15); } }
+/* the orb: the Basalt mark. Listening, its stones brighten with your voice; thinking, they light in turn like the loader;
+   speaking, the ember swells with its voice */
+.ag .lv-orb .logo-spin { width: 100%; height: 100%; overflow: visible; transform: scale(calc(.9 + .14 * var(--lv))); transition: transform .08s linear; }
+.ag .lv-orb .ls { animation: none; fill: color-mix(in srgb, #8C99A6 calc(25% + 75% * var(--lv)), #2A323A); transition: fill .08s linear; }
+.ag .lv-orb .lc { animation: none; transform: scale(calc(.85 + .3 * var(--lv)));
+  filter: drop-shadow(0 0 calc(2px + 7px * var(--lv)) rgba(242,102,43,.85)); transition: transform .08s linear, filter .08s linear; }
+.ag .live-v[data-state="thinking"] .lv-orb .ls { animation: ls-step 1.2s ease-in-out infinite; animation-delay: calc(var(--i) * .2s - 1.2s); }
+.ag .live-v[data-state="thinking"] .lv-orb .lc { animation: ls-core 1.2s ease-in-out infinite; }
+.ag .live-v[data-state="speaking"] .lv-orb .ls { fill: #3A4550; }
+.ag .live-v[data-state="muted"] .lv-orb .logo-spin { filter: grayscale(1) brightness(.55); transform: scale(.8); }
 .ag .lv-said { min-height: 4.6em; max-width: 34em; text-align: center; font-size: 17px; line-height: 1.5; color: var(--fg-2);
   display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .ag .lv-bar { display: flex; gap: 22px; }
@@ -1331,4 +1333,4 @@
 .ag .lv-mute[aria-pressed="true"] { background: var(--fg); color: var(--bg); }
 .ag .lv-mute[aria-pressed="true"] .x { display: inline; }
 .ag .lv-end { background: #c2413a !important; border-color: transparent !important; color: #fff !important; }
-@media (prefers-reduced-motion: reduce) { .ag .lv-orb span { transition: none; animation: none !important; } }
+@media (prefers-reduced-motion: reduce) { .ag .lv-orb * { transition: none !important; } .ag .lv-orb .ls, .ag .lv-orb .lc { animation-duration: 3s !important; } }
