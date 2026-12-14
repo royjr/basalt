@@ -132,6 +132,16 @@ The user picks a reply style per chat in the Style menu under the message box: N
 Ponytail (the least code that works) or Both. This chat: {name}. Only the user changes it."""
 
 
+# Caveman's rules in brief, beside each message the user sends (agent.py messages): a rule only in the system prompt,
+# far behind a long conversation, fades; one next to the message holds. The same text every time, so the cache keeps.
+CAVEMAN_NUDGE = ("[Style: Caveman. Answer first. No greeting, hedging, recap, closer or filler. Short words, fragments "
+                 "fine, one idea per sentence. Keep every fact; code, commands, paths, numbers and errors exact.]")
+
+
+def style_nudge(style: str) -> str:
+    return CAVEMAN_NUDGE if style in ("caveman", "both") else ""
+
+
 # Voice mode (the page reads replies aloud): the spoken version comes in the same reply, so it starts at once
 VOICE = """
 # Voice: replies are read aloud

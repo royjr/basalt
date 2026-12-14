@@ -414,6 +414,7 @@ class Agent:
                 start = i
                 break
         msgs: list[dict] = []
+        nudge = prompts.style_nudge(self.session.meta.get("style") or "") if self.kind == "main" else ""
 
         def put(role, blocks):
             if not blocks:
@@ -434,6 +435,8 @@ class Agent:
                 blocks = [{"type": "image", "source": im} for im in ev.get("images") or []]
                 blocks.append({"type": "text", "text": ((ev["text"] or ("" if ev.get("files") else "(no text)")) + _attached(ev.get("files"))).lstrip("\n")})
                 put("user", blocks)
+                if nudge:
+                    put("user", [{"type": "text", "text": nudge}])
             elif k == "assistant":
                 self._close_calls(put, open_calls)
                 content = [b for b in ev["content"] if b.get("type") in ("text", "thinking", "tool_use")
