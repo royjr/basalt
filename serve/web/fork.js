@@ -72,6 +72,7 @@
       for (const n of ["console", "requests"]) shellParts(n).forEach(el => { el.hidden = true; });
     }
     on = k;
+    hexes(k === "agent");
     document.documentElement.classList.add("fork-in-view");
     mark();
     if (!made[k]) {
@@ -93,10 +94,12 @@
     VIEWS[k].api()?.stop();
     if (made[k]) made[k].hidden = true;
   }
+  const hexes = show => { if (typeof BTEngine !== "undefined") (show ? BTEngine.start : BTEngine.stop)(); };   // the top bar's hexes: the Agent page's alone
   function leave() {             // give the shell back the view it had, before it switches
     if (!on) return;
     hide(on);
     on = null;
+    hexes(false);
     document.documentElement.classList.remove("fork-in-view");
     if (shellTitle) document.title = shellTitle;
     const cur = BTShell.current();

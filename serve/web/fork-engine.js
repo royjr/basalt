@@ -141,6 +141,8 @@ function engStop() {
 }
 
 
-if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", engStart); else engStart();
+// only on the Agent page: fork.js starts and stops it as you switch views in place
+const onAgent = () => /(^|\/)agent(\/.*)?$/.test(location.pathname);
+if (onAgent()) { if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", engStart); else engStart(); }
 return { start: engStart, stop: engStop };
 })();
