@@ -150,21 +150,27 @@ html.fork-in-view .top .nav a[aria-current]:not([data-fork-view]):hover { color:
    cards and soft lines, the ember for accents.
    The shell's tokens and the agent view's (.ag sets its own) both turn; the rules after fix the few hard-coded darks. ---- */
 :root[data-theme="light"], :root[data-theme="light"] .ag {
-  /* contrast against the page (#EEECE7): text 15.9, secondary 9.3, faint 5.7, muted icons 3.7, accent 4.6, lines 1.4,
-     white cards 1.2; the faint text and accent clear 4.5 even on the page, not only on white */
-  --basalt-950: #EEECE7; --basalt-900: #FFFFFF; --basalt-800: #E6E3DD; --basalt-700: #D9D5CD; --basalt-500: #737A81; --basalt-300: #4A525A;
-  --ember: #D9561E; --ember-hot: #C77A10; --ember-deep: #A83E14;
-  --olivine: #5F7A18; --sulfur: #94700A; --garnet: #B9284A; --glass: #3B6A99;
-  --heat: linear-gradient(90deg, #C3C7CB 0%, #DDB3A0 30%, #D9561E 55%, #EE8A2E 75%, #F0B04A 100%);
+  /* Radix Colors' light "sand" neutrals (a palette built so its steps pair at known contrast), the accent from its
+     orange taken a step darker. WCAG 2.2 contrast, page #F9F9F8 / white / raised #F1F0EF: text 15.5 / 16.3 / 14.3,
+     secondary 5.7 / 6.0 / 5.3, faint 5.2 / 5.5 / 4.8, green 5.8 / 6.1 / 5.4, accent 5.3 / 5.6 / 4.9 (all AA for body text); white on the
+     accent's solid buttons 5.6; icons 3.2 (AA for graphics); lines are soft dividers, not text */
+  --basalt-950: #F9F9F8; --basalt-900: #FFFFFF; --basalt-800: #F1F0EF; --basalt-700: #E9E8E6; --basalt-500: #8D8D86; --basalt-300: #63635E;
+  --ember: #F76B15; --ember-hot: #EF5F00; --ember-deep: #B64200;
+  --olivine: #237032; --sulfur: #8F6200; --garnet: #C4292E; --glass: #0B68B8;
+  --heat: linear-gradient(90deg, #DAD9D6 0%, #F5C9A8 30%, #F76B15 60%, #EF5F00 80%, #CC4E00 100%);
   --bg: var(--basalt-950); --surface: var(--basalt-900);
-  --line: #CBC6BD; --line-soft: #DDD9D2;
-  --fg: #0F1215; --fg-2: #363D44; --fg-3: #565D64;
-  --accent: #B8430F; --accent-line: rgba(184, 67, 15, .55); --accent-soft: rgba(184, 67, 15, .12);
+  --line: #CFCECA; --line-soft: #E2E1DE;
+  --fg: #21201C; --fg-2: #63635E; --fg-3: #6A6964;
+  --accent: #B64200; --accent-line: rgba(182, 66, 0, .5); --accent-soft: rgba(247, 107, 21, .12);
   --warn: var(--sulfur); --err: var(--garnet); --ok: var(--olivine);
-  --t-vram: #5E6870; --t-peer: #6A55C2; --t-cpu: #A0A7AD;
+  --t-vram: #63635E; --t-peer: #6E56CF; --t-cpu: #BCBBB5;
   color-scheme: light;
 }
 :root[data-theme="light"] { --raised: var(--basalt-700); }
+:root[data-theme="light"] .ag { --ink: #21201C; --shade: #21201C; --shade-k: .3; }   /* hover tints darken; shadows soft */
+/* menus, toasts and pop-overs: white cards lifted by a soft shadow, as light themes draw them, not grey slabs */
+[data-theme="light"] .ag :is(.menu-list, .toast), [data-theme="light"] :is(.react-pop, .quote-btn) { background: var(--surface); border-color: var(--line); }
+[data-theme="light"] .ag .menu-list button:hover, [data-theme="light"] .ag .menu-list button[aria-selected="true"] { background: var(--basalt-800); }
 :root[data-theme="light"] .ag { --raised: var(--basalt-800); --hover: var(--basalt-700); }
 [data-theme="light"] body.locked .top, [data-theme="light"] .lock, [data-theme="light"] .lock .foot { background: var(--bg); }
 [data-theme="light"] .lock .inp { background: var(--surface); border-color: var(--line); }
@@ -175,12 +181,12 @@ html.fork-in-view .top .nav a[aria-current]:not([data-fork-view]):hover { color:
 [data-theme="light"] .top:has(.ag-hexbg) :is(.nav a, .nav button, .brand, .wordmark) { text-shadow: 0 0 4px var(--bg), 0 0 8px var(--bg), 0 0 12px var(--bg); }
 [data-theme="light"] .top:has(.ag-hexbg) :is(.mdl, .btn) { background-color: rgba(255, 255, 255, .92); }
 [data-theme="light"] .ag-hexbg.on { opacity: .7; mix-blend-mode: multiply; }   /* its warm cells darken the light bar, as they light the dark one */
-[data-theme="light"] .ag .dlg::backdrop { background: rgba(40, 36, 30, .35); }
+[data-theme="light"] .ag .dlg::backdrop { background: rgba(33, 32, 28, .35); }
 [data-theme="light"] .ag .send, [data-theme="light"] .ag .ask .btn.primary, [data-theme="light"] .ag .queued .qd-steer { color: #FFF6EE; }
-[data-theme="light"] .quote-btn { box-shadow: 0 6px 20px rgba(40, 36, 30, .18); }
-[data-theme="light"] .top { background: rgba(238, 236, 231, .94); }
-[data-theme="light"] .tail { background: rgba(238, 236, 231, .94); }
-[data-theme="light"] .pp { background: var(--surface); box-shadow: 0 18px 36px -10px rgba(40, 36, 30, .25); }
+[data-theme="light"] .quote-btn { box-shadow: 0 6px 20px rgba(33, 32, 28, .18); }
+[data-theme="light"] .top { background: rgba(249, 249, 248, .94); }
+[data-theme="light"] .tail { background: rgba(249, 249, 248, .94); }
+[data-theme="light"] .pp { background: var(--surface); box-shadow: 0 18px 36px -10px rgba(33, 32, 28, .25); }
 [data-theme="light"] .pp .fld { background: var(--bg); }
 [data-theme="light"] .ag .hb.dots, [data-theme="light"] .ag .hb { background: rgba(255, 255, 255, .92); }
 [data-theme="light"] #chat .tch .ti, [data-theme="light"] #chat .tr { background: var(--basalt-800); }
