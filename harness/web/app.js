@@ -28,7 +28,7 @@ const BAgent = (function () {
           <div class="ch-sub"><span id="ag-where"></span><span id="ag-state" class="state"></span></div>
         </div>
         <span class="grow"></span>
-        <button class="hb bg-pill" id="ag-bg-here" hidden aria-haspopup="dialog" title="This session's tasks still running in the background"><span class="bg-dot"></span><b></b> running</button>
+        <button class="hb bg-pill" id="ag-bg-here" hidden aria-haspopup="dialog" title="This session's tasks still running in the background"><span class="bg-dot"></span><b></b></button>
         <button class="hb cons-btn" id="ag-cons" hidden title="This page's warnings and errors" aria-label="Page warnings and errors" aria-haspopup="dialog"><svg viewBox="0 0 16 16"><path d="M8 2.2 14.3 13H1.7z M8 6.4v3.2 M8 11.3v.1"/></svg><b id="ag-cons-n"></b></button>
         <button class="hb files-btn" id="ag-files-btn" hidden title="The files this session made" aria-label="Files"><svg viewBox="0 0 16 16"><path d="M4 1.8h5l3.5 3.5v8.9H4z M9 1.8v3.5h3.5"/></svg><b id="ag-files-n"></b></button>
         <div class="hb ctx" id="ag-ctx" title="Context used" role="button" tabindex="0" aria-haspopup="dialog"><svg class="brain" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3.4v9.4M8 3.4C7.4 2.4 5.6 2.1 4.7 3.1c-.9-.1-1.8.6-1.7 1.6-1 .4-1.4 1.6-.9 2.5-.8.7-.8 2 .1 2.7-.3 1 .5 2 1.5 2 .4 1 1.6 1.4 2.5.9.8.1 1.6-.2 1.8-.9M8 3.4c.6-1 2.4-1.3 3.3-.3.9-.1 1.8.6 1.7 1.6 1 .4 1.4 1.6.9 2.5.8.7.8 2-.1 2.7.3 1-.5 2-1.5 2-.4 1-1.6 1.4-2.5.9-.8.1-1.6-.2-1.8-.9M5.6 6.2c.8 0 1.4.5 1.6 1.2M10.4 6.2c-.8 0-1.4.5-1.6 1.2"/></svg><span class="n"></span></div>
