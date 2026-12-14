@@ -905,11 +905,12 @@ const BAgent = (function () {
   function sendState() {         // the send button, from the box alone: what typing changes
     const empty = !$("#ag-input").value.trim() && !atts.length;
     const on = root.classList.contains("living");          // live: the button is its X, to end it
-    const talk = empty && $("#ag-live").dataset.ok === "1";   // nothing typed: live voice in the send button's place (busy: beside Stop, to rejoin)
+    // nothing typed: live voice in the send button's place; not while a reply is written (Stop and the mic are enough),
+    // but on while live voice itself is (its X ends it)
+    const talk = empty && $("#ag-live").dataset.ok === "1" && (!S.busy || on);
     $("#ag-live").setAttribute("aria-label", on ? "End live voice" : "Live voice");
     if (on) $("#ag-stop").hidden = true;                  // live: the orb interrupts, the X ends
     $("#ag-live").hidden = !talk;
-    $("#ag-live").classList.toggle("join", talk && S.busy && !on);   // beside Stop: a quiet icon like the mic's, Stop the one button
     $("#ag-send").hidden = (S.busy && empty) || talk;
     $("#ag-send").classList.toggle("idle", empty);          // orange once there is something to send
   }
