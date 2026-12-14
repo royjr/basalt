@@ -4,6 +4,7 @@ code) load into chats working in that folder. Plain files, so the user can read 
 stay searchable with SessionSearch instead of being loaded."""
 from __future__ import annotations
 
+import difflib
 import hashlib
 import re
 import time
@@ -178,11 +179,32 @@ in every chat; the default) or project (about this folder's code, loaded in chat
                 raise ToolError(f"no note {name}; list them with action list")
             return Result(f.read_text())
         if act == "delete":
+            gone = _body(d / f"{name}.md")
             delete(project, name)
-            return Result(f"Deleted {name}.")
+            return Result(f"Deleted {name}.", display={"diff": _change(name, gone, None)})
         if re.search(r"(?<![\w/])/(sandbox|work)(/|\b)", f"{inp.get('text') or ''} {inp.get('description') or ''}"):
             raise ToolError("not saved: it points at /sandbox, and a sandbox's files belong to this chat alone and are "
                             "deleted with it, so a later chat would find nothing there. Keep the file in /shared (which "
                             "every sandbox chat sees and which stays), or put what must last in the note's own text.")
+        before = _body(d / f"{name}.md")
         name, old = save(project, name, inp.get("text") or "", inp.get("description") or "")
-        return Result(f"{'Updated' if old else 'Saved'} {'project' if project else 'global'} note {name}.")
+        return Result(f"{'Updated' if old else 'Saved'} {'project' if project else 'global'} note {name}.",
+                      display={"diff": _change(name, before, _body(d / f"{name}.md"))})
+
+
+def _body(f) -> str | None:
+    """A note as the user reads it: its description line, then its text (the date line left out: it isn't news)."""
+    if not f.is_file():
+        return None
+    raw = f.read_text()
+    m = re.match(r"---\n(.*?)\n---\n\n?", raw, re.S)
+    head, text = (m.group(1), raw[m.end():]) if m else ("", raw)
+    desc = next((l.split(":", 1)[1].strip() for l in head.splitlines() if l.startswith("description:")), "")
+    return (f"description: {desc}\n\n" if desc else "") + text.strip() + "\n"
+
+
+def _change(name: str, before: str | None, after: str | None) -> str:
+    """What a save or delete changed, as a diff the chat draws (green added, red removed)."""
+    a, b = (before or "").splitlines(keepends=True), (after or "").splitlines(keepends=True)
+    out = "".join(difflib.unified_diff(a, b, "/dev/null" if before is None else name, "/dev/null" if after is None else name, n=2))
+    return out or f"--- {name}\n+++ {name}\n(no change)\n"
