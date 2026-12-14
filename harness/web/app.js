@@ -988,7 +988,8 @@ const BAgent = (function () {
     // but on while live voice itself is (its X ends it)
     const talk = empty && $("#ag-live").dataset.ok === "1" && (!S.busy || on);
     $("#ag-live").setAttribute("aria-label", on ? "End live voice" : "Live voice");
-    if (on) $("#ag-stop").hidden = true;                  // live: the orb interrupts, the X ends
+    // live: the orb interrupts, the X ends; something typed while it works: Send in Stop's place (Esc still stops)
+    $("#ag-stop").hidden = on || !S.busy || !empty;
     $("#ag-live").hidden = !talk;
     $("#ag-send").hidden = (S.busy && empty) || talk;
     $("#ag-send").classList.toggle("idle", empty);          // orange once there is something to send
