@@ -2560,7 +2560,10 @@ const BAgent = (function () {
       let a = 0, b = w.length; while (a < b && e[a]) a++; while (b > a && e[b - 1]) b--;
       const text = toks.slice(a, b).join(" ");
       if (/^(stop|wait|hold on|pause|hang on|hey|excuse me)\b/i.test(text)) return { you: true, text };   // a cue to stop
-      return { you: w.filter((x, i) => !e[i] && x.length > 1).length >= 2, text };
+      // a short answer is you, even when the reply used the word: echo comes back as runs of its sentence, not one "yes"
+      if (/^(yes|yeah|yep|yup|no|nope|nah|okay|ok|sure|right|correct|exactly|go on|go ahead|thanks|thank you|please|got it)\W*$/i.test(t.trim())) return { you: true, text: t.trim() };
+      const fresh = w.filter((x, i) => !e[i] && x.length > 1).length;
+      return { you: fresh >= 2 || (fresh >= 1 && w.length <= 3), text };   // a few words with one of its own, or more
     },
     async say(text) {
       this.set("thinking", text); this.last = text;
