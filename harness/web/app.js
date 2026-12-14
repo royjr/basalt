@@ -862,6 +862,7 @@ const BAgent = (function () {
     $("#ag-live").setAttribute("aria-label", on ? "End live voice" : "Live voice");
     if (on) $("#ag-stop").hidden = true;                  // live: the orb interrupts, the X ends
     $("#ag-live").hidden = !talk;
+    $("#ag-live").classList.toggle("join", talk && S.busy && !on);   // beside Stop: a quiet icon like the mic's, Stop the one button
     $("#ag-send").hidden = (S.busy && empty) || talk;
     $("#ag-send").classList.toggle("idle", empty);          // orange once there is something to send
   }

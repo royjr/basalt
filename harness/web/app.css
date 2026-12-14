@@ -1402,3 +1402,6 @@
 .ag .meta-line .meta-info { font: 500 12.5px/1 var(--font-sans, inherit); font-variant-numeric: tabular-nums; letter-spacing: .01em; color: var(--fg-3); margin-left: 8px; }
 .ag .msg.user .mact time { font: 500 12.5px/1 var(--font-sans, inherit); font-variant-numeric: tabular-nums; letter-spacing: .01em; color: var(--fg-3); margin-right: 6px; }
 .ag .si .run-dot { display: inline-block; vertical-align: middle; margin: -2px 6px 0 0; }
+/* live voice beside Stop (rejoining a reply under way): an icon like the mic beside it, not a second white button */
+.ag #ag-live.join { background: none; color: var(--fg-3); }
+.ag #ag-live.join:hover { color: var(--fg); background: var(--raised); }
