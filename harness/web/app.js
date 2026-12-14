@@ -1276,7 +1276,7 @@ const BAgent = (function () {
         const imgs = (e.images || []).map((im, i) => `<img class="uimg" src="data:${esc(im.media_type)};base64,${esc(im.data)}" alt=""${saved[i] ? ` data-path="${esc(saved[i].path)}"` : ""}>`).join("") +
           ((e.files || []).some(f => !f.image) ? `<div class="ufiles">${e.files.filter(f => !f.image).map(f => `<a class="ufile" href="/agent/api/sessions/${encodeURIComponent(S.id)}/file?path=${encodeURIComponent(f.path)}" target="_blank" rel="noopener" title="${esc(f.path)}">${fileFace(f.name, f.size)}</a>`).join("")}</div>` : "");
         const acts = S.meta.parent ? "" : `<button class="ib" data-ma="retry" title="Retry: send it again" aria-label="Retry"><svg viewBox="0 0 16 16"><path d="M3 8a5 5 0 1 0 1.5-3.6M3 2.5v3h3"/></svg></button><button class="ib" data-ma="branch" title="Branch: a new chat from here, to take it another way (this one stays)" aria-label="Branch from here"><svg viewBox="0 0 16 16"><circle cx="4.5" cy="3.5" r="1.5"/><circle cx="4.5" cy="12.5" r="1.5"/><circle cx="11.5" cy="5.5" r="1.5"/><path d="M4.5 5v6M11.5 7c0 2.5-2 3-5 4"/></svg></button>`;
-        const um = frag(`<div class="msg user" data-seq="${e.seq}"><div class="bubble">${imgs}<div class="md">${mdUserRender(e.text || "")}</div></div><div class="mact">${e.t ? `<time datetime="${new Date(e.t * 1000).toISOString()}" title="${esc(fullTime(e.t))}">${esc(when(e.t))}</time>` : ""}<button class="ib" data-tts="${e.seq}" title="Read aloud" aria-label="Read aloud">${I_SPEAK}</button>${acts}
+        const um = frag(`<div class="msg user" data-seq="${e.seq}"><div class="bubble">${e.research ? `<div class="rtag"><svg viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.2"/><path d="m10.2 10.2 3.3 3.3"/></svg>Research</div>` : ""}${imgs}<div class="md">${mdUserRender(e.text || "")}</div></div><div class="mact">${e.t ? `<time datetime="${new Date(e.t * 1000).toISOString()}" title="${esc(fullTime(e.t))}">${esc(when(e.t))}</time>` : ""}<button class="ib" data-tts="${e.seq}" title="Read aloud" aria-label="Read aloud">${I_SPEAK}</button>${acts}
           <button class="ib" data-ma="copy" title="Copy" aria-label="Copy"><svg viewBox="0 0 16 16"><rect x="5" y="5" width="8.5" height="8.5" rx="1.5"/><path d="M3 10.5V3.8A1.3 1.3 0 0 1 4.3 2.5H10"/></svg></button></div></div>`);
         decorate(um);                    // maths, code colours, a copy button on code
         return um;
@@ -2361,6 +2361,7 @@ const BAgent = (function () {
 
   const COMMANDS = [
     ["/goal", "Keep working until a goal is met (checked after every turn)", "GOAL"],
+    ["/research", "Research a question: subagents search and read, then a report with sources", "QUESTION"],
     ["/btw", "A side question: answered from this chat without changing it", "QUESTION"],
     ["/compact", "Summarize the conversation to free context", "[focus]"],
     ["/clear", "A new session in the same folder"],
@@ -2417,6 +2418,9 @@ const BAgent = (function () {
       case "/goal":
         if (!arg || arg === "stop") { await api(`/agent/api/sessions/${S.id}/goal`, { stop: true }); return true; }
         stick = true; await api(`/agent/api/sessions/${S.id}/goal`, { text: arg }); return true;
+      case "/research":
+        if (!arg) { toast("Ask it after the command: /research which heat pumps work below -20 °C?"); return true; }
+        stick = true; await api(`/agent/api/sessions/${S.id}/research`, { text: arg }); return true;
       case "/rename": if (arg) await api(`/agent/api/sessions/${S.id}/settings`, { title: arg }); return true;
       case "/stop": await stopTurn(); return true;
       case "/permissions": permissionsDialog(); return true;
@@ -3532,8 +3536,8 @@ const BAgent = (function () {
     const back = () => { if (!quotes.length) { quotes = held; drawQuotes(); } };   // a failed send puts the quotes back
     askNotify();                                 // the first send asks once whether it may notify
     if (!S.id) {                                 // the start page: the session starts with this message
-      const goal = text.match(/^\/goal\s+([\s\S]+)/);
-      if (text.startsWith("/") && !goal) { toast("Commands work in a session: send a message first"); return; }
+      const goal = text.match(/^\/goal\s+([\s\S]+)/), research = text.match(/^\/research\s+([\s\S]+)/);
+      if (text.startsWith("/") && !goal && !research) { toast("Commands work in a session: send a message first"); return; }
       const { images, files } = outgoing(atts), heldAtts = atts;
       const w = where && (where.sandbox || where.cwd) ? where : { sandbox: true };
       input.value = ""; atts = []; drawAtts(); grow();
@@ -3541,6 +3545,7 @@ const BAgent = (function () {
         await newSession({ ...w, mode: $("#ag-mode").value, effort: $("#ag-effort").value, style: $("#ag-style").value });
         stick = true;
         if (goal) await api(`/agent/api/sessions/${S.id}/goal`, { text: goal[1].trim() });   // a chat that starts with its goal
+        else if (research) await api(`/agent/api/sessions/${S.id}/research`, { text: research[1].trim() });
         else await api(`/agent/api/sessions/${S.id}/message`, { text, images, files, voice: voice.speak() && !live.on, live: live.on }   /* typed in live mode: answered to be spoken */);
       } catch (x) {               // the chat may exist by now (only its message failed): the words and pictures come back either way
         toast(x.message); input.value = typed; atts = heldAtts; drawAtts(); back(); grow();

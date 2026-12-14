@@ -1479,3 +1479,7 @@
 .ag .tt { display: none; }
 .ag .solo-last > .th > .tm, .ag .solo-last > summary > .tm { display: none; }
 .ag .solo-last > .th > .tt, .ag .solo-last > summary > .tt { display: inline; font: 400 11.5px/1 var(--font-mono); color: var(--fg-3); flex: none; }
+/* /research: your question, marked as researched */
+.ag .msg.user .rtag { display: inline-flex; align-items: center; gap: 5px; margin-bottom: 4px; font: 500 11.5px var(--font-sans, inherit);
+  color: var(--accent); letter-spacing: .02em; }
+.ag .msg.user .rtag svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; }

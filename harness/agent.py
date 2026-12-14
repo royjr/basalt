@@ -14,7 +14,7 @@ import time
 import traceback
 from concurrent.futures import ThreadPoolExecutor
 
-from harness import permissions, prompts
+from harness import permissions, prompts, research
 from harness.model import Model, ModelError
 from harness.sandbox import Sandbox
 from harness.store import Session, Store
@@ -171,7 +171,7 @@ class Agent:
         return ts
 
     # ---- the user's side ----
-    def send(self, text: str, images: list | None = None, files: list | None = None, live: bool = False):
+    def send(self, text: str, images: list | None = None, files: list | None = None, live: bool = False, research: bool = False):
         """A message from the user: starts a turn, or joins the one under way at its next step. live: said in live voice
         (a spoken reply, thinking off: live_turn)."""
         msg = {"text": text, "images": images or []}
@@ -179,7 +179,9 @@ class Agent:
             msg["files"] = files
         if live:
             msg["live"] = True
-        if not images and not files and (self.busy and self.reply_to_ask(text) or not self.busy and self.reply_to_stale(text)):   # the agent is waiting on a prompt: this answers it
+        if research:
+            msg["research"] = True              # /research: the model gets it as a research brief (harness/research.py)
+        if not research and not images and not files and (self.busy and self.reply_to_ask(text) or not self.busy and self.reply_to_stale(text)):   # the agent is waiting on a prompt: this answers it
             return
         with self.lock:
             if self.busy:
@@ -437,7 +439,8 @@ class Agent:
             elif k == "user":
                 self._close_calls(put, open_calls)
                 blocks = [{"type": "image", "source": im} for im in ev.get("images") or []]
-                blocks.append({"type": "text", "text": ((ev["text"] or ("" if ev.get("files") else "(no text)")) + _attached(ev.get("files"))).lstrip("\n")})
+                said = research.wrap(ev["text"]) if ev.get("research") else ev["text"]
+                blocks.append({"type": "text", "text": ((said or ("" if ev.get("files") else "(no text)")) + _attached(ev.get("files"))).lstrip("\n")})
                 put("user", blocks)
             elif k == "assistant":
                 self._close_calls(put, open_calls)
@@ -707,7 +710,8 @@ class Agent:
         return bool(last and last.get("live")) and self.kind == "main"
 
     def _extra(self) -> dict:
-        effort = "low" if self.live_turn() else self.session.meta.get("effort")
+        last = next((e for e in reversed(self.session.events) if e["kind"] == "user"), None)
+        effort = "low" if self.live_turn() else "high" if last and last.get("research") else self.session.meta.get("effort")
         return {"output_config": {"effort": effort}} if effort else {}
 
     def _account(self, reply):

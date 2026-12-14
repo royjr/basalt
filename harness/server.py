@@ -574,6 +574,16 @@ class Handler(BaseHTTPRequestHandler):
             a.send(f"Goal: {text}\n\nWork on this until it is fully done and checked. After each turn you'll be asked whether "
                    "it is met; keep going until it is.")
             return self._json(200, {"meta": a.session.meta})
+        if act == "research":                     # {text}: researched with subagents into a cited report (harness/research.py)
+            text = str(body.get("text") or "").strip()
+            if not text:
+                raise ValueError("a research question needs its text: /research which heat pumps work below -20 °C?")
+            if not a.session.meta.get("title"):
+                a.session.set(title=_title(text))
+                threading.Thread(target=name_session, args=(app.model, a.session, text), daemon=True).start()
+            queued = a.busy
+            a.send(text, research=True)
+            return self._json(200, {"ok": True, "queued": queued})
         if act == "btw":                          # {text, id}: a side question, answered aside (agent.btw)
             text = str(body.get("text") or "").strip()
             if not text:
