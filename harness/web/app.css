@@ -165,7 +165,7 @@
 .ag .tool pre.out { margin: 0; padding: 10px 12px; font: 12px/1.5 var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 360px; overflow-y: auto; color: var(--fg-2); background: var(--bg); }
 .ag .tool pre.out.err { color: #E58A9C; }
 .ag .tool .cmd { padding: 8px 12px; font: 12.5px/1.5 var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; color: var(--fg); background: var(--raised); }
-.ag .tool .cmd::before { content: "$ "; color: var(--accent); }
+/* a command, as it was run: no prompt sign before it */
 .ag .diff { margin: 0; font: 12px/1.5 var(--font-mono); max-height: 420px; overflow: auto; background: var(--bg); padding: 6px 0; }
 .ag .diff div { padding: 0 12px; white-space: pre; }
 .ag .diff .a { background: rgba(163, 184, 75, .1); color: #C3D47A; }

@@ -1071,6 +1071,7 @@ const BAgent = (function () {
     scrollEnd();
   }
   function redraw(e) {
+    if (e.kind === "proc") { render(e); return; }   // no step of its own: its Run step takes the news
     const old = S.els.get(e.seq);
     if (!old) return;
     if (e.kind === "assistant") return;
@@ -1173,13 +1174,10 @@ const BAgent = (function () {
       }
       case "error": return frag(`<div class="error"><b>Something went wrong.</b> ${esc(e.message)}${e.trace ? `<details><summary class="dim">Details</summary><pre>${esc(e.trace)}</pre></details>` : ""}</div>`);
       case "compact": { const d = frag(`<details class="compact"><summary>The conversation above was summarized to free context</summary><div class="md"></div></details>`); d.querySelector(".md").innerHTML = mdRender(e.summary); return d; }
-      case "proc": {                // a background command: a step like the others, saying how it stands
-        const st = e.state === "running" ? "run" : e.state === "lost" ? "stop" : e.exit === 0 ? "ok" : e.exit < 0 ? "stop" : "err";
-        const how = e.state === "running" ? "running" : e.state === "lost" ? "ended with the agent" : e.exit === 0 ? "finished" : e.exit < 0 ? "stopped" : `exit ${e.exit ?? "?"}`;
-        const c = frag(`<div class="tool procc"><div class="th"><span class="st"></span><span class="tic">${I[TOOL_ICON.Bash] || I.gear}</span>
-          <span class="tn">Background</span><span class="ts" title="${esc(e.command)}">${esc(e.command)}</span><span class="tm">${esc(how)} · ${esc(e.id)}</span></div></div>`);
-        setStatus(c, st);
-        return c;
+      case "proc": {                // a background command: how it stands shows on the Run step that started it, not as a step of its own
+        procState.set(e.id, e);
+        document.querySelectorAll(`#ag-log .tool[data-bg="${CSS.escape(e.id)}"]`).forEach(bgState);
+        return null;
       }
       default: return null;
     }
@@ -1395,6 +1393,14 @@ const BAgent = (function () {
     if (Array.isArray(content)) return content.filter(b => b.type === "text").map(b => b.text).join("\n");
     return "";
   }
+  const procState = new Map();                 // background commands, by id: their latest state (the "proc" events)
+  function bgState(c) {                        // a Run step that went to the background: running, then how it ended
+    const e = procState.get(c.dataset.bg); if (!e) return;
+    const st = e.state === "running" ? "run" : e.state === "lost" ? "stop" : e.exit === 0 ? "ok" : e.exit < 0 ? "stop" : "err";
+    const how = e.state === "running" ? "running in background" : e.state === "lost" ? "ended with the agent" : e.exit === 0 ? "finished" : e.exit < 0 ? "stopped" : `exit ${e.exit ?? "?"}`;
+    const tm = c.querySelector(":scope > .th .tm"); if (tm) { tm.textContent = how; tm.title = e.id; }
+    setStatus(c, st);
+  }
   function fillCard(c, e) {
     const d = e.display || {}, name = c.dataset.name, body = c.querySelector(".tbody");
     setStatus(c, e.is_error ? "err" : "ok");
@@ -1403,7 +1409,7 @@ const BAgent = (function () {
     if (d.denied) meta.push("denied");
     if (d.seconds >= 1) meta.push(`${d.seconds < 10 ? d.seconds.toFixed(1) : Math.round(d.seconds)}s`);
     if (name === "Bash" && d.exit) meta.push(`exit ${d.exit}`);
-    if (d.background && name === "Bash") meta.push("background");
+    if (d.background && name === "Bash") { meta.push("background"); c.dataset.bg = d.background; }
     if (d.lines != null && name === "Read") meta.push(`${num(d.lines)} lines`);
     if (d.count != null) meta.push(`${num(d.count)}`);
     if (d.matches != null) meta.push(`${num(d.matches)} matches`);
@@ -1412,6 +1418,7 @@ const BAgent = (function () {
     if (d.problems) meta.push(`${d.problems} problem${d.problems > 1 ? "s" : ""}`);   // the check after an edit (harness/checks.py)
     if (name === "AskUserQuestion" && d.answers) meta.push(Object.keys(d.answers).length > 1 ? `${Object.keys(d.answers).length} answers` : "answered");
     c.querySelector(".tm").innerHTML = [...meta.map(esc), dc].filter(Boolean).join(" · ");   // the diff's lines in git's colors
+    if (c.dataset.bg) bgState(c);              // a background command's own state, once it's known
     body.querySelector("pre.live")?.remove();
     const text = textOf(e.content);
     let html = "";

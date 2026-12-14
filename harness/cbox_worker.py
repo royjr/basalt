@@ -21,6 +21,9 @@ import sys
 import threading
 
 HOME = os.path.expanduser("~/.basalt/voice/chatterbox/models")
+# which speech model: "v3" (Multilingual V3: more natural, steadier, needs no alignment checker) if its weights are here,
+# unless CBOX_MODEL says "v2"
+V3 = os.environ.get("CBOX_MODEL", "v3") != "v2" and os.path.exists(os.path.join(HOME, "t3_mtl23ls_v3.safetensors"))
 FIRST, EVERY = 14, 24                     # tokens before the first piece (25 a second), then per piece
 LOOK, HOLD = 3600, 960                    # the last 150 ms can still change with the next tokens: not sent yet; 40 ms blended
 
@@ -37,6 +40,10 @@ def main():
     # its speech model in bfloat16 (2.3 GB at most in all, not 3.4: the graphics card is shared with Basalt's model,
     # which grows as it works, and with the hearing)
     m = ChatterboxMultilingualTTS.from_local(HOME, device="cpu")
+    if V3:                                       # the same model, other weights (installed code loads V2's by name)
+        from safetensors.torch import load_file
+        st = load_file(os.path.join(HOME, "t3_mtl23ls_v3.safetensors"))
+        m.t3.load_state_dict(st["model"][0] if "model" in st else st)
     m.t3 = m.t3.to("cuda", dtype=torch.bfloat16)
     m.s3gen, m.ve, m.device = m.s3gen.to("cuda"), m.ve.to("cuda"), "cuda"
     m.conds = m.conds.to("cuda")
@@ -78,14 +85,14 @@ def main():
         from chatterbox.models.t3.inference.t3_hf_backend import T3HuggingfaceBackend
         bos = t3.hp.start_speech_token * torch.ones_like(tt[:, :1])
         embeds, len_cond = t3.prepare_input_embeds(t3_cond=m.conds.t3, text_tokens=tt, speech_tokens=bos, cfg_weight=0.5)
-        asa = AlignmentStreamAnalyzer(t3.tfmr, None, text_tokens_slice=(len_cond, len_cond + tt.size(-1)),
-                                      alignment_layer_idx=9, eos_idx=t3.hp.stop_speech_token)
+        asa = None if V3 else AlignmentStreamAnalyzer(t3.tfmr, None, text_tokens_slice=(len_cond, len_cond + tt.size(-1)),
+                                                      alignment_layer_idx=9, eos_idx=t3.hp.stop_speech_token)
         pm = T3HuggingfaceBackend(config=t3.cfg, llama=t3.tfmr, speech_enc=t3.speech_emb, speech_head=t3.speech_head,
                                   alignment_stream_analyzer=asa)
         b = torch.tensor([[t3.hp.start_speech_token]], dtype=torch.long, device=m.device)
         be = t3.speech_emb(b) + t3.speech_pos_emb.get_fixed_embedding(0)
         o = pm(inputs_embeds=torch.cat([embeds, torch.cat([be, be])], dim=1), past_key_values=None, use_cache=True,
-               output_attentions=True, output_hidden_states=True, return_dict=True)
+               output_attentions=not V3, output_hidden_states=True, return_dict=True)
         past, ids = o.past_key_values, b.clone()
         minp, topp, rep = MinPLogitsWarper(min_p=0.05), TopPLogitsWarper(top_p=1.0), RepetitionPenaltyLogitsProcessor(penalty=2.0)
         # Chatterbox runs on past the end of a short line about half the time, inventing words: no line is allowed much
@@ -96,7 +103,8 @@ def main():
                 return
             lg = o.logits[:, -1, :].float()
             lg = lg[0:1] + 0.5 * (lg[0:1] - lg[1:2])
-            lg = asa.step(lg, next_token=ids[0, -1].item())
+            if asa:
+                lg = asa.step(lg, next_token=ids[0, -1].item())
             lg = rep(ids[:1], lg) / 0.8
             lg = topp(ids[:1], minp(ids[:1], lg))
             nt = torch.multinomial(torch.softmax(lg, dim=-1), num_samples=1)
@@ -105,7 +113,7 @@ def main():
             ids = torch.cat([ids, nt], dim=1)
             yield int(nt)
             e = t3.speech_emb(nt) + t3.speech_pos_emb.get_fixed_embedding(i + 1)
-            o = pm(inputs_embeds=torch.cat([e, e]), past_key_values=past, output_attentions=True,
+            o = pm(inputs_embeds=torch.cat([e, e]), past_key_values=past, output_attentions=not V3,
                    output_hidden_states=True, return_dict=True)
             past = o.past_key_values
 
