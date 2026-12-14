@@ -1028,7 +1028,8 @@ const BAgent = (function () {
     log.querySelectorAll(":scope .stepsum").forEach(x => x._seen = false);
     const runs = condense ? stepRuns() : [];
     runs.forEach((run, i) => {
-      const live = S.busy && i === runs.length - 1;       // the steps under way: open, to watch
+      // the steps under way: open, to watch, unless Settings › Chat says to keep them folded too
+      const live = S.busy && i === runs.length - 1 && localStorage.getItem("ag-steps") !== "folded";
       const first = run[0];
       let sum = first.previousElementSibling?.classList.contains("stepsum") ? first.previousElementSibling : null;
       if (run.length < 2 || live) { run.forEach(el => el.classList.remove("folded")); return; }
@@ -3896,11 +3897,12 @@ const BAgent = (function () {
     try { data = setTab === "memory" ? await api("/agent/api/memory") : setTab === "rules" ? await api("/agent/api/permissions")
       : setTab === "routines" ? await api("/agent/api/routines") : setTab === "notify" ? await pushState()
       : setTab === "browser" ? await api("/agent/api/browser") : null; } catch (x) { return toast(x.message); }
-    const tabs = [["memory", "Memory"], ["routines", "Routines"], ["notify", "Notifications"], ["rules", "Permissions"], ["browser", "Browser"], ["voice", "Voice"], ["phone", "Phone"]].map(([k, t]) =>
+    const tabs = [["memory", "Memory"], ["routines", "Routines"], ["notify", "Notifications"], ["rules", "Permissions"], ["browser", "Browser"], ["voice", "Voice"], ["chat", "Chat"], ["phone", "Phone"]].map(([k, t]) =>
       `<button class="set-tab${k === setTab ? " on" : ""}" data-tab="${k}" role="tab" aria-selected="${k === setTab}">${t}</button>`).join("");
     dialog(`<div class="set-head"><h3>Settings</h3><button class="ib" data-close aria-label="Close"><svg viewBox="0 0 16 16"><path d="m4 4 8 8M12 4l-8 8"/></svg></button></div>
-      <div class="set-tabs" role="tablist">${tabs}</div><div class="set-body">${setTab === "memory" ? memoryHtml(data) : setTab === "rules" ? rulesHtml(data) : setTab === "routines" ? routinesHtml(data.routines) : setTab === "notify" ? notifyHtml(data) : setTab === "browser" ? browserHtml(data) : setTab === "voice" ? voiceHtml() : phoneHtml()}</div>`);
+      <div class="set-tabs" role="tablist">${tabs}</div><div class="set-body">${setTab === "memory" ? memoryHtml(data) : setTab === "rules" ? rulesHtml(data) : setTab === "routines" ? routinesHtml(data.routines) : setTab === "notify" ? notifyHtml(data) : setTab === "browser" ? browserHtml(data) : setTab === "voice" ? voiceHtml() : setTab === "chat" ? chatHtml() : phoneHtml()}</div>`);
     if (setTab === "voice") voiceWire();
+    if (setTab === "chat") $("#ag-steps").onchange = e => { localStorage.setItem("ag-steps", e.target.value); fold(); };
     // Browser: the extension's state followed live while the tab is open, so it shows Connected the moment it checks in
     clearInterval(settingsDialog.watch);
     if (setTab === "browser" && data.use === "extension") {
@@ -4017,6 +4019,12 @@ const BAgent = (function () {
     return { ...srv, mine, can: !!(window.isSecureContext && "PushManager" in window && "Notification" in window), perm: "Notification" in window ? Notification.permission : "unsupported" };
   }
   // ---------- settings: voice (Kokoro speaks, Whisper hears, both on this machine; the choices kept on this device) ----------
+  // ---------- settings: how the chat shows the agent's work (kept on this device) ----------
+  function chatHtml() {
+    const v = localStorage.getItem("ag-steps") || "";
+    return `<section class="vs-sec"><h4>Steps</h4><div class="vs-row"><div class="vs-l"><b>While it works</b><span class="dim">Its steps one per line to watch, or folded into one summary line you can open</span></div>
+      <div class="vs-c"><select id="ag-steps"><option value=""${v ? "" : " selected"}>Shown</option><option value="folded"${v === "folded" ? " selected" : ""}>Folded</option></select></div></div></section>`;
+  }
   function voiceHtml() {
     const row = (label, hint, ctl) => `<div class="vs-row"><div class="vs-l"><b>${label}</b>${hint ? `<span class="dim">${hint}</span>` : ""}</div><div class="vs-c">${ctl}</div></div>`;
     const sw = (id, on) => `<label class="vs-sw"><input type="checkbox" id="${id}"${on ? " checked" : ""}><span></span></label>`;
