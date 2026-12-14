@@ -437,7 +437,13 @@ const BAgent = (function () {
   /* a message search: the words found, lit in its snippet; and on opening that chat, the place they are lit too */
   function litSnip(text, q) {
     const terms = q.toLowerCase().split(/\s+/).filter(t => t.length > 1).map(t => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
-    const h = esc(text); if (!terms.length) return h;
+    if (!terms.length) return esc(text);
+    const re = new RegExp(`(?<![\\p{L}\\p{N}])(${terms.join("|")})`, "giu"), m = re.exec(text);
+    if (m && m.index > 16) {                    // one line shows: start a few words before the match, so it's in view
+      let k = m.index - 16; const sp = text.indexOf(" ", k); if (sp >= 0 && sp < m.index) k = sp + 1;
+      text = "…" + text.slice(k).replace(/^…/, "");
+    }
+    const h = esc(text);
     return h.replace(new RegExp(`(?<![\\p{L}\\p{N}])(${terms.join("|")})`, "giu"), "<mark>$1</mark>");
   }
   let findJump = null;                          // {id, q, nth}: open this chat at what was searched for
