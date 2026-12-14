@@ -1187,7 +1187,7 @@
 .ag .tool > .th:has(> .st.run) .ts { color: var(--fg-2); }
 .ag .think > summary:has(> .st.run) .ts { color: var(--fg-3); }
 .ag .working .pp { margin-left: auto; font: 11.5px/1 var(--font-mono); color: var(--fg-3); white-space: nowrap; }
-.ag .think .tg { flex: none; font: 11.5px/1 var(--font-mono); color: var(--fg-3); margin-left: 8px; }
+.ag .think .tg { flex: none; font: 10.5px/1 var(--font-mono); color: var(--fg-3); margin-left: 8px; }
 /* a chart or diagram not drawn yet: an empty box its size, not its source, so the page doesn't jump when it lands */
 .ag .md pre:has(> code.language-chart), .ag .md pre:has(> code.language-mermaid) {
   margin: .8em 0 1em; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); overflow: hidden; }

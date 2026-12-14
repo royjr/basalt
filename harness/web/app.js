@@ -938,7 +938,7 @@ const BAgent = (function () {
     let tg = live?.querySelector(".tg");
     if (live && d && d.tok_s) {
       if (!tg) { tg = document.createElement("span"); tg.className = "tg"; live.querySelector("summary .tm")?.before(tg); }
-      const t = `${read ? `prefill ${num(Math.round(read.rate))} · ` : ""}${num(Math.round(d.tok_s))} tok/s`;
+      const t = `${num(Math.round(d.tok_s))} tok/s`;
       if (tg.textContent !== t) tg.textContent = t;
     } else tg?.remove();
   }
