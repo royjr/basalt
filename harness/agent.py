@@ -147,7 +147,8 @@ class Agent:
         """Walls for commands on the Read and Folders steps (None on Everything, or without bubblewrap)."""
         if self.access[0] not in ("read", "folders") or not sandbox_mod.available():
             return None
-        return access.Walls(self.writable())
+        step, folders = self.access
+        return access.Walls(self.writable(), scratch=self._scratch(), folders=folders if step == "folders" else [])
 
     def writable(self) -> list[str]:
         t = self.top

@@ -527,7 +527,7 @@ def apply_hunks(text: str, hunks: list[dict], where: str) -> str:
 
 # ---------- finding ----------
 
-def _git_files(root: Path, hidden: bool) -> list[Path] | None:
+def _git_files(root: Path, hidden: bool, skip=None) -> list[Path] | None:
     """The files git would show (tracked and untracked, without the ignored), when root is in a repository."""
     try:
         r = subprocess.run(["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"], cwd=root,
@@ -540,22 +540,33 @@ def _git_files(root: Path, hidden: bool) -> list[Path] | None:
     for rel in r.stdout.decode("utf-8", "replace").split("\0"):
         if rel and (hidden or not any(part.startswith(".") for part in rel.split("/"))):
             f = root / rel
-            if f.is_file():
+            if f.is_file() and not (skip and skip(str(f))):
                 out.append(f)
     return out
 
 
-def _walk(root: Path, hidden: bool = False):
+def _hide(ctx):
+    """On the Read and Folders steps, keys and other secrets stay out of searches too (harness/access.py)."""
+    from harness import access
+    a = getattr(ctx, "agent", None)
+    return access.secret if a is not None and a.access[0] in ("read", "folders") else None
+
+
+def _walk(root: Path, hidden: bool = False, skip=None):
     for d, dirs, files in os.walk(root):
-        dirs[:] = sorted(x for x in dirs if x not in SKIP_DIRS and (hidden or not x.startswith(".")))
+        dirs[:] = sorted(x for x in dirs if x not in SKIP_DIRS and (hidden or not x.startswith("."))
+                         and not (skip and skip(os.path.join(d, x))))
         for f in files:
-            if hidden or not f.startswith("."):
+            if (hidden or not f.startswith(".")) and not (skip and skip(os.path.join(d, f))):
                 yield Path(d) / f
 
 
-def files_under(root: Path, hidden: bool = False):
-    got = _git_files(root, hidden)
-    return got if got is not None else _walk(root, hidden)
+def files_under(root: Path, hidden: bool = False, skip=None):
+    """skip: a path to leave out, folder or file (the hidden ones on a walled chat: harness/access.py)."""
+    if skip and skip(str(root)):
+        return []
+    got = _git_files(root, hidden, skip)
+    return got if got is not None else _walk(root, hidden, skip)
 
 
 def _match(rel: str, name: str, pat: str) -> bool:
@@ -617,7 +628,7 @@ file names anywhere). Newest first. Follows .gitignore in a repository and skips
             raise ToolError(f"no folder {ctx.shown(root)}{_suggest(root, ctx)}")
         pat, limit = inp["pattern"].removeprefix("./"), max(1, int(inp.get("limit") or 200))
         hits = []
-        for f in files_under(root, bool(inp.get("hidden"))):
+        for f in files_under(root, bool(inp.get("hidden")), _hide(ctx)):
             if _match(f.relative_to(root).as_posix(), f.name, pat):
                 hits.append(f)
                 if len(hits) >= 20000:
@@ -665,7 +676,7 @@ Use it instead of grep or rg in Bash."""
         except re.error as e:
             raise ToolError(f"invalid regex: {e}; set literal to search plain text")
         g, ctxn = inp.get("glob"), max(0, int(inp.get("context") or 0))
-        files = [root] if root.is_file() else files_under(root, True)
+        files = [root] if root.is_file() else files_under(root, True, _hide(ctx))
         found = []                                   # (file, [(line_no, text, is_match)])
         for f in files:
             if g and not _match(f.relative_to(root).as_posix() if root.is_dir() else f.name, f.name, g):

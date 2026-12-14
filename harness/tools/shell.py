@@ -36,14 +36,26 @@ def _script(command: str, tag: str, cwd_file: str, rc_file: str, exit_file: str 
             "exit $__basalt_rc\n")
 
 
+def _ours(ctx: Context) -> set[int]:
+    """The pids of every chat's walled commands still running: the servers they listen with stay reachable to them."""
+    m = getattr(ctx.agent, "m", None)
+    out = set()
+    for a in list(getattr(m, "agents", {}).values()) if m else [ctx.agent]:
+        for item in list(a.procs.items.values()) + list(a.procs.fg.values()):
+            if item.get("p") is not None and item["p"].poll() is None:
+                out.add(item["p"].pid)
+    return out
+
+
 def _argv(ctx: Context, command: str, tag: str, cwd_file: str, rc_file: str, cwd: str, exit_file: str = "") -> list[str]:
+    from harness import access
     if ctx.sandbox:              # the files are written from inside: their folder is mounted there, where the command sees it
         at = lambda f: f"/run/agent/{os.path.basename(f)}" if f else ""
-        return ctx.sandbox.wrap(["bash", "-c", _script(command, tag, at(cwd_file), at(rc_file), at(exit_file))], cwd,
-                                binds=[(os.path.dirname(cwd_file), "/run/agent")])
+        return ctx.sandbox.wrap(access.jailed(["bash", "-c", _script(command, tag, at(cwd_file), at(rc_file), at(exit_file))], _ours(ctx)),
+                                cwd, binds=[(os.path.dirname(cwd_file), "/run/agent")])
     walls = ctx.agent.walls if ctx.agent and not ctx.unwalled else None
     if walls:                    # the Read and Folders steps: all read-only but the chat's writable places (harness/access.py)
-        return walls.wrap(["bash", "-c", _script(command, tag, cwd_file, rc_file, exit_file)], cwd,
+        return walls.wrap(access.jailed(["bash", "-c", _script(command, tag, cwd_file, rc_file, exit_file)], _ours(ctx)), cwd,
                           binds=[os.path.dirname(cwd_file)])
     return ["bash", "-c", _script(command, tag, cwd_file, rc_file, exit_file)]
 

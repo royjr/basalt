@@ -335,7 +335,7 @@ _UPLOAD = re.compile(r"^(-d|--data.*|-F|--form.*|-T|--upload-file|-X|--request|-
 _own = threading.local()                # .scratch: the asking chat's own scratch folder (decide sets it)
 
 
-def _outside(path: str, cwd: str, sandboxed: bool) -> bool:
+def _outside(path: str, cwd: str, sandboxed: bool, follow: bool = True) -> bool:
     """True when the path, relative ones read against cwd and every `..` and link followed, leaves cwd, and isn't in the
     chat's own scratch folder (~/.basalt/agent/sandboxes/<its id>: every chat may write there, whatever its project)."""
     if sandboxed:
@@ -344,7 +344,9 @@ def _outside(path: str, cwd: str, sandboxed: bool) -> bool:
         return True
     try:
         c = os.path.realpath(cwd)
-        f = os.path.realpath(os.path.join(c, os.path.expanduser(path)))
+        f = os.path.join(c, os.path.expanduser(path))
+        # follow=False: the path itself, not where a link at its end points (rm and mv act on the link)
+        f = os.path.realpath(f) if follow else os.path.join(os.path.realpath(os.path.dirname(f)), os.path.basename(f))
         if os.path.commonpath([f, c]) == c:
             return False
         own = getattr(_own, "scratch", "")
@@ -471,7 +473,7 @@ def risky(tool, inp: dict, cwd: str, sandboxed: bool = False, _depth: int = 0) -
                 if sub == "stash" and any(a in ("drop", "clear") for a in w[2:]):
                     return "`git stash drop` deletes saved work"
             if name in ("rm", "rmdir", "shred", "unlink"):
-                if any(_outside(a, cwd, sandboxed) for a in w[1:] if not a.startswith("-")):
+                if any(_outside(a, cwd, sandboxed, follow=name == "shred") for a in w[1:] if not a.startswith("-")):
                     return f"`{name}` deletes something outside the project"
                 if not sandboxed and any("$" in a or "`" in a for a in w[1:] if not a.startswith("-")):
                     return f"`{name}` deletes a path only known when it runs"
@@ -483,7 +485,7 @@ def risky(tool, inp: dict, cwd: str, sandboxed: bool = False, _depth: int = 0) -
                     and any("$" in a or "`" in a for a in w[1:]):
                 return f"`{name}` works on a path only known when it runs"
             if name in ("chmod", "chown", "chgrp") and any(_outside(a, cwd, sandboxed) for a in args[1:]) \
-                    or name == "mv" and any(_outside(a, cwd, sandboxed) for a in args):      # a source moved out is gone from there
+                    or name == "mv" and (any(_outside(a, cwd, sandboxed, follow=False) for a in args[:-1]) or args and _outside(args[-1], cwd, sandboxed)):      # a source moved out is gone from there
                 return f"`{name}` changes something outside the project"
             if name in ("cp", "ln", "install", "rsync") and args:
                 dest = [w[i + 1] for i, a in enumerate(w[:-1]) if a in ("-t", "--target-directory")
@@ -591,7 +593,7 @@ def decide(mode: str, tool, inp: dict, cwd: str, sandboxed: bool = False, scratc
     if tool.name == "Bash" and (why := catastrophic(inp.get("command", ""))):
         return "deny", NEVER.format(why=why)
     try:
-        if step in ("read", "folders") and not sandboxed and (why := past_access(tool, inp, cwd, step)):
+        if step != "everything" and (why := past_access(tool, inp, cwd, step, sandboxed)):
             if mode in ("bypass", "plan"):
                 return "deny", (f"this chat's access doesn't allow it: {why}. Access is {access.LABEL[step]}; only the "
                                 "user can change that (the access chip under the message box), so ask them if it's needed")
@@ -616,12 +618,17 @@ def normal(mode: str) -> str:
     return "auto" if mode == "acceptEdits" else mode if mode in MODES else "default"
 
 
-def past_access(tool, inp: dict, cwd: str, step: str) -> str:
+def past_access(tool, inp: dict, cwd: str, step: str, sandboxed: bool = False) -> str:
     """On the read and folders steps, what a call reaches past the access: a file tool writing outside the writable
     places or reading a hidden one (keys, tokens), or a command that says it must (outside: true), or one that writes
     outside by its words. "" when it stays within. Commands run walled in anyway: this only lets the user say yes."""
     from harness import access
     where = "its folders" if step == "folders" else "its scratch folder"
+    url = inp.get("url", "") if tool.name in ("WebFetch", "Browser") and inp.get("action", "open") in ("open", "navigate", "") else ""
+    if url and private_url(url if "://" in url else "http://" + url):
+        return "opens a page on this machine or the local network (its services sit outside the walls)"
+    if sandboxed:
+        return ""                                  # the sandbox's own walls hold its files
     if tool.name == "Bash":
         if inp.get("outside"):
             return f"the command needs to reach past {where} (outside: true)"
@@ -633,7 +640,10 @@ def past_access(tool, inp: dict, cwd: str, step: str) -> str:
         return f"reads {_tilde(hit)}, a hidden file (keys, tokens, browser data)" if hit else ""
     if tool.kind == "edit" or tool.name in EDIT_TOOLS:
         hit = next((p for p in ps if _outside(p, cwd, False)), "")
-        return f"writes {_tilde(hit)}, outside {where}" if hit else ""
+        if hit:
+            return f"writes {_tilde(hit)}, outside {where}"
+        hit = next((p for p in ps if access.git_guarded(os.path.join(cwd, os.path.expanduser(p)))), "")
+        return f"changes {_tilde(hit)}, git's settings or hooks (git runs them outside the walls)" if hit else ""
     return ""
 
 

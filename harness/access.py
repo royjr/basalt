@@ -12,6 +12,7 @@ tools, which run in this process, are held to the same by permissions.decide. A 
 from __future__ import annotations
 
 import os
+import re
 import threading
 from pathlib import Path
 
@@ -73,20 +74,115 @@ def secret(path: str) -> bool:
 _cur = threading.local()           # .scratch: the asking chat's scratch folder, for secret() (permissions.decide sets it)
 
 
-class Walls:
-    """Commands on the read and folders steps: everything read-only, the writable places bound back in, secrets
-    hidden (an empty folder over each, /dev/null over a file). The network, the GPU and the processes stay shared: the
-    walls are about files. /tmp and ~/.cache stay writable, as tools expect."""
+JAIL = str(Path(__file__).with_name("jail.py"))
+ALWAYS = {8080, 8081, 8443, 9222}       # Basalt, the agent, Basalt over Tailscale, a browser's remote control
+OPEN = {53, 443}                         # name lookups; and https, which Tailscale's 443 here only forwards to text-to-speech
 
-    def __init__(self, writable: list[str]):
-        self.writable = writable
+
+def taken_ports(ours: set[int] = frozenset()) -> set[int]:
+    """The TCP ports this machine's services listen on, which a walled command may not connect to (harness/jail.py):
+    every listening socket but those of the chats' own walled processes (ours: the pids of the bubblewrap processes
+    the harness started, whose descendants count too), so a chat can still talk to the server it started."""
+    kids: dict[int, list[int]] = {}
+    for d in os.listdir("/proc"):
+        if d.isdigit():
+            try:
+                with open(f"/proc/{d}/stat") as f:
+                    kids.setdefault(int(f.read().rsplit(")", 1)[1].split()[1]), []).append(int(d))
+            except (OSError, IndexError, ValueError):
+                pass
+    tree, todo = set(), list(ours)
+    while todo:
+        p = todo.pop()
+        if p not in tree:
+            tree.add(p)
+            todo += kids.get(p, [])
+    mine = set()
+    for p in tree:
+        try:
+            for fd in os.listdir(f"/proc/{p}/fd"):
+                link = os.readlink(f"/proc/{p}/fd/{fd}")
+                if link.startswith("socket:["):
+                    mine.add(link[8:-1])
+        except OSError:
+            pass
+    ports = set(ALWAYS)
+    for table in ("/proc/net/tcp", "/proc/net/tcp6"):
+        try:
+            with open(table) as f:
+                for line in f.readlines()[1:]:
+                    c = line.split()
+                    if c[3] == "0A" and c[9] not in mine:          # LISTEN, not a chat's own
+                        ports.add(int(c[1].rsplit(":", 1)[1], 16))
+        except OSError:
+            pass
+    return ports - OPEN
+
+
+# read once, as the harness starts: what a walled command runs through is this text, passed in whole (python3 -c), never
+# the file, which a chat with write access to this folder could change before its next command
+JAIL_CODE = Path(JAIL).read_text()
+
+
+def jailed(argv: list[str], ours: set[int] = frozenset()) -> list[str]:
+    """argv, run through the Landlock layer (harness/jail.py)."""
+    return ["python3", "-I", "-c", JAIL_CODE, ",".join(map(str, sorted(taken_ports(ours)))), "--", *argv]
+
+
+def _git_dirs(folder: str) -> list[str]:
+    """The git folders of a repository at folder: its .git (or, for a worktree, the one .git names, and the main one)."""
+    g = os.path.join(folder, ".git")
+    out = []
+    if os.path.isdir(g):
+        out.append(g)
+    elif os.path.isfile(g):
+        try:
+            with open(g) as f:
+                d = f.read().split("gitdir:", 1)[1].strip()
+            d = os.path.normpath(os.path.join(folder, d))
+            out.append(d)
+            with open(os.path.join(d, "commondir")) as f:
+                out.append(os.path.normpath(os.path.join(d, f.read().strip())))
+        except (OSError, IndexError):
+            pass
+    for d in list(out):
+        mods = os.path.join(d, "modules")
+        for root, dirs, files in os.walk(mods) if os.path.isdir(mods) else ():
+            if "config" in files:
+                out.append(root)
+            dirs[:] = [x for x in dirs if x not in ("objects", "refs", "logs")]
+    return out
+
+
+def git_guarded(path: str) -> bool:
+    """A git setting or hook: what git runs commands from (hooks, fsmonitor, filters, aliases). Git runs outside the
+    walls too (the harness, the user's terminal), so a walled chat may not change them."""
+    p = os.path.realpath(path)
+    return bool(re.search(r"/\.git(/modules/.+)?/(hooks(/|$)|config$|config\.worktree$)|/\.git/worktrees/[^/]+/config\.worktree$", p))
+
+
+class Walls:
+    """Commands on the read and folders steps: everything read-only, the writable places bound back in, secrets hidden
+    (an empty folder over each, /dev/null over a file), and git's settings and hooks read-only even in the chat's
+    folders. Its own processes, /tmp, /dev/shm, cache and IPC; none of /run's sockets (docker, the system and session
+    buses, keyrings, ssh and gpg agents). The network and the GPU stay; harness/jail.py then closes this machine's own
+    services, abstract sockets and signals."""
+
+    def __init__(self, writable: list[str], scratch: str = "", folders: list[str] = ()):
+        self.writable, self.scratch, self.folders = writable, scratch, list(folders)
 
     def wrap(self, argv: list[str], cwd: str, binds: list[str] = ()) -> list[str]:
-        args = ["bwrap", "--ro-bind", "/", "/", "--dev-bind", "/dev", "/dev", "--proc", "/proc",
-                "--bind", "/tmp", "/tmp", "--new-session"]
-        cache = _H / ".cache"
-        if cache.is_dir():
-            args += ["--bind", str(cache), str(cache)]
+        args = ["bwrap", "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "--tmpfs", "/dev/shm",
+                "--unshare-pid", "--unshare-ipc", "--new-session"]   # no --die-with-parent: a background server outlives an agent restart
+        for d in sorted(os.listdir("/dev")):                      # the GPU
+            if d.startswith("nvidia") or d == "dri":
+                args += ["--dev-bind", f"/dev/{d}", f"/dev/{d}"]
+        # /run: none of the machine's sockets (docker's, which is root; the system and session buses, which can reboot
+        # it or start programs outside; keyrings, ssh and gpg agents), only name lookups through systemd-resolved
+        args += ["--tmpfs", "/run"]
+        for keep in ("/run/systemd/resolve", "/run/nvidia-persistenced"):
+            if os.path.isdir(keep):
+                args += ["--ro-bind", keep, keep]
         for s in SECRETS:
             if s.is_symlink():
                 continue
@@ -97,7 +193,18 @@ class Walls:
         for w in list(self.writable) + list(binds):     # after the secrets: the scratch folder sits under ~/.basalt/agent
             if os.path.isdir(w):
                 args += ["--bind", w, w]
-        run = f"/run/user/{os.getuid()}"                # the desktop's sockets (dbus, sound) as they are
-        if os.path.isdir(run):
-            args += ["--bind", run, run]
+        tmp, cache = os.path.join(self.scratch, ".tmp"), os.path.join(self.scratch, ".cache")
+        for d in (tmp, cache):
+            os.makedirs(d, exist_ok=True)
+        args += ["--bind", tmp, "/tmp"]
+        for f in self.folders:                          # git's settings and hooks: read-only in the chat's own folders too
+            for g in _git_dirs(f):
+                if os.path.isfile(os.path.join(g, "config")):
+                    args += ["--ro-bind", os.path.join(g, "config"), os.path.join(g, "config")]
+                hooks = os.path.join(g, "hooks")
+                if os.path.isdir(hooks):
+                    args += ["--ro-bind", hooks, hooks]
+                elif os.path.isdir(g):
+                    args += ["--tmpfs", hooks, "--remount-ro", hooks]
+        args += ["--setenv", "XDG_CACHE_HOME", cache, "--setenv", "TMPDIR", "/tmp"]
         return args + ["--chdir", cwd if os.path.isdir(cwd) else "/"] + argv
