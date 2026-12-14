@@ -1028,7 +1028,7 @@ const BAgent = (function () {
   /* speeds while it works, from Basalt's own /slots: while the model reads the prompt, how far and how fast (on the
      "Reading" row); while it thinks, how fast it writes (on the live Thought card) */
   let ppTimer = 0, ppLast = null, ppSeen = 0, ppSkew = 0;
-  function ppStop() { clearInterval(ppTimer); ppTimer = 0; ppLast = null; document.querySelectorAll("#ag-log .working .pp, #ag-log .think .tg").forEach(x => x.remove()); }
+  function ppStop() { clearInterval(ppTimer); ppTimer = 0; ppLast = null; document.querySelectorAll("#ag-log .working .wpp, #ag-log .think .tg").forEach(x => x.remove()); }
   async function ppTick() {
     if (!S.busy) return ppStop();
     let rows;
@@ -1053,7 +1053,7 @@ const BAgent = (function () {
       ppSeen = x.started; try { localStorage.setItem("ag-prefill", String(Math.round(newOf(x) / (x.prompt_ms / 1000)))); } catch (_) {}
     }
     const last = +localStorage.getItem("ag-prefill") || 0, rateTxt = n => `Prefill ${num(Math.round(n))} tok/s`;
-    let pp = w?.querySelector(".pp"), text = "";
+    let pp = w?.querySelector(".wpp"), text = "";
     if (reading && r && r.prompt_tokens) {
       const base = r.reused || 0, done = Math.max(0, (r.prefill_done || 0) - base), total = Math.max(1, r.prompt_tokens - base);
       const secs = Date.now() / 1000 + ppSkew - (r.started || 0), rate = done > 0 && secs > 0.05 ? done / secs : 0;
@@ -1063,7 +1063,7 @@ const BAgent = (function () {
     }
     const read = d && d.prompt_ms > 0 && newOf(d) >= MIN_READ ? { n: newOf(d), rate: newOf(d) / (d.prompt_ms / 1000) } : null;
     if (reading && !text) text = read ? `${rateTxt(read.rate)} · read ${kfmt(read.n)}` : last ? `${rateTxt(last)} · last read` : "";
-    if (text) { if (!pp) { pp = document.createElement("span"); pp.className = "pp"; w.append(pp); } if (pp.textContent !== text) pp.textContent = text; }
+    if (text) { if (!pp) { pp = document.createElement("span"); pp.className = "wpp"; w.append(pp); } if (pp.textContent !== text) pp.textContent = text; }
     else pp?.remove();
     const live = [...document.querySelectorAll("#ag-log .think.live")].pop();
     let tg = live?.querySelector(".tg");
@@ -1094,7 +1094,7 @@ const BAgent = (function () {
         if (!w.firstChild) w.innerHTML = `${LOGO_SPIN}<span class="wt"></span>`;   // drawn once: redrawing would restart the animation
         const wt = w.querySelector(".wt");
         if (wt.textContent !== say) {
-          if (say === "Reading") { S.reqT0 = Date.now() / 1000; w.querySelector(".pp")?.remove(); }   // a model call begins: its own request, found by when it started
+          if (say === "Reading") { S.reqT0 = Date.now() / 1000; w.querySelector(".wpp")?.remove(); }   // a model call begins: its own request, found by when it started
           wt.textContent = say;
         }
         $("#ag-log").append(w);
