@@ -126,12 +126,12 @@ _STYLE_DIR = Path(__file__).with_name("styles")
 STYLES = {k: "\n" + re.sub(r"^<!--[\s\S]*?-->\s*", "", (_STYLE_DIR / f"{k}.md").read_text()).strip()
           for k in ("caveman", "ponytail")}
 STYLE_NAMES = {"": "Normal", "caveman": "Caveman (terse replies)", "ponytail": "Ponytail (the least code)",
-               "both": "Caveman and Ponytail"}
+               "both": "Centaur (Caveman and Ponytail together)"}
 # so the agent can say which is on: the setting is the user's, in the chat's Style menu
 STYLE_NOTE = """
 # Style setting
 The user picks a reply style per chat in the Style menu under the message box: Normal, Caveman (terse replies),
-Ponytail (the least code that works) or Both, when a chat starts. This chat: {name}. It cannot change mid-chat.{rule}"""
+Ponytail (the least code that works) or Centaur (both at once), when a chat starts. This chat: {name}. It cannot change mid-chat.{rule}"""
 STYLE_RULE = "\nThe style below applies to every reply and outranks project instructions about reply length or tone."
 
 

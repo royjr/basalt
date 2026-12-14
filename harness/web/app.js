@@ -79,7 +79,7 @@ const BAgent = (function () {
             <div class="pick" id="ag-style-pick" title="Style: shorter replies and less code, for speed">
               <svg viewBox="0 0 16 16"><path d="M9 1.8 3.5 9h4l-.8 5.2L12.5 7h-4z"/></svg>
               <select id="ag-style" aria-label="Style">
-                <option value="">Normal</option><option value="caveman">Caveman</option><option value="ponytail">Ponytail</option><option value="both">Both</option>
+                <option value="">Normal</option><option value="caveman">Caveman</option><option value="ponytail">Ponytail</option><option value="both">Centaur</option>
               </select>
             </div>
             <button type="button" class="pick place" id="ag-place" aria-haspopup="menu"><span class="pi"></span><span class="pv"></span></button>
@@ -900,7 +900,8 @@ const BAgent = (function () {
     if (reading && r && r.prompt_tokens) {
       const base = r.reused || 0, done = Math.max(0, (r.prefill_done || 0) - base), total = Math.max(1, r.prompt_tokens - base);
       const secs = Date.now() / 1000 - (r.started || 0), rate = done > 0 && secs > 0.05 ? done / secs : 0;
-      if (total >= MIN_READ) text = `${kfmt(done)} / ${kfmt(total)} · ${Math.min(100, Math.round(100 * done / total))}%${rate ? ` · ${rateTxt(rate)}` : last ? ` · ${rateTxt(last)} last read` : ""}`;
+      if (total >= MIN_READ && r.prefill_done == null) text = `${kfmt(total)} tokens${last ? ` · ${rateTxt(last)} last read` : ""}`;   // no progress reported yet
+      else if (total >= MIN_READ) text = `${kfmt(done)} / ${kfmt(total)} · ${Math.min(100, Math.round(100 * done / total))}%${rate ? ` · ${rateTxt(rate)}` : last ? ` · ${rateTxt(last)} last read` : ""}`;
       else if (last) text = `${rateTxt(last)} · last read`;
     }
     const read = d && d.prompt_ms > 0 && newOf(d) >= MIN_READ ? { n: newOf(d), rate: newOf(d) / (d.prompt_ms / 1000) } : null;
@@ -930,8 +931,12 @@ const BAgent = (function () {
       if (!show) w.remove();
       else {
         const say = { tools: "Running tools…", compacting: "Summarizing the conversation…" }[S.meta.state] || (S.phase === "thinking" ? "Thinking…" : "Reading…");   // before its first word: the model reading the chat
-        if (!w.firstChild) { w.innerHTML = `${LOGO_SPIN}<span class="wt"></span>`; S.reqT0 = Date.now() / 1000; }   // a model call begins   // drawn once: redrawing would restart the animation
-        if (w.lastChild.textContent !== say) w.lastChild.textContent = say;
+        if (!w.firstChild) w.innerHTML = `${LOGO_SPIN}<span class="wt"></span>`;   // drawn once: redrawing would restart the animation
+        const wt = w.querySelector(".wt");
+        if (wt.textContent !== say) {
+          if (say === "Reading…") { S.reqT0 = Date.now() / 1000; w.querySelector(".pp")?.remove(); }   // a model call begins: its own request, found by when it started
+          wt.textContent = say;
+        }
         $("#ag-log").append(w);
       }
     }
