@@ -214,6 +214,7 @@ const BAgent = (function () {
   // end); one mostly in Arabic is marked "ar", for the wider spaces its larger letters need
   const AR = /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]/g, LETTER = /\p{L}/gu;
   const HARAKAT = /[\u064B-\u065F\u0670\u06D6-\u06ED]+/g;
+  const HARAKAT1 = new RegExp(HARAKAT.source);   // a test without the global search's memory
   function blockDirs(html) {
     return html.replace(/<(p|li|h[1-6]|blockquote|td|th)>([\s\S]*?)(?=<\/\1>|<(?:p|li|h[1-6]|blockquote|td|th|ul|ol)\b)/g, (all, tag, body) => {
       const txt = body.replace(/<[^>]*>/g, ""), ar = (txt.match(AR) || []).length, n = (txt.match(LETTER) || []).length;
@@ -221,8 +222,15 @@ const BAgent = (function () {
       // it stays left to right, its own "?" at its end (dir=auto went by the first letter only)
       const most = n && ar / n > .6;
       // tashkeel (the vowel marks) a shade lighter than the letters: there for reading, quieter than the words
-      if (ar) body = body.split(/(<[^>]*>)/).map((x, i) => i % 2 ? x : x.replace(HARAKAT, '<span class="hk">$&</span>')).join("");
-      return `<${tag} dir="${most ? "rtl" : ar ? "ltr" : "auto"}"${most ? ' class="ar"' : ""}>${body}`;
+      // a browser paints a mark in its letter's colour, whatever its own: so the block is drawn twice, stacked exactly:
+      // the whole text in grey below (the one you select and copy), and above it the same without its marks (they take
+      // no room, so every letter lands on its twin), which leaves only the marks grey
+      const dir = most ? "rtl" : ar ? "ltr" : "auto";
+      if (ar && HARAKAT1.test(txt) && !/<(img|svg|input|video|iframe|canvas)\b/i.test(body)) {
+        const bare = body.split(/(<[^>]*>)/).map((x, i) => i % 2 ? x : x.replace(HARAKAT, "")).join("");
+        return `<${tag} dir="${dir}" class="${most ? "ar " : ""}hkp"><span class="hk-all">${body}</span><span class="hk-top" aria-hidden="true">${bare}</span>`;
+      }
+      return `<${tag} dir="${dir}"${most ? ' class="ar"' : ""}>${body}`;
     });
   }
   // the languages speech is heard in (Settings › Voice); English and Arabic unless chosen otherwise

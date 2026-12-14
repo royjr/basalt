@@ -1464,4 +1464,10 @@
 .ag .turn > .msg + .meta-line { margin-top: -12px; }
 /* Arabic: room between the lines for the marks above and below; the marks themselves a shade lighter than the letters */
 .ag .ar { line-height: 2; }
-.ag .hk { color: color-mix(in srgb, currentColor 45%, transparent); }
+.ag .hkp { display: grid; }
+.ag .hkp > span { grid-area: 1 / 1; min-width: 0; }
+.ag .hkp > .hk-all { color: var(--fg-3); }
+.ag .hkp > .hk-all * { color: inherit !important; }
+.ag .hkp > .hk-top { pointer-events: none; user-select: none; -webkit-user-select: none; }
+/* live voice: the orb sits right under the chat, so the chat's own room at its end (for the message box) isn't needed */
+.ag.living #ag-log { padding-bottom: 4px; scroll-padding-bottom: 8px; }

@@ -67,8 +67,9 @@ class Repeats:
 
 # what a model says instead of a guess at the user's next message: "NONE" (nothing follows), or the instruction itself
 # repeated ("Predict next message", "The user's next message")
-_ECHO = re.compile(r"^\W*none\W*$|\b(predict|guess)\w*\b.*\bmessage\b|^\W*(the\s+)?(user'?s?\s+)?next\s+message\W*$"
-                   r"|\bnothing natural\b", re.I)
+_ECHO = re.compile(r"^\W*none\W*$|\b(predict|guess)\w*\b.*\b(message|next|type[sd]?|say|send)\b"
+                   r"|^\W*(the\s+)?(user'?s?\s+)?next\s+message\W*$|\bnothing natural\b"
+                   r"|\bwhat\s+(i|you|they|the\s+user)(\s*'ll|\s+will|\s+would)?\s+(type|say|send)\b", re.I)   # the ask, echoed
 
 
 def _not_a_guess(text: str) -> bool:
