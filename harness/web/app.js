@@ -996,7 +996,7 @@ const BAgent = (function () {
       edit: pl(files.edit.size, "edited 1 file", "edited # files"), read: pl(files.read.size, "read 1 file", "read # files"),
       bash: pl(n.bash, "ran a command", "ran # commands"), search: pl(n.search, "searched files", "searched files # times"), list: pl(n.list, "listed files", "listed files # times"),
       web: pl(n.web, "searched the web", "searched the web # times"), fetch: pl(n.fetch, "opened a web page", "opened # web pages"),
-      agent: pl(n.agent, "ran an agent", "ran # agents"), todo: "updated the to-dos",
+      agent: pl(n.agent, "ran an agent", "ran # agents"), todo: "updated the tasks",
       ask: pl(n.ask, "asked a question", "asked # questions"), plan: "proposed a plan",
       peek: pl(n.peek, "checked a background task", "checked background tasks # times"),
       kill: pl(n.kill, "stopped a background task", "stopped # background tasks"),
@@ -1341,7 +1341,7 @@ const BAgent = (function () {
   const openCards = new Set();
   // the name a step shows, where the tool's own name is for the model
   const TOOL_LABEL = { AskUserQuestion: "Asking", ExitPlanMode: "Plan", BashOutput: "Output", KillShell: "Stop",
-    TodoWrite: "To-dos", SessionSearch: "Past chats", SessionRead: "Past chat", RenameSession: "Rename", ApplyPatch: "Edit", MultiEdit: "Edit",
+    TodoWrite: "Tasks", SessionSearch: "Past chats", SessionRead: "Past chat", RenameSession: "Rename", ApplyPatch: "Edit", MultiEdit: "Edit",
     Bash: "Run", Glob: "List files", Grep: "Search files", WebFetch: "Open page", WebSearch: "Web search", Cd: "Change folder",
     Worktree: "Branch copy", Browser: "Browser", Agent: "Agent", Skill: "Skill", Wait: "Wait", OpenFile: "Open" };
   function toolCard(b) {
