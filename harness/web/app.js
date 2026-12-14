@@ -1032,7 +1032,7 @@ const BAgent = (function () {
     // voice mode: its words before a step are read now, while it works (not a reply loaded from the past)
     if (e.kind === "assistant" && e.t && Date.now() / 1000 - e.t < 60 && S.busy && (e.content || []).some(b => b.type === "tool_use")) {
       const md = (e.content || []).filter(b => b.type === "text" && b.text?.trim()).map(b => b.text).join("\n\n");
-      try { if (md && !live.on && voice.speak() && "speechSynthesis" in window) tts.step(e.seq, md); } catch (_) {}
+      try { if (md && !live.on && voice.speak()) tts.step(e.seq, md); } catch (_) {}
     }
     if (e.kind !== "state") contextChanged();
     const el = render(e);
@@ -1835,7 +1835,10 @@ const BAgent = (function () {
     panel.hidden = !(n > 0 && root.classList.contains("files-open"));
     if (was && !panel.hidden && !first) slide(panel, "right", true);   // opened (not the page's first draw): it slides in
     $("#ag-files-btn").setAttribute("aria-pressed", String(!panel.hidden));
-    if (panel.hidden) return;
+    if (panel.hidden) {                  // closed: its pages go too, so one the agent made can't go on playing sounds unseen
+      if ($("#ag-fp-body").querySelector("iframe")) $("#ag-fp-body").innerHTML = "";
+      return;
+    }
     if (F.view) return;                  // the viewer draws itself
     const base = common(F.list.map(f => f.path));
     const where = S.meta.sandbox ? base : base.replace(info.home || "\u0000", "~");
@@ -2258,22 +2261,15 @@ const BAgent = (function () {
     const im = ev.target; if (!(im instanceof HTMLImageElement) || !im.closest(".rimg")) return;
     im.closest(".rimg").outerHTML = `<span class="rimg-miss">[picture not found: ${esc(im.dataset.img || "")}]</span>`;
   }, true);
-  // a reply read aloud, by the browser's own speech (its voice and speed from Settings › Voice, kept on this device)
+  // a reply read aloud by Kokoro on this machine (POST /agent/api/tts, harness/voice.py): its voice and speed from
+  // Settings › Voice (kept on this device), shared with live voice
+  const KOKORO = {
+    af_heart: "Heart · American, warm", af_bella: "Bella · American, bright", af_nicole: "Nicole · American, soft",
+    am_michael: "Michael · American", am_fenrir: "Fenrir · American, deep", bf_emma: "Emma · British", bm_george: "George · British",
+  };
   const tts = {
-    on: null,
-    voice() {
-      const v = speechSynthesis.getVoices(), want = localStorage.getItem("ag-voice"), name = localStorage.getItem("ag-voice-name");
-      return v.find(x => x.voiceURI === want) || (name && v.find(x => x.name === name)) || null;
-    },
-    // the browser lists its voices a moment after the page loads: until then the chosen one isn't there, and a reply
-    // read at once came out in the default voice; so speaking waits for the list (a second at most)
-    voices() {
-      if (!localStorage.getItem("ag-voice") || speechSynthesis.getVoices().length) return Promise.resolve();
-      return new Promise(ok => {
-        const done = () => { speechSynthesis.removeEventListener("voiceschanged", done); ok(); };
-        speechSynthesis.addEventListener("voiceschanged", done); setTimeout(done, 1000);
-      });
-    },
+    on: null, playing: false, gen: 0, src: null, ok: true,
+    voiceName: () => { const v = localStorage.getItem("ag-live-voice"); return KOKORO[v] ? v : "af_heart"; },
     rate() { return +localStorage.getItem("ag-rate") || 1; },
     plain(md) {                                // what a listener needs: words, not code or link addresses
       const d = document.createElement("div"); d.innerHTML = mdRender(md);
@@ -2341,36 +2337,54 @@ const BAgent = (function () {
       this.spoken.add(seq);
       const text = this.plain(md);
       if (!text) return;
-      if (this.on || this.waiting || speechSynthesis.speaking) this.steps.push(text); else this.stepSay(text);
+      if (this.on || this.playing) this.steps.push(text); else this.stepSay(text);
     },
     stepSay(text) { this.say(text, null, () => { const next = this.steps.shift(); if (next) this.stepSay(next); }); },
-    stop() { this.waiting = null; speechSynthesis.cancel(); if (this.on) { this.on.classList.remove("speaking"); this.on.innerHTML = I_SPEAK; this.on.title = "Read aloud"; } this.on = null; },
-    say(text, btn, done) {
-      this.stop();
-      if (localStorage.getItem("ag-voice") && !speechSynthesis.getVoices().length) {
-        if (btn) { this.on = btn; btn.classList.add("speaking"); btn.innerHTML = I_STOP; btn.title = "Stop reading"; }
-        const want = this.waiting = {};
-        return this.voices().then(() => { if (this.waiting === want && (!btn || this.on === btn)) this.say(text, btn, done); });
-      }
-      this.waiting = null;
+    stop() {
+      this.gen++; this.waiting = null; this.playing = false;
+      try { this.src?.stop(); } catch (_) {} this.src = null;
+      if (this.on) { this.on.classList.remove("speaking"); this.on.innerHTML = I_SPEAK; this.on.title = "Read aloud"; } this.on = null;
       setTimeout(() => hum.sync());
-      // in pieces of a sentence or so: some browsers cut one long utterance off after a few seconds
+    },
+    // a sentence or so at a time: the next is made while one plays, so it reads without gaps
+    clip(text, speed) {
+      return fetch("/agent/api/tts", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text, voice: this.voiceName(), speed }) })
+        .then(r => { if (!r.ok) throw new Error("the voice isn't running"); return r.arrayBuffer(); })
+        .then(b => hum.ctx.decodeAudioData(b));
+    },
+    async say(text, btn, done) {
+      this.stop();
+      const gen = this.gen;
+      hum.unlock();
+      if (!hum.ctx) return toast("This browser can't play audio");
       const bits = [];                         // a sentence ends at . ! ? followed by a space: never inside 3.8M or a version
-      for (const sent of text.split(/(?<=[.!?:;])\s+/)) for (let i = 0; i < sent.length; i += 220) bits.push(sent.slice(i, i + 220));
-      const voice = this.voice(), rate = this.rate();
+      for (const sent of (text || "").split(/(?<=[.!?:;])\s+/)) for (let i = 0; i < sent.length; i += 300) bits.push(sent.slice(i, i + 300));
+      const todo = bits.map(t => t.trim()).filter(t => /[\p{L}\p{N}]/u.test(t));
+      if (!todo.length) return;
       if (btn) { this.on = btn; btn.classList.add("speaking"); btn.innerHTML = I_STOP; btn.title = "Stop reading"; }
-      bits.map(t => t.trim()).filter(Boolean).forEach((t, i, all) => {
-        const u = new SpeechSynthesisUtterance(t);
-        if (voice) { u.voice = voice; u.lang = voice.lang; } u.rate = rate;
-        if (i === all.length - 1) u.onend = u.onerror = ev => { if (this.on === btn) this.stop(); if (done && ev.type === "end") done(); hum.sync(); };
-        speechSynthesis.speak(u);
-      });
+      this.playing = true; setTimeout(() => hum.sync());
+      const speed = this.rate(), made = [];
+      const make = k => made[k] ||= this.clip(todo[k], speed);
+      try {
+        for (let k = 0; k < todo.length; k++) {
+          const buf = await make(k);
+          if (k + 1 < todo.length) make(k + 1);
+          if (gen !== this.gen) return;
+          await new Promise(ok => {
+            const s = this.src = hum.ctx.createBufferSource(); s.buffer = buf; s.connect(hum.ctx.destination);
+            s.onended = ok; s.start();
+          });
+          if (gen !== this.gen) return;
+        }
+      } catch (x) { if (gen === this.gen) toast("Couldn't read it aloud: " + x.message); this.stop(); return; }
+      if (gen !== this.gen) return;
+      this.src = null; this.stop(); if (done) done();
     },
   };
-  if ("speechSynthesis" in window) speechSynthesis.getVoices();   // asks the browser to load its voices now, not at the first reply
+  api("/agent/api/tts/warm", {}).then(r => { tts.ok = !!r.available; }).catch(() => {});   // starts the voice now, not at the first reply
   $("#ag-log").addEventListener("click", ev => {
     const b = ev.target.closest("[data-tts]"); if (!b) return;
-    if (!("speechSynthesis" in window)) return toast("This browser can't read aloud");
+    if (!tts.ok) return toast("The voice isn't installed on this machine (~/.basalt/voice)");
     if (tts.on === b) return tts.stop();
     const seq = +b.dataset.tts, parts = [], at = S.events.findIndex(x => x.seq === seq);
     if (S.events[at]?.kind === "user") return tts.say(tts.plain(S.events[at].text || ""), b);   // your own message
@@ -2452,7 +2466,7 @@ const BAgent = (function () {
     speak: () => localStorage.getItem("ag-speak") === "1",
     hands: () => localStorage.getItem("ag-hands") === "1",
     turnEnded() {                              // the chat on screen finished a turn
-      if (!this.speak() || !("speechSynthesis" in window) || S.meta.waiting) return;
+      if (!this.speak() || S.meta.waiting) return;
       const md = replyText(S.events.length - 1, tts.spoken);   // what its steps said was read as they went
       tts.steps = []; tts.spoken.clear();
       // the speaker under this reply turns into its stop button while it reads, as when you tap it
@@ -2461,9 +2475,8 @@ const BAgent = (function () {
         || [...$("#ag-log").querySelectorAll(".meta-line [data-tts]")].pop() : null;
       if (md.trim()) tts.read(md, btn || null, () => { if (this.hands() && !this.rec && !input.value.trim()) this.listen(); });
     },
-    prime() {                                  // iOS speaks without a tap only once the page has spoken from one
+    prime() {                                  // iOS plays without a tap only once the page's audio was started from one
       if (this.speak()) hum.unlock();
-      if (this.speak() && "speechSynthesis" in window && !this.primed) { this.primed = true; speechSynthesis.speak(new SpeechSynthesisUtterance(" ")); }
     },
     async listen() {
       if (this.rec) return this.rec.stop();
@@ -2546,7 +2559,7 @@ const BAgent = (function () {
     on: false, state: "", rec: null, heard: "", buf: "", fence: false, ended: false,
     quietAt: 0, ctx: null, mic: null, micAn: null, outAn: null, chain: Promise.resolve(), making: Promise.resolve(), playing: [], pending: 0, gen: 0, raf: 0,
     loud: 0, floor: 0.01, el: null, last: "",
-    voiceName: () => localStorage.getItem("ag-live-voice") || "af_heart",
+    voiceName: () => tts.voiceName(),
     async start() {
       if (!voice.R) return toast("This browser can't hear speech");
       if (this.on) return;
@@ -2746,7 +2759,7 @@ const BAgent = (function () {
       this.pending++;
       // made one at a time, the next while this one plays: a cut wastes at most the one being made
       const got = this.making = this.making.then(() => !now() ? null :
-        fetch("/agent/api/tts", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text, voice: this.voiceName() }) })
+        fetch("/agent/api/tts", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text, voice: this.voiceName(), speed: tts.rate() }) })
           .then(r => r.ok ? r.arrayBuffer() : Promise.reject(new Error("voice " + r.status)))
           .then(b => now() ? this.ctx.decodeAudioData(b) : null)).catch(() => null);
       this.chain = this.chain.then(() => got).then(buf => buf && now() ? this.play(buf, text) : null)
@@ -2884,7 +2897,7 @@ const BAgent = (function () {
       try { this.ctx ||= new (window.AudioContext || window.webkitAudioContext)(); this.ctx.resume?.(); } catch (_) {}
     },
     want: () => live.on ? live.state === "thinking" && !live.speaking() && !live.testing   // live: while the orb thinks
-      : sfx.on() && S.busy && !S.meta.waiting && !tts.on && !tts.waiting && !speechSynthesis.speaking,
+      : sfx.on() && S.busy && !S.meta.waiting && !tts.on && !tts.playing,
     // the thinking sounds to choose from (Settings › Voice): each a short phrase, repeated every `every` seconds
     styles: {
       breath:  { name: "Breath",  every: 2.2 },
@@ -3046,7 +3059,7 @@ const BAgent = (function () {
     b.querySelector(".pv").textContent = on ? "Voice on" : "Voice off";
     b.title = on ? "Replies are read aloud as they finish: tap to stop" : "Read replies aloud as they finish";
   }
-  if ("speechSynthesis" in window) {
+  {
     drawAutoplay();
     $("#ag-autoplay").onclick = () => {
       const on = !voice.speak();
@@ -3054,7 +3067,7 @@ const BAgent = (function () {
       if (on) voice.prime(); else tts.stop();
       drawAutoplay(); hum.sync();
     };
-  } else $("#ag-autoplay").hidden = true;
+  }
   if (voice.R || navigator.mediaDevices?.getUserMedia) { $("#ag-mic").hidden = false; $("#ag-mic").onclick = () => live.on ? live.mute() : voice.listen(); drawMic(); }
   // a reply's copy: the text of every message the agent wrote since your message, steps left out
   $("#ag-log").addEventListener("click", async ev => {
