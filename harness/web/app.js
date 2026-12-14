@@ -2567,8 +2567,8 @@ const BAgent = (function () {
     document.body.append(ov);
   }
   $("#ag-log").addEventListener("click", ev => { const im = ev.target.closest(".rimg img"); if (im) fullImg(im.src); });
-  $("#ag-log").addEventListener("click", ev => {      // a screenshot the agent got: full screen
-    const im = ev.target.closest(".tool .img img"); if (!im) return;
+  $("#ag-log").addEventListener("click", ev => {      // a screenshot the agent got, or a card's picture: full screen
+    const im = ev.target.closest(".tool .img img, .card .ci img"); if (!im) return;
     ev.stopPropagation();
     const ov = document.createElement("div");
     ov.className = "uimg-full"; ov.innerHTML = `<img src="${im.src}" alt="">`;

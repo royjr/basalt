@@ -60,7 +60,7 @@ class ImageSearch(Tool):
     description = """Find real photos or pictures of something and save them into this chat's folder, ready to show. Use it
 whenever the user wants to see what something looks like (a product, place, animal, device), rather than drawing one or
 searching the web for pages. Results come from a web image search (Openverse's openly licensed images when that finds
-nothing); each comes back with its saved path and where it came from. Show them in your reply as Markdown images: ![caption](path), one per line, with the credit under each.
+nothing); each comes back with its saved path and where it came from. Show them on their cards ("image": path) when your reply has a cards block, else as Markdown images: ![caption](path), one per line, with the credit under each.
 query: what to look for, plainly (a product's maker and name helps: "comma 4 driving device", not "comma 4").
 count: how many (1 to 6, default 4)."""
     schema = schema({"query": {"type": "string"}, "count": {"type": "integer"}}, ["query"])
@@ -115,5 +115,7 @@ count: how many (1 to 6, default 4)."""
         if not saved:
             return Result(f"Found results for \"{q}\" but none could be downloaded; try other words.")
         return Result(f"Saved {saved} picture(s) for \"{q}\" (path | credit | source):\n" + "\n".join(lines) +
-                      "\n\nShow them in your reply as ![caption](path), each with its credit. These are search results: "
+                      "\n\nIf your reply opens with a cards block about these things, put each thing's best picture on its own card "
+                      "as \"image\": \"<path>\" (credit in that card's \"body\") and don't show it again below. Otherwise show "
+                      "them in your reply as ![caption](path), each with its credit. These are search results: "
                       "say so if they may not be exactly what was asked for.", display={"images": saved})

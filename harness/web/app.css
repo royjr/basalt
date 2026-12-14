@@ -1570,8 +1570,10 @@
 .ag .card { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 12px; background: var(--surface);
   overflow: hidden; min-width: 0; }
 .ag .cardgrid.one .card { flex-direction: row; }
-.ag .card .ci { flex: none; aspect-ratio: 16 / 10; background: var(--raised); overflow: hidden; }
-.ag .cardgrid.one .card .ci { width: min(34%, 240px); aspect-ratio: auto; }
+.ag .card .ci { flex: none; aspect-ratio: 4 / 3; background: var(--raised); overflow: hidden; cursor: zoom-in; }
+.ag .cardgrid.one .card .ci { width: min(45%, 380px); aspect-ratio: auto; min-height: 220px; }
+.ag .card .ci img { transition: transform .4s ease; }
+.ag .card:hover .ci img { transform: scale(1.03); }
 .ag .card .ci img { width: 100%; height: 100%; object-fit: cover; display: block; margin: 0; border-radius: 0; }
 .ag .card .cb { display: flex; flex-direction: column; gap: 10px; padding: 14px 16px; min-width: 0; flex: 1; }
 .ag .card .chd { display: flex; align-items: flex-start; gap: 10px; }
@@ -1580,10 +1582,11 @@
 .ag .card .cs { font-size: 13px; color: var(--fg-3); line-height: 1.35; }
 .ag .card .cv { font-size: 19px; font-weight: 600; line-height: 1.3; letter-spacing: -.01em; color: var(--fg); font-variant-numeric: tabular-nums; }
 /* the facts: a grid of small tiles, label over value, filling the card's width */
-.ag .card .cf { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 1px; background: var(--line-soft);
+.ag .card .cf { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 0;
   border: 1px solid var(--line-soft); border-radius: 8px; overflow: hidden; }
 .ag .cardgrid:not(.one) .card .cf { grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); }
-.ag .card .cf > div { display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; background: var(--surface); min-width: 0; }
+.ag .card .cf > div { display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; min-width: 0;
+  box-shadow: 1px 0 0 var(--line-soft), 0 1px 0 var(--line-soft); }
 .ag .card .cfl { font-size: 11.5px; color: var(--fg-3); line-height: 1.3; }
 .ag .card .cfv { font-size: 13.5px; color: var(--fg); line-height: 1.35; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
 .ag .card .cv.long { font-size: 15px; font-weight: 500; letter-spacing: 0; }
