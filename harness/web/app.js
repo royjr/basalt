@@ -892,7 +892,7 @@ const BAgent = (function () {
     return `<svg class="logo-spin" viewBox="8 9 48 46" aria-hidden="true">${ring.map((p, i) => `<polygon class="ls" style="--i:${i}" points="${p}"/>`).join("")}`
       + `<polygon class="lc" points="32.00,23.90 39.01,27.95 39.01,36.05 32.00,40.10 24.99,36.05 24.99,27.95"/></svg>`;
   })();
-  // every spinning mark keeps one beat: a new one (the next step's, "Reading…") joins the page's clock, not starting over
+  // every spinning mark keeps one beat: a new one (the next step's, "Reading") joins the page's clock, not starting over
   new MutationObserver(ms => {
     for (const m of ms) for (const n of m.addedNodes) {
       if (n.nodeType !== 1) continue;
@@ -901,7 +901,7 @@ const BAgent = (function () {
     }
   }).observe(root, { childList: true, subtree: true });
   /* speeds while it works, from Basalt's own /slots: while the model reads the prompt, how far and how fast (on the
-     "Reading…" row); while it thinks, how fast it writes (on the live Thought card) */
+     "Reading" row); while it thinks, how fast it writes (on the live Thought card) */
   let ppTimer = 0, ppLast = null, ppSeen = 0;
   function ppStop() { clearInterval(ppTimer); ppTimer = 0; ppLast = null; document.querySelectorAll("#ag-log .working .pp, #ag-log .think .tg").forEach(x => x.remove()); }
   async function ppTick() {
@@ -909,12 +909,12 @@ const BAgent = (function () {
     let rows;
     try { rows = await (await fetch("/slots", { cache: "no-store" })).json(); } catch (_) { return; }
     rows = Array.isArray(rows) ? rows : [];
-    // this chat's request: the one that started as its "Reading…" began (other chats may be running at the same time)
+    // this chat's request: the one that started as its "Reading" began (other chats may be running at the same time)
     const t0 = S.reqT0 || 0;
     const ours = st => rows.filter(x => x.state === st && x.started && Math.abs(x.started - t0) < 5)
       .sort((a, b) => Math.abs(a.started - t0) - Math.abs(b.started - t0))[0];
     const w = $("#ag-log .working"), r = ours("prefill"), d = ours("decoding");
-    const reading = w && w.querySelector(".wt")?.textContent === "Reading…";
+    const reading = w && w.querySelector(".wt")?.textContent === "Reading";
     // "Prefill" as the Console shows it: a read of MIN_READ new tokens or more has a speed worth showing; a mostly cached
     // read shows the last real one's. Any finished read seen here (any chat) is remembered, across reloads.
     const MIN_READ = 512, newOf = x => Math.max(0, (x.prompt_tokens || 0) - (x.reused || 0));
@@ -957,11 +957,11 @@ const BAgent = (function () {
     if (w) {
       if (!show) w.remove();
       else {
-        const say = { tools: "Running tools…", compacting: "Summarizing the conversation…" }[S.meta.state] || (S.phase === "thinking" ? "Thinking…" : "Reading…");   // before its first word: the model reading the chat
+        const say = { tools: "Running tools…", compacting: "Summarizing the conversation…" }[S.meta.state] || (S.phase === "thinking" ? "Thinking…" : "Reading");   // before its first word: the model reading the chat
         if (!w.firstChild) w.innerHTML = `${LOGO_SPIN}<span class="wt"></span>`;   // drawn once: redrawing would restart the animation
         const wt = w.querySelector(".wt");
         if (wt.textContent !== say) {
-          if (say === "Reading…") { S.reqT0 = Date.now() / 1000; w.querySelector(".pp")?.remove(); }   // a model call begins: its own request, found by when it started
+          if (say === "Reading") { S.reqT0 = Date.now() / 1000; w.querySelector(".pp")?.remove(); }   // a model call begins: its own request, found by when it started
           wt.textContent = say;
         }
         $("#ag-log").append(w);
@@ -976,7 +976,7 @@ const BAgent = (function () {
   try { localStorage.removeItem("agent.condense"); } catch (_) {}
   const foldOpen = new WeakSet();               // runs opened by a click, known by their first step
   let foldSolo = null;                          // Folded: the steps under way, shown as their latest alone
-  // a click on that one line (or "Reading…" in its place) opens them all, the summary line above to fold them again
+  // a click on that one line (or "Reading" in its place) opens them all, the summary line above to fold them again
   root.addEventListener("click", e => {
     const run = foldSolo, hit = e.target.closest?.(".tool > .th, .think > summary, #ag-log > .working");
     if (!run || !hit) return;
@@ -1054,7 +1054,7 @@ const BAgent = (function () {
     const runs = condense ? stepRuns() : [];
     foldSolo = null;
     runs.forEach((run, i) => {
-      // the steps under way: open, to watch. Settings › Chat › Folded: only the latest shows (or "Reading…" in its place),
+      // the steps under way: open, to watch. Settings › Chat › Folded: only the latest shows (or "Reading" in its place),
       // and the summary line comes once they're done
       const under = S.busy && i === runs.length - 1, live = under && localStorage.getItem("ag-steps") !== "folded";
       const first = run[0];
