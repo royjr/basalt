@@ -1112,6 +1112,25 @@ const BAgent = (function () {
     }[k] || (k.startsWith("tool:") ? `used ${k.slice(5)}` : k))).map((w, i) => i ? w : w[0].toUpperCase() + w.slice(1))
       .map(w => { const k = w.indexOf(" "); return k < 0 ? `<b>${esc(w)}</b>` : `<b>${esc(w.slice(0, k))}</b>${esc(w.slice(k))}`; }).join(" · ");
   }
+  // a step's time: its seconds once done, else how long it has been going; a folded stack's, all of its steps' together
+  function stepSecs(el) {
+    if (el.dataset.secs) return +el.dataset.secs;
+    return el._t0 && el.querySelector(":scope > .th .st.run, :scope > summary .st:not(.ok)") ? (Date.now() - el._t0) / 1000 : 0;
+  }
+  function sumTime(sum) {
+    const total = (sum._run || []).reduce((a, el) => a + stepSecs(el), 0);
+    const txt = [total >= 1 ? secs(total) : "", sum._ft].filter(Boolean).join(" · "), tm = sum.querySelector(".tm");
+    if (tm.textContent !== txt) tm.textContent = txt;
+  }
+  setInterval(() => {                     // the clocks of steps under way, and of the stacks they're folded into
+    const log = $("#ag-log"); if (!log || !S.busy) return;
+    for (const c of log.querySelectorAll(".tool:not(.stepsum)")) {
+      if (!c._t0 || c.dataset.bg || !c.querySelector(":scope > .th > .st.run")) continue;
+      const t = c.querySelector(":scope > .th > .tm"), n = (Date.now() - c._t0) / 1000;
+      if (t && n >= 1 && (c._clock || !t.textContent)) { c._clock = true; t.textContent = secs(n); }
+    }
+    log.querySelectorAll(".stepsum").forEach(sumTime);
+  }, 1000);
   function fold() {
     const log = $("#ag-log");
     log.querySelectorAll(":scope .stepsum").forEach(x => x._seen = false);
@@ -1153,7 +1172,7 @@ const BAgent = (function () {
         sum._pics = pk; sum.querySelector(":scope > .shots")?.remove();
         if (pics.length) sum.append(frag(`<div class="shots">${pics.map(u => `<img src="${u}" alt="" loading="lazy">`).join("")}</div>`));
       }
-      if (tm.textContent !== ft) tm.textContent = ft;
+      sum._ft = ft; sumTime(sum);
       sum.classList.toggle("has-err", !!failed);
       sum.querySelector(".th").setAttribute("aria-expanded", String(open));
       run.forEach(el => el.classList.toggle("folded", !open));
@@ -1315,7 +1334,7 @@ const BAgent = (function () {
     d.querySelector(".tb").textContent = text;
     thinkPreview(d);
     if (live) {                         // a clock while it thinks; it stops when the card leaves (the reply is saved)
-      const t0 = Date.now(), tm = d.querySelector(".tm");
+      const t0 = d._t0 = Date.now(), tm = d.querySelector(".tm");
       const tick = setInterval(() => { if (!d.isConnected && t0 + 2000 < Date.now()) return clearInterval(tick); tm.textContent = secs((Date.now() - t0) / 1000); }, 1000);
       d._stopClock = () => clearInterval(tick);
     }
@@ -1483,6 +1502,7 @@ const BAgent = (function () {
     return c;
   }
   function setStatus(c, st) {
+    if (st === "run") c._t0 ||= Date.now(); else if (c._t0) { c._t0 = 0; if (c._clock) { c._clock = false; const t = c.querySelector(":scope > .th > .tm"); if (t && !c.dataset.secs) t.textContent = ""; } }
     const s = c.querySelector(".st");
     s.className = "st " + st;
     s.innerHTML = st === "ok" ? I.check : st === "err" || st === "stop" ? I.x : st === "wait" ? I.pause : st === "run" ? LOGO_SPIN : "";
@@ -1525,6 +1545,7 @@ const BAgent = (function () {
     setStatus(c, e.is_error ? "err" : "ok");
     if (name === "AskUserQuestion") c.querySelector(".tn").textContent = "Asked";   // "Asking" while it waits
     const meta = [];
+    if (d.seconds != null) c.dataset.secs = d.seconds;
     if (d.denied) meta.push("denied");
     if (d.seconds >= 1) meta.push(`${d.seconds < 10 ? d.seconds.toFixed(1) : Math.round(d.seconds)}s`);
     if (name === "Bash" && d.exit) meta.push(`exit ${d.exit}`);
