@@ -411,10 +411,6 @@
 .ag .pick svg { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linejoin: round; stroke-linecap: round; }
 .ag .pick select { appearance: none; -webkit-appearance: none; background: none; border: 0; padding: 0; margin: 0; font: inherit; color: inherit; cursor: pointer; outline: none; }
 .ag .pick select option { color: var(--fg); background: var(--surface); }
-.ag .pick[data-v="acceptEdits"] svg { color: var(--glass); }
-.ag .pick[data-v="auto"] svg { color: var(--warn); }
-.ag .pick[data-v="plan"] svg { color: var(--ok); }
-.ag #ag-effort-pick[data-v="none"] { color: var(--fg-3); }
 @media (max-width: 860px) { .ag .pick { padding: 0 20px 0 8px; background-position: right 7px center; } }
 .ag .si.kb { background: var(--raised); color: var(--fg); box-shadow: inset 0 0 0 1px var(--basalt-500); }
 .ag .queued { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
@@ -757,7 +753,6 @@
 .ag .queued .qd-m { margin: 6px 0 0 22px; padding: 0 0 0 10px; border-left: 2px solid var(--accent-line); border-radius: 0; background: none; color: var(--fg-2); }
 .ag .queued .btn.sm { height: 26px; }
 .ag .ask .why { margin: -2px 0 8px; font-size: 12.5px; color: var(--warn, #e3b341); }
-.ag .pick[data-v="bypass"] svg { color: var(--err); }   /* the mode's colour on its icon only: the word stays plain */
 .ag .queued .qd-r { display: flex; align-items: flex-start; gap: 2px; }
 .ag .queued .qd-r .qd-m { flex: 1; min-width: 0; }
 .ag .queued .qd-r .ib { width: 26px; height: 26px; margin-top: 3px; color: var(--fg-3); flex: none; }
@@ -1473,17 +1468,3 @@
 .ag.living #ag-log { padding-bottom: 4px; scroll-padding-bottom: 8px; }
 /* the composer's settings: no down arrows, just the icon and the value */
 .ag .pick { background-image: none !important; padding-right: 9px !important; }
-/* thinking: its icon warms with the level, cool to hot (the default stays plain) */
-.ag #ag-effort-pick[data-v="none"] svg { color: var(--fg-3); }
-.ag #ag-effort-pick[data-v="minimal"] svg { color: var(--glass); }
-.ag #ag-effort-pick[data-v="low"] svg { color: var(--olivine); }
-.ag #ag-effort-pick[data-v="medium"] svg { color: var(--sulfur); }
-.ag #ag-effort-pick[data-v="high"] svg { color: var(--ember-hot); }
-.ag #ag-effort-pick[data-v="max"] svg { color: var(--ember); }
-/* style: its icon takes a colour of its own per style (Normal stays plain) */
-.ag #ag-style-pick[data-v="caveman"] svg { color: var(--glass); }
-.ag #ag-style-pick[data-v="ponytail"] svg { color: var(--olivine); }
-.ag #ag-style-pick[data-v="both"] svg { color: var(--sulfur); }
-/* where it works: the sandbox's icon green (safe, a scratch space), a real folder's amber (your files) */
-.ag #ag-place[data-v="sandbox"] svg { color: var(--ok); }
-.ag #ag-place[data-v="folder"] svg { color: var(--ember-hot); }

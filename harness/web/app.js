@@ -3768,7 +3768,6 @@ const BAgent = (function () {
   function drawPlace() {
     const p = placeOf(), b = $("#ag-place");
     b.querySelector(".pi").innerHTML = p.sandbox ? I.box : I.folder;
-    b.dataset.v = p.sandbox ? "sandbox" : "folder";
     b.querySelector(".pv").textContent = p.sandbox ? "Sandbox" : (base(p.cwd) || "/");
     b.title = p.sandbox ? "Works in a sandbox: an isolated scratch folder, seen as /sandbox" : `Works in ${tilde(p.cwd || "")}`;
     // a chat's place is set when it starts: in one, it only shows where (picked on the start screen)
