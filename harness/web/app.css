@@ -1432,3 +1432,11 @@
 .ag .hbg > .hb { border: 0; border-radius: 0; height: 32px; background: none; }
 .ag .hbg > .hb:not([hidden]) ~ .hb:not([hidden]) { border-left: 1px solid var(--line); }
 .ag .hbg > .hb:hover { background: rgba(255,255,255,.04); }
+/* one dot a row, the most pressing: waiting for you > error > working > new reply > a service running (green).
+   Working is the orange dot breathing, not a spinner */
+.ag .si .dot.busy { width: 7px; height: 7px; margin-top: -3.5px; right: 10px; border: 0; background: var(--accent); box-shadow: none;
+  animation: si-breathe 1.4s ease-in-out infinite; }
+@keyframes si-breathe { 50% { opacity: .35; transform: scale(.7); } }
+@media (prefers-reduced-motion: reduce) { .ag .si .dot.busy { animation: none; } }
+.ag .si:has(.dot:is(.new, .busy, .wait, .err)) .run-dot { display: none; }
+.ag .si:has(.dot:is(.new, .busy, .wait, .err)):has(.run-dot) { padding-right: 26px; }
