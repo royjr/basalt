@@ -135,6 +135,16 @@ Ponytail (the least code that works) or Both, when a chat starts. This chat: {na
 STYLE_RULE = "\nThe style below applies to every reply and outranks project instructions about reply length or tone."
 
 
+# Live voice (the page's live mode): the user is talking, and hears the reply spoken sentence by sentence as it streams
+LIVE = """
+# Live voice
+The user is talking with you live, by voice, and hears your reply spoken aloud as you write it. Talk like a person in a
+conversation: the answer in your first short sentence, then a few more at most, unless they ask for more. Plain spoken
+words only: no Markdown, lists, tables, headings, code blocks, links or emoji; say numbers, symbols and names the way you
+would out loud. When a task needs code, files or a long list, do the work with your tools and say in a sentence or two
+what you did and where it is. Ask at most one short question at a time."""
+
+
 # Voice mode (the page reads replies aloud): the spoken version comes in the same reply, so it starts at once
 VOICE = """
 # Voice: replies are read aloud
@@ -153,9 +163,9 @@ def unsaid(text: str) -> str:
 
 
 def system(cwd: str, *, mode: str, sandbox: bool, model: str, kind: str = "main", context: int = 0, style: str = "",
-           voice: bool = False) -> str:
+           voice: bool = False, live: bool = False) -> str:
     parts = [BASE]
-    if voice and kind == "main":
+    if voice and kind == "main" and not live:
         parts.append(VOICE)
     if kind == "explore":
         parts.append(EXPLORE)
@@ -224,6 +234,8 @@ def system(cwd: str, *, mode: str, sandbox: bool, model: str, kind: str = "main"
                 parts.append(f"\n# Project instructions in {path}\nNot loaded: this model's context is too small. Read the file when the task needs it.")
             else:
                 parts.append(f"\n# Project instructions from {path}\nFollow them; they override the defaults above.\n\n{text}")
+    if live and kind == "main":                 # last of all: how this turn's reply is heard
+        parts.append(LIVE)
     # the chat's style last, nearest the conversation: ahead of long project instructions that "override the defaults
     # above", it was buried and overridden
     if kind == "main":

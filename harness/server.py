@@ -322,6 +322,16 @@ class Handler(BaseHTTPRequestHandler):
 
     def _post(self, method: str, path: str, body: dict):
         app = self.app
+        if method == "POST" and path in ("/api/tts", "/api/tts/warm"):   # live voice: Kokoro (harness/voice.py)
+            from harness import voice
+            if path == "/api/tts/warm":
+                voice.warm()
+                return self._json(200, {"available": voice.available(), "voices": list(voice.VOICES)})
+            try:
+                wav = voice.speak(str(body.get("text") or ""), str(body.get("voice") or "af_heart"), float(body.get("speed") or 1.0))
+            except RuntimeError as e:
+                return self._error(503, str(e))
+            return self._send(200, wav, "audio/wav")
         if method == "POST" and path == "/api/sessions":
             sandbox = bool(body.get("sandbox"))
             cwd = body.get("cwd") or ""
@@ -441,7 +451,7 @@ class Handler(BaseHTTPRequestHandler):
                 said = [e.get("text") or "" for e in a.session.events if e["kind"] == "user" and not e.get("subagent")]
                 threading.Thread(target=rename_session, args=(app.model, a.session, said + [text]), daemon=True).start()
             queued = a.busy
-            a.send(text, images, files)
+            a.send(text, images, files, live=bool(body.get("live")))
             return self._json(200, {"ok": True, "queued": queued})
         if act == "rewind":                       # edit or retry a message: the chat goes back to just before it
             seq = int(body.get("seq", -1))

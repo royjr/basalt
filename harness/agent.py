@@ -169,11 +169,14 @@ class Agent:
         return ts
 
     # ---- the user's side ----
-    def send(self, text: str, images: list | None = None, files: list | None = None):
-        """A message from the user: starts a turn, or joins the one under way at its next step."""
+    def send(self, text: str, images: list | None = None, files: list | None = None, live: bool = False):
+        """A message from the user: starts a turn, or joins the one under way at its next step. live: said in live voice
+        (a spoken reply, thinking off: live_turn)."""
         msg = {"text": text, "images": images or []}
         if files:
             msg["files"] = files
+        if live:
+            msg["live"] = True
         if not images and not files and (self.busy and self.reply_to_ask(text) or not self.busy and self.reply_to_stale(text)):   # the agent is waiting on a prompt: this answers it
             return
         with self.lock:
@@ -527,7 +530,8 @@ class Agent:
             reply = self.m.model.stream(
                 model=model,
                 system=prompts.system(self.cwd if not self.sandbox else "/sandbox", mode=self.mode, sandbox=bool(self.sandbox), style=self.session.meta.get("style") or "",
-                                      model=model, kind=self.kind, context=self.m.context_length(model), voice=bool(self.session.meta.get("voice"))),
+                                      model=model, kind=self.kind, context=self.m.context_length(model), voice=bool(self.session.meta.get("voice")),
+                                      live=self.live_turn()),
                 messages=self.messages(),
                 tools=[] if last else [t.declaration() for t in self.tools()],
                 max_tokens=int(self.session.meta.get("max_tokens") or REPLY_TOKENS),
@@ -673,8 +677,13 @@ class Agent:
             "question. Otherwise keep working on what is left now."))
         return True
 
+    def live_turn(self) -> bool:
+        """The turn answers a message said in live voice: it is spoken as it is written, so no thinking first."""
+        last = next((e for e in reversed(self.session.events) if e["kind"] == "user"), None)
+        return bool(last and last.get("live")) and self.kind == "main"
+
     def _extra(self) -> dict:
-        effort = self.session.meta.get("effort")
+        effort = "none" if self.live_turn() else self.session.meta.get("effort")
         return {"output_config": {"effort": effort}} if effort else {}
 
     def _account(self, reply):

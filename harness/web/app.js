@@ -56,6 +56,7 @@ const BAgent = (function () {
             <button type="button" class="ib" id="ag-attach" title="Attach an image" aria-label="Attach an image"><svg viewBox="0 0 20 20"><path d="M13.5 6.5 7.8 12.2a1.6 1.6 0 0 0 2.3 2.3l6-6a3.2 3.2 0 0 0-4.5-4.5l-6 6a4.8 4.8 0 0 0 6.8 6.8l5-5"/></svg></button>
             <input type="file" id="ag-file" multiple hidden>
             <textarea id="ag-input" rows="1" aria-label="Message"></textarea>
+            <button type="button" class="ib" id="ag-live" title="Live voice: talk with the agent" aria-label="Live voice" hidden><svg viewBox="0 0 20 20"><path d="M3 10v0M6 7v6M9 4v12M12 7v6M15 9v2M17.5 10v0"/></svg></button>
             <button type="button" class="ib" id="ag-mic" title="Talk: speak your message" aria-label="Talk" hidden><svg viewBox="0 0 20 20"><rect x="7.5" y="2.5" width="5" height="9.5" rx="2.5"/><path d="M4.5 9.5a5.5 5.5 0 0 0 11 0M10 15v2.5"/></svg></button>
             <button type="submit" class="send" id="ag-send" aria-label="Send"><svg viewBox="0 0 20 20"><path d="M10 16V4m0 0-5 5m5-5 5 5"/></svg></button>
             <button type="button" class="send stop" id="ag-stop" aria-label="Stop" hidden><svg viewBox="0 0 20 20"><rect x="5.5" y="5.5" width="9" height="9" rx="1.5"/></svg></button>
@@ -751,7 +752,7 @@ const BAgent = (function () {
         return;
       }
       case "block_start": draftStart(ev.index, ev.block); return;
-      case "delta": draftDelta(ev.index, ev.type, ev.text); ctxLive(ev.text); return;
+      case "delta": draftDelta(ev.index, ev.type, ev.text); ctxLive(ev.text); if (live.on && ev.type === "text") live.feed(ev.text); return;
       case "block_stop": {               // thinking done, the reply goes on: the card stops its clock
         const x = S.draft.get(ev.index);
         if (x && x.el.classList.contains("think")) {
@@ -763,7 +764,7 @@ const BAgent = (function () {
         }
         return;
       }
-      case "draft_clear": clearDraft(); S.phase = ""; ctxStream = 0; return;
+      case "draft_clear": clearDraft(); S.phase = ""; ctxStream = 0; if (live.on) live.flush(); return;
       case "tool_start": { const c = S.cards.get(ev.id); if (c) setStatus(c, "run"); return; }
       case "tool_output": liveOutput(ev.id, ev.text); return;
       case "tool_done": return;
@@ -797,7 +798,7 @@ const BAgent = (function () {
       if (!was.waiting && m.waiting) sfx.play("ask");
       else if (S.busy && !busy && !m.waiting) sfx.play("done");
     }
-    if (S.busy && !busy && S.metaId === S.id) voice.turnEnded();
+    if (S.busy && !busy && S.metaId === S.id) { if (live.on) live.turnEnded(); else voice.turnEnded(); }
     S.metaId = S.id;
     S.busy = busy;
     if (document.activeElement !== $("#ag-title")) $("#ag-title").value = S.meta.title || "New session";
@@ -1024,7 +1025,7 @@ const BAgent = (function () {
     // voice mode: its words before a step are read now, while it works (not a reply loaded from the past)
     if (e.kind === "assistant" && e.t && Date.now() / 1000 - e.t < 60 && S.busy && (e.content || []).some(b => b.type === "tool_use")) {
       const md = (e.content || []).filter(b => b.type === "text" && b.text?.trim()).map(b => b.text).join("\n\n");
-      try { if (md && voice.speak() && "speechSynthesis" in window) tts.step(e.seq, md); } catch (_) {}
+      try { if (md && !live.on && voice.speak() && "speechSynthesis" in window) tts.step(e.seq, md); } catch (_) {}
     }
     if (e.kind !== "state") contextChanged();
     const el = render(e);
@@ -2427,6 +2428,172 @@ const BAgent = (function () {
       drawMic();
     },
   };
+  /* Live voice: a full-screen conversation. The browser's recognition hears you until you pause; the words go as a live
+     message (agent: thinking off, a spoken reply); the reply is spoken sentence by sentence as it streams, by Kokoro
+     (POST /agent/api/tts, harness/voice.py), and then it listens again. Speaking over it, or tapping the orb, cuts it off.
+     The microphone's level (with echo cancellation) moves the orb and notices you speaking over a reply. */
+  const live = {
+    on: false, state: "", rec: null, heard: "", buf: "", fence: false, ended: false,
+    ctx: null, mic: null, micAn: null, outAn: null, chain: Promise.resolve(), making: Promise.resolve(), playing: [], pending: 0, gen: 0, raf: 0,
+    loud: 0, floor: 0.01, el: null, last: "",
+    voiceName: () => localStorage.getItem("ag-live-voice") || "af_heart",
+    async start() {
+      if (!voice.R) return toast("This browser can't hear speech");
+      if (this.on) return;
+      this.on = true; tts.stop(); hum.sync();
+      try { this.ctx ||= new (window.AudioContext || window.webkitAudioContext)(); await this.ctx.resume(); } catch (_) {}
+      this.outAn = this.ctx.createAnalyser(); this.outAn.fftSize = 512; this.outAn.connect(this.ctx.destination);
+      this.draw();
+      api("/agent/api/tts/warm", {}).catch(() => {});
+      try {
+        this.mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+        const src = this.ctx.createMediaStreamSource(this.mic);
+        this.micAn = this.ctx.createAnalyser(); this.micAn.fftSize = 512; src.connect(this.micAn);
+      } catch (_) { this.mic = null; }            // no level meter: tapping the orb still interrupts
+      this.loop();
+      this.listen();
+    },
+    stop() {
+      if (!this.on) return;
+      this.on = false; this.gen++;
+      try { this.rec?.abort(); } catch (_) {}
+      this.rec = null; this.cut();
+      this.mic?.getTracks().forEach(t => t.stop()); this.mic = null; this.micAn = null;
+      cancelAnimationFrame(this.raf); this.el?.remove(); this.el = null; hum.sync();
+    },
+    draw() {
+      const el = this.el = document.createElement("div");
+      el.className = "live-v"; el.setAttribute("role", "dialog"); el.setAttribute("aria-label", "Live voice");
+      el.innerHTML = `<div class="lv-top"><span class="lv-state" aria-live="polite"></span></div>
+        <button class="lv-orb" type="button" aria-label="Interrupt"><span></span></button>
+        <div class="lv-said"></div>
+        <div class="lv-bar"><button class="lv-mute" type="button" aria-pressed="false" aria-label="Mute the microphone"><svg viewBox="0 0 20 20"><rect x="7.5" y="2.5" width="5" height="9.5" rx="2.5"/><path d="M4.5 9.5a5.5 5.5 0 0 0 11 0M10 15v2.5"/><path class="x" d="M3 3l14 14"/></svg></button>
+        <button class="lv-end" type="button" aria-label="End live voice"><svg viewBox="0 0 20 20"><path d="M5 5l10 10M15 5 5 15"/></svg></button></div>`;
+      root.append(el);
+      el.querySelector(".lv-end").onclick = () => this.stop();
+      el.querySelector(".lv-orb").onclick = () => this.interrupt();
+      el.querySelector(".lv-mute").onclick = e => {
+        const b = e.currentTarget, m = b.getAttribute("aria-pressed") !== "true";
+        b.setAttribute("aria-pressed", String(m));
+        if (m) { try { this.rec?.abort(); } catch (_) {} this.set("muted"); } else if (!this.speaking()) this.listen();
+      };
+      el.addEventListener("keydown", e => { if (e.key === "Escape") this.stop(); });
+    },
+    muted() { return this.el?.querySelector(".lv-mute").getAttribute("aria-pressed") === "true"; },
+    set(state, said) {
+      this.state = state;
+      if (!this.el) return;
+      this.el.dataset.state = state;
+      this.el.querySelector(".lv-state").textContent = { listening: "Listening", thinking: "Thinking", speaking: "Speaking", muted: "Microphone off" }[state] || "";
+      if (said !== undefined) this.el.querySelector(".lv-said").textContent = said;
+    },
+    speaking() { return this.pending > 0 || this.playing.length > 0; },
+    listen() {
+      if (!this.on || this.muted() || this.rec) return;
+      const r = this.rec = new voice.R();
+      r.lang = navigator.language || "en-US"; r.interimResults = true; r.continuous = false;
+      this.heard = ""; this.set("listening", "");
+      r.onresult = ev => {
+        let t = ""; for (const x of ev.results) t += x[0].transcript;
+        this.heard = t.trim(); this.set("listening", this.heard);
+        if (this.speaking()) this.interrupt(true);          // you spoke over the reply
+      };
+      r.onerror = ev => { if (ev.error === "not-allowed" || ev.error === "service-not-allowed") { toast("The microphone is blocked for this page"); this.stop(); } };
+      r.onend = () => {
+        this.rec = null;
+        if (!this.on) return;
+        if (this.heard) this.say(this.heard);
+        else if (!this.speaking() && this.state === "listening") setTimeout(() => this.listen(), 150);   // a pause with no words: listen on
+      };
+      try { r.start(); } catch (_) { this.rec = null; }
+    },
+    async say(text) {
+      this.set("thinking", text); this.last = text;
+      this.buf = ""; this.fence = false; this.ended = false; this.started = false; this.gen++;
+      try {
+        if (!S.id) {
+          const w = where && (where.sandbox || where.cwd) ? where : { sandbox: true };
+          await newSession({ ...w, mode: $("#ag-mode").value, effort: $("#ag-effort").value, style: $("#ag-style").value });
+          stick = true;
+        }
+        await api(`/agent/api/sessions/${S.id}/message`, { text, live: true, voice: false });
+      } catch (x) { toast(x.message); this.set("listening", ""); this.listen(); }
+    },
+    // reply text as it streams: whole sentences go to the voice; code blocks are never read out
+    feed(t) {
+      if (this.state === "thinking") this.set("thinking", this.last);
+      this.buf += t;
+      for (;;) {
+        if (this.fence) { const j = this.buf.indexOf("```"); if (j < 0) return; this.buf = this.buf.slice(j + 3).replace(/^[^\n]*\n?/, ""); this.fence = false; continue; }
+        const f = this.buf.indexOf("```");
+        const m = /[.!?…:](?=["'”’)\]]*(\s|$))["'”’)\]]*\s+|\n+/.exec(f >= 0 ? this.buf.slice(0, f) : this.buf);
+        if (m) { this.queue(this.buf.slice(0, m.index + m[0].length)); this.buf = this.buf.slice(m.index + m[0].length); continue; }
+        if (f >= 0) { this.queue(this.buf.slice(0, f)); this.buf = this.buf.slice(f + 3); this.fence = true; continue; }
+        if (!this.started) { const k = this.buf.indexOf(", ", 20); if (k > 0) { this.queue(this.buf.slice(0, k + 1)); this.buf = this.buf.slice(k + 2); continue; } }   // speak sooner: the first phrase on its own
+        if (this.buf.length > 180) { const k = this.buf.lastIndexOf(", ", 180); if (k > 40) { this.queue(this.buf.slice(0, k + 1)); this.buf = this.buf.slice(k + 2); continue; } }
+        return;
+      }
+    },
+    flush(final) {
+      if (!final && S.busy && !/[.!?…:]["'”’)\]]*\s*$/.test(this.buf)) return;   // mid-turn, an unfinished phrase waits for more
+      if (!this.fence && this.buf.trim()) this.queue(this.buf); this.buf = ""; this.fence = false;
+    },
+    clean: t => t.replace(/`([^`]*)`/g, "$1").replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/https?:\/\/\S+/g, "a link")
+      .replace(/<!--[\s\S]*?(-->|$)/g, "").replace(/^\s*(#+|>|[-*+]|\d+[.)])\s+/gm, "").replace(/[*_~#|]/g, "").replace(/\s+/g, " ").trim(),
+    queue(raw) {
+      const text = this.clean(raw);
+      if (!text || !/[\p{L}\p{N}]/u.test(text)) return;
+      this.started = true;
+      const gen = this.gen, now = () => gen === this.gen && this.on;
+      this.pending++;
+      // made one at a time, the next while this one plays: a cut wastes at most the one being made
+      const got = this.making = this.making.then(() => !now() ? null :
+        fetch("/agent/api/tts", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text, voice: this.voiceName() }) })
+          .then(r => r.ok ? r.arrayBuffer() : Promise.reject(new Error("voice " + r.status)))
+          .then(b => now() ? this.ctx.decodeAudioData(b) : null)).catch(() => null);
+      this.chain = this.chain.then(() => got).then(buf => buf && now() ? this.play(buf, text) : null)
+        .catch(() => {}).finally(() => { this.pending--; this.maybeListen(); });
+    },
+    play(buf, text) {
+      return new Promise(done => {
+        const src = this.ctx.createBufferSource(); src.buffer = buf; src.connect(this.outAn);
+        this.playing.push(src); this.set("speaking", text);
+        src.onended = () => { this.playing = this.playing.filter(x => x !== src); done(); };
+        src.start();
+      });
+    },
+    cut() {                                   // stop speaking now, and drop what was queued
+      this.gen++; this.buf = ""; this.fence = false;
+      for (const s of this.playing) { try { s.onended = null; s.stop(); } catch (_) {} }
+      this.playing = []; this.chain = Promise.resolve(); this.making = Promise.resolve();
+    },
+    interrupt(byVoice) {
+      if (!this.on) return;
+      const was = this.speaking() || S.busy;
+      this.cut(); this.pending = 0;
+      if (S.busy) stopTurn();
+      if (!byVoice && !was && this.state === "listening") return;
+      this.ended = true;
+      if (!this.rec) this.listen();
+    },
+    turnEnded() { this.flush(true); this.ended = true; this.maybeListen(); },
+    maybeListen() { if (this.on && this.ended && !this.speaking() && !S.busy) this.listen(); },
+    loop() {                                  // the orb follows whoever is talking; a loud mic over the voice interrupts it
+      const level = an => { if (!an) return 0; const d = new Float32Array(an.fftSize); an.getFloatTimeDomainData(d); let q = 0; for (const v of d) q += v * v; return Math.sqrt(q / d.length); };
+      const tick = () => {
+        if (!this.on) return;
+        const mic = level(this.micAn), out = level(this.outAn);
+        if (this.state === "listening" && !this.heard) this.floor = this.floor * 0.98 + mic * 0.02;   // the room's own noise
+        if (this.speaking() && !this.muted() && mic > Math.max(0.04, this.floor * 4)) { if (++this.loud > 12) { this.loud = 0; this.interrupt(true); } }
+        else this.loud = 0;
+        const v = this.speaking() ? out * 3 : this.state === "listening" ? mic * 4 : 0;
+        this.el?.style.setProperty("--lv", Math.min(1, v).toFixed(3));
+        this.raf = requestAnimationFrame(tick);
+      };
+      tick();
+    },
+  };
+  if (voice.R) { $("#ag-live").hidden = false; $("#ag-live").onclick = () => live.start(); }
   // the thinking sound, in voice mode: a soft swell every couple of seconds while the agent works, so you hear it's on it
   // without looking; made here by the page (Web Audio), quiet, and silent while a reply is read or a question waits
   var hum = {

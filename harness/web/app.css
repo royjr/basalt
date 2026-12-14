@@ -1304,3 +1304,31 @@
 .ag .pick[data-locked="1"] { opacity: .55; cursor: default; }
 .ag .pick[data-locked="1"]:hover { background-color: transparent; color: inherit; }
 .ag .pick[data-locked="1"] select { cursor: default; pointer-events: none; }
+
+/* Live voice (app.js live): a full-screen conversation; the orb swells with --lv, the level of whoever is talking */
+.ag #ag-live svg { fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; }
+.ag .live-v { position: fixed; inset: 0; z-index: 80; display: flex; flex-direction: column; align-items: center; justify-content: space-between;
+  padding: max(28px, env(safe-area-inset-top)) 24px max(28px, env(safe-area-inset-bottom)); background: color-mix(in srgb, var(--bg) 94%, transparent);
+  backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); --lv: 0; animation: lv-in .25s ease-out; }
+@keyframes lv-in { from { opacity: 0; } }
+.ag .lv-top { height: 24px; }
+.ag .lv-state { font: 500 13px var(--font-sans); letter-spacing: .04em; color: var(--fg-3); text-transform: uppercase; }
+.ag .lv-orb { position: relative; width: 190px; height: 190px; border: 0; padding: 0; background: none; cursor: pointer; flex: none; }
+.ag .lv-orb span { position: absolute; inset: 0; border-radius: 50%;
+  background: radial-gradient(circle at 38% 32%, #ffc59a 0%, var(--accent) 38%, #a8401a 78%, #5a1f0c 100%);
+  box-shadow: 0 0 calc(30px + 90px * var(--lv)) color-mix(in srgb, var(--accent) 55%, transparent);
+  transform: scale(calc(.78 + .32 * var(--lv))); transition: transform .08s linear, box-shadow .08s linear; }
+.ag .live-v[data-state="thinking"] .lv-orb span { animation: lv-think 1.4s ease-in-out infinite; }
+.ag .live-v[data-state="listening"] .lv-orb span { filter: saturate(.85); }
+.ag .live-v[data-state="muted"] .lv-orb span { filter: grayscale(.9) brightness(.6); transform: scale(.7); }
+@keyframes lv-think { 50% { transform: scale(.86); filter: brightness(1.15); } }
+.ag .lv-said { min-height: 4.6em; max-width: 34em; text-align: center; font-size: 17px; line-height: 1.5; color: var(--fg-2);
+  display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.ag .lv-bar { display: flex; gap: 22px; }
+.ag .lv-bar button { width: 56px; height: 56px; border-radius: 50%; border: 1px solid var(--line); background: var(--raised); color: var(--fg); display: grid; place-items: center; }
+.ag .lv-bar svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; }
+.ag .lv-mute .x { display: none; }
+.ag .lv-mute[aria-pressed="true"] { background: var(--fg); color: var(--bg); }
+.ag .lv-mute[aria-pressed="true"] .x { display: inline; }
+.ag .lv-end { background: #c2413a !important; border-color: transparent !important; color: #fff !important; }
+@media (prefers-reduced-motion: reduce) { .ag .lv-orb span { transition: none; animation: none !important; } }
