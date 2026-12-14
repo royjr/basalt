@@ -2701,8 +2701,9 @@ const BAgent = (function () {
     async listenHere() {
       tts.stop(); this.prime();
       const lead = () => input.value.replace(/\s*$/, m => input.value ? " " : "");
-      let base = lead(), said = "", now = "", ctx, stream, h, ended = false, wrote = input.value;
+      let base = lead(), said = "", now = "", ctx, stream, h, ended = false, quiet = false, wrote = input.value;
       const show = () => {
+        if (quiet) return;                         // sent: what's still heard doesn't come back into the empty box
         if (input.value !== wrote) { base = lead(); said = ""; }   // sent (Enter), cleared or edited since: go on from what's there
         input.value = base + [said, now].filter(Boolean).join(" "); wrote = input.value; grow();
       };
@@ -2713,7 +2714,8 @@ const BAgent = (function () {
         this.rec = null; drawMic(); sfx.play("unlisten");
         if (send && said && input.value.trim()) $("#ag-composer").requestSubmit();
       };
-      this.rec = { stop: () => end(this.hands()) };   // the mic button (and anything that stops dictation) ends it
+      // the mic button (and anything that stops dictation) ends it; abort (Send, a page that hides) ends it without sending
+      this.rec = { stop: () => end(this.hands()), abort: () => { quiet = true; end(false); } };
       drawMic(); sfx.unlock(); sfx.play("listen");
       try {
         stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
