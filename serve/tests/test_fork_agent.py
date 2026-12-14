@@ -134,15 +134,19 @@ class Brakes(unittest.TestCase):
         self.assertIn("/a.py", r.stuck)
 
 
-class Shared(unittest.TestCase):
-    def test_shared_maps_to_one_folder_and_nothing_escapes_it(self):
-        from harness.sandbox import SHARED_HOST, Sandbox
-        box = Sandbox("t-shared")
-        self.assertEqual(box.host_path("/shared/list.md", "/sandbox"), SHARED_HOST.resolve() / "list.md")
-        self.assertEqual(box.inside_path(SHARED_HOST.resolve() / "list.md"), "/shared/list.md")
-        for bad in ["/shared/../sessions", "/shared/../../.ssh/id_rsa"]:
-            with self.subTest(p=bad), self.assertRaises(ToolError):
-                box.host_path(bad, "/sandbox")
+class Folders(unittest.TestCase):
+    def test_too_wide_system_and_secret_folders_are_refused(self):
+        from harness import access
+        for bad in ["/", "/home", "~", "/etc", "/usr/local", "~/.ssh", "~/.basalt", "~/.basalt/agent", "~/.config"]:
+            with self.subTest(f=bad):
+                self.assertTrue(access.folder_problem(bad))
+        with tempfile.TemporaryDirectory(dir=os.path.expanduser("~")) as ok:
+            self.assertEqual(access.folder_problem(ok), "")
+
+    def test_a_sandbox_has_no_shared_folder(self):
+        from harness.sandbox import Sandbox
+        with self.assertRaises(ToolError):
+            Sandbox("t-shared").host_path("/shared/list.md", "/sandbox")
 
 
 class Routines(unittest.TestCase):
