@@ -789,7 +789,7 @@
 .ag .si .dot { position: absolute; left: 2px; top: 8px; margin: 0; width: 6px; height: 6px; }
 .ag .si .dot:not(.new):not(.busy):not(.wait):not(.err) { display: none; }
 .ag .si { padding-left: 16px; }
-.ag .si .dot { left: 5px; top: 13px; }
+.ag .si .dot { left: 5px; top: 50%; margin-top: -3px; }
 /* the start screen's mark: the ring of stones settles in one by one, then the ember lights and keeps a slow glow */
 .ag svg.hero-mark { display: block; overflow: visible; }
 .ag .hero-mark .hx { transform-box: fill-box; transform-origin: center; }
@@ -1079,7 +1079,7 @@
 .ag .si .p .fo:not(:last-child)::after { content: " ·"; opacity: .6; }
 /* the sidebar: a chat at work spins a small ring where its dot goes */
 .ag .si .dot.busy { width: 9px; height: 9px; box-sizing: border-box; background: none; box-shadow: none; border: 1.6px solid var(--accent);
-  border-right-color: transparent; animation: si-spin .8s linear infinite; left: 2px; top: calc(var(--si-mid, 18.8px) - 4.5px); }
+  border-right-color: transparent; animation: si-spin .8s linear infinite; left: 2px; top: 50%; margin-top: -4.5px; }
 @keyframes si-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .ag .si .dot.busy { animation: none; border-right-color: var(--accent); } }
 /* a question with several answers: a box to tick on each option, not one choice */
@@ -1300,7 +1300,7 @@
 /* the chat list: one line a chat, its title (a search's "In messages" rows keep the line that matched) */
 .ag .si .p:has(> .fo) { display: none; }
 .ag .si:has(.p > .fo) { padding-top: 6px; padding-bottom: 6px; }
-.ag .si:has(.p > .fo) .dot { top: 13px; }
+.ag .si:has(.p > .fo) .dot { top: 50%; margin-top: -3px; }
 
 /* a code block with a known language: a header bar, the language on the left and Copy on the right, both always shown */
 .ag .md pre[data-lang] { padding-top: 42px; }
@@ -1410,7 +1410,9 @@
 /* a reply's time, speed and length: the page's own type, sized to sit level with the icons beside it */
 .ag .meta-line .meta-info { font: 500 12.5px/1 var(--font-sans, inherit); font-variant-numeric: tabular-nums; letter-spacing: .01em; color: var(--fg-3); margin-left: 8px; }
 .ag .msg.user .mact time { font: 500 12.5px/1 var(--font-sans, inherit); font-variant-numeric: tabular-nums; letter-spacing: .01em; color: var(--fg-3); margin-right: 6px; }
-.ag .si .run-dot { display: inline-block; vertical-align: middle; margin: -2px 6px 0 0; }
+/* a service still running: a green dot at the row's right end, out of the title's way and of the status dot's */
+.ag .si:has(.run-dot) { padding-right: 26px; }
+.ag .si .run-dot { position: absolute; right: 10px; top: 50%; margin-top: -3.5px; }
 /* live voice beside Stop (rejoining a reply under way): an icon like the mic beside it, not a second white button */
 .ag #ag-live.join { background: none; color: var(--fg-3); }
 .ag #ag-live.join:hover { color: var(--fg); background: var(--raised); }
