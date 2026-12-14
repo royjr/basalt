@@ -914,7 +914,7 @@
 .quote-btn[hidden] { display: none; }
 .ag :is(.msg.user, .btw-q) .uq { display: block; border-left: 2px solid var(--fg-3); padding: 1px 0 1px 10px; margin: 2px 0 8px; color: var(--fg-2); }
 .ag .quotes { display: flex; flex-direction: column; gap: 6px; margin: 4px 4px 8px; }
-.ag .qcard { display: flex; align-items: flex-start; gap: 8px; border-left: 2px solid var(--fg-3); background: var(--surface); border-radius: 4px 8px 8px 4px; padding: 6px 4px 6px 10px; }
+.ag .qcard { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 4px 8px; border-left: 2px solid var(--fg-3); background: var(--surface); border-radius: 4px 8px 8px 4px; padding: 6px 4px 6px 10px; }
 .ag .qcard .qt { flex: 1; min-width: 0; font-size: 13.5px; line-height: 1.45; color: var(--fg-2); white-space: pre-wrap; overflow-wrap: anywhere;
   display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .ag .qcard .ib { flex: none; width: 24px; height: 24px; }
@@ -1130,6 +1130,7 @@
 .ag .msg.user .bubble .md > :last-child { margin-bottom: 0; }
 .ag .msg.user .bubble .md p { margin: 0 0 8px; }
 .ag .msg.user .bubble .md blockquote { border-left: 2px solid var(--fg-3); padding: 1px 0 1px 10px; margin: 2px 0 8px; color: var(--fg-2); }
+.ag .msg.user .bubble .md * + blockquote { margin-top: 12px; }    /* a quote after a reply stands apart from it */
 .ag .msg.user .bubble .md pre { white-space: pre; }
 /* an agent's card: only its name shimmers; beside it, the step it's on, plain */
 .ag .tool[data-name="Agent"] > .th:has(> .st.run) .ts { animation: none; color: var(--fg-2); background: none; }
@@ -1548,3 +1549,8 @@
 
 /* the folder picker: why this folder can't be a chat's */
 .ag .nd-why { margin: 8px 2px 0; font-size: 13px; color: #e8a04a; }
+
+/* a quote's own reply, under it in its card */
+.ag .qcard .qr { flex: 0 0 calc(100% - 4px); box-sizing: border-box; resize: none; border: 0; outline: 0; background: transparent;
+  color: var(--fg); font: inherit; font-size: 14px; line-height: 1.45; padding: 2px 0; margin: 0; overflow-y: auto; }
+.ag .qcard .qr::placeholder { color: var(--fg-3); }

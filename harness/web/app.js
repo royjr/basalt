@@ -992,7 +992,7 @@ const BAgent = (function () {
     return m.context_length || (m.meta && m.meta.n_ctx) || 0;
   }
   function sendState() {         // the send button, from the box alone: what typing changes
-    const empty = !$("#ag-input").value.trim() && !atts.length;
+    const empty = !$("#ag-input").value.trim() && !atts.length && !quotes.some(q => q.reply.trim());
     const on = root.classList.contains("living");          // live: the button is its X, to end it
     // nothing typed: live voice in the send button's place; not while a reply is written (Stop and the mic are enough),
     // but on while live voice itself is (its X ends it)
@@ -2369,18 +2369,34 @@ const BAgent = (function () {
   document.addEventListener("selectionchange", () => { clearTimeout(qTimer); qTimer = setTimeout(quoteSpot, 120); });
   $("#ag-log").addEventListener("scroll", () => { qBtn.hidden = true; }, { passive: true });
   qBtn.addEventListener("pointerdown", e => e.preventDefault());   // keep the selection while clicking
-  let quotes = [];                    // quoted passages: cards above the box, sent as "> " lines before the message
-  function drawQuotes() {
+  // quoted passages, each with its own reply: cards above the box, sent in order as "> " lines, the reply under each,
+  // then what is in the box
+  let quotes = [];                    // [{text, reply}]
+  const qGrow = ta => { ta.style.height = "auto"; ta.style.height = Math.min(ta.scrollHeight, innerHeight * .25) + "px"; };
+  function drawQuotes(focus = -1) {
     const box = $("#ag-quotes");
     box.hidden = !quotes.length;
-    box.innerHTML = quotes.map((q, i) => `<div class="qcard"><div class="qt">${esc(q)}</div><button type="button" class="ib" data-unquote="${i}" aria-label="Remove this quote" title="Remove"><svg viewBox="0 0 16 16"><path d="m4.5 4.5 7 7M11.5 4.5l-7 7"/></svg></button></div>`).join("");
+    box.innerHTML = quotes.map((q, i) => `<div class="qcard"><div class="qt">${esc(q.text)}</div><button type="button" class="ib" data-unquote="${i}" aria-label="Remove this quote" title="Remove"><svg viewBox="0 0 16 16"><path d="m4.5 4.5 7 7M11.5 4.5l-7 7"/></svg></button><textarea class="qr" rows="1" data-qr="${i}" placeholder="Reply to this…" aria-label="Your reply to this quote">${esc(q.reply)}</textarea></div>`).join("");
+    box.querySelectorAll(".qr").forEach(qGrow);
+    const f = box.querySelector(`[data-qr="${focus}"]`);
+    if (f) { f.focus(); f.setSelectionRange(f.value.length, f.value.length); }
+    sendState();
   }
   $("#ag-quotes").addEventListener("click", e => {
     const b = e.target.closest("[data-unquote]"); if (!b) return;
     quotes.splice(+b.dataset.unquote, 1); drawQuotes(); input.focus();
   });
+  $("#ag-quotes").addEventListener("input", e => {
+    const t = e.target.closest("[data-qr]"); if (!t) return;
+    quotes[+t.dataset.qr].reply = t.value; qGrow(t); sendState();
+  });
+  $("#ag-quotes").addEventListener("keydown", e => {    // Enter sends from a reply too (Shift+Enter: a new line)
+    if (!e.target.closest("[data-qr]") || e.key !== "Enter" || e.shiftKey || e.isComposing) return;
+    e.preventDefault(); send();
+  });
   const withQuotes = text => quotes.length
-    ? quotes.map(q => q.split("\n").map(l => l.trim() ? `> ${l}` : ">").join("\n")).join("\n\n") + (text.trim() ? "\n\n" + text : "")
+    ? quotes.map(q => q.text.split("\n").map(l => l.trim() ? `> ${l}` : ">").join("\n") + (q.reply.trim() ? "\n\n" + q.reply.trim() : ""))
+        .join("\n\n") + (text.trim() ? "\n\n" + text : "")
     : text;
   qBtn.addEventListener("click", e => {
     const k = e.target.closest("[data-q]")?.dataset.q; if (!k) return;
@@ -2389,10 +2405,10 @@ const BAgent = (function () {
       if (!tts.ok) return toast("The voice isn't installed on this machine (~/.basalt/voice)");
       return tts.say(qText.split(/\n+/).map(l => l.trim()).filter(Boolean).map(l => /[.!?:;؟]$/.test(l) ? l : l + ".").join(" "), qSpk);
     }
-    quotes.push(qText); drawQuotes();
+    quotes.push({ text: qText, reply: "" });
     qBtn.hidden = true;
     getSelection().removeAllRanges();
-    input.focus(); input.setSelectionRange(input.value.length, input.value.length);
+    drawQuotes(quotes.length - 1);                // straight into its reply
   });
   function grow() { input.style.height = "auto"; input.style.height = Math.min(input.scrollHeight, innerHeight * .4) + "px"; sendState(); slashMenu(); }
   input.addEventListener("input", grow);
