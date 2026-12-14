@@ -1314,16 +1314,37 @@
 .ag .lv-top { height: 24px; }
 .ag .lv-state { font: 500 13px var(--font-sans); letter-spacing: .04em; color: var(--fg-3); text-transform: uppercase; }
 .ag .lv-orb { position: relative; width: 190px; height: 190px; border: 0; padding: 0; background: none; cursor: pointer; flex: none; }
-/* the orb: the Basalt mark. Listening, its stones brighten with your voice; thinking, they light in turn like the loader;
-   speaking, the ember swells with its voice */
-.ag .lv-orb .logo-spin { width: 100%; height: 100%; overflow: visible; transform: scale(calc(.9 + .14 * var(--lv))); transition: transform .08s linear; }
-.ag .lv-orb .ls { animation: none; fill: color-mix(in srgb, #8C99A6 calc(25% + 75% * var(--lv)), #2A323A); transition: fill .08s linear; }
-.ag .lv-orb .lc { animation: none; transform: scale(calc(.85 + .3 * var(--lv)));
-  filter: drop-shadow(0 0 calc(2px + 7px * var(--lv)) rgba(242,102,43,.85)); transition: transform .08s linear, filter .08s linear; }
+/* the orb: the Basalt mark. Each stone rides its own band of the voice, out from the ember; ripples leave on each swell
+   (orange: its voice, pale: yours); a ring of light turns behind it, fast while it thinks, when the stones light in turn */
+.ag .lv-orb { width: 230px; height: 230px; }
+.ag .lv-orb > * { position: absolute; pointer-events: none; }
+.ag .lv-aura { inset: -35%; border-radius: 50%; background: radial-gradient(circle, rgba(242,102,43,.55) 0, rgba(242,102,43,.18) 32%, transparent 62%);
+  opacity: calc(.25 + .75 * var(--lv)); transform: scale(calc(.75 + .45 * var(--lv))); transition: opacity .1s linear, transform .1s linear;
+  animation: lv-breathe 3.6s ease-in-out infinite; }
+@keyframes lv-breathe { 50% { scale: 1.08; } }
+.ag .lv-ring { inset: 2%; border-radius: 50%; animation: lv-spin 7s linear infinite;
+  background: conic-gradient(from 0deg, transparent 0, rgba(242,102,43,.75) 12%, transparent 30%, rgba(140,153,166,.45) 55%, transparent 72%);
+  -webkit-mask: radial-gradient(circle, transparent 66%, #000 67.5%, #000 69%, transparent 71%); mask: radial-gradient(circle, transparent 66%, #000 67.5%, #000 69%, transparent 71%);
+  opacity: calc(.35 + .65 * var(--lv)); }
+@keyframes lv-spin { to { rotate: 360deg; } }
+.ag .lv-waves { inset: 0; }
+.ag .lv-wave { position: absolute; inset: 14%; width: 72%; height: 72%; overflow: visible; animation: lv-wave 1.5s cubic-bezier(.2,.6,.3,1) forwards; }
+.ag .lv-wave polygon { fill: none; stroke: rgba(200,210,220,.55); stroke-width: 1.4; stroke-linejoin: round; }
+.ag .lv-wave.its polygon { stroke: rgba(242,102,43,.8); }
+@keyframes lv-wave { from { transform: scale(.55); opacity: .9; } to { transform: scale(1.55); opacity: 0; } }
+.ag .lv-orb .logo-spin { inset: 12%; width: 76%; height: 76%; overflow: visible; transform: scale(calc(.94 + .1 * var(--lv))); transition: transform .08s linear; }
+.ag .lv-orb .ls { animation: none; transform-box: fill-box; transform-origin: center;
+  transform: translate(calc(var(--dx) * var(--b, 0) * 5px), calc(var(--dy) * var(--b, 0) * 5px)) scale(calc(.94 + .1 * var(--b, 0)));
+  fill: color-mix(in srgb, #A9B6C2 calc(20% + 80% * var(--b, 0)), #2A323A); }
+.ag .lv-orb .lc { animation: none; fill: url(#lv-ember); transform: scale(calc(.88 + .26 * var(--lv)));
+  filter: drop-shadow(0 0 calc(2px + 9px * var(--lv)) rgba(242,102,43,.9)); transition: transform .08s linear, filter .08s linear; }
+.ag .live-v[data-state="speaking"] .lv-orb .ls { fill: color-mix(in srgb, #F2A07A calc(70% * var(--b, 0)), #3A4550); }
+.ag .live-v[data-state="thinking"] .lv-orb .logo-spin { animation: lv-spin 5s linear infinite; }
 .ag .live-v[data-state="thinking"] .lv-orb .ls { animation: ls-step 1.2s ease-in-out infinite; animation-delay: calc(var(--i) * .2s - 1.2s); }
 .ag .live-v[data-state="thinking"] .lv-orb .lc { animation: ls-core 1.2s ease-in-out infinite; }
-.ag .live-v[data-state="speaking"] .lv-orb .ls { fill: #3A4550; }
-.ag .live-v[data-state="muted"] .lv-orb .logo-spin { filter: grayscale(1) brightness(.55); transform: scale(.8); }
+.ag .live-v[data-state="thinking"] .lv-ring { animation-duration: 1.4s; opacity: .8; }
+.ag .live-v[data-state="muted"] .lv-orb > * { filter: grayscale(1) brightness(.5); }
+.ag .live-v[data-state="muted"] .lv-ring, .ag .live-v[data-state="muted"] .lv-aura { animation-play-state: paused; }
 .ag .lv-said { min-height: 4.6em; max-width: 34em; text-align: center; font-size: 17px; line-height: 1.5; color: var(--fg-2);
   display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .ag .lv-bar { display: flex; gap: 22px; }
@@ -1333,4 +1354,4 @@
 .ag .lv-mute[aria-pressed="true"] { background: var(--fg); color: var(--bg); }
 .ag .lv-mute[aria-pressed="true"] .x { display: inline; }
 .ag .lv-end { background: #c2413a !important; border-color: transparent !important; color: #fff !important; }
-@media (prefers-reduced-motion: reduce) { .ag .lv-orb * { transition: none !important; } .ag .lv-orb .ls, .ag .lv-orb .lc { animation-duration: 3s !important; } }
+@media (prefers-reduced-motion: reduce) { .ag .lv-orb * { transition: none !important; } .ag .lv-ring, .ag .lv-aura, .ag .lv-orb .logo-spin { animation: none !important; } .ag .lv-wave { display: none; } }

@@ -2434,7 +2434,7 @@ const BAgent = (function () {
      The microphone's level (with echo cancellation) moves the orb and notices you speaking over a reply. */
   const live = {
     on: false, state: "", rec: null, heard: "", buf: "", fence: false, ended: false,
-    ctx: null, mic: null, micAn: null, outAn: null, chain: Promise.resolve(), making: Promise.resolve(), playing: [], pending: 0, gen: 0, raf: 0,
+    quietAt: 0, ctx: null, mic: null, micAn: null, outAn: null, chain: Promise.resolve(), making: Promise.resolve(), playing: [], pending: 0, gen: 0, raf: 0,
     loud: 0, floor: 0.01, el: null, last: "",
     voiceName: () => localStorage.getItem("ag-live-voice") || "af_heart",
     async start() {
@@ -2442,13 +2442,13 @@ const BAgent = (function () {
       if (this.on) return;
       this.on = true; tts.stop(); hum.sync();
       try { this.ctx ||= new (window.AudioContext || window.webkitAudioContext)(); await this.ctx.resume(); } catch (_) {}
-      this.outAn = this.ctx.createAnalyser(); this.outAn.fftSize = 512; this.outAn.connect(this.ctx.destination);
+      this.outAn = this.ctx.createAnalyser(); this.outAn.fftSize = 1024; this.outAn.smoothingTimeConstant = .6; this.outAn.connect(this.ctx.destination);
       this.draw();
       api("/agent/api/tts/warm", {}).catch(() => {});
       try {
         this.mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
         const src = this.ctx.createMediaStreamSource(this.mic);
-        this.micAn = this.ctx.createAnalyser(); this.micAn.fftSize = 512; src.connect(this.micAn);
+        this.micAn = this.ctx.createAnalyser(); this.micAn.fftSize = 1024; this.micAn.smoothingTimeConstant = .6; src.connect(this.micAn);
       } catch (_) { this.mic = null; }            // no level meter: tapping the orb still interrupts
       this.loop();
       this.listen();
@@ -2465,11 +2465,18 @@ const BAgent = (function () {
       const el = this.el = document.createElement("div");
       el.className = "live-v"; el.setAttribute("role", "dialog"); el.setAttribute("aria-label", "Live voice");
       el.innerHTML = `<div class="lv-top"><span class="lv-state" aria-live="polite"></span></div>
-        <button class="lv-orb" type="button" aria-label="Interrupt">${LOGO_SPIN}</button>
+        <button class="lv-orb" type="button" aria-label="Interrupt"><span class="lv-aura"></span><span class="lv-ring"></span><span class="lv-waves"></span>${LOGO_SPIN}</button>
         <div class="lv-said"></div>
         <div class="lv-bar"><button class="lv-mute" type="button" aria-pressed="false" aria-label="Mute the microphone"><svg viewBox="0 0 20 20"><rect x="7.5" y="2.5" width="5" height="9.5" rx="2.5"/><path d="M4.5 9.5a5.5 5.5 0 0 0 11 0M10 15v2.5"/><path class="x" d="M3 3l14 14"/></svg></button>
         <button class="lv-end" type="button" aria-label="End live voice"><svg viewBox="0 0 20 20"><path d="M5 5l10 10M15 5 5 15"/></svg></button></div>`;
       root.append(el);
+      // each stone gets its own band of the voice, and moves out along its own direction from the ember
+      const svg = el.querySelector(".lv-orb .logo-spin");
+      svg.insertAdjacentHTML("afterbegin", `<defs><radialGradient id="lv-ember" cx="40%" cy="35%" r="75%"><stop offset="0" stop-color="#FFD2A8"/>
+        <stop offset=".45" stop-color="#F2662B"/><stop offset="1" stop-color="#9C3512"/></radialGradient></defs>`);
+      this.stones = [...svg.querySelectorAll(".ls")];
+      for (const p of this.stones) { const b = p.getBBox(), dx = b.x + b.width / 2 - 32, dy = b.y + b.height / 2 - 32, n = Math.hypot(dx, dy) || 1;
+        p.style.setProperty("--dx", (dx / n).toFixed(3)); p.style.setProperty("--dy", (dy / n).toFixed(3)); }
       el.querySelector(".lv-end").onclick = () => this.stop();
       el.querySelector(".lv-orb").onclick = () => this.interrupt();
       el.querySelector(".lv-mute").onclick = e => {
@@ -2493,15 +2500,17 @@ const BAgent = (function () {
       if (!this.on || this.muted() || this.rec) return;
       const r = this.rec = new voice.R();
       r.lang = navigator.language || "en-US"; r.interimResults = true; r.continuous = false;
-      this.heard = ""; this.echoed = ""; if (!over) this.set("listening", "");
+      this.heard = ""; if (!over) this.set("listening", "");
       r.onresult = ev => {
         let t = ""; for (const x of ev.results) t += x[0].transcript;
         t = t.trim();
-        if (this.speaking() || S.busy) {
-          if (this.echo(t)) { this.echoed = t; return; }    // it heard itself
-          this.interrupt(true);                             // you, over it: it stops, and this goes on as your next message
+        const over = this.speaking() || S.busy, tail = performance.now() - this.quietAt < 3000;   // the recognizer lags the voice by a second or so
+        const you = this.mine(t);
+        if (over || tail) {
+          if (!you.you) { this.heard = ""; return; }        // only its own voice, heard back
+          if (over) this.interrupt(true);                   // you, over it: it stops, and this goes on as your next message
         }
-        if (this.echoed && t.startsWith(this.echoed)) t = t.slice(this.echoed.length).trim();   // without the echo heard before you spoke
+        if (over || tail) t = you.text;
         this.heard = t; this.set("listening", t);
       };
       r.onerror = ev => { if (ev.error === "not-allowed" || ev.error === "service-not-allowed") { toast("The microphone is blocked for this page"); this.stop(); } };
@@ -2516,20 +2525,26 @@ const BAgent = (function () {
     },
     // what it said lately, to tell its own voice (heard back through the speakers) from yours
     recent: [],
-    echo(t) {
-      const norm = x => x.toLowerCase().replace(/[^\p{L}\p{N}' ]/gu, " ").split(/\s+/).filter(Boolean);
-      const fresh = this.echoed && t.startsWith(this.echoed) ? t.slice(this.echoed.length) : t;   // judged: only what's new
-      const words = norm(fresh);
-      if (/^(stop|wait|hold on|pause|hang on|hey|excuse me)\b/.test(words.join(" "))) return false;   // a cue to stop is never echo
-      // recognition mishears its voice now and then (one odd word); you cutting in say mostly words it hasn't said
-      const said = new Set(norm(this.recent.join(" "))), long = new Set(words.filter(w => w.length > 2));
-      const novel = [...long].filter(w => !said.has(w)).length;
-      return !(novel >= 2 && novel / Math.max(1, long.size) >= 0.5);
+    // its own voice, heard back through the speakers, comes as runs of the reply's words in the reply's order (now and then
+    // one misheard). Those are marked by word pairs the reply has; what's left at the ends is cut, and the rest is you.
+    mine(t) {
+      const norm = w => w.toLowerCase().replace(/[^\p{L}\p{N}']/gu, "");
+      const said = new Set(this.recent.join(" ").replace(/%/g, " percent").replace(/°/g, " degrees ").split(/[\s:,.;!?()—–-]+/).map(norm).filter(Boolean));
+      const toks = t.split(/\s+/).filter(Boolean), w = toks.map(norm);
+      // read aloud, numbers, units and times come back in other shapes ("60°F": "60 degrees F", "11:06": "11 0 6")
+      const could = x => said.has(x) || /\d/.test(x) || /^(degrees?|percent|f|c|am|pm|a|o|oh)$/.test(x);
+      const c = w.map(could);
+      const e = c.map((x, i) => x && (c[i - 1] || c[i + 1]));            // its own speech comes in runs, not lone words
+      for (let i = 1; i < w.length - 1; i++) if (!e[i] && e[i - 1] && e[i + 1]) e[i] = true;   // one misheard word inside a run
+      let a = 0, b = w.length; while (a < b && e[a]) a++; while (b > a && e[b - 1]) b--;
+      const text = toks.slice(a, b).join(" ");
+      if (/^(stop|wait|hold on|pause|hang on|hey|excuse me)\b/i.test(text)) return { you: true, text };   // a cue to stop
+      return { you: w.filter((x, i) => !e[i] && x.length > 1).length >= 2, text };
     },
     async say(text) {
       this.set("thinking", text); this.last = text;
       this.buf = ""; this.fence = false; this.ended = false; this.started = false; this.hush = false; this.gen++;
-      this.recent = [];                       // before sending: the reply's first words can land before the send returns
+      this.recent = this.recent.slice(-6);    // the last reply's tail can still come back while this one starts
       try {
         if (!S.id) {
           const w = where && (where.sandbox || where.cwd) ? where : { sandbox: true };
@@ -2582,13 +2597,14 @@ const BAgent = (function () {
         const src = this.ctx.createBufferSource(); src.buffer = buf; src.connect(this.outAn);
         this.playing.push(src); this.set("speaking", text);
         if (!this.rec) this.listen(true);
-        src.onended = () => { this.playing = this.playing.filter(x => x !== src); done(); };
+        src.onended = () => { this.playing = this.playing.filter(x => x !== src); if (!this.playing.length) this.quietAt = performance.now(); done(); };
         src.start();
       });
     },
     cut() {                                   // stop speaking now, and drop what was queued
       this.gen++; this.buf = ""; this.fence = false;
       for (const s of this.playing) { try { s.onended = null; s.stop(); } catch (_) {} }
+      if (this.playing.length) this.quietAt = performance.now();
       this.playing = []; this.chain = Promise.resolve(); this.making = Promise.resolve();
     },
     interrupt(byVoice) {
@@ -2598,6 +2614,7 @@ const BAgent = (function () {
       if (S.busy) stopTurn();
       if (!byVoice && !was && this.state === "listening") return;
       this.ended = true;
+      if (!byVoice && this.rec) { const r = this.rec; this.rec = null; r.onresult = r.onend = null; try { r.abort(); } catch (_) {} }   // a tap: start clean
       if (this.rec) this.set("listening", this.heard); else this.listen();
     },
     turnEnded() { this.flush(true); this.ended = true; this.maybeListen(); },
@@ -2607,14 +2624,36 @@ const BAgent = (function () {
     },
     loop() {                                  // the orb follows whoever is talking (loudness alone can't tell you from its own voice)
       const level = an => { if (!an) return 0; const d = new Float32Array(an.fftSize); an.getFloatTimeDomainData(d); let q = 0; for (const v of d) q += v * v; return Math.sqrt(q / d.length); };
+      const sm = new Array(6).fill(0); let prev = 0, lastWave = 0;
       const tick = () => {
         if (!this.on) return;
-        const mic = level(this.micAn), out = level(this.outAn);
-        const v = this.speaking() ? out * 3 : this.state === "listening" ? mic * 4 : 0;
-        this.el?.style.setProperty("--lv", Math.min(1, v).toFixed(3));
+        const talking = this.speaking(), an = talking ? this.outAn : this.state === "listening" ? this.micAn : null;
+        const v = Math.min(1, an ? level(an) * (talking ? 3 : 4) : 0);
+        this.el?.style.setProperty("--lv", v.toFixed(3));
+        // six bands, spaced the way hearing is (about 120 Hz to 5 kHz), one per stone
+        if (an && this.stones) {
+          const f = new Uint8Array(an.frequencyBinCount); an.getByteFrequencyData(f);
+          const hz = this.ctx.sampleRate / 2 / f.length;
+          for (let k = 0; k < 6; k++) {
+            const lo = Math.floor(120 * Math.pow(42, k / 6) / hz), hi = Math.max(lo + 1, Math.floor(120 * Math.pow(42, (k + 1) / 6) / hz));
+            let m = 0; for (let x = lo; x < hi && x < f.length; x++) m = Math.max(m, f[x]);
+            const t = Math.max(0, (m - 90) / 140);
+            sm[k] += (t - sm[k]) * (t > sm[k] ? .5 : .12);
+          }
+        } else for (let k = 0; k < 6; k++) sm[k] *= .88;
+        this.stones?.forEach((p, k) => p.style.setProperty("--b", sm[(k * 2) % 6 + (k >= 3 ? 1 : 0)].toFixed(3)));   // neighbours get bands apart
+        // a ripple on each fresh swell of the voice
+        const now = performance.now();
+        if (an && v > .22 && v > prev * 1.25 && now - lastWave > 320) { lastWave = now; this.wave(talking); }
+        prev = prev * .85 + v * .15;
         this.raf = requestAnimationFrame(tick);
       };
       tick();
+    },
+    wave(its) {
+      const box = this.el?.querySelector(".lv-waves"); if (!box || box.childElementCount > 5) return;
+      box.insertAdjacentHTML("beforeend", `<svg class="lv-wave${its ? " its" : ""}" viewBox="0 0 100 100"><polygon points="50,4 89.8,27 89.8,73 50,96 10.2,73 10.2,27"/></svg>`);
+      const w = box.lastElementChild; w.addEventListener("animationend", () => w.remove());
     },
   };
   if (voice.R) { $("#ag-live").hidden = false; $("#ag-live").onclick = () => live.start(); }
