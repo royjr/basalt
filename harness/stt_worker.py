@@ -44,8 +44,9 @@ def main():
                 "on": 0, "off": 0, "start": 0, "said": 0}
 
     def hear(audio: np.ndarray) -> str:
-        segs, _ = whisper.transcribe(audio, beam_size=1, vad_filter=False, condition_on_previous_text=False,   # any language: it tells which
-                                     without_timestamps=True)
+        # any language, and more than one in a sentence: each phrase is heard in its own (one language for the whole
+        # utterance wrote the rest in it, or left it out)
+        segs, _ = whisper.transcribe(audio, beam_size=1, vad_filter=False, condition_on_previous_text=False, multilingual=True)
         words = []
         for s in segs:
             if s.no_speech_prob > 0.6 and s.avg_logprob < -0.8:
