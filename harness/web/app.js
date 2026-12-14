@@ -937,8 +937,9 @@ const BAgent = (function () {
   }
 
   /* steps taken back to back, folded into one line ("Thought · ran 2 commands · edited 1 file") that opens them; the run
-     under way stays open. "Show every step" in the menu turns it off */
-  let condense = (() => { try { return localStorage.getItem("agent.condense") !== "off"; } catch (_) { return true; } })();
+     under way stays open */
+  const condense = true;
+  try { localStorage.removeItem("agent.condense"); } catch (_) {}
   const foldOpen = new WeakSet();               // runs opened by a click, known by their first step
   let foldQ = 0;
   // what fold() itself changes (classes, the groups' buttons) is not news to fold again: dropped as it finishes
@@ -2229,7 +2230,7 @@ const BAgent = (function () {
         return true;
       }
       case "/compact": await api(`/agent/api/sessions/${S.id}/compact`, { focus: arg }); toast("Summarizing…"); return true;
-      case "/clear": newSession({ cwd: S.meta.sandbox ? "" : S.meta.cwd, sandbox: S.meta.sandbox, mode: S.meta.mode }); return true;
+      case "/clear": setWhere(S.meta.sandbox ? { sandbox: true } : { cwd: S.meta.cwd }); open(null, true); return true;   // the start page, set to this chat's place: the chat is made when you send
       case "/new": newDialog(); return true;
       case "/plan": await setMode("plan"); return true;
       case "/mode": if (MODES[arg]) await setMode(arg); else toast("Modes: " + MODE_ORDER.join(", ")); return true;
@@ -3823,8 +3824,6 @@ const BAgent = (function () {
     setTimeout(() => document.addEventListener("click", function off(e) { if (!m.contains(e.target)) { m.remove(); document.removeEventListener("click", off); } }), 0);
   }
   $("#ag-more").onclick = e => menu(e.currentTarget, [
-    [condense ? "Show every step" : "Condense steps", () => { condense = !condense; try { localStorage.setItem("agent.condense", condense ? "on" : "off"); } catch (_) {} fold(); }, "",
-      condense ? "M3 4h10M3 8h10M3 12h10" : "M3 4.5h10M3 8h10M3 11.5h6"],
     ["New title", async () => {
       const t = $("#ag-title"), was = t.value; t.value = "Naming…";
       try { const r = await api(`/agent/api/sessions/${S.id}/retitle`, {}); if (!r.ok) { t.value = was; toast("Couldn't make a title"); } else t.value = r.title; }
