@@ -4008,7 +4008,7 @@ const BAgent = (function () {
     m.className = "pop pk tks"; m.setAttribute("role", "dialog"); m.setAttribute("aria-label", info.title);
     m.innerHTML = `<div class="tks-h"><span class="pk-h">${esc(info.title)}</span>
         <button type="button" class="tks-def" aria-pressed="false" title="${esc(info.d[""] || "")}">Default${levels?.auto ? `<span> · ${esc(levels.auto.toLowerCase())}</span>` : ""}</button></div>
-      <div class="tks-v"><b></b><span></span></div>
+      <div class="tks-v"><span></span></div>
       <div class="tks-track" role="slider" tabindex="0" aria-label="${esc(info.title)}" aria-valuemin="0" aria-valuemax="${lv.length - 1}">
         <div class="tks-rail"></div><div class="tks-fill"></div>
         ${lv.map((o, i) => `<span class="tks-tick" style="--x:${i / Math.max(1, lv.length - 1)}" data-i="${i}"></span>`).join("")}
@@ -4021,8 +4021,7 @@ const BAgent = (function () {
       const i = isDef ? Math.max(0, autoAt()) : at, x = i / Math.max(1, lv.length - 1);
       m.style.setProperty("--v", x); m.classList.toggle("is-def", isDef);
       def.setAttribute("aria-pressed", String(isDef));
-      m.querySelector(".tks-v b").textContent = isDef ? "Default" : lv[i].text;
-      m.querySelector(".tks-v span").textContent = isDef ? (info.d[""] || "") : (info.d[lv[i].value] || "");
+      m.querySelector(".tks-v span").textContent = isDef ? "The model decides" : (info.d[lv[i].value] || "");   // the chip says which level
       m.querySelectorAll(".tks-labels button").forEach((b, k) => b.classList.toggle("on", !isDef && k === i));
       m.querySelectorAll(".tks-tick").forEach((t, k) => t.classList.toggle("past", k <= i));
       const a = m.querySelector(".tks-auto"), ai = autoAt(); a.hidden = ai < 0; a.style.setProperty("--x", ai / Math.max(1, lv.length - 1));
