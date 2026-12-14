@@ -3967,6 +3967,7 @@ const BAgent = (function () {
       if (box.dataset.locked) return;
       if (root.querySelector(".pop.pk")) { root.querySelector(".pop.pk").remove(); return; }
       document.querySelector(".pop")?.remove();
+      if (sel.id === "ag-effort") return thinkSlider(sel, box, info, choose);
       const m = document.createElement("div");
       m.className = "pop pk"; m.setAttribute("role", "listbox"); m.setAttribute("aria-label", info.title);
       m.innerHTML = `<div class="pk-h">${esc(info.title)}</div>` + [...sel.options].map((o, i) =>
@@ -3998,6 +3999,59 @@ const BAgent = (function () {
       if (e.target !== box) return;
       if (e.key === "Enter" || e.key === " " || e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); openMenu(); }
     });
+  }
+  /* Thinking as a slider: a stop for each level the model has, off to max, the track warming as it rises; the level's
+     line under it; and Default, the model's own choice, as a chip (its level marked on the track) */
+  function thinkSlider(sel, box, info, choose) {
+    const lv = [...sel.options].filter(o => o.value), m = document.createElement("div");
+    const autoAt = () => lv.findIndex(o => o.text.toLowerCase() === (levels?.auto || "").toLowerCase());
+    m.className = "pop pk tks"; m.setAttribute("role", "dialog"); m.setAttribute("aria-label", info.title);
+    m.innerHTML = `<div class="tks-h"><span class="pk-h">${esc(info.title)}</span>
+        <button type="button" class="tks-def" aria-pressed="false" title="${esc(info.d[""] || "")}">Default${levels?.auto ? `<span> · ${esc(levels.auto.toLowerCase())}</span>` : ""}</button></div>
+      <div class="tks-v"><b></b><span></span></div>
+      <div class="tks-track" role="slider" tabindex="0" aria-label="${esc(info.title)}" aria-valuemin="0" aria-valuemax="${lv.length - 1}">
+        <div class="tks-rail"></div><div class="tks-fill"></div>
+        ${lv.map((o, i) => `<span class="tks-tick" style="--x:${i / Math.max(1, lv.length - 1)}" data-i="${i}"></span>`).join("")}
+        <span class="tks-auto" hidden></span><span class="tks-thumb"></span></div>
+      <div class="tks-labels">${lv.map((o, i) => `<button type="button" data-i="${i}" style="--x:${i / Math.max(1, lv.length - 1)}">${esc(o.text)}</button>`).join("")}</div>`;
+    root.append(m);
+    const tr = m.querySelector(".tks-track"), def = m.querySelector(".tks-def");
+    let at = lv.findIndex(o => o.value === sel.value), isDef = at < 0;
+    const draw = () => {
+      const i = isDef ? Math.max(0, autoAt()) : at, x = i / Math.max(1, lv.length - 1);
+      m.style.setProperty("--v", x); m.classList.toggle("is-def", isDef);
+      def.setAttribute("aria-pressed", String(isDef));
+      m.querySelector(".tks-v b").textContent = isDef ? "Default" : lv[i].text;
+      m.querySelector(".tks-v span").textContent = isDef ? (info.d[""] || "") : (info.d[lv[i].value] || "");
+      m.querySelectorAll(".tks-labels button").forEach((b, k) => b.classList.toggle("on", !isDef && k === i));
+      m.querySelectorAll(".tks-tick").forEach((t, k) => t.classList.toggle("past", k <= i));
+      const a = m.querySelector(".tks-auto"), ai = autoAt(); a.hidden = ai < 0; a.style.setProperty("--x", ai / Math.max(1, lv.length - 1));
+      tr.setAttribute("aria-valuenow", i); tr.setAttribute("aria-valuetext", isDef ? `Default (${levels?.auto || ""})` : lv[i].text);
+    };
+    const set = (i, apply = true) => { i = Math.max(0, Math.min(lv.length - 1, i)); if (!isDef && i === at) return; isDef = false; at = i; draw(); if (apply) choose(lv[i].value); };
+    const fromX = cx => { const r = tr.getBoundingClientRect(); return Math.round((cx - r.left) / r.width * (lv.length - 1)); };
+    tr.onpointerdown = e => {
+      e.preventDefault(); tr.focus(); tr.setPointerCapture(e.pointerId); m.classList.add("drag"); set(fromX(e.clientX), false);
+      tr.onpointermove = ev => set(fromX(ev.clientX), false);
+      tr.onpointerup = tr.onpointercancel = () => { tr.onpointermove = tr.onpointerup = tr.onpointercancel = null; m.classList.remove("drag"); if (!isDef) choose(lv[at].value); };
+    };
+    tr.onkeydown = e => {
+      const i = isDef ? Math.max(0, autoAt()) : at;
+      const k = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1 }[e.key];
+      if (k) { e.preventDefault(); if (isDef) { isDef = false; at = -1; } set(i + k); }
+      else if (e.key === "Home") { e.preventDefault(); set(0); } else if (e.key === "End") { e.preventDefault(); set(lv.length - 1); }
+      else if (e.key === "Escape" || e.key === "Enter") { e.preventDefault(); close(true); }
+    };
+    m.querySelectorAll(".tks-labels button").forEach(b => b.onclick = () => set(+b.dataset.i));
+    def.onclick = () => { if (isDef) return; isDef = true; at = -1; draw(); choose(""); };
+    const r = box.getBoundingClientRect(), up = r.top > innerHeight / 2;
+    m.style.left = `${Math.max(8, Math.min(r.left, innerWidth - m.offsetWidth - 8))}px`;
+    if (up) m.style.bottom = `${innerHeight - r.top + 6}px`; else m.style.top = `${r.bottom + 6}px`;
+    box.setAttribute("aria-expanded", "true");
+    const close = refocus => { m.remove(); box.setAttribute("aria-expanded", "false"); document.removeEventListener("click", off, true); if (refocus) box.focus(); };
+    const off = e => { if (!m.contains(e.target) && !box.contains(e.target)) close(); };
+    setTimeout(() => document.addEventListener("click", off, true), 0);
+    draw(); requestAnimationFrame(() => m.classList.add("ready")); tr.focus();
   }
   picker($("#ag-mode")); picker($("#ag-effort")); picker($("#ag-style"));
 
