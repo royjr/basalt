@@ -1311,7 +1311,7 @@
 .ag.living #ag-live .wv { display: none; }
 .ag #ag-live svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; }
 /* live voice, in the chat: the orb just above the message box, the conversation streaming above it */
-.ag .live-v { position: relative; display: grid; grid-template-columns: 1fr auto 1fr; grid-template-areas: "top top top" "mute orb end" "said said said";
+.ag .live-v { position: relative; width: 100%; max-width: 820px; margin-inline: auto !important; box-sizing: border-box; display: grid; grid-template-columns: 1fr auto 1fr; grid-template-areas: "top top top" "mute orb end" "said said said";
   align-items: center; justify-items: center; gap: 0 18px; padding: 0 16px 6px; margin: 0;
   --lv: 0; animation: lv-in .25s ease-out; }
 @keyframes lv-in { from { opacity: 0; transform: translateY(8px); } }
