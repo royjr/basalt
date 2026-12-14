@@ -1635,7 +1635,9 @@ const BAgent = (function () {
     const e = procState.get(c.dataset.bg); if (!e) return;
     const st = e.state === "running" ? "run" : e.state === "lost" ? "stop" : e.exit === 0 ? "ok" : e.exit < 0 ? "stop" : "err";
     const how = e.state === "running" ? "running in background" : e.state === "lost" ? "ended with the agent" : e.exit === 0 ? "finished" : e.exit < 0 ? "stopped" : `exit ${e.exit ?? "?"}`;
-    const tm = c.querySelector(":scope > .th .tm"); if (tm) { tm.textContent = [how, dur(+c.dataset.secs || 0)].filter(Boolean).join(" · "); tm.title = e.id; }
+    // who stopped it, when the harness knows: you (from the Background list), the agent, or something outside it
+    const by = e.state !== "running" && e.by ? (e.by.startsWith("you") ? "stopped by you" : e.by.startsWith("something outside") ? "killed from outside" : `stopped by ${e.by.replace(/ \(.*\)$/, "")}`) : "";
+    const tm = c.querySelector(":scope > .th .tm"); if (tm) { tm.textContent = [by || how, dur(+c.dataset.secs || 0)].filter(Boolean).join(" · "); tm.title = e.id + (e.by ? ` — stopped by ${e.by}${e.ended ? " at " + new Date(e.ended * 1000).toLocaleTimeString() : ""}` : ""); }
     setStatus(c, st);
   }
   function fillCard(c, e) {

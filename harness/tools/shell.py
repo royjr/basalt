@@ -417,19 +417,27 @@ class Procs:
             pass
         rc = item["p"].returncode
         if item["seq"] is not None:
-            item["session"].update(item["seq"], state="exited", exit=rc, ended=time.time())
+            # who stopped it: someone here (kill), else a signal from outside the harness (a kill in a terminal, the
+            # system); the session keeps it, so "who did it?" has an answer
+            by = item.get("by") or ("something outside the harness" if rc is not None and rc < 0 else "")
+            item["session"].update(item["seq"], state="exited", exit=rc, ended=time.time(), **({"by": by} if by else {}))
             _registry_put(None, drop=item["id"])
         try:
             os.unlink(item.get("exit_file") or "")
         except OSError:
             pass
+        if not quiet and item["killed"] and item.get("by", "").startswith("you") and not item["notified"]:
+            item["notified"] = True          # the user stopped it: the agent is told, so it never says it still runs
+            self.agent.notify(f"Background process {item['id']} ({item['command'][:200]}) was stopped by {item['by']}"
+                              f" at {time.strftime('%H:%M:%S')}. Don't start it again unless they ask.", kind="proc", ref=item["id"])
         if not quiet and not item["killed"] and not item["notified"]:
             item["notified"] = True
             data = item["log"].read_bytes()
             new = data[item["read"]:].decode("utf-8", "replace").rstrip()
             item["read"] = len(data)
             tail = new[-TAIL:]
-            self.agent.notify(f"Background process {item['id']} ({item['command'][:200]}) ended: {_exit_text(rc)}."
+            outside = " Nobody here stopped it (not the user from the page, not you): the signal came from outside the harness, a kill in a terminal or the system." if rc is not None and rc < 0 else ""
+            self.agent.notify(f"Background process {item['id']} ({item['command'][:200]}) ended: {_exit_text(rc)}.{outside}"
                               + (f" Its last output:\n{tail}" if tail else " It printed nothing new.") + (f"\n{cd}" if cd else ""),
                               kind="proc", ref=item["id"])
         return cd
@@ -467,18 +475,21 @@ class Procs:
         return Result(f"[{pid_}: {state}]\n" + (ctx.spill(new.rstrip()) or "(no new output)"),
                       display={"background": pid_, "state": state})
 
-    def kill(self, pid_: str) -> Result:
+    def kill(self, pid_: str, by: str = "") -> Result:
+        """by: who stopped it ("you, from the Background list on an iPhone", "the agent"), kept with it and told."""
         item = self.get(pid_)
         if item["p"].poll() is None:
             item["killed"] = True
+            item["by"] = by
             _kill(item["p"], item["id"])
             return Result(f"Stopped {pid_}.")
         return Result(f"{pid_} had already ended ({_exit_text(item['p'].returncode)}).")
 
-    def kill_all(self):
+    def kill_all(self, by: str = ""):
         for item in list(self.items.values()):
             if item["p"].poll() is None:
                 item["killed"] = True
+                item["by"] = by
                 _kill(item["p"], item["id"])
 
     def kill_foreground(self):
@@ -487,6 +498,7 @@ class Procs:
         for item in list(self.fg.values()):
             if item["p"].poll() is None:
                 item["killed"] = True
+                item["by"] = "the agent restarting"
                 _kill(item["p"], item["id"])
         for item in list(self.items.values()):
             if item["p"].poll() is None:
@@ -516,4 +528,4 @@ class KillShell(Tool):
         return inp.get("shell_id", "")
 
     def run(self, ctx, inp):
-        return ctx.agent.procs.kill(inp["shell_id"])
+        return ctx.agent.procs.kill(inp["shell_id"], by="the agent (KillShell)")

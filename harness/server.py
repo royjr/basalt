@@ -388,7 +388,7 @@ class Handler(BaseHTTPRequestHandler):
             if body.get("kind") == "agent":                     # a background subagent: stopped like its chat's Stop
                 a.stop()
                 return self._json(200, {"ok": True, "text": "stopped", "procs": running_procs(app.manager)})
-            res = a.procs.kill(str(body.get("id") or ""))
+            res = a.procs.kill(str(body.get("id") or ""), by="you, from the Background list" + device_of(self.headers.get("User-Agent", "")))
             return self._json(200, {"ok": True, "text": res.content, "procs": running_procs(app.manager)})
         if method == "POST" and path in ("/api/push/subscribe", "/api/push/unsubscribe", "/api/push/test"):
             from harness import push
@@ -454,7 +454,7 @@ class Handler(BaseHTTPRequestHandler):
                 b = app.manager.agents.get(k)
                 if b:
                     b.stop()
-                    b.procs.kill_all()
+                    b.procs.kill_all(by="the chat being deleted")
                 from harness import browser
                 browser.close(k)                  # its Browser tool's Chrome, if it opened one
                 app.store.delete(k)
@@ -827,6 +827,15 @@ def save_uploads(a, files: list) -> list[dict]:
                 pass
         out.append(item)
     return out
+
+
+def device_of(ua: str) -> str:
+    """ " on an iPhone": which kind of device a request came from, by its browser's name for itself (nothing more)."""
+    for k, name in (("iPhone", "an iPhone"), ("iPad", "an iPad"), ("Android", "an Android phone"), ("Macintosh", "a Mac"),
+                    ("Windows", "a Windows PC"), ("Linux", "a Linux computer")):
+        if k in ua:
+            return f" on {name}"
+    return ""
 
 
 def scratch_of(a) -> Path:
