@@ -204,6 +204,9 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if path == "/api/ext/poll" and body is None:
                 return self._json(200, {"jobs": browser.Ext.poll(str(q.get("v") or ""))})
+            if path == "/api/ext/ping" and body is None:   # the popup's check: is the agent there (answers at once)
+                browser.Ext.seen = time.time()
+                return self._json(200, {"ok": True})
             if path == "/api/ext/result" and body is not None:
                 browser.Ext.result(body["id"], body.get("result"), str(body.get("error") or ""))
                 return self._json(200, {"ok": True})

@@ -170,7 +170,14 @@ chrome.alarms.onAlarm.addListener(loop);
 chrome.runtime.onStartup.addListener(loop);
 chrome.runtime.onInstalled.addListener(loop);
 chrome.runtime.onMessage.addListener((m, _, reply) => {
-  if (m === "state") reply({ ok: Date.now() - lastOk < 45000, tabs: tabs.size });
+  if (m === "state") {                  // the popup: a worker just woken knows of no poll yet, so the agent is asked at once
+    if (Date.now() - lastOk < 45000) { reply({ ok: true, tabs: tabs.size }); return; }
+    const ctl = new AbortController(); setTimeout(() => ctl.abort(), 2500);
+    fetch(AGENT + "/ping", { headers: { "X-Basalt-Ext": "1" }, signal: ctl.signal })
+      .then(r => { if (r.ok) lastOk = Date.now(); reply({ ok: r.ok, tabs: tabs.size }); }, () => reply({ ok: false, tabs: tabs.size }));
+    loop();
+    return true;                          // the answer comes later
+  }
   if (m === "wake") { loop(); reply(true); }       // the agent's page is open (wake.js): check in now
 });
 loop();
