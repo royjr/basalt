@@ -3,10 +3,12 @@ and for checking a web app it is working on. harness/browser.py runs the browser
 from __future__ import annotations
 
 import base64
+import json
+import time
 
 from harness.tools.base import Context, Result, Tool, ToolError, cut, schema
 
-ACTIONS = ("open", "snapshot", "click", "type", "select", "scroll", "back", "screenshot", "close")
+ACTIONS = ("open", "snapshot", "find", "click", "hover", "type", "key", "select", "scroll", "back", "wait", "js", "screenshot", "close")
 CHROME = ("tabs", "read", "history", "bookmarks", "downloads")   # the user's own Chrome, through the extension only
 
 
@@ -22,11 +24,21 @@ on (http://localhost:PORT). For a plain page or document, WebFetch is quicker.
 
 Actions:
 - open {url}: go to a page; returns its outline.
-- snapshot: the current page's outline: title, address, its text, and every link, button and field numbered [n].
-- click {ref}: click element [n] from the latest outline; returns the new outline.
+- snapshot: the current page's outline: title, address, its text, and its links, buttons and fields numbered [n]
+  (what is on screen first; a long page lists the rest as "more off screen").
+- find {text}: the numbered elements anywhere on the page whose label or address has these words: for a link far down
+  a long page, find it, then click its number. Quicker than scrolling or reading the page's source.
+- click {ref}: click element [n] from the latest outline; returns the new outline. Or click {x, y}: a point in the
+  latest screenshot's pixels, for what the outline doesn't number (a canvas, a map, an odd widget).
+- hover {ref}: move the mouse over [n] (menus that open on hover).
+- key {text}: press keys, space-separated: "Enter", "Escape", "Tab", "ArrowDown", "PageDown", "ctrl+a", "shift+Tab".
 - type {ref, text, submit?}: replace the text in field [n] (submit: press Enter after).
 - select {ref, option}: choose an option (by its text) in list [n].
 - scroll {direction: down|up}, back: as in a browser.
+- wait {seconds}: let the page work (a "checking your browser" page, a slow search), up to 10 s; returns the outline.
+  Use it, not a sleep in Bash.
+- js {text}: run JavaScript in the page and get its value (an expression, or an async function's result): to read
+  something the outline doesn't show. Don't use it to get round what the page asks of a person.
 - screenshot {full?}: what the page looks like (the visible part, or the whole page): for layout, images, charts.
 - close: shut the browser (it also closes itself after 10 idle minutes).
 Only when the browser is the user's Chrome through the Basalt Agent extension (the first result says "the user's Chrome"):
@@ -43,8 +55,11 @@ when the user asked for exactly that."""
     schema = schema({
         "action": {"type": "string", "enum": list(ACTIONS + CHROME)},
         "url": {"type": "string", "description": "open: the address"},
-        "ref": {"type": "integer", "description": "click, type, select: the element's number from the latest outline"},
-        "text": {"type": "string", "description": "type: the text; history, bookmarks, downloads: words to match"},
+        "ref": {"type": "integer", "description": "click, hover, type, select: the element's number from the latest outline"},
+        "x": {"type": "number", "description": "click: across, in the latest screenshot's pixels"},
+        "y": {"type": "number", "description": "click: down, in the latest screenshot's pixels"},
+        "seconds": {"type": "number", "description": "wait: how long, up to 10"},
+        "text": {"type": "string", "description": "type: the text; find: words to look for; key: the keys; js: the script; history, bookmarks, downloads: words to match"},
         "submit": {"type": "boolean", "description": "type: press Enter after typing"},
         "option": {"type": "string", "description": "select: the option's text"},
         "direction": {"type": "string", "enum": ["down", "up"]},
@@ -95,6 +110,14 @@ when the user asked for exactly that."""
             return inp.get("url", "")
         if a in CHROME:
             return " ".join(x for x in (a, inp.get("text") or inp.get("url") or "") if x)
+        if a == "click" and not isinstance(inp.get("ref"), int) and "x" in inp:
+            return f"click at {inp.get('x')}, {inp.get('y')}"
+        if a in ("find", "key", "js"):
+            return f"{a} {(inp.get('text') or '')[:60]!r}"
+        if a == "wait":
+            return f"wait {inp.get('seconds') or 2}s"
+        if a == "hover":
+            return f"hover [{inp.get('ref', '?')}]"
         if a in ("click", "type", "select"):
             return f"{a} [{inp.get('ref', '?')}]" + (f" {inp.get('text', '')!r}" if a == "type" else f" {inp.get('option', '')!r}" if a == "select" else "")
         return a
@@ -122,11 +145,38 @@ when the user asked for exactly that."""
                 if not url.startswith(("http://", "https://")):
                     raise ToolError("only http and https pages")
                 b.open(url)
-            elif a in ("click", "type", "select"):
+            elif a == "click" and not isinstance(inp.get("ref"), int) and isinstance(inp.get("x"), (int, float)) \
+                    and isinstance(inp.get("y"), (int, float)):
+                k = b.view_scale()
+                b.click_at(inp["x"] * k, inp["y"] * k)
+            elif a == "find":
+                q = (inp.get("text") or "").strip()
+                if not q:
+                    raise ToolError("find needs text: words from the link or button")
+                b.outline()                       # numbers the page as it is now
+                hits = b.find(q)
+                return Result(("\n".join(hits) + ("\n(the first 40)" if len(hits) >= 40 else "")) if hits else
+                              f"Nothing on the page matches {q!r}.")
+            elif a == "key":
+                if not (inp.get("text") or "").strip():
+                    raise ToolError('key needs text: the keys, like "Enter" or "ctrl+a"')
+                b.key(inp["text"])
+            elif a == "wait":
+                time.sleep(min(max(float(inp.get("seconds") or 2), 0.2), 10))
+                b.settle(5)
+            elif a == "js":
+                code = inp.get("text") or ""
+                if not code.strip():
+                    raise ToolError("js needs text: the script")
+                v = b.run_js(code)
+                return Result(cut(v if isinstance(v, str) else json.dumps(v, ensure_ascii=False, default=str), 20000) if v is not None else "(no value)")
+            elif a in ("click", "hover", "type", "select"):
                 if not isinstance(inp.get("ref"), int):
                     raise ToolError(f"{a} needs ref: an element's number from the latest outline")
                 if a == "click":
                     b.click(inp["ref"])
+                elif a == "hover":
+                    b.hover(inp["ref"])
                 elif a == "type":
                     b.type(inp["ref"], inp.get("text") or "", bool(inp.get("submit")))
                 else:

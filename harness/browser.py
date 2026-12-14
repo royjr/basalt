@@ -278,7 +278,9 @@ OUTLINE_JS = r"""
   const label = e => (e.getAttribute('aria-label') || e.innerText || e.value || e.placeholder || e.title || e.alt || e.name || '')
     .replace(/\s+/g, ' ').trim().slice(0, 80);
   const act = 'a[href], button, input:not([type=hidden]), textarea, select, [role=button], [role=link], [role=checkbox], [role=tab], [role=menuitem], [contenteditable=true], summary';
+  const near = [], far = [], vh = innerHeight;
   for (const e of document.querySelectorAll(act)) {
+    if (n >= 4000) break;
     if (!visible(e) || seen.has(e)) continue;
     seen.add(e); n++; e.setAttribute('data-bref', n);
     const tag = e.tagName.toLowerCase(), type = e.type ? ` ${e.type}` : '';
@@ -289,9 +291,14 @@ OUTLINE_JS = r"""
     if (tag === 'select') extra = ` = "${(e.selectedOptions[0] || {}).text || ''}"`;
     if (e.checked) extra += ' (checked)';
     if (e.disabled) extra += ' (disabled)';
-    out.push(`[${n}] ${what} "${label(e)}"${extra}`);
-    if (out.length >= 300) break;
+    const r = e.getBoundingClientRect(), line = `[${n}] ${what} "${label(e)}"${extra}`;
+    (r.bottom > -vh * 0.5 && r.top < vh * 1.5 ? near : far).push(line);
   }
+  // what is on screen (and half a screen around it) first, in page order; the rest after, up to 300 lines
+  out.push(...near.slice(0, 300));
+  if (out.length < 300) out.push(...far.slice(0, 300 - out.length));
+  const hidden = n - out.length;
+  if (hidden > 0) out.push(`(${hidden} more off screen: find {text} reaches them, or scroll)`);
   text = (document.body ? document.body.innerText : '').replace(/\n{3,}/g, '\n\n').trim();
   return JSON.stringify({ title: document.title, url: location.href, text: text.slice(0, max), cut: text.length > max,
     actions: out, scroll: Math.round(scrollY), height: document.documentElement.scrollHeight, view: innerHeight });
@@ -299,9 +306,52 @@ OUTLINE_JS = r"""
 """
 
 
+KEYS = {"enter": ("Enter", "Enter", 13), "return": ("Enter", "Enter", 13), "tab": ("Tab", "Tab", 9),
+        "escape": ("Escape", "Escape", 27), "esc": ("Escape", "Escape", 27), "backspace": ("Backspace", "Backspace", 8),
+        "delete": ("Delete", "Delete", 46), "space": (" ", "Space", 32), "arrowup": ("ArrowUp", "ArrowUp", 38),
+        "arrowdown": ("ArrowDown", "ArrowDown", 40), "arrowleft": ("ArrowLeft", "ArrowLeft", 37),
+        "arrowright": ("ArrowRight", "ArrowRight", 39), "pageup": ("PageUp", "PageUp", 33),
+        "pagedown": ("PageDown", "PageDown", 34), "home": ("Home", "Home", 36), "end": ("End", "End", 35)}
+
+# the cursor drawn on the page when the user watches (Browser._cursor): the logo's ember, gliding, with a ripple
+CURSOR_JS = r"""
+(() => {
+  const X = %s, Y = %s, PRESS = %s;
+  let host = window.__basaltCursor;
+  if (!host || !host.isConnected) {
+    host = document.createElement('basalt-cursor');
+    host.style.cssText = 'position:fixed;left:0;top:0;width:0;height:0;z-index:2147483647;pointer-events:none';
+    const root = host.attachShadow({ mode: 'closed' });
+    root.innerHTML = `<style>
+      .c{position:fixed;left:0;top:0;width:22px;height:22px;transition:transform .28s cubic-bezier(.3,.7,.3,1),opacity .4s;
+         filter:drop-shadow(0 1px 2px rgba(0,0,0,.45));will-change:transform}
+      .r{position:fixed;left:0;top:0;width:34px;height:34px;margin:-17px 0 0 -17px;border-radius:50%%;border:2px solid #F2662B;
+         opacity:0;pointer-events:none}
+      .r.go{animation:rp .45s ease-out}
+      @keyframes rp{from{transform:var(--p) scale(.3);opacity:.9}to{transform:var(--p) scale(1.4);opacity:0}}
+    </style><svg class="c" viewBox="0 0 22 22"><path d="M3 2l15 7.5-6.2 1.6-3 5.9z" fill="#F2662B" stroke="#fff" stroke-width="1.5" stroke-linejoin="round"/></svg><div class="r"></div>`;
+    host._c = root.querySelector('.c'); host._r = root.querySelector('.r');
+    host._c.style.transform = `translate(${innerWidth / 2}px,${innerHeight / 2}px)`;
+    (document.body || document.documentElement).appendChild(host);
+    window.__basaltCursor = host;
+  }
+  const c = host._c, r = host._r;
+  c.style.opacity = '1';
+  void c.offsetWidth;
+  c.style.transform = `translate(${X - 3}px,${Y - 2}px)`;
+  clearTimeout(host._fade); host._fade = setTimeout(() => c.style.opacity = '0', 4000);
+  return new Promise(done => setTimeout(() => {
+    if (PRESS) { r.style.setProperty('--p', `translate(${X}px,${Y}px)`); r.classList.remove('go'); void r.offsetWidth; r.classList.add('go'); }
+    done(true);
+  }, 290));
+})()
+"""
+
+
 class Browser:
     def __init__(self, use: str = "fresh"):
         self.mine = use == "chrome"
+        self.shown = self.mine           # in the user's Chrome they can watch it
         self.session = self.target = self.proc = None
         self.n, self.used = 0, time.time()
         if self.mine:
@@ -461,11 +511,80 @@ class Browser:
             raise BrowserError(f"no element [{ref}] on the page now: take a new snapshot")
         return r
 
+    shown = False                    # the user watches this browser (a tab in their Chrome): show where it clicks
+
+    def _input(self, method: str, params: dict):
+        """A mouse or key event. Chrome answers when the page has handled it; a page that opens a dialog or blocks its
+        own thread holds the answer, so after a few seconds the agent goes on (the event was delivered)."""
+        try:
+            self.call(method, params, 6)
+        except BrowserError as e:
+            if "did not answer" not in str(e) and "timed out" not in str(e):
+                raise
+
+    def _cursor(self, x: float, y: float, press: bool = True):
+        """A cursor drawn on the page that glides to the point and ripples on a click (in a closed shadow root, so the
+        page's own styles and scripts don't touch it); it fades a few seconds after the last move."""
+        if not self.shown:
+            return
+        try:
+            self.js(CURSOR_JS % (float(x), float(y), "true" if press else "false"), 5)
+        except BrowserError:
+            pass
+
     def click(self, ref: int):
         x, y = self._point(ref)
+        self.click_at(x, y)
+
+    def click_at(self, x: float, y: float):
+        self._cursor(x, y)
         for kind in ("mouseMoved", "mousePressed", "mouseReleased"):
-            self.call("Input.dispatchMouseEvent", {"type": kind, "x": x, "y": y, "button": "left", "clickCount": 1})
+            self._input("Input.dispatchMouseEvent", {"type": kind, "x": x, "y": y, "button": "left", "clickCount": 1})
         self.settle()
+
+    def hover(self, ref: int):
+        x, y = self._point(ref)
+        self._cursor(x, y, False)
+        self._input("Input.dispatchMouseEvent", {"type": "mouseMoved", "x": x, "y": y})
+        time.sleep(0.3)
+
+    def key(self, keys: str):
+        """Keys as a person presses them: "Enter", "Escape", "Tab", "ArrowDown", "PageDown", "ctrl+a", "shift+Tab"."""
+        for combo in keys.split():
+            *mods, k = combo.split("+")
+            bits = sum({"alt": 1, "ctrl": 2, "control": 2, "meta": 4, "cmd": 4, "shift": 8}.get(m.lower(), 0) for m in mods)
+            name = KEYS.get(k.lower(), (k, k, ord(k.upper()) if len(k) == 1 else 0))
+            for kind in ("keyDown", "keyUp"):
+                p = {"type": kind, "key": name[0], "code": name[1], "windowsVirtualKeyCode": name[2], "modifiers": bits}
+                if kind == "keyDown" and len(name[0]) == 1 and not bits & 6:
+                    p["text"] = name[0]
+                elif kind == "keyDown" and name[0] == "Enter":
+                    p["text"] = "\r"
+                self._input("Input.dispatchKeyEvent", p)
+        self.settle(5)
+
+    def find(self, text: str) -> list[str]:
+        """Numbered elements (from the latest outline) whose label or address has these words, anywhere on the page."""
+        return self.js(f"""(() => {{ const q = {json.dumps(text.lower())}.split(/\\s+/).filter(Boolean), out = [];
+            for (const e of document.querySelectorAll('[data-bref]')) {{
+              const l = ((e.getAttribute('aria-label') || e.innerText || e.value || e.placeholder || e.title || e.alt || '') + ' ' + (e.href || '')).replace(/\\s+/g, ' ');
+              if (q.every(w => l.toLowerCase().includes(w))) out.push(`[${{e.dataset.bref}}] ${{e.tagName.toLowerCase() === 'a' ? 'link' : e.tagName.toLowerCase()}} "${{l.trim().slice(0, 120)}}"`);
+              if (out.length >= 40) break; }}
+            return out; }})()""") or []
+
+    def run_js(self, code: str):
+        r = self.call("Runtime.evaluate", {"expression": code, "returnByValue": True, "awaitPromise": True, "userGesture": True}, 20)
+        if r.get("exceptionDetails"):
+            d = r["exceptionDetails"]
+            raise BrowserError("the script failed: " + str((d.get("exception") or {}).get("description") or d.get("text", "")))
+        return r.get("result", {}).get("value", r.get("result", {}).get("description"))
+
+    def view_scale(self) -> float:
+        """CSS pixels per screenshot pixel (a screenshot is in device pixels: twice as many on a sharp screen)."""
+        try:
+            return 1 / float(self.js("devicePixelRatio", 5) or 1)
+        except (BrowserError, TypeError, ValueError):
+            return 1.0
 
     def type(self, ref: int, text: str, submit: bool):
         self._point(ref)
@@ -475,7 +594,7 @@ class Browser:
             self.call("Input.insertText", {"text": text})
         if submit:
             for kind in ("keyDown", "keyUp"):
-                self.call("Input.dispatchKeyEvent", {"type": kind, "key": "Enter", "code": "Enter", "windowsVirtualKeyCode": 13,
+                self._input("Input.dispatchKeyEvent", {"type": kind, "key": "Enter", "code": "Enter", "windowsVirtualKeyCode": 13,
                                                      **({"text": "\r"} if kind == "keyDown" else {})})
         self.settle()
 
@@ -533,6 +652,7 @@ _lock = threading.Lock()
 class ExtBrowser(Browser):
     """The Browser tool's page, in a tab of your Chrome driven by the extension (Ext)."""
     mine = True
+    shown = True
 
     def __init__(self):
         self.tab = Ext.ask("open", {}, 20)["tab"]
