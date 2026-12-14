@@ -3076,18 +3076,14 @@ const BAgent = (function () {
       this.el.querySelector(".lv-state").textContent = { listening: "Listening", thinking: "Thinking", speaking: "Speaking", muted: "Microphone off" }[state] || "";
       if (state === "listening" && said !== undefined) this.draft(said);
     },
-    // your words as you say them: a message bubble at the end of the chat, until the real message takes its place
+    // your words as you say them, in the message box (a new chat has no chat on screen yet), after anything you'd typed
+    // there; gone from it once they're sent (say), and what you'd typed is left as it was
     draft(t) {
-      let d = $("#ag-log .msg.user.live-draft");
-      if (!t) { d?.remove(); return; }
-      if (!d) {
-        d = document.createElement("div"); d.className = "msg user live-draft"; d.innerHTML = `<div class="bubble"><div class="md"></div></div>`;
-        this.watch ||= new MutationObserver(ms => { if (ms.some(m => [...m.addedNodes].some(n => n.matches?.(".msg.user[data-seq]")))) $("#ag-log .live-draft")?.remove(); });
-        this.watch.observe($("#ag-log"), { childList: true });
-      }
-      if (d !== $("#ag-log").lastElementChild) $("#ag-log").append(d);
-      d.querySelector(".md").textContent = t;
-      const log = $("#ag-log"); log.scrollTop = log.scrollHeight;
+      if (this.wrote == null || input.value !== this.wrote) this.base = input.value;   // typed by you: kept, ahead of it
+      const b = this.base || "", v = t ? (b.trim() ? b.replace(/\s*$/, " ") + t : t) : b;
+      if (input.value !== v) { input.value = v; grow(); }
+      this.wrote = t ? v : null;
+      if (t) input.scrollTop = input.scrollHeight;
     },
     speaking() { return this.pending > 0 || this.playing.length > 0; },
     // over: listening while it thinks or talks, for you speaking over it (its own voice, heard back, doesn't count)
@@ -3173,7 +3169,7 @@ const BAgent = (function () {
           await api(`/agent/api/sessions/${S.id}/message`, { text, live: true, voice: false });
           await api(`/agent/api/sessions/${encodeURIComponent(S.id)}/steer`, {}).catch(() => {});
         } else await api(`/agent/api/sessions/${S.id}/message`, { text, live: true, voice: false });
-        this.listen(true);
+        this.draft(""); this.listen(true);     // it's in the chat now: out of the message box
       } catch (x) { toast(x.message); this.set("listening", ""); this.listen(); }
     },
     // reply text as it streams: whole sentences go to the voice; code blocks are never read out
