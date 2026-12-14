@@ -106,7 +106,7 @@
 .ag .msg { margin: 18px auto; }
 .ag .msg.user { display: flex; justify-content: flex-end; }
 .ag .msg.user .bubble { max-width: 85%; background: var(--raised); border: 1px solid var(--line); border-radius: 14px 14px 4px 14px; padding: 9px 14px; white-space: pre-wrap; overflow-wrap: anywhere; }
-.ag .msg.user img { max-width: 200px; max-height: 160px; border-radius: 8px; display: block; margin-bottom: 6px; }
+.ag .msg.user img { max-width: min(100%, 640px); max-height: 260px; border-radius: 8px; display: block; margin-bottom: 6px; }   /* a wide screenshot stays readable, a tall one not huge */
 .ag .msg.user.queued .bubble { opacity: .55; border-style: dashed; }
 .ag .md { overflow-wrap: anywhere; }
 .ag .md > :first-child { margin-top: 0; }
