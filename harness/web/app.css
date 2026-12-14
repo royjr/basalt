@@ -894,10 +894,13 @@
 .ag .set-tabs { overflow-x: auto; scrollbar-width: none; } .ag .set-tab { white-space: nowrap; }
 
 /* quote: the button over a selection in the chat, and a quote in a sent message */
-.quote-btn { position: fixed; z-index: 60; display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px;
-  border-radius: 8px; border: 1px solid var(--line, #333); background: var(--basalt-900, #16181c); color: var(--fg, #eee);
-  font: 500 13px var(--font-sans, system-ui); box-shadow: 0 6px 20px rgba(0,0,0,.45); cursor: pointer; }
-.quote-btn:hover { border-color: var(--accent-line, #a55); color: var(--accent, #FF7A3D); }
+.quote-btn { position: fixed; z-index: 60; display: inline-flex; align-items: center; height: 32px; padding: 0;
+  border-radius: 8px; border: 1px solid var(--line, #333); background: var(--basalt-900, #16181c); overflow: hidden;
+  box-shadow: 0 6px 20px rgba(0,0,0,.45); }
+.quote-btn > button { display: inline-flex; align-items: center; gap: 6px; height: 100%; padding: 0 12px; border: 0; background: none;
+  color: var(--fg, #eee); font: 500 13px var(--font-sans, system-ui); cursor: pointer; }
+.quote-btn > button + button { border-left: 1px solid var(--line, #333); }
+.quote-btn > button:hover { color: var(--accent, #FF7A3D); }
 .quote-btn svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linejoin: round; }
 .quote-btn[hidden] { display: none; }
 .ag :is(.msg.user, .btw-q) .uq { display: block; border-left: 2px solid var(--fg-3); padding: 1px 0 1px 10px; margin: 2px 0 8px; color: var(--fg-2); }

@@ -2209,16 +2209,24 @@ const BAgent = (function () {
     flush();
     return out.join("\n").replace(/<\/span>\n/g, "</span>");
   }
-  const qBtn = document.createElement("button");
-  qBtn.type = "button"; qBtn.className = "quote-btn"; qBtn.hidden = true;
-  qBtn.innerHTML = `<svg viewBox="0 0 16 16"><path d="M3 4h4v4H5c0 1.5.6 2.5 2 3M9 4h4v4h-2c0 1.5.6 2.5 2 3"/></svg>Quote`;
+  // with Speak aloud beside it: reads just the selected words, its message's speaker button showing stop meanwhile
+  const qBtn = document.createElement("div");
+  qBtn.className = "quote-btn"; qBtn.hidden = true;
+  qBtn.innerHTML = `<button type="button" data-q="quote"><svg viewBox="0 0 16 16"><path d="M3 4h4v4H5c0 1.5.6 2.5 2 3M9 4h4v4h-2c0 1.5.6 2.5 2 3"/></svg>Quote</button>`
+    + `<button type="button" data-q="speak">${I_SPEAK}Speak aloud</button>`;
   document.body.append(qBtn);
-  let qText = "", qTimer = 0;
+  let qText = "", qTimer = 0, qSpk = null;
+  function speakerOf(node) {          // the speaker button of the message the selection is in
+    const el = node?.nodeType === 1 ? node : node?.parentElement;
+    const um = el?.closest(".msg.user"); if (um) return um.querySelector("[data-tts]");
+    const turn = el?.closest(".turn"); if (!turn) return null;
+    return [...turn.querySelectorAll(".meta-line [data-tts]")].find(b => el.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) || null;
+  }
   function quoteSpot() {
     const sel = getSelection();
     const log = $("#ag-log");
     if (!sel || sel.isCollapsed || !sel.rangeCount || !log.contains(sel.anchorNode) || !log.contains(sel.focusNode)) { qBtn.hidden = true; return; }
-    qText = sel.toString().replace(/\n{3,}/g, "\n\n").trim();
+    qText = sel.toString().replace(/\n{3,}/g, "\n\n").trim(); qSpk = speakerOf(sel.anchorNode);
     if (!qText) { qBtn.hidden = true; return; }
     const r = sel.getRangeAt(0).getBoundingClientRect();
     if (!r.width && !r.height) { qBtn.hidden = true; return; }
@@ -2247,7 +2255,13 @@ const BAgent = (function () {
   const withQuotes = text => quotes.length
     ? quotes.map(q => q.split("\n").map(l => l.trim() ? `> ${l}` : ">").join("\n")).join("\n\n") + (text.trim() ? "\n\n" + text : "")
     : text;
-  qBtn.addEventListener("click", () => {
+  qBtn.addEventListener("click", e => {
+    const k = e.target.closest("[data-q]")?.dataset.q; if (!k) return;
+    if (k === "speak") {
+      qBtn.hidden = true; getSelection().removeAllRanges();
+      if (!tts.ok) return toast("The voice isn't installed on this machine (~/.basalt/voice)");
+      return tts.say(qText.split(/\n+/).map(l => l.trim()).filter(Boolean).map(l => /[.!?:;؟]$/.test(l) ? l : l + ".").join(" "), qSpk);
+    }
     quotes.push(qText); drawQuotes();
     qBtn.hidden = true;
     getSelection().removeAllRanges();
