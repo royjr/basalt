@@ -2671,6 +2671,47 @@ const BAgent = (function () {
       });
     },
   };
+  /* live voice: the sentence being said, lit in the reply as it's heard. Found by its letters and numbers alone (what's
+     said has no Markdown, marks or punctuation to match), from where the last one was found on; drawn as a CSS
+     highlight over the text, so nothing on the page changes, and put back as the streaming reply is drawn again */
+  const spoken = {
+    text: "", from: 0, turn: null, timer: 0,
+    nodes() {
+      const turn = [...$("#ag-log").querySelectorAll(":scope > .turn, :scope > #ag-draft")].pop();
+      if (turn !== this.turn) { this.turn = turn; this.from = 0; }
+      const out = [];
+      for (const md of turn ? turn.querySelectorAll(".msg.md") : []) {
+        const w = document.createTreeWalker(md, NodeFilter.SHOW_TEXT, { acceptNode: n => n.parentElement.closest(".hk-top, pre, .katex") ? 2 : 1 });
+        for (let n; (n = w.nextNode());) out.push(n);
+      }
+      return out;
+    },
+    find(text) {
+      const want = text.normalize("NFC").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
+      if (!want) return null;
+      let flat = "", map = [];
+      for (const n of this.nodes()) for (let i = 0; i < n.data.length; i++) {
+        const c = n.data[i].toLowerCase();
+        if (/[\p{L}\p{N}]/u.test(c)) { flat += c; map.push([n, i]); }
+      }
+      let at = flat.indexOf(want, this.from); if (at < 0) at = flat.indexOf(want);
+      if (at < 0) return null;
+      const a = map[at], b = map[at + want.length - 1], r = document.createRange();
+      r.setStart(a[0], a[1]); r.setEnd(b[0], b[1] + 1);
+      return { r, end: at + want.length };
+    },
+    paint() {
+      if (!window.CSS?.highlights || !this.text) return;
+      const f = this.find(this.text);
+      if (f) { this.from = Math.max(0, f.end - 1); CSS.highlights.set("ag-spoken", new Highlight(f.r)); }
+    },
+    show(text) {
+      this.text = text; this.paint();
+      clearInterval(this.timer); this.timer = setInterval(() => this.paint(), 250);   // the reply is redrawn as it streams
+    },
+    done(text) { if (text === this.text) this.clear(); },
+    clear() { this.text = ""; clearInterval(this.timer); this.timer = 0; window.CSS?.highlights?.delete("ag-spoken"); },
+  };
   const voice = {
     R: window.SpeechRecognition || window.webkitSpeechRecognition,
     rec: null, heard: "", sent: false,
@@ -2800,7 +2841,7 @@ const BAgent = (function () {
     stop() {
       if (!this.on) return;
       sfx.play("unlisten");                    // while still live: sounds "in live voice" still play
-      this.on = false; this.gen++;
+      this.on = false; this.gen++; spoken.clear();
       try { this.rec?.abort(); } catch (_) {}
       this.rec = null; this.cut();
       this.mic?.getTracks().forEach(t => t.stop()); this.mic = null; this.micAn = null;
@@ -3024,6 +3065,7 @@ const BAgent = (function () {
         for (let i = 0; i < n; i++) ch[i] = pcm[i] / 32768;
         const src = this.ctx.createBufferSource(); src.buffer = buf; src.connect(this.outGain);
         const at = Math.max(this.ctx.currentTime + .03, this.nextAt || 0); this.nextAt = at + buf.duration;
+        if (!ln.heard) setTimeout(() => { if (this.on && ln.gen === this.gen) spoken.show(ln.text); }, Math.max(0, (at - this.ctx.currentTime) * 1000));   // lit as its sound starts
         ln.live++; ln.heard = true; this.playing.push(src);
         if (this.state !== "speaking") this.set("speaking", ln.text);
         if (!this.rec) this.listen(true);
@@ -3044,6 +3086,7 @@ const BAgent = (function () {
     },
     lineDone(ln) {
       if (!ln.done || ln.live > 0) return;
+      spoken.done(ln.text);
       for (const [k, v] of this.lines) if (v === ln) { this.lines.delete(k); this.pending = Math.max(0, this.pending - 1); }
       this.maybeListen();
     },
@@ -3061,14 +3104,14 @@ const BAgent = (function () {
     play(buf, text) {
       return new Promise(done => {
         const src = this.ctx.createBufferSource(); src.buffer = buf; src.connect(this.outGain);
-        this.playing.push(src); this.set("speaking", text);
+        this.playing.push(src); this.set("speaking", text); spoken.show(text);
         if (!this.rec) this.listen(true);
-        src.onended = () => { this.playing = this.playing.filter(x => x !== src); if (!this.playing.length) this.quietAt = performance.now(); done(); };
+        src.onended = () => { this.playing = this.playing.filter(x => x !== src); if (!this.playing.length) this.quietAt = performance.now(); spoken.done(text); done(); };
         src.start();
       });
     },
     cut() {                                   // stop speaking now, and drop what was queued
-      this.gen++; this.buf = ""; this.fence = false; this.cmt = false; this.carry = ""; this.nextAt = 0; this.cur = null;
+      this.gen++; this.buf = ""; this.fence = false; this.cmt = false; this.carry = ""; this.nextAt = 0; this.cur = null; spoken.clear();
       if (this.lines.size) { this.pending = Math.max(0, this.pending - this.lines.size); this.lines.clear(); try { this.earH?.ws?.send('{"type":"hush"}'); } catch (_) {} }
       for (const s of this.playing) { try { s.onended = null; s.stop(); } catch (_) {} }
       if (this.playing.length) this.quietAt = performance.now();

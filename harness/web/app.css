@@ -1470,3 +1470,5 @@
 /* a reply's text part that has no words (yet, or only blank space before a tool call): no room, so the steps around it
    stay one stack instead of parting for an empty line */
 .ag .msg.md:empty { display: none; }
+/* live voice: the sentence being said (app.js spoken), lit in the reply */
+::highlight(ag-spoken) { background-color: rgba(255, 122, 61, .24); color: #fff; }
