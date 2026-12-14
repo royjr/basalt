@@ -601,8 +601,28 @@ class Agent:
                 queued = self.inbox[:]
                 self.inbox.clear()
                 self.wake.clear()
+            if not queued and self._answered_aside(reply, calls) and not self.goal_check(reply):
+                self._ended = True                  # the answer was given; the calls only kept notes
+                return
             self._drain(queued)
         self.session.add("note", text=f"stopped after {MAX_STEPS} steps", to_model=False)
+
+    @staticmethod
+    def _is_aside(c) -> bool:
+        """A call that only keeps notes: nothing in its result for the answer to use."""
+        i = c.get("input") or {}
+        return (c["name"] == "Memory" and i.get("action") in ("save", "delete")) or c["name"] == "RenameSession"
+
+    def _answered_aside(self, reply, calls) -> bool:
+        """The step wrote its answer and called only note-keeping tools, which all worked: the turn is over. Asked again,
+        a model takes the user's message as still unanswered and answers it again, saving again, on and on (a live voice
+        lesson re-taught itself 25 times this way)."""
+        said = "".join(b.get("text") or "" for b in reply.content if b.get("type") == "text").strip()
+        if len(said) < 20 or not all(self._is_aside(c) for c in calls):
+            return False
+        ids = {c["id"] for c in calls}
+        res = [e for e in self.session.events[-len(calls) * 3:] if e["kind"] == "tool_result" and e["tool_use_id"] in ids]
+        return len(res) == len(calls) and not any(e.get("is_error") for e in res)
 
     GOAL_MET, GOAL_ASK = re.compile(r"\bGOAL MET\b"), re.compile(r"\bNEED USER\b")
 
