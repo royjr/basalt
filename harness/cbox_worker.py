@@ -94,7 +94,7 @@ def main():
         o = pm(inputs_embeds=torch.cat([embeds, torch.cat([be, be])], dim=1), past_key_values=None, use_cache=True,
                output_attentions=not V3, output_hidden_states=True, return_dict=True)
         past, ids = o.past_key_values, b.clone()
-        minp, topp, rep = MinPLogitsWarper(min_p=0.05), TopPLogitsWarper(top_p=1.0), RepetitionPenaltyLogitsProcessor(penalty=2.0)
+        minp, topp, rep = MinPLogitsWarper(min_p=0.05), TopPLogitsWarper(top_p=1.0), RepetitionPenaltyLogitsProcessor(penalty=1.2 if V3 else 2.0)   # V3's own setting; at V2's 2.0 it rarely ends a line, breathing on to the cap
         # Chatterbox runs on past the end of a short line about half the time, inventing words: no line is allowed much
         # longer than its text could take to say (25 tokens a second; 12 characters a second is slow speech)
         cap = int(25 * (0.6 + len(text) / 12))
@@ -150,6 +150,8 @@ def main():
             w = sound(toks, True)
             if len(toks) >= int(25 * (0.6 + len(text) / 12)) and len(w) > 4800:   # cut at the cap: faded, not clipped
                 w[-4800:] *= np.linspace(1, 0, 4800, dtype=np.float32)
+            elif V3 and len(w) > sent + 960:     # ended by itself: its last token, made with failing attention, is ~40 ms of noise
+                w = w[:-960]
             emit(rid, w, sent, tail, True)
         send({"id": rid, "done": True})
 
