@@ -64,6 +64,8 @@ def warm():
 def speak(rid: str, text: str, lang: str, ex: float, on_pcm, voice: str = "", mood: str = "") -> bool:
     """Says the line, calling on_pcm(bytes) with each piece (16-bit mono PCM, 24 kHz) as it's made. False if it
     couldn't (not up, or it failed); a cancelled line returns True with what was made so far already handed over."""
+    from harness.saywords import tidy
+    text = tidy(text)
     if not ready():
         return False
     with _lock:
@@ -95,6 +97,8 @@ def speak(rid: str, text: str, lang: str, ex: float, on_pcm, voice: str = "", mo
 
 def wav(text: str, lang: str, ex: float, voice: str = "", mood: str = "") -> bytes | None:
     """The whole line as a WAV file (read-aloud, one sentence at a time); None if it couldn't."""
+    from harness.saywords import tidy
+    text = tidy(text)
     import io
     import uuid
     import wave

@@ -38,6 +38,8 @@ def _worker() -> subprocess.Popen:
 
 def speak(text: str, voice: str = "af_heart", speed: float = 1.0) -> bytes:
     """A WAV of the text, said by the voice."""
+    from harness.saywords import tidy
+    text = tidy(text)
     if not available():
         raise RuntimeError("live voice is not installed (~/.basalt/voice)")
     text = " ".join((text or "").split())
