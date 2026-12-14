@@ -3,7 +3,7 @@
    Each library is fetched the first time a reply needs it, from agent/vendor (served by the harness: nothing comes from
    the web). app.js calls BRich.protect() around marked, so maths survives Markdown, and BRich.enhance() on a finished reply. */
 window.BRich = (() => {
-  const V = "agent/vendor/";
+  const V = "/agent/vendor/";        // from the root: a chat page is /agent/<id>, where "agent/…" would miss
   const got = {};
   const script = src => got[src] ||= new Promise((ok, no) => {
     const s = document.createElement("script"); s.src = V + src;
