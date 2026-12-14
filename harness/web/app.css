@@ -1351,7 +1351,8 @@
 .ag .live-v[data-state="muted"] .lv-ring, .ag .live-v[data-state="muted"] .lv-aura { animation-play-state: paused; }
 .ag .lv-said { grid-area: said; min-height: 3em; max-width: 34em; text-align: center; font-size: 14.5px; line-height: 1.5; color: var(--fg-2);
   display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+/* the mic, in dictation and live voice alike: filled white = on, a white outline = off (live: muted) */
 .ag #ag-mic .mx { display: none; }
-.ag #ag-mic.muted { color: #e5534b; }
-.ag #ag-mic.muted .mx { display: inline; }
+.ag #ag-mic.muted svg { stroke: #fff; }
+.ag #ag-mic.muted svg rect { fill: none; }
 @media (prefers-reduced-motion: reduce) { .ag .lv-orb * { transition: none !important; } .ag .lv-ring, .ag .lv-aura, .ag .lv-orb .logo-spin { animation: none !important; } .ag .lv-wave { display: none; } }

@@ -3026,7 +3026,7 @@ const BAgent = (function () {
   }
   function drawMic() {
     const m = $("#ag-mic"), on = !!voice.rec, lv = typeof live !== "undefined" && live.on;
-    m.classList.toggle("listening", on && !lv); m.classList.toggle("hands", voice.hands() && !lv);
+    m.classList.toggle("listening", lv ? !live.isMuted : on); m.classList.toggle("hands", voice.hands() && !lv && !on);
     m.classList.toggle("muted", lv && live.isMuted); m.setAttribute("aria-pressed", String(lv && !!live.isMuted));
     m.title = lv ? (live.isMuted ? "Unmute" : "Mute the microphone") : on ? "Stop listening" : voice.hands() ? "Talk (hands-free: sends when you pause)" : "Talk: speak your message";
   }
