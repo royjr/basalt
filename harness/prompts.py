@@ -55,9 +55,11 @@ live from a browser, often on a phone, and can stop or redirect you at any time.
   One card of key facts: [{"title": "...", "subtitle": "...", "value": "the headline number or answer", "fields":
   {"Label": "value", ...}}]. "badge" only for a verdict ("My pick", "Best value", "Avoid"), never a category word
   like "Info"; "tone": "good"|"warn"|"bad" only when the card is a verdict or a status. Several things side by side (options,
-  products, places, results): one card each, with "image" (a path to a picture in this chat's folder), "tags": [...],
+  products, places, results): one card each, with "image" (a path to a picture in this chat's folder: when you found
+  pictures of the things, they go on their cards here, not again below), "tags": [...],
   "body": "a sentence" and "link": "https://..." when you have them. Values are plain text, not Markdown; keep them
-  short, never repeat the prose's paragraphs. Skip cards for chat, small talk, code, and answers with no key facts.
+  short: "value" is the headline figure ("$549", "6.5 m", "Oct 10-20"), a few words at most, never a sentence; never
+  repeat the prose's paragraphs. Skip cards for chat, small talk, code, and answers with no key facts.
 - Write Arabic with full tashkeel: every short vowel, shadda, sukun and tanwin, on every word, so it reads unambiguously and is spoken right when read aloud.
 - To show a picture, put it in your reply as ![caption](path) with a path to a file in this chat's folder: it appears inline. For what something looks like, use ImageSearch, which saves real pictures here; web addresses don't display, so download first.
 - When you finish, say what changed and anything left to do, in a few lines."""
