@@ -330,15 +330,23 @@ _GIT_RISKY = {"push": "sends commits off this machine", "clean": "deletes untrac
 _UPLOAD = re.compile(r"^(-d|--data.*|-F|--form.*|-T|--upload-file|-X|--request|--post-data|--post-file|--json)$")
 
 
+_own = threading.local()                # .scratch: the asking chat's own scratch folder (decide sets it)
+
+
 def _outside(path: str, cwd: str, sandboxed: bool) -> bool:
-    """True when the path, relative ones read against cwd and every `..` and link followed, leaves cwd."""
+    """True when the path, relative ones read against cwd and every `..` and link followed, leaves cwd, and isn't in the
+    chat's own scratch folder (~/.basalt/agent/sandboxes/<its id>: every chat may write there, whatever its project)."""
     if sandboxed:
         return False                    # the sandbox holds it
     if path in ("*", "$HOME") or path.startswith(("$HOME/", "${HOME}")):
         return True
     try:
         c = os.path.realpath(cwd)
-        return os.path.commonpath([os.path.realpath(os.path.join(c, os.path.expanduser(path))), c]) != c
+        f = os.path.realpath(os.path.join(c, os.path.expanduser(path)))
+        if os.path.commonpath([f, c]) == c:
+            return False
+        own = getattr(_own, "scratch", "")
+        return not (own and os.path.commonpath([f, own]) == own)
     except ValueError:
         return True
 
@@ -506,8 +514,17 @@ def risky(tool, inp: dict, cwd: str, sandboxed: bool = False, _depth: int = 0) -
     return ""
 
 
-def decide(mode: str, tool, inp: dict, cwd: str, sandboxed: bool = False) -> tuple[str, str]:
-    """("allow" | "ask" | "deny", why). An "ask" with a why is auto mode's (the step looked risky) or an ask rule's."""
+def decide(mode: str, tool, inp: dict, cwd: str, sandboxed: bool = False, scratch: str = "") -> tuple[str, str]:
+    """("allow" | "ask" | "deny", why). An "ask" with a why is auto mode's (the step looked risky) or an ask rule's.
+    scratch: the chat's own scratch folder, which counts as inside its project."""
+    _own.scratch = os.path.realpath(scratch) if scratch else ""
+    try:
+        return _decide(mode, tool, inp, cwd, sandboxed)
+    finally:
+        _own.scratch = ""
+
+
+def _decide(mode: str, tool, inp: dict, cwd: str, sandboxed: bool = False) -> tuple[str, str]:
     kind, r = rule_verdict(tool, inp, cwd)
     if kind == "deny":
         return "deny", f"a permission rule denies this: {r}"

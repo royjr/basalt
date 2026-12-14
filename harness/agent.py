@@ -382,12 +382,18 @@ class Agent:
             root.session.set(waiting=False)
         return answer
 
+    def _scratch(self) -> str:
+        """This chat's own scratch folder, ~/.basalt/agent/sandboxes/<id> (a subagent's: its parent chat's), which it may
+        always write to, even when it works in a project folder."""
+        from harness.store import HOME
+        return str(HOME / "sandboxes" / (self.session.meta.get("parent") or self.session.id))
+
     def permit(self, ctx: Context, tool, inp: dict) -> tuple[bool, str]:
         if self.kind == "explore" and tool.name == "WebFetch" and not permissions.private_url(inp.get("url", "")) \
                 and not permissions.rule_verdict(tool, inp, self.cwd if not self.sandbox else "(sandbox)")[0]:
             return True, ""                     # a read-only subagent reads the public web as it searches it: no prompt
         verdict, why = permissions.decide(self.mode, tool, inp, self.cwd if not self.sandbox else "(sandbox)",
-                                          sandboxed=bool(self.sandbox))
+                                          sandboxed=bool(self.sandbox), scratch=self._scratch())
         if verdict == "allow":
             return True, ""
         if verdict == "deny":
