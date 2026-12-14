@@ -831,7 +831,7 @@ const BAgent = (function () {
         const x = S.draft.get(ev.index);
         if (x && x.el.classList.contains("think")) {
           x.el._stopClock?.();
-          if (ev.seconds != null) { x.el.querySelector(".tm").textContent = secs(ev.seconds); x.el.dataset.secs = ev.seconds; }
+          if (ev.seconds != null) { x.el.querySelector(".tm").textContent = dur(ev.seconds); x.el.dataset.secs = ev.seconds; }
           x.el.classList.remove("live"); x.el.querySelector(".lbl").textContent = "Thought";
           const st = x.el.querySelector(".st"); st.className = "st ok"; st.innerHTML = `<svg viewBox="0 0 16 16"><path d="m3.5 8.5 3 3 6-7"/></svg>`;
           thinkPreview(x.el);
@@ -1101,7 +1101,7 @@ const BAgent = (function () {
     }
     const pl = (k, one, many) => k === 1 ? one : many.replace("#", k);
     return order.map(k => ({
-      think: thought > 0 ? `thought for ${secs(thought)}` : "thought", bg: pl(n.bg, "started a background task", "started # background tasks"),
+      think: "thought",   /* its time is in the line's total, at the end */ bg: pl(n.bg, "started a background task", "started # background tasks"),
       edit: pl(files.edit.size, "edited 1 file", "edited # files"), read: pl(files.read.size, "read 1 file", "read # files"),
       bash: pl(n.bash, "ran a command", "ran # commands"), search: pl(n.search, "searched files", "searched files # times"), list: pl(n.list, "listed files", "listed files # times"),
       web: pl(n.web, "searched the web", "searched the web # times"), fetch: pl(n.fetch, "opened a web page", "opened # web pages"),
@@ -1120,7 +1120,7 @@ const BAgent = (function () {
   }
   function sumTime(sum) {
     const total = (sum._run || []).reduce((a, el) => a + stepSecs(el), 0);
-    const txt = [total >= 1 ? secs(total) : "", sum._ft].filter(Boolean).join(" · "), tm = sum.querySelector(".tm");
+    const txt = [sum._ft, dur(total)].filter(Boolean).join(" · "), tm = sum.querySelector(".tm");
     if (tm.textContent !== txt) tm.textContent = txt;
   }
   setInterval(() => {                     // the clocks of steps under way, and of the stacks they're folded into
@@ -1128,7 +1128,7 @@ const BAgent = (function () {
     for (const c of log.querySelectorAll(".tool:not(.stepsum)")) {
       if (!c._t0 || c.dataset.bg || !c.querySelector(":scope > .th > .st.run")) continue;
       const t = c.querySelector(":scope > .th > .tm"), n = (Date.now() - c._t0) / 1000;
-      if (t && n >= 1 && (c._clock || !t.textContent)) { c._clock = true; t.textContent = secs(n); }
+      if (t && (c._clock || !t.textContent)) { c._clock = true; t.textContent = dur(n); }
     }
     log.querySelectorAll(".stepsum").forEach(sumTime);
   }, 1000);
@@ -1319,6 +1319,7 @@ const BAgent = (function () {
   }
   const I_SPEAK = `<svg viewBox="0 0 16 16"><path d="M2.5 6h2.2L8 3.2v9.6L4.7 10H2.5z"/><path d="M10.6 5.6a3.3 3.3 0 0 1 0 4.8M12.4 3.9a5.7 5.7 0 0 1 0 8.2"/></svg>`;
   const I_STOP = `<svg viewBox="0 0 16 16"><rect x="4" y="4" width="8" height="8" rx="1.5" fill="currentColor" stroke="none"/></svg>`;
+  const dur = n => n < 10 ? `${Math.max(.1, n).toFixed(1)}s` : secs(n);   // a step's time: tenths while short
   const secs = n => n < 60 ? `${Math.max(1, Math.round(n))}s` : `${Math.floor(n / 60)}m ${Math.round(n % 60)}s`;
   const THINK_ICON = `<svg viewBox="0 0 16 16"><path d="M6 12.5h4M6.5 14.5h3M8 1.8a4.4 4.4 0 0 0-2.6 8c.4.3.6.8.6 1.2v.5h4V11c0-.4.2-.9.6-1.2A4.4 4.4 0 0 0 8 1.8z"/></svg>`;
   function thinkEl(text, live, seconds) {
@@ -1327,12 +1328,12 @@ const BAgent = (function () {
     if (seconds != null) d.dataset.secs = seconds;
     d.innerHTML = `<summary><span class="st ${live ? "run" : "ok"}">${live ? LOGO_SPIN : `<svg viewBox="0 0 16 16"><path d="m3.5 8.5 3 3 6-7"/></svg>`}</span>
       <svg class="tic" viewBox="0 0 16 16"><path d="M6 12.5h4M6.5 14.5h3M8 1.8a4.4 4.4 0 0 0-2.6 8c.4.3.6.8.6 1.2v.5h4V11c0-.4.2-.9.6-1.2A4.4 4.4 0 0 0 8 1.8z"/></svg>
-      <span class="tn lbl">${live ? "Thinking" : "Thought"}</span><span class="ts"></span><span class="tm">${seconds != null ? secs(seconds) : ""}</span></summary><div class="tb"></div>`;
+      <span class="tn lbl">${live ? "Thinking" : "Thought"}</span><span class="ts"></span><span class="tm">${seconds != null ? dur(seconds) : ""}</span></summary><div class="tb"></div>`;
     d.querySelector(".tb").textContent = text;
     thinkPreview(d);
     if (live) {                         // a clock while it thinks; it stops when the card leaves (the reply is saved)
       const t0 = d._t0 = Date.now(), tm = d.querySelector(".tm");
-      const tick = setInterval(() => { if (!d.isConnected && t0 + 2000 < Date.now()) return clearInterval(tick); tm.textContent = secs((Date.now() - t0) / 1000); }, 1000);
+      const tick = setInterval(() => { if (!d.isConnected && t0 + 2000 < Date.now()) return clearInterval(tick); tm.textContent = dur((Date.now() - t0) / 1000); }, 1000);
       d._stopClock = () => clearInterval(tick);
     }
     return d;
@@ -1534,7 +1535,7 @@ const BAgent = (function () {
     const e = procState.get(c.dataset.bg); if (!e) return;
     const st = e.state === "running" ? "run" : e.state === "lost" ? "stop" : e.exit === 0 ? "ok" : e.exit < 0 ? "stop" : "err";
     const how = e.state === "running" ? "running in background" : e.state === "lost" ? "ended with the agent" : e.exit === 0 ? "finished" : e.exit < 0 ? "stopped" : `exit ${e.exit ?? "?"}`;
-    const tm = c.querySelector(":scope > .th .tm"); if (tm) { tm.textContent = how; tm.title = e.id; }
+    const tm = c.querySelector(":scope > .th .tm"); if (tm) { tm.textContent = c.dataset.secs ? `${how} · ${dur(+c.dataset.secs)}` : how; tm.title = e.id; }
     setStatus(c, st);
   }
   function fillCard(c, e) {
@@ -1544,7 +1545,6 @@ const BAgent = (function () {
     const meta = [];
     if (d.seconds != null) c.dataset.secs = d.seconds;
     if (d.denied) meta.push("denied");
-    if (d.seconds >= 1) meta.push(`${d.seconds < 10 ? d.seconds.toFixed(1) : Math.round(d.seconds)}s`);
     if (name === "Bash" && d.exit) meta.push(`exit ${d.exit}`);
     if (d.background && name === "Bash") { meta.push("background"); c.dataset.bg = d.background; }
     if (d.lines != null && name === "Read") meta.push(`${num(d.lines)} lines`);
@@ -1554,7 +1554,8 @@ const BAgent = (function () {
     if (d.results != null) meta.push(`${d.results} results`);
     if (d.problems) meta.push(`${d.problems} problem${d.problems > 1 ? "s" : ""}`);   // the check after an edit (harness/checks.py)
     if (name === "AskUserQuestion" && d.answers) meta.push(Object.keys(d.answers).length > 1 ? `${Object.keys(d.answers).length} answers` : "answered");
-    c.querySelector(".tm").innerHTML = [...meta.map(esc), dc].filter(Boolean).join(" · ");   // the diff's lines in git's colors
+    if (d.seconds != null) meta.push(dur(d.seconds));    // its time, always, and always last
+    c.querySelector(".tm").innerHTML = [...meta.slice(0, -1).map(esc), dc, ...meta.slice(-1).map(esc)].filter(Boolean).join(" · ");   // the diff's lines in git's colors
     if (c.dataset.bg) bgState(c);              // a background command's own state, once it's known
     body.querySelector("pre.live")?.remove();
     const text = textOf(e.content);
