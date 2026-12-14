@@ -1522,12 +1522,11 @@
 .ag .tks-tick.past { background: rgba(255,255,255,.55); }
 .ag .tks-auto { position: absolute; top: 50%; left: calc(var(--x) * 100%); width: 2px; height: 16px; margin: -8px 0 0 -1px; border-radius: 1px; background: rgba(255,255,255,.25); }
 .ag .tks-thumb { position: absolute; top: 50%; left: calc(var(--v) * 100%); width: 20px; height: 20px; margin: -10px 0 0 -10px; border-radius: 50%;
-  background: var(--heat); border: 3px solid var(--raised, #16181c); box-shadow: 0 0 0 1px var(--heat), 0 2px 10px rgba(0,0,0,.5); }
+  background: var(--raised, #16181c); border: 3px solid var(--heat); box-shadow: 0 2px 10px rgba(0,0,0,.5); }
 .ag .pop.tks.ready .tks-thumb, .ag .pop.tks.ready .tks-fill { transition: left .18s cubic-bezier(.3,.7,.3,1), width .18s cubic-bezier(.3,.7,.3,1); }
 .ag .pop.tks.drag .tks-thumb, .ag .pop.tks.drag .tks-fill { transition: none; }
 .ag .pop.tks.drag .tks-thumb { transform: scale(1.12); }
 .ag .tks-track:focus-visible .tks-thumb { outline: 2px solid rgba(255,122,61,.6); outline-offset: 3px; }
-.ag .pop.tks.is-def .tks-thumb { background: var(--raised, #16181c); border-color: var(--heat); box-shadow: 0 2px 10px rgba(0,0,0,.5); }
 .ag .tks-labels { position: relative; height: 26px; margin: 2px 9px 0; }
 .ag .tks-labels button { position: absolute; left: calc(var(--x) * 100%); transform: translateX(-50%); background: none; border: 0; padding: 4px 4px;
   font: 500 12.5px/1 var(--font-sans, inherit); color: var(--fg-3, #888); cursor: pointer; white-space: nowrap; }
