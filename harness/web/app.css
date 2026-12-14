@@ -227,7 +227,7 @@
 .ag .pill { height: 28px; padding: 0 10px; border-radius: 99px; border: 1px solid var(--line); background: var(--bg); font: 500 12px/1 var(--font-sans); color: var(--fg-2); max-width: 190px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ag .pill:hover { color: var(--fg); border-color: var(--basalt-500); }
 .ag .pill.sel { appearance: none; -webkit-appearance: none; padding-right: 22px; background: var(--bg) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%237E8993' stroke-width='1.4'/%3E%3C/svg%3E") no-repeat right 8px center / 9px; }
-.ag .send { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; background: var(--accent); color: #1A0C05; flex: none; }
+.ag .send { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; background: var(--fg); color: var(--bg); flex: none; }
 .ag .send:disabled { background: var(--raised); color: var(--fg-3); cursor: default; }
 .ag .send svg { stroke-width: 2.2; }
 .ag .send.stop { background: var(--fg); }
@@ -1306,7 +1306,6 @@
 .ag .pick[data-locked="1"] select { cursor: default; pointer-events: none; }
 
 /* Live voice (app.js live): a full-screen conversation; the orb swells with --lv, the level of whoever is talking */
-.ag .send.live { background: var(--fg); color: var(--bg); }
 .ag #ag-live svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
 /* live voice, in the chat: a panel in the message box's place, the conversation streaming above it */
 .ag.living .composer { display: none; }
