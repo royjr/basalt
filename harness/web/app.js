@@ -25,7 +25,7 @@ const BAgent = (function () {
       <div class="chat-head">
         <div class="ch-title">
           <div class="trow"><a class="crumb" id="ag-crumb" hidden></a><input id="ag-title" class="title-in" aria-label="Session title" spellcheck="false"></div>
-          <div class="ch-sub"><span id="ag-where"></span><span id="ag-state" class="state"></span></div>
+          <div class="ch-sub"><span id="ag-where"></span></div>
         </div>
         <span class="grow"></span>
         <div class="hbg">
@@ -863,8 +863,7 @@ const BAgent = (function () {
     drawCrumb();
     drawPlace();
     drawGoal();
-    $("#ag-state").textContent = S.meta.waiting ? "waiting for you" : busy ? ({ thinking: S.phase || "working", tools: "running tools", compacting: "compacting" }[S.meta.state] || S.meta.state) : "";
-    $("#ag-state").className = "state" + (S.meta.waiting ? " wait" : "");
+    // no "working / running tools / waiting for you" under the title: the chat and its sidebar dot already show it
     const mode = S.meta.mode || "default";
     $("#ag-mode").value = mode; $("#ag-mode-pick").dataset.v = mode;
     showEffort(S.meta.effort || ""); showStyle(S.meta.style);
@@ -2761,7 +2760,16 @@ const BAgent = (function () {
       this.rec = null; this.cut();
       this.mic?.getTracks().forEach(t => t.stop()); this.mic = null; this.micAn = null;
       this.stopHearing(); this.draft("");
-      cancelAnimationFrame(this.raf); this.el?.remove(); this.el = null; root.classList.remove("living"); this.isMuted = false; sendState(); drawBusy(); drawMic(); hum.sync();
+      cancelAnimationFrame(this.raf); this.close(this.el); this.el = null; root.classList.remove("living"); this.isMuted = false; sendState(); drawBusy(); drawMic(); hum.sync();
+    },
+    // the orb's panel folds away as it came, the chat growing down into its place, not removed in one frame
+    close(el) {
+      if (!el) return;
+      if (calm.matches || !el.offsetHeight) return el.remove();
+      el.style.overflow = "hidden"; el.style.pointerEvents = "none";
+      const a = el.animate([{ height: `${el.offsetHeight}px`, opacity: 1, transform: "none" },
+        { height: "0px", paddingBottom: "0px", opacity: 0, transform: "translateY(8px)" }], { duration: 260, easing: "cubic-bezier(.4,0,.2,1)", fill: "forwards" });
+      a.onfinish = a.oncancel = () => el.remove();
     },
     draw() {
       const el = this.el = document.createElement("div");
