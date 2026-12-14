@@ -975,6 +975,16 @@ const BAgent = (function () {
   const condense = true;
   try { localStorage.removeItem("agent.condense"); } catch (_) {}
   const foldOpen = new WeakSet();               // runs opened by a click, known by their first step
+  let foldSolo = null;                          // Folded: the steps under way, shown as their latest alone
+  // a click on that one line (or "Reading…" in its place) opens them all, the summary line above to fold them again
+  root.addEventListener("click", e => {
+    const run = foldSolo, hit = e.target.closest?.(".tool > .th, .think > summary, #ag-log > .working");
+    if (!run || !hit) return;
+    const el = hit.closest(".tool, .think, .working");
+    if (!el.classList.contains("working") && !run.includes(el)) return;
+    e.preventDefault(); e.stopPropagation();
+    foldOpen.add(run[0]); stick = false; fold();
+  }, true);
   let foldQ = 0;
   // what fold() itself changes (classes, the groups' buttons) is not news to fold again: dropped as it finishes
   // before the next paint (a microtask, not a frame): a new step never shows unfolded for a moment
@@ -1042,14 +1052,16 @@ const BAgent = (function () {
     const log = $("#ag-log");
     log.querySelectorAll(":scope .stepsum").forEach(x => x._seen = false);
     const runs = condense ? stepRuns() : [];
+    foldSolo = null;
     runs.forEach((run, i) => {
       // the steps under way: open, to watch. Settings › Chat › Folded: only the latest shows (or "Reading…" in its place),
       // and the summary line comes once they're done
       const under = S.busy && i === runs.length - 1, live = under && localStorage.getItem("ag-steps") !== "folded";
       const first = run[0];
       let sum = first.previousElementSibling?.classList.contains("stepsum") ? first.previousElementSibling : null;
-      if (under && !live) {
+      if (under && !live && !foldOpen.has(first)) {      // opened by a click: shown in full, under their summary line
         if (sum) { sum.hidden = true; sum._seen = true; sum._run = run; }
+        foldSolo = run;
         const w = log.querySelector(":scope > .working");
         run.forEach((el, k) => el.classList.toggle("folded", !!w || k < run.length - 1));
         return;

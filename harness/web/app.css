@@ -1143,7 +1143,7 @@
 .ag .tool > .th:has(> .live-logo) > .st { display: none; }
 /* "Reading… / Thinking…" is a step of its own: a card row, joined to the steps above it like any other step */
 .ag .working { max-width: var(--measure); margin: 6px auto; border: 1px solid var(--line); border-radius: 9px; background: var(--surface);
-  padding: 7px 11px; min-height: 36px; box-sizing: border-box; gap: 9px; font-size: 13.5px; }
+  padding: 7px 11px; min-height: 38px; box-sizing: border-box; gap: 9px; font-size: 13.5px; }   /* a step card's height: no jump as they swap */
 .ag .working .logo-spin { width: 16px; height: 16px; }
 .ag .working .wt { color: transparent; background: linear-gradient(90deg, var(--fg-3) 0%, var(--fg-3) 40%, var(--fg) 50%, var(--fg-3) 60%, var(--fg-3) 100%);
   background-size: 250% 100%; -webkit-background-clip: text; background-clip: text; animation: shimmer 1.8s linear infinite; font: 600 12.5px/1 var(--font-mono); }
