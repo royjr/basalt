@@ -1315,8 +1315,8 @@
   align-items: center; justify-items: center; gap: 0 18px; padding: 0 16px 26px; margin: 0;
   --lv: 0; animation: lv-in .25s ease-out; }
 @keyframes lv-in { from { opacity: 0; transform: translateY(8px); } }
-.ag .lv-top { grid-area: top; height: 20px; position: relative; width: 100%; display: flex; justify-content: center; align-items: center; }
-.ag .lv-state { font: 500 13px var(--font-sans); letter-spacing: .04em; color: var(--fg-3); text-transform: uppercase; }
+/* the state (Listening, Speaking…) is for screen readers only: the orb shows it */
+.ag .lv-top { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .ag .lv-orb { position: relative; width: 190px; height: 190px; border: 0; padding: 0; background: none; cursor: pointer; flex: none; }
 /* the orb: the Basalt mark. Each stone rides its own band of the voice, out from the ember; ripples leave on each swell
    (orange: its voice, pale: yours); a ring of light turns behind it, fast while it thinks, when the stones light in turn */
