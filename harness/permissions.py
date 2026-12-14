@@ -514,10 +514,75 @@ def risky(tool, inp: dict, cwd: str, sandboxed: bool = False, _depth: int = 0) -
     return ""
 
 
+# ---------- never, in any mode: commands that wreck the machine ----------
+# Bypass and sandbox included: these are refused outright, whatever the mode or a rule says; the user can still run one
+# in a terminal of their own. Read from the raw text, so quotes, `bash -c "..."`, $(...) and sudo don't hide them.
+_HOME = os.path.expanduser("~")
+_VITAL = {"/", _HOME, os.path.dirname(_HOME) or "/home", os.path.join(_HOME, ".basalt")} | {
+    "/" + d for d in ("bin", "boot", "dev", "etc", "lib", "lib32", "lib64", "opt", "proc", "root", "run", "sbin", "srv",
+                      "sys", "usr", "var", "snap", "mnt", "media")}
+_PREFIX = {"sudo", "doas", "env", "nice", "ionice", "nohup", "time", "command", "exec", "xargs", "eval", "bash", "sh", "zsh",
+           "dash", "-c", "builtin", "timeout", "stdbuf", "setsid"}
+_DISK = re.compile(r"/dev/(sd[a-z]|nvme\d|vd[a-z]|hd[a-z]|xvd[a-z]|mmcblk\d|disk\d|md\d|dm-\d|mapper/)")
+_FORK = re.compile(r"(\w+|:)\s*\(\s*\)\s*\{[^}]*\1\s*\|\s*\1\s*&")
+
+
+def _vital(arg: str) -> bool:
+    """A path whose loss wrecks the machine or everything of the user's: /, the home folder, a system folder, Basalt's
+    data (models, chats), or a glob of any of them."""
+    a = arg.strip()
+    if a in ("$HOME", "${HOME}", "~") or re.fullmatch(r"(\$HOME|\$\{HOME\}|~)/?\*?", a):
+        return True
+    a = re.sub(r"^(\$HOME|\$\{HOME\})", _HOME, os.path.expanduser(a))
+    if not a.startswith("/"):
+        return False
+    a = re.sub(r"(/\*|/\.\*|/)+$", "", a) or "/"
+    return os.path.normpath(a) in _VITAL
+
+
+def catastrophic(command: str) -> str:
+    """Why this command line would wreck the machine, or "" when it wouldn't (as far as its text shows)."""
+    if _FORK.search(command):
+        return "a fork bomb"
+    if re.search(r">\s*" + _DISK.pattern, command):
+        return "writes over a whole disk"
+    flat = re.sub(r"['\"]", " ", re.sub(r"\$\(|[`(){}]", " ; ", command))   # what's inside $(…), `…`, (…) runs too
+    for seg in re.split(r"[;&|\n]+", flat):
+        w = seg.split()
+        while w and (w[0] in _PREFIX or re.fullmatch(r"\w+=\S*", w[0]) or (w[0].startswith("-") and len(w) > 1 and w[1:2] and w[0] in ("-n", "-u", "-E", "-H"))):
+            w = w[1:]
+        if not w:
+            continue
+        name, args = os.path.basename(w[0]), w[1:]
+        flags = "".join(x[1:] for x in args if re.fullmatch(r"-[a-zA-Z]+", x))
+        targets = [x for x in args if not x.startswith("-")]
+        recursive = "r" in flags.lower() or "--recursive" in args
+        if name == "rm" and ("--no-preserve-root" in args or (recursive and any(_vital(t) for t in targets))):
+            return "deletes everything under " + next((t for t in targets if _vital(t)), "/")
+        if name in ("chmod", "chown", "chgrp") and recursive and any(_vital(t) for t in targets):
+            return f"changes the permissions of everything under {next(t for t in targets if _vital(t))}"
+        if name == "find" and targets and _vital(targets[0]) and ("-delete" in args or "-exec" in args and "rm" in args):
+            return f"deletes everything under {targets[0]}"
+        if name == "mv" and any(_vital(t) for t in targets[:-1] or targets):
+            return f"moves {next(t for t in targets if _vital(t))} away"
+        if re.fullmatch(r"mkfs(\..*)?|wipefs|mke2fs|mkswap", name):
+            return "formats a disk"
+        if name in ("dd", "shred") and any(_DISK.search(x) for x in args):
+            return "writes over a whole disk"
+        if name in ("fdisk", "sfdisk", "parted", "gdisk", "sgdisk") and not any(x in ("-l", "--list", "print") for x in args):
+            return "changes a disk's partitions"
+    return ""
+
+
+NEVER = "never allowed, in any mode: this {why}. If the user truly wants it, they run it themselves in a terminal"
+
+
 def decide(mode: str, tool, inp: dict, cwd: str, sandboxed: bool = False, scratch: str = "") -> tuple[str, str]:
     """("allow" | "ask" | "deny", why). An "ask" with a why is auto mode's (the step looked risky) or an ask rule's.
     scratch: the chat's own scratch folder, which counts as inside its project."""
     _own.scratch = os.path.realpath(scratch) if scratch else ""
+    if tool.name == "Bash" and (why := catastrophic(inp.get("command", ""))):
+        return "deny", NEVER.format(why=why)
     try:
         return _decide(mode, tool, inp, cwd, sandboxed)
     finally:
