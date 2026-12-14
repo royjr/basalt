@@ -44,7 +44,7 @@ def main():
                 "on": 0, "off": 0, "start": 0, "said": 0}
 
     def hear(audio: np.ndarray) -> str:
-        segs, _ = whisper.transcribe(audio, language="en", beam_size=1, vad_filter=False, condition_on_previous_text=False,
+        segs, _ = whisper.transcribe(audio, beam_size=1, vad_filter=False, condition_on_previous_text=False,   # any language: it tells which
                                      without_timestamps=True)
         words = []
         for s in segs:
