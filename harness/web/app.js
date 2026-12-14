@@ -57,7 +57,7 @@ const BAgent = (function () {
             <input type="file" id="ag-file" multiple hidden>
             <textarea id="ag-input" rows="1" aria-label="Message"></textarea>
             <button type="button" class="ib" id="ag-mic" title="Talk: speak your message" aria-label="Talk" hidden><svg viewBox="0 0 20 20"><rect x="7.5" y="2.5" width="5" height="9.5" rx="2.5"/><path d="M4.5 9.5a5.5 5.5 0 0 0 11 0M10 15v2.5"/></svg></button>
-            <button type="button" class="send live" id="ag-live" title="Live voice: talk with the agent" aria-label="Live voice" hidden><svg viewBox="0 0 20 20"><path d="M3 10v0M6 7v6M9 4v12M12 7v6M15 9v2M17.5 10v0"/></svg></button>
+            <button type="button" class="send live" id="ag-live" title="Live voice: talk with the agent" aria-label="Live voice" hidden><svg class="wv" viewBox="0 0 20 20"><path d="M3 10v0M6 7v6M9 4v12M12 7v6M15 9v2M17.5 10v0"/></svg><svg class="x" viewBox="0 0 20 20"><path d="M5.5 5.5l9 9M14.5 5.5l-9 9"/></svg></button>
             <button type="submit" class="send" id="ag-send" aria-label="Send"><svg viewBox="0 0 20 20"><path d="M10 16V4m0 0-5 5m5-5 5 5"/></svg></button>
             <button type="button" class="send stop" id="ag-stop" aria-label="Stop" hidden><svg viewBox="0 0 20 20"><rect x="5.5" y="5.5" width="9" height="9" rx="1.5"/></svg></button>
           </div>
@@ -830,7 +830,10 @@ const BAgent = (function () {
   }
   function sendState() {         // the send button, from the box alone: what typing changes
     const empty = !$("#ag-input").value.trim() && !atts.length;
-    const talk = empty && !S.busy && $("#ag-live").dataset.ok === "1";   // nothing typed: live voice in the send button's place
+    const on = root.classList.contains("living");          // live: the button is its X, to end it
+    const talk = empty && (!S.busy || on) && $("#ag-live").dataset.ok === "1";   // nothing typed: live voice in the send button's place
+    $("#ag-live").setAttribute("aria-label", on ? "End live voice" : "Live voice");
+    if (on) $("#ag-stop").hidden = true;                  // live: the orb interrupts, the X ends
     $("#ag-live").hidden = !talk;
     $("#ag-send").hidden = (S.busy && empty) || talk;
     $("#ag-send").classList.toggle("idle", empty);          // orange once there is something to send
@@ -2461,7 +2464,7 @@ const BAgent = (function () {
       try { this.rec?.abort(); } catch (_) {}
       this.rec = null; this.cut();
       this.mic?.getTracks().forEach(t => t.stop()); this.mic = null; this.micAn = null;
-      cancelAnimationFrame(this.raf); this.el?.remove(); this.el = null; root.classList.remove("living"); hum.sync();
+      cancelAnimationFrame(this.raf); this.el?.remove(); this.el = null; root.classList.remove("living"); sendState(); drawBusy(); hum.sync();
     },
     draw() {
       const el = this.el = document.createElement("div");
@@ -2469,9 +2472,8 @@ const BAgent = (function () {
       el.innerHTML = `<div class="lv-top"><span class="lv-state" aria-live="polite"></span><button class="lv-test" type="button" title="Measures how much of its voice the microphone picks up">Echo test</button></div>
         <button class="lv-orb" type="button" aria-label="Interrupt"><span class="lv-aura"></span><span class="lv-ring"></span><span class="lv-waves"></span>${LOGO_SPIN}</button>
         <div class="lv-said"></div>
-        <div class="lv-bar"><button class="lv-mute" type="button" aria-pressed="false" aria-label="Mute the microphone"><svg viewBox="0 0 20 20"><rect x="7.5" y="2.5" width="5" height="9.5" rx="2.5"/><path d="M4.5 9.5a5.5 5.5 0 0 0 11 0M10 15v2.5"/><path class="x" d="M3 3l14 14"/></svg></button>
-        <button class="lv-end" type="button" aria-label="End live voice"><svg viewBox="0 0 20 20"><path d="M5 5l10 10M15 5 5 15"/></svg></button></div>`;
-      $("#ag-composer").before(el); root.classList.add("living");   // in the chat, in the message box's place: the talk stays in view above
+        <div class="lv-bar"><button class="lv-mute" type="button" aria-pressed="false" aria-label="Mute the microphone"><svg viewBox="0 0 20 20"><rect x="7.5" y="2.5" width="5" height="9.5" rx="2.5"/><path d="M4.5 9.5a5.5 5.5 0 0 0 11 0M10 15v2.5"/><path class="x" d="M3 3l14 14"/></svg></button></div>`;
+      $("#ag-composer").before(el); root.classList.add("living"); sendState();   // in the chat, just above the message box: the talk stays in view above
       el.addEventListener("keydown", e => { if (e.key === "Escape") this.stop(); });
       // each stone gets its own band of the voice, and moves out along its own direction from the ember
       const svg = el.querySelector(".lv-orb .logo-spin");
@@ -2480,7 +2482,6 @@ const BAgent = (function () {
       this.stones = [...svg.querySelectorAll(".ls")];
       for (const p of this.stones) { const b = p.getBBox(), dx = b.x + b.width / 2 - 32, dy = b.y + b.height / 2 - 32, n = Math.hypot(dx, dy) || 1;
         p.style.setProperty("--dx", (dx / n).toFixed(3)); p.style.setProperty("--dy", (dy / n).toFixed(3)); }
-      el.querySelector(".lv-end").onclick = () => this.stop();
       el.querySelector(".lv-test").onclick = () => this.echoTest();
       el.querySelector(".lv-orb").onclick = () => this.interrupt();
       el.querySelector(".lv-mute").onclick = e => {
@@ -2713,7 +2714,7 @@ const BAgent = (function () {
       const w = box.lastElementChild; w.addEventListener("animationend", () => w.remove());
     },
   };
-  if (voice.R) { $("#ag-live").dataset.ok = "1"; $("#ag-live").onclick = () => live.start(); sendState(); }
+  if (voice.R) { $("#ag-live").dataset.ok = "1"; $("#ag-live").onclick = () => live.on ? live.stop() : live.start(); sendState(); }
   // the thinking sound, in voice mode: a soft swell every couple of seconds while the agent works, so you hear it's on it
   // without looking; made here by the page (Web Audio), quiet, and silent while a reply is read or a question waits
   var hum = {
