@@ -1480,3 +1480,7 @@
 .ag #ag-effort-pick[data-v="medium"] svg { color: var(--sulfur); }
 .ag #ag-effort-pick[data-v="high"] svg { color: var(--ember-hot); }
 .ag #ag-effort-pick[data-v="max"] svg { color: var(--ember); }
+/* style: its icon takes a colour of its own per style (Normal stays plain) */
+.ag #ag-style-pick[data-v="caveman"] svg { color: var(--glass); }
+.ag #ag-style-pick[data-v="ponytail"] svg { color: var(--olivine); }
+.ag #ag-style-pick[data-v="both"] svg { color: var(--sulfur); }
