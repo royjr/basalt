@@ -4540,12 +4540,12 @@ const BAgent = (function () {
     nav.classList.toggle("live", live);
     nav.title = live ? "It's making something while you're away. Click to peek in" : "What it made while you were away";
     nav.querySelector(".dd-name").textContent = live ? "Daydreaming" : "Daydreams";
-    nav.querySelector(".dd-doing").textContent = live ? (DD.now.doing || "Making something for you") : "";
-    if (live) row.hidden = true;
-    else if (fresh.length) {
-      row.hidden = false; row.className = "dream-row new"; row.title = "See what it made";
-      row.innerHTML = `<span class="dd-ic star">✦</span><span class="dd-t">I made you something<small>${esc(fresh[0].title)}${fresh.length > 1 ? ` and ${fresh.length - 1} more` : ""}</small></span>`;
-    } else row.hidden = true;
+    // something new: the row names it under its label (the count stays on the badge), no separate box
+    nav.querySelector(".dd-doing").textContent = live ? (DD.now.doing || "Making something for you")
+      : fresh.length ? fresh[0].title + (fresh.length > 1 ? ` and ${fresh.length - 1} more` : "") : "";
+    nav.classList.toggle("fresh", !live && !!fresh.length);
+    if (!live && fresh.length) nav.title = fresh.length === 1 ? "It made you something: open it" : "It made you some things: see them";
+    row.hidden = true;
     const sh = $("#ag-shelf");
     sh.hidden = !DD.pieces.length;
     const more = DD.pieces.length > 3;                 // the newest three; the rest in the Daydreams gallery
@@ -5349,6 +5349,8 @@ const BAgent = (function () {
   $("#ag-arts").onclick = () => artifactsDialog();
   $("#ag-dreams").onclick = async e => {
     if (DD.now?.running && DD.now.id) return open(DD.now.id, true);     // peek in on it while it works
+    const fresh = DD.pieces.filter(p => !p.seen);
+    if (fresh.length === 1) return dreamPiece(fresh[0].id);
     dreamsDialog();
   };
   function helpDialog() {

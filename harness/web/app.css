@@ -2183,6 +2183,6 @@
 .ag .dd-lab { display: flex; flex-direction: column; min-width: 0; line-height: 1.25; }
 .ag .dd-lab .dd-doing { font-size: 12px; color: var(--fg-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ag .dd-lab .dd-doing:empty { display: none; }
-.ag #ag-dreams.live { height: auto; min-height: 44px; padding-top: 6px; padding-bottom: 6px; }
-.ag #ag-dreams.live .dd-name { color: var(--fg); font-weight: 550; }
+.ag #ag-dreams:is(.live, .fresh) { height: auto; min-height: 44px; padding-top: 6px; padding-bottom: 6px; }
+.ag #ag-dreams:is(.live, .fresh) .dd-name { color: var(--fg); font-weight: 550; }
 .ag .dd-ico > .dd-ic { width: auto; align-items: center; }
