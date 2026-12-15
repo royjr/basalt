@@ -1032,6 +1032,8 @@ def hidden_part(a, f: Path) -> bool:
     itself never is."""
     if any(f == g for _, g in touched(a)):
         return False
+    if f.name == ".daydream-preview.png":       # the daydream's own picture of its piece (daydream.py), for the gallery
+        return False
     for base in ([a.sandbox.root] if a.sandbox else []) + [scratch_of(a), Path(a.session.meta.get("root") or a.session.meta.get("cwd") or "/nonexistent").resolve()]:
         if base in f.parents:
             return any(x.startswith(".") for x in f.relative_to(base).parts)
