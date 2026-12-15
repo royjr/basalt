@@ -1884,7 +1884,7 @@ const BAgent = (function () {
         ${pending ? `<div class="acts"><button class="btn primary sm" data-a="allow">Allow</button>
           <button class="btn danger sm" data-a="deny">Deny</button>
           ${p.grant ? `<button class="grant" data-a="grant">${accessOf(S.meta).access === "folders" ? `Add ${esc(p.grant.shown || tilde(p.grant.folder))} to this chat` : `Let this chat write in ${esc(p.grant.shown || tilde(p.grant.folder))}`}</button>` : ""}
-          <input class="note" placeholder="Or tell the agent what to do instead, and deny" data-note></div>`
+          <input class="note" placeholder="Or deny, and say what to do instead" data-note></div>`
           : done(e.status === "answered" ? (e.answer?.allow ? (e.answer.always ? `Always allowed: ${p.rule}` : "Allowed") : `Denied${e.answer?.message ? ": " + e.answer.message : ""}`) : "Not answered")}</div>`);
       return el;
     }

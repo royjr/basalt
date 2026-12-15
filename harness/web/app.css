@@ -1089,6 +1089,7 @@
 /* phones: iOS zooms the page into a field whose text is under 16px when it is tapped, and leaves it zoomed */
 @media (pointer: coarse) {
   .ag input, .ag textarea, .ag select, .ag [contenteditable] { font-size: 16px !important; }
+  .ag .ask .note::placeholder { font-size: 14px; }   /* the box stays 16px (no zoom on focus); its hint fits one line */
 }
 /* /btw: a side question, set apart from the conversation */
 .ag .btw { margin: 12px auto; padding: 10px 12px; border: 1px dashed var(--line); border-radius: 10px; background: color-mix(in srgb, var(--surface) 60%, transparent); }
