@@ -358,6 +358,18 @@ class Agent:
                     "reply at most, or carry on with the next step if there is one. No tools unless fixing something.",
                     kind="reaction", ref=str(seq))
 
+    def _park(self):
+        """The agent is shutting down: the turn goes no further (no call starts that would outlive this run), and
+        the next run carries it on from its last saved step."""
+        if self.m.closing:
+            threading.Event().wait()
+
+    def _resume_cut(self):
+        """Carry on the turn a restart cut off (Manager.__init__), unless the user has started one since."""
+        with self.lock:
+            if not self.busy:
+                self._start()
+
     def _start(self, resume: list | None = None):
         self.cancel.clear()
         self.thread = threading.Thread(target=self._turn, args=(resume,), name=f"agent-{self.session.id}", daemon=True)
@@ -671,6 +683,7 @@ class Agent:
             if last:                            # the last step: an answer from what it has, no more tools
                 self.session.add("note", to_model=True, text=f"this turn has used all its {MAX_STEPS} steps: answer now "
                                  "with what you have found, and say what is left undone")
+            self._park()
             self._state("thinking", model=model)
             self.maybe_compact(model)
             reply = self.m.model.stream(
@@ -684,6 +697,7 @@ class Agent:
                 on_event=lambda kind, d: self.session.emit(kind, d),
                 cancelled=lambda: self.cancel.is_set() or self.steering.is_set(),
                 extra=self._extra())
+            self._park()                        # shutting down: this reply is written again after the restart
             self.session.emit("draft_clear", {})
             steered = reply.stop_reason == "cancelled" and not self.cancel.is_set() and self.steering.is_set()
             if steered:                         # keep what was written; a call cut off mid-way never runs
@@ -1150,6 +1164,7 @@ class Manager:
         self.store = store
         self.model = model
         self.agents: dict[str, Agent] = {}
+        self.closing = False                   # shutting down: turns park at their next step (Agent._park)
         self.lock = threading.Lock()
         self._ctx: dict[str, int] = {}
         self.on_turn_end = []
@@ -1160,6 +1175,7 @@ class Manager:
                 self._adoptable[pid_] = r
             else:
                 shell._registry_put(None, drop=pid_)
+        resume: list[Session] = []
         for s in store.sessions.values():      # turns a restart cut off
             # a turn that was only waiting on the user's answer keeps its question: answering it carries on (Agent.resume)
             asks = [e for e in s.events if e["kind"] == "ask" and e.get("status") == "pending"]
@@ -1169,7 +1185,13 @@ class Manager:
                     s.update(e["seq"], resumable=True)
                 s.set(state="idle", waiting=True)
             elif s.meta.get("state") not in (None, "idle"):
-                s.add("note", text="the agent service restarted; the turn under way was stopped", to_model=True)
+                if self._resumable(s):          # carried on below, once the agent is up
+                    s.add("note", to_model=True, text="the agent service restarted during this turn (an update or a "
+                          "crash) and it carries on now: pick up where you left off. A call that was running when it "
+                          "restarted may have been cut short, so check what it did before running it again.")
+                    resume.append(s)
+                else:
+                    s.add("note", text="the agent service restarted; the turn under way was stopped", to_model=True)
                 s.set(state="idle", waiting=False)
             for ev in s.events:
                 if ev["kind"] == "proc" and ev.get("state") == "running" and ev.get("id") not in self._adoptable:
@@ -1181,6 +1203,20 @@ class Manager:
             while root.meta.get("parent") and store.get(root.meta["parent"]):
                 root = store.get(root.meta["parent"])
             self.attach(root).procs.adopt(pid_, r, s)
+        if resume:                             # after start-up, so the server is listening when they begin
+            threading.Timer(2.0, lambda: [self.attach(s)._resume_cut() for s in resume]).start()
+
+    @staticmethod
+    def _resumable(s: Session) -> bool:
+        """A main chat's turn cut by a restart carries on, at most twice for the same message: a turn that itself
+        brings the agent down (out of memory) would otherwise go round and round."""
+        if s.meta.get("parent"):
+            return False                       # a subagent: its chat's turn carries on and decides what to do
+        last = next((e["seq"] for e in reversed(s.events) if e["kind"] == "user"), -1)
+        r = s.meta.get("resumed") or {}
+        n = r.get("n", 0) + 1 if r.get("turn") == last else 1
+        s.set(resumed={"turn": last, "n": n})
+        return n <= 2
 
     def attach(self, s: Session, kind: str = "main", parent: Agent | None = None) -> Agent:
         with self.lock:
@@ -1216,7 +1252,14 @@ class Manager:
         return got[0]
 
     def shutdown(self):
-        for a in self.agents.values():
-            if not a.asks:                     # a turn waiting on the user's answer isn't stopped: its question stays,
-                a.stop()                       # and answering it after the restart carries on (Agent.resume)
-            a.procs.kill_foreground()          # background commands carry on, for the next run to adopt
+        """Turns are not stopped: each step is saved as it ends, so the next run carries them on (__init__). Messages
+        still queued for a turn are saved into the chat, so the turn sees them then; commands running in the
+        foreground end (the result says the agent restarted), background ones carry on for the next run to adopt."""
+        self.closing = True
+        for a in list(self.agents.values()):
+            with a.lock:
+                queued = [m for m in a.inbox if "text" in m]
+                a.inbox = [m for m in a.inbox if "text" not in m]
+                if queued:
+                    a._drain(queued)
+            a.procs.kill_foreground()
