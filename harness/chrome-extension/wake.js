@@ -1,4 +1,8 @@
-// On the agent's page: wake this extension's worker, so it checks in with the agent at once rather than at its next
-// half-minute alarm (Chrome puts the worker to sleep). Reads nothing on the page.
-try { chrome.runtime.sendMessage("wake").catch(() => {}); } catch (_) {}
-setInterval(() => { try { chrome.runtime.sendMessage("wake").catch(() => {}); } catch (_) {} }, 20000);
+// On the agent's page: pair this extension with the agent (the key it sends on every call, which only this page's own
+// origin can read), and wake its worker, so it checks in at once rather than at its next half-minute alarm (Chrome puts
+// the worker to sleep). Reads nothing on the page.
+const send = m => { try { chrome.runtime.sendMessage(m).catch(() => {}); } catch (_) {} };
+fetch(location.origin + "/agent/api/extkey", { credentials: "same-origin", cache: "no-store" })
+  .then(r => r.ok ? r.json() : null).then(j => j && typeof j.key === "string" && send({ key: j.key })).catch(() => {});
+send("wake");
+setInterval(() => send("wake"), 20000);

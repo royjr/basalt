@@ -592,5 +592,15 @@ class OutputGuard(unittest.TestCase):
             self.assertEqual(a.permit(types.SimpleNamespace(call_id="c"), Bash(), {"command": "ls"}), (True, ""))
 
 
+    def test_ext_key_kept_private(self):
+        import tempfile, stat
+        from harness import server as S
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(S, "HOME", Path(d)):
+            k = S.ext_key()
+            self.assertGreaterEqual(len(k), 32)
+            self.assertEqual(S.ext_key(), k)
+            self.assertEqual(stat.S_IMODE((Path(d) / "ext_key").stat().st_mode), 0o600)
+
+
 if __name__ == "__main__":
     unittest.main()

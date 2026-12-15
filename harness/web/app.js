@@ -5110,9 +5110,12 @@ const BAgent = (function () {
       <span><b>${t}</b><span class="dim">${sub}</span></span></label>`, c = d.chrome;
     const x = d.extension || {};
     const extState = x.connected ? `<p class="br-st ok">The extension is connected${x.version ? ` (version ${esc(x.version)})` : ""}.</p>`
+      : x.stale ? `<div class="br-st warn"><p><b>The extension needs a reload:</b> in Chrome, open <code>chrome://extensions</code> and click the reload arrow on <b>Basalt Agent</b>, then open this page in that Chrome once.</p>
+          <p class="dim">It now pairs with the agent through this page, so no other extension can pose as it.</p></div>`
       : `<div class="br-st warn"><p><b>Add the extension, once, on this computer:</b></p><ol>
           <li>In Chrome, open <code>chrome://extensions</code> and turn on <b>Developer mode</b> (top right).</li>
-          <li>Click <b>Load unpacked</b> and pick the folder <code>${esc(d.ext_dir || "~/basalt/harness/chrome-extension")}</code>.</li></ol>
+          <li>Click <b>Load unpacked</b> and pick the folder <code>${esc(d.ext_dir || "~/basalt/harness/chrome-extension")}</code>.</li>
+          <li>Open this page (the agent) in that Chrome once: that pairs them.</li></ol>
           <p class="dim">It connects by itself and stays connected through restarts. Chrome shows a bar on the agent's tab while it works there; it never asks you to allow it.</p></div>`;
     const state = d.use === "extension" ? extState : d.use !== "chrome" ? "" : !c.running ? `<p class="br-st warn">Chrome isn't open on this machine. Open it, then come back.</p>`
       : !c.debugging ? `<div class="br-st warn"><p><b>One step in Chrome:</b> open <code>chrome://inspect/#remote-debugging</code> and turn on remote debugging for this browser.</p>

@@ -1,8 +1,12 @@
 // Basalt Agent: the Browser tool's line into this Chrome (harness/browser.py, class Ext).
 // It long-polls the agent on this computer for work, runs each job in a tab of the agent's own through
 // chrome.debugger (Chrome shows a bar on that tab while it does), and posts the answer back. The agent is
-// reached only at 127.0.0.1, and it answers only this extension's requests (harness/server.py, _ext).
+// reached only at 127.0.0.1, and it answers only this extension's requests (harness/server.py, _ext): each carries the
+// key the agent's page gave it (wake.js), kept in this extension's own storage, which no page or other extension reads.
 const AGENT = "http://127.0.0.1:8081/api/ext";
+let KEY = "";
+const keyReady = chrome.storage.local.get("key").then(({ key }) => { KEY = key || ""; }).catch(() => {});
+const hdr = () => ({ "X-Basalt-Ext": KEY });
 const VERSION = chrome.runtime.getManifest().version;
 const tabs = new Set();                 // the tabs this extension opened for the agent
 const kids = new Map();                 // a tab its pages opened (a link to a new tab, a popup) -> the agent's tab it came from
@@ -187,7 +191,7 @@ async function answer(j) {
   catch (e) { body = { id: j.id, error: String(e && e.message || e) }; }
   jobsNow--; lastJob = Date.now();
   try {
-    await fetch(AGENT + "/result", { method: "POST", headers: { "Content-Type": "application/json", "X-Basalt-Ext": "1" }, body: JSON.stringify(body) });
+    await fetch(AGENT + "/result", { method: "POST", headers: { "Content-Type": "application/json", ...hdr() }, body: JSON.stringify(body) });
   } catch (_) {}
 }
 
@@ -197,8 +201,10 @@ async function loop() {
   try {
     while (true) {
       chrome.runtime.getPlatformInfo(() => {});      // an extension call: keeps this worker from sleeping mid-poll
+      await keyReady;
+      if (!KEY) { await new Promise(res => setTimeout(res, 5000)); continue; }   // not paired yet: the agent's page pairs it
       let r;
-      try { r = await fetch(`${AGENT}/poll?v=${VERSION}`, { headers: { "X-Basalt-Ext": "1" } }); }
+      try { r = await fetch(`${AGENT}/poll?v=${VERSION}`, { headers: hdr() }); }
       catch (_) { await new Promise(res => setTimeout(res, 1000)); continue; }   // the agent is restarting, or off
       if (!r.ok) { await new Promise(res => setTimeout(res, 1000)); continue; }
       lastOk = Date.now();
@@ -222,12 +228,19 @@ chrome.runtime.onInstalled.addListener(loop);
 chrome.runtime.onMessage.addListener((m, _, reply) => {
   if (m === "state") {                  // the popup: a worker just woken knows of no poll yet, so the agent is asked at once
     if (Date.now() - lastOk < 45000) { reply({ ok: true, tabs: tabs.size }); return; }
+    if (!KEY) { keyReady.then(() => reply({ ok: false, paired: !!KEY, tabs: tabs.size })); return true; }
     const ctl = new AbortController(); setTimeout(() => ctl.abort(), 2500);
-    fetch(AGENT + "/ping", { headers: { "X-Basalt-Ext": "1" }, signal: ctl.signal })
+    keyReady.then(() => fetch(AGENT + "/ping", { headers: hdr(), signal: ctl.signal }))
       .then(r => { if (r.ok) lastOk = Date.now(); reply({ ok: r.ok, tabs: tabs.size }); }, () => reply({ ok: false, tabs: tabs.size }));
     loop();
     return true;                          // the answer comes later
   }
   if (m === "wake") { loop(); reply(true); }       // the agent's page is open (wake.js): check in now
+  // the key, from this extension's own script on the agent's page (onMessage hears only this extension; a page can't send)
+  if (m && typeof m.key === "string" && /^[\w-]{32,100}$/.test(m.key) && _.id === chrome.runtime.id && _.tab
+      && /^(https:\/\/[^/]+\.ts\.net(:\d+)?|http:\/\/(127\.0\.0\.1|localhost)(:\d+)?)\/agent/.test(_.url || "")) {
+    if (m.key !== KEY) { KEY = m.key; chrome.storage.local.set({ key: KEY }).catch(() => {}); }
+    loop(); reply(true);
+  }
 });
 loop();

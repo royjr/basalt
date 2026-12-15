@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import argparse
 import base64
+import hmac
 import json
 import mimetypes
 import shutil
@@ -230,10 +231,14 @@ class Handler(BaseHTTPRequestHandler):
         and from an extension: it sends X-Basalt-Ext, a header a web page can only send after a CORS preflight this
         server never approves, and any Origin it sends is chrome-extension://, which no page can claim."""
         origin = self.headers.get("Origin") or ""
-        if (self.client_address[0] not in ("127.0.0.1", "::1") or self.headers.get("X-Forwarded-For")
-                or self.headers.get("X-Basalt-Ext") != "1" or (origin and not origin.startswith("chrome-extension://"))):
-            return self._error(403, "only the Basalt Agent extension, on this machine")
         from harness import browser
+        sent = self.headers.get("X-Basalt-Ext") or ""
+        if sent == "1":                           # the extension from before pairing: it's told to reload (Settings > Browser)
+            browser.Ext.stale = time.time()
+        if (self.client_address[0] not in ("127.0.0.1", "::1") or self.headers.get("X-Forwarded-For")
+                or not hmac.compare_digest(sent.encode(), ext_key().encode())
+                or (origin and not origin.startswith("chrome-extension://"))):
+            return self._error(403, "only the Basalt Agent extension, on this machine, paired by opening the agent's page")
         try:
             if path == "/api/ext/poll" and body is None:
                 return self._json(200, {"jobs": browser.Ext.poll(str(q.get("v") or ""))})
@@ -291,6 +296,11 @@ class Handler(BaseHTTPRequestHandler):
         return self._json(200, {"name": prof.get("name") or ""})
 
     def _get(self, path: str, q: dict):
+        if path == "/api/extkey":                # the extension's pairing: read by its script on this page (wake.js), and
+            # by nothing else: only this page's own origin gets it (another site's page, another extension, a typed address no)
+            if (self.headers.get("Sec-Fetch-Site") or "").lower() != "same-origin":
+                return self._error(403, "only the agent's own page")
+            return self._json(200, {"key": ext_key()})
         if path == "/api/profile":
             return self._profile()
         app = self.app
@@ -1124,6 +1134,23 @@ def clean_title(t: str) -> str:
     t = re.sub(r"<think>.*?</think>", "", t, flags=re.S)
     t = re.sub(r"\s+", " ", t.strip().splitlines()[0] if t.strip() else "").strip(" \"'`*#.:")
     return re.sub(r"^(title|session)\s*:\s*", "", t, flags=re.I).strip(" \"'`*#.:")
+
+
+def ext_key() -> str:
+    """The secret the Basalt Agent extension sends on every call (X-Basalt-Ext): it gets it from the agent's page, so another
+    extension, or a page, can't pose as it. Kept across restarts; delete the file to unpair."""
+    f = HOME / "ext_key"
+    try:
+        k = f.read_text().strip()
+        if len(k) >= 32:
+            return k
+    except OSError:
+        pass
+    k = secrets.token_urlsafe(32)
+    fd = os.open(f, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w") as w:
+        w.write(k)
+    return k
 
 
 def name_session(model, session, text: str):

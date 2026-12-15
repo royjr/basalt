@@ -76,10 +76,12 @@ class Ext:
     n = 0
     seen = 0.0
     version = ""
+    stale = 0.0                 # when the extension from before pairing last called (it needs a reload)
 
     @classmethod
     def state(cls) -> dict:
-        return {"connected": time.time() - cls.seen < 45, "version": cls.version}
+        return {"connected": time.time() - cls.seen < 45, "version": cls.version,
+                "stale": time.time() - cls.stale < 45 and time.time() - cls.seen > 45}
 
     @classmethod
     def ask(cls, cmd: str, args: dict, timeout: float = 30) -> dict:
