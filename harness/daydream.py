@@ -429,7 +429,7 @@ def api(dd: Daydreamer, body: dict | None = None, every: bool = False) -> dict:
                 st = d["settings"]
                 if "on" in body:
                     st["on"] = bool(body["on"])
-                for k, lo, hi in (("idle_minutes", 5, 600), ("per_day", 1, 12), ("max_minutes", 10, 180)):
+                for k, lo, hi in (("idle_minutes", 5, 600), ("per_day", 1, 48), ("max_minutes", 10, 180)):
                     if k in body:
                         st[k] = max(lo, min(hi, int(body[k])))
             change(f)

@@ -4686,7 +4686,7 @@ const BAgent = (function () {
       <section class="vs-sec">
       ${row("Daydream while I'm away", st.on ? "On: it starts by itself when you've been away" : "Off: only when you press Dream now", `<label class="vs-sw"><input type="checkbox" id="ag-dd-on"${st.on ? " checked" : ""}><span></span></label>`)}
       ${row("Start after I've been away", "With nothing happening in your chats", pick("idle_minutes", [10, 15, 20, 30, 45, 60, 90, 120, 180], v => v < 60 ? `${v} min` : `${v / 60} h`))}
-      ${row("Daydreams a day", "Counted from midnight", pick("per_day", [1, 2, 3, 4, 6, 8, 12], v => `${v}`))}
+      ${row("Daydreams a day", "Counted from midnight", pick("per_day", [1, 2, 3, 4, 6, 8, 12, 16, 20, 24, 32, 40, 48], v => `${v}`))}
       ${row("Make one now", "Whether you're here or not", `<button type="button" class="btn sm" id="ag-dd-now"${d.next?.state === "dreaming" ? " disabled" : ""}>Dream now</button>`)}
       </section>`;
   }
