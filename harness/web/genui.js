@@ -26,7 +26,9 @@ window.BUI = (() => {
   };
   const tx = v => esc(str(v)).replace(CARET, '<span class="u-caret"></span>').replace(/`([^`]+)`/g, "<code>$1</code>").replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>")
     .replace(/(^|[^*\w])\*([^*\s][^*]*?)\*(?!\w)/g, "$1<i>$2</i>");
-  const pic = p => typeof p === "string" && p && !/^(javascript|data|vbscript|file):/i.test(p) ? (/^https?:/i.test(p) ? p : imgUrl(p)) : "";
+  // a web picture only from an address the chat has already seen (a search result, a page, the user): one the model made up
+  // could carry a secret out in its address, sent the moment it loads
+  const pic = p => typeof p === "string" && p && !/^(javascript|data|vbscript|file):/i.test(p) ? (/^https?:/i.test(p) ? (window.BImgSeen && !window.BImgSeen(p) ? "" : p) : imgUrl(p)) : "";
   const url = u => typeof u === "string" && /^https?:\/\//i.test(u) ? u : "";
   const arr = v => Array.isArray(v) ? v : v == null ? [] : [v];
   const num = v => { const n = typeof v === "number" ? v : parseFloat(String(v).replace(/[^\d.+-]/g, "")); return isFinite(n) ? n : NaN; };

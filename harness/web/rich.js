@@ -256,7 +256,8 @@ window.BRich = (() => {
           : k.fields && typeof k.fields === "object" ? Object.entries(k.fields) : [];
         const link = typeof k.link === "string" ? { url: k.link } : k.link;
         const url = link && /^https?:\/\//i.test(link.url || "") ? link.url : "";
-        const img = typeof k.image === "string" && k.image && !/^(javascript|data):/i.test(k.image) ? k.image : "";
+        let img = typeof k.image === "string" && k.image && !/^(javascript|data):/i.test(k.image) ? k.image : "";
+        if (/^https?:/i.test(img) && window.BImgSeen && !window.BImgSeen(img)) img = "";   // a made-up address (it could carry a secret out): not loaded
         const tone = TONES[k.tone] ? ` ${k.tone}` : "";
         // a badge says a verdict ("My pick"); a category word ("Info", "Specs") adds nothing, so it isn't drawn
         const badge = k.badge && !/^(info|information|details?|specs?|facts?|overview|summary|key facts|good|warn(ing)?|bad|note)$/i.test(String(k.badge).trim()) ? k.badge : "";

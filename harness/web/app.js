@@ -960,6 +960,16 @@ const BAgent = (function () {
     open(id || null, false);
   }
 
+  // a web image address the chat has seen: in what a tool brought back, or in what the user sent (rich.js, genui.js)
+  const seenImg = new Map();
+  window.BImgSeen = u => {
+    const k = S.id + " " + u;
+    if (seenImg.has(k)) return seenImg.get(k);
+    let same = false; try { same = new URL(u, location.href).origin === location.origin; } catch (_) {}
+    const ok = same || S.events.some(e => (e.kind === "tool_result" || e.kind === "user") && JSON.stringify(e.content ?? e.text ?? "").includes(u));
+    if (ok) seenImg.set(k, ok);              // a miss is asked again: the result that has it may still be coming
+    return ok;
+  };
   // ---------- events ----------
   function onEvent(ev) {
     snapSoon();

@@ -568,6 +568,20 @@ class Agent:
             ans = self.ask_user(ctx, {"type": "permission", "tool": tool.name, "input": inp, "summary": tool.summary(inp),
                                       "rule": "", "call_id": ctx.call_id, "why": why, "grant": None})
             return (bool(ans and ans.get("allow")), "" if ans and ans.get("allow") else "the user didn't allow it")
+        if self.top.session.meta.get("guarded"):     # files later chats read as instructions, written by a flagged chat
+            hit = ""
+            if tool.kind == "edit":
+                hit = next((p for p in permissions._paths(tool.name, inp) if p and guard.INSTRUCTIONS.search(str(p))), "")
+            elif tool.name == "Bash" and guard.INSTRUCTIONS.search(inp.get("command") or "") \
+                    and re.search(r">|\btee\b|\bsed\s+(?:-\w*\s+)*-i|\b(?:cp|mv|rm|ln|install|rsync|truncate|dd|python3?|perl|node)\b", inp.get("command") or ""):
+                hit = guard.INSTRUCTIONS.search(inp.get("command") or "").group()
+            if hit:
+                ans = self.ask_user(ctx, {"type": "permission", "tool": tool.name, "input": inp, "summary": tool.summary(inp),
+                                          "rule": "", "call_id": ctx.call_id, "grant": None,
+                                          "why": f"it touches {hit}, which later chats read as instructions, from a chat that "
+                                                 "has read text written as instructions to an AI"})
+                if not (ans and ans.get("allow")):
+                    return False, "the user didn't allow it"
         verdict, why = permissions.decide(self.mode, tool, inp, self.cwd if not self.sandbox else "(sandbox)",
                                           sandboxed=bool(self.sandbox), scratch=self._scratch(), step=step,
                                           writable=self.writable(), own=[str(self.session.dir / "output")])
@@ -998,6 +1012,10 @@ class Agent:
                     res = Result(f"Not run: {why}", is_error=True, display={"denied": True})
                 elif self.cancel.is_set():
                     res = Result("not run: stopped by the user", is_error=True)
+                elif tool.name == "Bash" and guard.PLACEHOLDER.search(inp.get("command") or ""):
+                    raise ToolError("this command has a [REDACTED:…] placeholder in it: that's not the real value (the guard "
+                                    "hid it), and writing it anywhere would replace the real secret. Leave that value alone, "
+                                    "refer to it by where it's kept, or ask the user")
                 elif tool.kind == "edit" and guard.writes_placeholder(inp):
                     raise ToolError("this writes a [REDACTED:…] placeholder into a file: it would replace the real secret "
                                     "with that text. Leave the secret's line as it is (edit around it), or ask the user")
@@ -1030,8 +1048,8 @@ class Agent:
                     if seen.get("injection"):
                         if not self.top.session.meta.get("guarded"):
                             self.top.session.set(guarded=True)   # kept with the chat: from now on this chat's memory changes are shown to the user first
-            except Exception:
-                pass
+            except Exception as e:                 # never stops a call; said, so a dead guard doesn't pass for a working one
+                print(f"guard: {type(e).__name__}: {e}", flush=True)
             self.session.emit("tool_done", {"id": call["id"]})
             self._note_failure(call, tool, res)
             self.session.add("tool_result", tool_use_id=call["id"], name=call["name"], content=res.content,
