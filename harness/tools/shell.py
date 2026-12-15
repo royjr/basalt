@@ -250,9 +250,12 @@ in carries over to the next command. stdout and stderr come back together when i
 (default 120, at most 600): a command still running then is NOT killed but moves to the background, where it keeps
 going; you are told when it finishes. For servers, watchers and long builds set run_in_background from the start:
 you get an id at once; BashOutput reads its output, KillShell stops it, and you are told when it ends (no need to poll
-or sleep; use Wait to wait for it). Prefer Read, Grep, Glob and Edit over cat, grep, find and sed. Nothing is
-interactive: no stdin, so pass -y and similar flags and never open an editor or pager. Independent commands can be
-several Bash calls in one reply; they run at the same time. Quote paths with spaces. Commands run within this chat's
+or sleep; use Wait to wait for it). Every call costs a whole step of yours, so put quick lookups you want together
+into ONE command, joined with ; or && (say `ls src; git status -s; node -v`), and keep each part's output short
+(head, tail, wc -l, grep -c). A file you will change still needs Read before Edit, and prefer Read, Grep, Glob and Edit
+over cat, grep, find and sed. Nothing is
+interactive: no stdin, so pass -y and similar flags and never open an editor or pager. Slow independent commands
+(builds, tests, downloads) can be several Bash calls in one reply; they run at the same time. Quote paths with spaces. Commands run within this chat's
 access: outside the folders it may write, files are read-only ("Read-only file system"). When one truly has to write
 there, set outside: true and the user is asked; don't look for ways around it."""
     schema = schema({"command": {"type": "string"},
