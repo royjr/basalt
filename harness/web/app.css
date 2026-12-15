@@ -2200,3 +2200,6 @@
 .ag #ag-dreams.live .dd-lab { flex: 1 1 auto; }
 .ag #ag-dreams.live #ag-dreams-n { display: none; }
 @media (prefers-reduced-motion: reduce) { .ag #ag-dreams.live::after { animation: none; } }
+/* Background: a plain row like the others (no border or ring), shaded only on hover */
+.ag .side-foot .bg-btn { border-color: transparent; background: none; box-shadow: none; }
+.ag .side-foot .bg-btn:hover, .ag .side-foot .bg-btn:focus-visible { background: var(--surface-2, rgba(255,255,255,.05)); border-color: transparent; outline: none; }
