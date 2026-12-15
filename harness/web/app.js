@@ -4541,8 +4541,7 @@ const BAgent = (function () {
     nav.title = live ? "It's making something while you're away. Click to peek in" : "What it made while you were away";
     nav.querySelector(".dd-name").textContent = live ? "Daydreaming" : "Daydreams";
     // something new: the row names it under its label (the count stays on the badge), no separate box
-    nav.querySelector(".dd-doing").textContent = live ? ""          // running: just "Daydreaming" and its dot
-      : fresh.length ? fresh[0].title + (fresh.length > 1 ? ` and ${fresh.length - 1} more` : "") : "";
+    nav.querySelector(".dd-doing").textContent = "";   // a plain row like the rest: running shows its dot, something new its count
     nav.classList.toggle("fresh", !live && !!fresh.length);
     if (!live && fresh.length) nav.title = fresh.length === 1 ? "It made you something: open it" : "It made you some things: see them";
     row.hidden = true;
