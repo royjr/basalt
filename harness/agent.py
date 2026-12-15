@@ -299,8 +299,8 @@ class Agent:
             ts = [t for t in ts if t.name not in ("Agent", "AskUserQuestion", "ExitPlanMode")]
         if self.top.session.meta.get("daydream"):     # free time, offline and alone: making, not reaching out (harness/daydream.py)
             ts = [t for t in ts if t.name not in DAYDREAM_WITHOUT]
-        else:                                         # sets its own thinking: daydreams only
-            ts = [t for t in ts if t.name != "Thinking"]
+        elif not (self.kind == "main" and self.session.meta.get("effort") == "auto"):
+            ts = [t for t in ts if t.name != "Thinking"]   # sets its own thinking: daydreams, and chats with Thinking on Auto
         from harness import browser
         if browser.settings()["use"] == "off":       # turned off in Settings: not offered at all
             ts = [t for t in ts if t.name != "Browser"]
@@ -334,6 +334,7 @@ class Agent:
             if self.session.meta.get("suggest"):
                 self.session.set(suggest="")    # the suggested next message is for the turn just answered
             self.session.add("user", **msg)
+            self._auto_reset()
             self._start()
 
     def notify(self, text: str, kind: str = "notice", ref: str = ""):
@@ -399,6 +400,7 @@ class Agent:
                 self.session.add("note", text=m["note"], to_model=True, background=m["kind"], ref=m["ref"])
             else:
                 self.session.add("user", text=m["text"], images=m["images"], **({"files": m["files"]} if m.get("files") else {}))
+                self._auto_reset()
         if any("text" in m for m in items):
             self.steering.clear()
             self.session.emit("queued", {"count": 0})
@@ -883,9 +885,17 @@ class Agent:
         last = next((e for e in reversed(self.session.events) if e["kind"] == "user"), None)
         return bool(last and last.get("live")) and self.kind == "main"
 
+    def _auto_reset(self):
+        """Thinking on Auto: a new message from the user starts again at the model's default (harness/tools/thinking.py)."""
+        if self.session.meta.get("auto_effort"):
+            self.session.set(auto_effort=None)
+
     def _extra(self) -> dict:
         last = next((e for e in reversed(self.session.events) if e["kind"] == "user"), None)
-        effort = "low" if self.live_turn() else "high" if last and last.get("research") else self.session.meta.get("effort")
+        effort = self.session.meta.get("effort")
+        if effort == "auto":                         # Thinking on Auto: the level the agent chose for this message, else the default
+            effort = self.session.meta.get("auto_effort") or None
+        effort = "low" if self.live_turn() else "high" if last and last.get("research") else effort
         return {"output_config": {"effort": effort}} if effort else {}
 
     def _account(self, reply):

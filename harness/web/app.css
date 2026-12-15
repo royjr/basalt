@@ -2021,9 +2021,9 @@
 .ag #ag-dreams .dd-n[hidden] { display: none; }
 .ag .dd-ph { display: flex; height: 100%; align-items: center; justify-content: center; color: var(--fg-3); font-size: 12px; text-transform: uppercase; letter-spacing: .08em; }
 
-.ag .dd-dlg .dd-stage { border-radius: 10px; overflow: hidden; background: #0B0E11; border: 1px solid var(--line); }
+.ag .dd-dlg .dd-stage { flex: none; border-radius: 10px; overflow: hidden; background: #0B0E11; border: 1px solid var(--line); }
 .ag .dd-dlg .dd-stage.page iframe { display: block; width: 100%; height: min(62vh, 560px); border: 0; background: #fff; }
-.ag .dd-dlg .dd-stage img { display: block; max-width: 100%; max-height: 60vh; margin: 0 auto; }
+.ag .dd-dlg .dd-stage img { display: block; max-width: 100%; max-height: min(40vh, 340px); margin: 0 auto; }
 .ag .dd-dlg .dd-stage.sound { padding: 12px; } .ag .dd-dlg .dd-stage audio { width: 100%; margin-top: 8px; }
 .ag .dd-dlg .dd-stage.file { padding: 24px; text-align: center; }
 .ag .dd-note p { margin: 0; }
@@ -2049,3 +2049,4 @@
 .ag .shelf h2 { display: flex; align-items: baseline; }
 .ag .dd-all { margin-left: auto; border: 0; background: none; padding: 0; color: var(--fg-3); font: inherit; font-size: 13px; cursor: pointer; }
 .ag .dd-all:hover { color: var(--accent); }
+.ag .tks-modes { display: flex; gap: 6px; }

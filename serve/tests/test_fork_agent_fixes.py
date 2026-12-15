@@ -311,6 +311,18 @@ class Daydream(unittest.TestCase):
         from harness import daydream
         self.assertIn("Thinking tool", daydream.PROMPT)
 
+    def test_thinking_on_auto_in_a_chat(self):
+        from harness.agent import Agent
+        from harness.tools.thinking import Thinking
+        s = Session(f"t-auto-think-{os.getpid()}", {"cwd": TMP.name, "effort": "auto"})
+        a = types.SimpleNamespace(session=s, live_turn=lambda: False)
+        extra = lambda: Agent._extra(a)
+        self.assertEqual(extra(), {})                                   # Auto alone: the model's default, never "auto"
+        Thinking().run(types.SimpleNamespace(session=s), {"level": "max"})
+        self.assertEqual((s.meta["effort"], extra()), ("auto", {"output_config": {"effort": "max"}}))
+        Agent._auto_reset(a)                                            # the user's next message
+        self.assertEqual(extra(), {})
+
     def test_the_piece_it_leaves(self):
         from harness import daydream
         s = Session(f"t-dd-piece-{os.getpid()}", {"cwd": TMP.name, "daydream": True})

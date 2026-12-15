@@ -78,7 +78,7 @@ const BAgent = (function () {
             <div class="pick" id="ag-effort-pick" title="Thinking: how much the model reasons before it answers">
               <svg viewBox="0 0 16 16"><path d="M6 12.5h4M6.5 14.5h3M8 1.8a4.4 4.4 0 0 0-2.6 8c.4.3.6.8.6 1.2v.5h4V11c0-.4.2-.9.6-1.2A4.4 4.4 0 0 0 8 1.8z"/></svg>
               <select id="ag-effort" aria-label="Thinking">
-                <option value="">Default</option><option value="none">Off</option><option value="low">Low</option>
+                <option value="">Default</option><option value="auto">Auto</option><option value="none">Off</option><option value="low">Low</option>
                 <option value="medium">Medium</option><option value="high">High</option><option value="max">Max</option>
               </select>
             </div>
@@ -4021,7 +4021,7 @@ const BAgent = (function () {
   const PICK_INFO = {
     "ag-mode": { title: "Permissions", d: { default: "Asks before every edit and command",
       auto: "Runs freely; asks before risky steps", bypass: "Never asks; still limited by its access", plan: "Reads only, then proposes a plan" } },
-    "ag-effort": { title: "Thinking", d: { "": "The model's default", none: "Answers straight away; fastest", minimal: "Barely thinks",
+    "ag-effort": { title: "Thinking", d: { "": "The model's default", auto: "It picks how hard to think, message by message", none: "Answers straight away; fastest", minimal: "Barely thinks",
       low: "A quick think first", medium: "Thinks it through", high: "Thinks hard", max: "Thinks longest; slowest" } },
     "ag-style": { title: "Style", d: { "": "Replies and code as usual", caveman: "Terse replies, no filler; code stays whole",
       ponytail: "Writes the least code that works", both: "Terse replies and the least code" } },
@@ -4078,11 +4078,12 @@ const BAgent = (function () {
   /* Thinking as a slider: a stop for each level the model has, off to max, the track warming as it rises; the level's
      line under it; and Default, the model's own choice, as a chip (its level marked on the track) */
   function thinkSlider(sel, box, info, choose) {
-    const lv = [...sel.options].filter(o => o.value), m = document.createElement("div");
+    const lv = [...sel.options].filter(o => o.value && o.value !== "auto"), m = document.createElement("div");
     const autoAt = () => lv.findIndex(o => o.text.toLowerCase() === (levels?.auto || "").toLowerCase());
     m.className = "pop pk tks"; m.setAttribute("role", "dialog"); m.setAttribute("aria-label", info.title);
     m.innerHTML = `<div class="tks-h"><span class="pk-h">${esc(info.title)}</span>
-        <button type="button" class="tks-def" aria-pressed="false">Default${levels?.auto ? `<span> · ${esc(levels.auto.toLowerCase())}</span>` : ""}</button></div>
+        <span class="tks-modes"><button type="button" class="tks-def tks-ai" aria-pressed="false" title="${esc(info.d.auto)}">Auto</button>
+        <button type="button" class="tks-def" aria-pressed="false">Default${levels?.auto ? `<span> · ${esc(levels.auto.toLowerCase())}</span>` : ""}</button></span></div>
       <div class="tks-v"><span></span></div>
       <div class="tks-track" role="slider" tabindex="0" aria-label="${esc(info.title)}" aria-valuemin="0" aria-valuemax="${lv.length - 1}">
         <div class="tks-rail"></div><div class="tks-fill"></div>
@@ -4090,19 +4091,19 @@ const BAgent = (function () {
         <span class="tks-auto" hidden></span><span class="tks-thumb"></span></div>
       <div class="tks-labels">${lv.map((o, i) => `<button type="button" data-i="${i}" style="--x:${i / Math.max(1, lv.length - 1)}">${esc(o.text)}</button>`).join("")}</div>`;
     root.append(m);
-    const tr = m.querySelector(".tks-track"), def = m.querySelector(".tks-def");
-    let at = lv.findIndex(o => o.value === sel.value), isDef = at < 0;
+    const tr = m.querySelector(".tks-track"), def = m.querySelector(".tks-def:not(.tks-ai)"), autoB = m.querySelector(".tks-ai");
+    let at = lv.findIndex(o => o.value === sel.value), isDef = at < 0, isAuto = sel.value === "auto";
     const draw = () => {
       const i = isDef ? Math.max(0, autoAt()) : at, x = i / Math.max(1, lv.length - 1);
       m.style.setProperty("--v", x); m.classList.toggle("is-def", isDef);
-      def.setAttribute("aria-pressed", String(isDef));
-      m.querySelector(".tks-v span").textContent = info.d[lv[i].value] || "";   // the level the handle is on, Default's too
+      def.setAttribute("aria-pressed", String(isDef && !isAuto)); autoB.setAttribute("aria-pressed", String(isAuto));
+      m.querySelector(".tks-v span").textContent = isAuto ? info.d.auto : info.d[lv[i].value] || "";   // the level the handle is on, Default's too
       m.querySelectorAll(".tks-labels button").forEach((b, k) => b.classList.toggle("on", !isDef && k === i));
       m.querySelectorAll(".tks-tick").forEach((t, k) => t.classList.toggle("past", k <= i));
       const a = m.querySelector(".tks-auto"), ai = autoAt(); a.hidden = ai < 0; a.style.setProperty("--x", ai / Math.max(1, lv.length - 1));
       tr.setAttribute("aria-valuenow", i); tr.setAttribute("aria-valuetext", isDef ? `Default (${levels?.auto || ""})` : lv[i].text);
     };
-    const set = (i, apply = true) => { i = Math.max(0, Math.min(lv.length - 1, i)); if (!isDef && i === at) return; isDef = false; at = i; draw(); if (apply) choose(lv[i].value); };
+    const set = (i, apply = true) => { i = Math.max(0, Math.min(lv.length - 1, i)); if (!isDef && i === at) return; isDef = isAuto = false; at = i; draw(); if (apply) choose(lv[i].value); };
     const fromX = cx => { const r = tr.getBoundingClientRect(); return Math.round((cx - r.left) / r.width * (lv.length - 1)); };
     tr.onpointerdown = e => {
       e.preventDefault(); tr.focus(); tr.setPointerCapture(e.pointerId); m.classList.add("drag"); set(fromX(e.clientX), false);
@@ -4117,7 +4118,8 @@ const BAgent = (function () {
       else if (e.key === "Escape" || e.key === "Enter") { e.preventDefault(); close(true); }
     };
     m.querySelectorAll(".tks-labels button").forEach(b => b.onclick = () => set(+b.dataset.i));
-    def.onclick = () => { if (isDef) return; isDef = true; at = -1; draw(); choose(""); };
+    def.onclick = () => { if (isDef && !isAuto) return; isDef = true; isAuto = false; at = -1; draw(); choose(""); };
+    autoB.onclick = () => { if (isAuto) return; isDef = isAuto = true; at = -1; draw(); choose("auto"); };
     const r = box.getBoundingClientRect(), up = r.top > innerHeight / 2;
     m.style.left = `${Math.max(8, Math.min(r.left, innerWidth - m.offsetWidth - 8))}px`;
     if (up) m.style.bottom = `${innerHeight - r.top + 6}px`; else m.style.top = `${r.bottom + 6}px`;
@@ -4357,7 +4359,7 @@ const BAgent = (function () {
   function showEffort(v) {
     const sel = $("#ag-effort");
     v = v || "";
-    if (levels && v) v = levels.alias[v] || (levels.levels.some(l => l.value === v) ? v : "");
+    if (levels && v && v !== "auto") v = levels.alias[v] || (levels.levels.some(l => l.value === v) ? v : "");
     if (![...sel.options].some(o => o.value === v)) v = "";
     sel.value = v; $("#ag-effort-pick").dataset.v = v;
   }
@@ -4367,7 +4369,7 @@ const BAgent = (function () {
       if (!r.levels || !r.levels.length) return;
       levels = r;
       const sel = $("#ag-effort");
-      sel.innerHTML = `<option value="">Default</option>` +       // what Default means is in its menu line
+      sel.innerHTML = `<option value="">Default</option><option value="auto">Auto</option>` +   // what Default means is in its menu line
         r.levels.map(l => `<option value="${esc(l.value)}">${esc(l.label)}</option>`).join("");
       showEffort(S.id ? S.meta.effort : localStorage.getItem("agent.effort"));
       $("#ag-effort-pick").hidden = r.levels.length < 2 && r.auto === "Off";       // a model that cannot think
@@ -4462,7 +4464,8 @@ const BAgent = (function () {
   function dreamPiece(id, fromAll) {
     const p = DD.pieces.find(x => x.id === id) || (DD.all || []).find(x => x.id === id); if (!p) return;
     const k = ddKind(p.main);
-    const stage = k === "page" ? `<iframe sandbox="allow-scripts allow-popups allow-forms allow-modals" referrerpolicy="no-referrer" title="${esc(p.title)}"></iframe>`
+    const stage = k === "page" && p.preview ? `<img class="dd-shot" src="${esc(ddFile(p.id, p.preview))}" alt="${esc(p.title)}">`
+      : k === "page" ? `<iframe sandbox="allow-scripts allow-popups allow-forms allow-modals" referrerpolicy="no-referrer" title="${esc(p.title)}"></iframe>`
       : k === "sound" ? `${p.preview ? `<img src="${esc(ddFile(p.id, p.preview))}" alt="">` : ""}<audio controls src="${esc(ddFile(p.id, p.main))}"></audio>`
       : k === "picture" ? `<img src="${esc(ddFile(p.id, p.main))}" alt="${esc(p.title)}">`
       : `<a class="btn" href="${esc(ddFile(p.id, p.main))}" target="_blank" rel="noopener">Open ${esc(p.main.split("/").pop())}</a>`;
@@ -4479,12 +4482,13 @@ const BAgent = (function () {
     $("#ag-dlg").classList.add("wide", "dd-dlg");
     $("#ag-dlg").addEventListener("close", () => $("#ag-dlg").classList.remove("wide", "dd-dlg"), { once: true });
     $("#ag-dlg-body").onclick = dreamClick;
-    const fr = $("#ag-dlg-body .dd-stage iframe");
-    if (fr) {                                   // as the Files panel shows a page (showFile): no origin of its own, its storage kept here
+    const live = () => {                        // as the Files panel shows a page (showFile): no origin of its own, its storage kept here
+      const fr = $("#ag-dlg-body .dd-stage iframe"); if (!fr) return;
       fr.name = "__basalt_store=" + pageStore.get(`dd:${p.id}:${p.main}`); fr._store = pageStore.key(`dd:${p.id}:${p.main}`);
       if (key()) fetchBlob(ddFile(p.id, p.main)).then(b => b.text()).then(t => pageStore.inline(t)).then(h => { fr.srcdoc = h; }).catch(x => toast(x.message));
       else fr.src = ddView(p.id, p.main);
-    }
+    };
+    live();
     if (!p.seen) { p.seen = true; drawDream(); api("/agent/api/daydream", { act: "seen", ids: [p.id] }).catch(() => {}); }
   }
   async function dreamClick(e) {
