@@ -2191,3 +2191,6 @@
 .ag .fl-acts { display: flex; gap: 6px; }
 /* a chat's title too long for its row fades out at the right instead of ending in "…" */
 .ag .si .t { text-overflow: clip; -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); }
+/* the chat box keeps its own border while you type in it: no highlight */
+.ag .c-box:focus-within { border-color: var(--line); }
+.ag .queued:not([hidden]) ~ .composer .c-box:focus-within, .ag .todos:not([hidden]) ~ .composer .c-box:focus-within { border-top-color: var(--line); }
