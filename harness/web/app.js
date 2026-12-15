@@ -4532,8 +4532,16 @@ const BAgent = (function () {
         ${run ? `<button class="btn sm" data-dd-stop>Stop</button>` : `<button class="btn sm" data-dd-now>Dream now</button>`}
         <button class="btn sm" data-dd-set>Settings</button></span><button class="ib" data-close aria-label="Close"><svg viewBox="0 0 16 16"><path d="m4 4 8 8M12 4l-8 8"/></svg></button></div>
       <div id="ag-dd-status">${ddStatusHtml(DD)}</div>
-      ${all.length ? `<div class="dd-cards">${all.map(p => ddCard(p, !p.shelf)).join("")}</div>`
+      ${all.length ? `<div class="dd-cards dd-gallery">${all.map(p => ddCard(p, !p.shelf)).join("")}</div>`
         : `<p class="dim dd-empty">Nothing yet. Turn it on in Settings, or press Dream now, and it'll make you something from your recent chats.</p>`}`);
+    const gal = $("#ag-dlg .dd-gallery");             // six in view, the rest scroll
+    const fit = () => {
+      if (!gal?.isConnected) return removeEventListener("resize", fit);
+      gal.style.maxHeight = "";
+      const c = gal.children; if (c.length <= 6) return;
+      gal.style.maxHeight = Math.ceil(c[5].getBoundingClientRect().bottom - gal.getBoundingClientRect().top + 2) + "px";
+    };
+    if (gal) { requestAnimationFrame(fit); gal.querySelectorAll("img").forEach(i => i.complete || i.addEventListener("load", fit, { once: true })); addEventListener("resize", fit); }
     $("#ag-dlg").classList.add("wide", "dd-dlg");
     $("#ag-dlg").addEventListener("close", () => $("#ag-dlg").classList.remove("wide", "dd-dlg"), { once: true });
     $("#ag-dlg-body").onclick = async e => {
