@@ -4540,7 +4540,8 @@ const BAgent = (function () {
   function dreamPiece(id, fromAll) {
     const p = DD.pieces.find(x => x.id === id) || (DD.all || []).find(x => x.id === id); if (!p) return;
     const k = ddKind(p.main);
-    const stage = k === "page" && p.preview ? `<img class="dd-shot" src="${esc(ddFile(p.id, p.preview))}" alt="${esc(p.title)}">`
+    const stage = k === "page" && p.preview ? (p.main && !key() ? `<a class="dd-shot-link" href="${esc(ddView(p.id, p.main))}" target="_blank" rel="noopener noreferrer" title="Open it in a new tab">` : "")
+      + `<img class="dd-shot" src="${esc(ddFile(p.id, p.preview))}" alt="${esc(p.title)}">` + (p.main && !key() ? "</a>" : "")
       : k === "page" ? `<iframe sandbox="allow-scripts allow-popups allow-forms allow-modals" referrerpolicy="no-referrer" title="${esc(p.title)}"></iframe>`
       : k === "sound" ? `${p.preview ? `<img src="${esc(ddFile(p.id, p.preview))}" alt="">` : ""}<audio controls src="${esc(ddFile(p.id, p.main))}"></audio>`
       : k === "picture" ? `<img src="${esc(ddFile(p.id, p.main))}" alt="${esc(p.title)}">`
