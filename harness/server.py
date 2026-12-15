@@ -238,6 +238,9 @@ class Handler(BaseHTTPRequestHandler):
         if (self.client_address[0] not in ("127.0.0.1", "::1") or self.headers.get("X-Forwarded-For")
                 or not hmac.compare_digest(sent.encode(), ext_key().encode())
                 or (origin and not origin.startswith("chrome-extension://"))):
+            if sent not in ("", "1") and time.time() - getattr(browser.Ext, "said_bad", 0) > 60:
+                browser.Ext.said_bad = time.time()
+                print("extension refused: a key that isn't this agent's", flush=True)
             return self._error(403, "only the Basalt Agent extension, on this machine, paired by opening the agent's page")
         try:
             if path == "/api/ext/poll" and body is None:
@@ -299,7 +302,9 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/extkey":                # the extension's pairing: read by its script on this page (wake.js), and
             # by nothing else: only this page's own origin gets it (another site's page, another extension, a typed address no)
             if (self.headers.get("Sec-Fetch-Site") or "").lower() != "same-origin":
+                print(f"extension key refused (Sec-Fetch-Site {self.headers.get('Sec-Fetch-Site')!r})", flush=True)
                 return self._error(403, "only the agent's own page")
+            print("extension key given to the agent's page", flush=True)
             return self._json(200, {"key": ext_key()})
         if path == "/api/profile":
             return self._profile()

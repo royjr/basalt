@@ -225,6 +225,14 @@ chrome.alarms.create("keep", { periodInMinutes: 0.5 });   // wakes the worker ag
 chrome.alarms.onAlarm.addListener(loop);
 chrome.runtime.onStartup.addListener(loop);
 chrome.runtime.onInstalled.addListener(loop);
+// installed or reloaded: Chrome adds wake.js only to pages loaded after that, so an agent page already open gets it now
+// (and pairs at once, without a reload of that page)
+chrome.runtime.onInstalled.addListener(async () => {
+  try {
+    const open = await chrome.tabs.query({ url: chrome.runtime.getManifest().content_scripts[0].matches });
+    for (const t of open) chrome.scripting.executeScript({ target: { tabId: t.id }, files: ["wake.js"] }).catch(() => {});
+  } catch (_) {}
+});
 chrome.runtime.onMessage.addListener((m, _, reply) => {
   if (m === "state") {                  // the popup: a worker just woken knows of no poll yet, so the agent is asked at once
     if (Date.now() - lastOk < 45000) { reply({ ok: true, tabs: tabs.size }); return; }
