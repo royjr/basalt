@@ -19,7 +19,8 @@ def available() -> bool:
 
 
 class Sandbox:
-    def __init__(self, sid: str):
+    def __init__(self, sid: str, offline: bool = False):
+        self.offline = offline                  # a daydream's: no network at all (harness/daydream.py)
         self.root = (HOME / "sandboxes" / sid).resolve()
         self.root.mkdir(parents=True, exist_ok=True)
 
@@ -50,7 +51,7 @@ class Sandbox:
     def wrap(self, argv: list[str], cwd: str, binds: list[tuple[str, str]] = ()) -> list[str]:
         inner = self.inside_path(Path(cwd)) if Path(cwd).is_relative_to(self.root) else INSIDE
         args = ["bwrap", "--unshare-all",   # no --die-with-parent: a background server outlives an agent restart (tools/shell.py adopts it)
-                "--share-net", "--new-session",
+                *([] if self.offline else ["--share-net"]), "--new-session",
                 "--ro-bind", "/usr", "/usr", "--ro-bind", "/etc", "/etc",
                 "--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp", "--tmpfs", "/run",
                 "--bind", str(self.root), INSIDE, "--symlink", INSIDE, OLD,

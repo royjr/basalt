@@ -23,6 +23,8 @@ from harness.sandbox import Sandbox
 from harness.store import Session, Store
 from harness.tools import ALL, BY_NAME, READ_ONLY, Context, Procs, Result, ToolError
 
+DAYDREAM_WITHOUT = {"WebSearch", "WebFetch", "Browser", "ImageSearch", "AskUserQuestion", "Schedule", "Memory", "Agent",
+                    "OpenFile", "ExitPlanMode", "Worktree", "RenameSession"}
 MAX_STEPS = 400                       # model calls in one turn, a guard against a loop that never ends
 COMPACT_AT = 0.80                     # of the model's context: summarize the older part of the conversation
 REPLY_TOKENS = 64000                  # one reply's length limit (the server lowers it for a model with less room)
@@ -139,7 +141,8 @@ class Agent:
         if self.access[0] != "sandbox":
             return None
         if self._box is None:
-            self._box = Sandbox(self.session.meta.get("parent") or self.session.id)
+            self._box = Sandbox(self.session.meta.get("parent") or self.session.id,
+                                offline=bool(self.top.session.meta.get("offline")))   # a daydream's: no network (harness/daydream.py)
         return self._box
 
     @property
@@ -294,6 +297,8 @@ class Agent:
         ts = [t for t in ALL if not (t.name == "ExitPlanMode" and self.mode != "plan")]
         if self.kind != "main":
             ts = [t for t in ts if t.name not in ("Agent", "AskUserQuestion", "ExitPlanMode")]
+        if self.top.session.meta.get("daydream"):     # free time, offline and alone: making, not reaching out (harness/daydream.py)
+            ts = [t for t in ts if t.name not in DAYDREAM_WITHOUT]
         from harness import browser
         if browser.settings()["use"] == "off":       # turned off in Settings: not offered at all
             ts = [t for t in ts if t.name != "Browser"]
@@ -312,6 +317,12 @@ class Agent:
             msg["research"] = True              # /research: the model gets it as a research brief (harness/research.py)
         if not research and not images and not files and (self.busy and self.reply_to_ask(text) or not self.busy and self.reply_to_stale(text)):   # the agent is waiting on a prompt: this answers it
             return
+        if self.kind == "main" and not self.session.meta.get("daydream"):
+            for f in self.m.on_user:            # the user is here: a daydream steps aside (harness/daydream.py)
+                try:
+                    f(self)
+                except Exception:
+                    pass
         with self.lock:
             if self.busy:
                 self.inbox.append(msg)
@@ -357,6 +368,11 @@ class Agent:
                     "and put it right; doubt means explain more plainly or double-check; approval or thanks needs a short "
                     "reply at most, or carry on with the next step if there is one. No tools unless fixing something.",
                     kind="reaction", ref=str(seq))
+
+    def _stopped(self) -> str:
+        if self.top.session.meta.get("daydream"):
+            return "paused: the user came back (or time ran out), so you stepped aside; you'll carry on later"
+        return "stopped by the user"
 
     def _park(self):
         """The agent is shutting down: the turn goes no further (no call starts that would outlive this run), and
@@ -664,7 +680,8 @@ class Agent:
                         again = True
             if not again:                       # not self.busy: this runs in the turn's own thread, alive till it returns
                 self.m.turn_ended(self)
-                if self.kind == "main" and self._ended and not self.cancel.is_set() and not self.session.meta.get("waiting"):
+                if self.kind == "main" and self._ended and not self.cancel.is_set() and not self.session.meta.get("waiting") \
+                        and not self.session.meta.get("daydream"):
                     threading.Thread(target=self.suggest, daemon=True).start()
 
     def _model(self) -> str:
@@ -677,7 +694,7 @@ class Agent:
         hollow = 0                                # replies in a row that brought nothing: no words, no calls, nothing new
         for step in range(MAX_STEPS):
             if self.cancel.is_set():
-                self.session.add("note", text="stopped by the user", to_model=True)
+                self.session.add("note", text=self._stopped(), to_model=True)
                 return
             last = step == MAX_STEPS - 1
             if last:                            # the last step: an answer from what it has, no more tools
@@ -708,7 +725,7 @@ class Agent:
                              stop_reason=reply.stop_reason, model=model, think_seconds=reply.think_seconds or None)
             self._account(reply)
             if reply.stop_reason == "cancelled":
-                self.session.add("note", text="stopped by the user", to_model=True)
+                self.session.add("note", text=self._stopped(), to_model=True)
                 return
             if steered:
                 with self.lock:
@@ -1168,6 +1185,7 @@ class Manager:
         self.lock = threading.Lock()
         self._ctx: dict[str, int] = {}
         self.on_turn_end = []
+        self.on_user = []                      # a message from the user, in any chat (harness/daydream.py pauses)
         from harness.tools import shell
         self._adoptable = {}                   # background commands the last run left running: taken over below
         for pid_, r in shell.registry_load().items():
@@ -1210,8 +1228,8 @@ class Manager:
     def _resumable(s: Session) -> bool:
         """A main chat's turn cut by a restart carries on, at most twice for the same message: a turn that itself
         brings the agent down (out of memory) would otherwise go round and round."""
-        if s.meta.get("parent"):
-            return False                       # a subagent: its chat's turn carries on and decides what to do
+        if s.meta.get("parent") or s.meta.get("daydream"):
+            return False                       # a subagent; a daydream carries on in the next quiet spell instead: its chat's turn carries on and decides what to do
         last = next((e["seq"] for e in reversed(s.events) if e["kind"] == "user"), -1)
         r = s.meta.get("resumed") or {}
         n = r.get("n", 0) + 1 if r.get("turn") == last else 1

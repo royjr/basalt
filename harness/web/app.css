@@ -1031,6 +1031,8 @@
 .react-pop button:hover, .react-pop button:focus-visible { background: var(--raised, #2a2f35); transform: scale(1.15); }
 .react-pop button.on { background: var(--accent-soft, rgba(255,120,40,.15)); }
 .react-pop button.rm { font-size: 14px; }
+#ag-dlg .react-pop { flex-direction: row; width: auto; height: auto; margin: 0; padding: 4px; gap: 2px; max-width: none; }   /* a piece's reactions, inside the dialog (daydream viewer) */
+#ag-dlg .react-pop button { flex: none; padding: 0; }
 
 /* the pinned to-do list's header: folds it to the step under way */
 .ag .todo-head { display: flex; align-items: center; gap: 8px; width: 100%; border: 0; background: none; color: var(--fg-2); font: inherit; font-size: 13px; padding: 7px 14px 5px; cursor: pointer; text-align: left; position: sticky; top: 0; background: var(--surface); z-index: 1; }
@@ -1980,3 +1982,42 @@
 /* a pick-one question's choices have no tick box, so its own-words row has none either */
 .ag .ask .opts:not([data-multi="1"]) .own-ck { display: none; }
 .ag .ask .opts:not([data-multi="1"]) .own .note { padding-left: 12px; }
+
+/* ---- daydream: what it made while you were away (harness/daydream.py) ---- */
+.ag .dream-row { display: flex; align-items: center; gap: 10px; margin: 6px 8px 2px; padding: 9px 10px; border-radius: 10px; text-align: left;
+  border: 1px solid var(--accent-line); background: var(--accent-soft); color: var(--fg); cursor: pointer; }
+.ag .dream-row[hidden] { display: none; }
+.ag .dream-row .dd-t { flex: 1; min-width: 0; display: flex; flex-direction: column; font-weight: 550; font-size: 13.5px; }
+.ag .dream-row small { font-weight: 400; font-size: 12px; color: var(--fg-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ag .dream-row.on { cursor: default; border-color: var(--line); background: transparent; }
+.ag .dd-ic { flex: none; width: 22px; text-align: center; color: var(--accent); }
+.ag .dd-ic.star { font-size: 16px; animation: dd-twinkle 2.4s ease-in-out infinite; }
+.ag .dd-ic i { display: inline-block; width: 4px; height: 4px; margin: 0 1px; border-radius: 50%; background: var(--accent); animation: dd-float 1.6s ease-in-out infinite; }
+.ag .dd-ic i:nth-child(2) { animation-delay: .25s; } .ag .dd-ic i:nth-child(3) { animation-delay: .5s; }
+@keyframes dd-float { 0%, 100% { transform: translateY(1px); opacity: .45; } 50% { transform: translateY(-3px); opacity: 1; } }
+@keyframes dd-twinkle { 0%, 100% { opacity: .7; transform: scale(.92); } 50% { opacity: 1; transform: scale(1.08); } }
+@media (prefers-reduced-motion: reduce) { .ag .dd-ic i, .ag .dd-ic.star { animation: none; } }
+
+.ag .shelf { width: 100%; margin-top: 30px; text-align: left; }
+.ag .shelf h2 { font-size: 14px; font-weight: 550; color: var(--fg-2); margin: 0 0 10px; }
+.ag .dd-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; }
+.ag .dd-card { position: relative; display: flex; flex-direction: column; gap: 3px; padding: 0 0 10px; text-align: left; border-radius: 12px;
+  border: 1px solid var(--line); background: var(--surface); overflow: hidden; cursor: pointer; transition: border-color .15s, transform .15s; }
+.ag .dd-card:hover { border-color: var(--accent-line); transform: translateY(-1px); }
+.ag .dd-card b { padding: 0 10px; font-size: 13.5px; font-weight: 550; color: var(--fg); }
+.ag .dd-card .dim { padding: 0 10px; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ag .dd-card.fresh::after { content: ""; position: absolute; top: 8px; right: 8px; width: 8px; height: 8px; border-radius: 50%;
+  background: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.ag .dd-pic { display: block; aspect-ratio: 3 / 2; background: #0B0E11; margin-bottom: 6px; }
+.ag .dd-pic img { width: 100%; height: 100%; object-fit: cover; object-position: top; display: block; }
+.ag .dd-ph { display: flex; height: 100%; align-items: center; justify-content: center; color: var(--fg-3); font-size: 12px; text-transform: uppercase; letter-spacing: .08em; }
+
+.ag .dd-dlg .dd-stage { border-radius: 10px; overflow: hidden; background: #0B0E11; border: 1px solid var(--line); }
+.ag .dd-dlg .dd-stage.page iframe { display: block; width: 100%; height: min(62vh, 560px); border: 0; background: #fff; }
+.ag .dd-dlg .dd-stage img { display: block; max-width: 100%; max-height: 60vh; margin: 0 auto; }
+.ag .dd-dlg .dd-stage.sound { padding: 12px; } .ag .dd-dlg .dd-stage audio { width: 100%; margin-top: 8px; }
+.ag .dd-dlg .dd-stage.file { padding: 24px; text-align: center; }
+.ag .dd-note p { margin: 0; }
+.ag .dd-note { font-size: 14.5px; line-height: 1.55; margin: 14px 2px 4px; color: var(--fg); }
+.ag .dd-from { margin: 0 2px 10px; font-size: 12.5px; }
+.ag .dd-num { width: 64px; }

@@ -324,6 +324,9 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/artifacts":              # every file the agent made, in every chat (the Artifacts page)
             from harness import artifacts
             return self._json(200, {"artifacts": artifacts.listing(app.store)})
+        if path == "/api/daydream":               # what the agent made in its free time (harness/daydream.py)
+            from harness import daydream
+            return self._json(200, daydream.api(app.daydream))
         if path == "/api/routines":
             from harness import routines
             return self._json(200, {"routines": routines.listing()})
@@ -417,6 +420,9 @@ class Handler(BaseHTTPRequestHandler):
                 n = push.notify("Basalt+ Agent", "Notifications work on this device.", "/agent", tag="test")
                 return self._json(200, {"sent": n, "devices": push.devices()})
             return self._json(200, {"devices": push.devices()})
+        if method == "POST" and path == "/api/daydream":
+            from harness import daydream
+            return self._json(200, daydream.api(app.daydream, body))
         if method == "POST" and path in ("/api/routines/save", "/api/routines/delete", "/api/routines/run"):
             from harness import routines
             if path.endswith("save"):
@@ -1155,6 +1161,8 @@ def main(argv=None):
     app = App(a.basalt, a.port)
     from harness.routines import Scheduler
     app.scheduler = Scheduler(app)                # routines start their chats from here
+    from harness.daydream import Daydreamer
+    app.daydream = Daydreamer(app)                # its free time: things it makes while the user is away
     from harness import push
     # no "is done" push when a turn ends (the user turned those off); push.asking still alerts a chat that waits for you
     push.attach(app.store)                         # its badge counts the chats (harness/push.py)

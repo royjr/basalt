@@ -230,7 +230,7 @@ def turn_ended(agent):
     """Manager.on_turn_end: a chat's turn finished. Not for a subagent (its chat's card says it), a stop the user made,
     or a chat on screen."""
     s = agent.session
-    if agent.kind != "main" or s.meta.get("parent") or on_screen(s.id) or agent.cancel.is_set():
+    if agent.kind != "main" or s.meta.get("parent") or s.meta.get("daydream") or on_screen(s.id) or agent.cancel.is_set():
         return
     if s.meta.get("waiting"):
         return                                   # the prompt already sent its own

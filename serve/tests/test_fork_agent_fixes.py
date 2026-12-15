@@ -11,6 +11,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import types
 import unittest
 import zipfile
@@ -228,6 +229,89 @@ class Resume(unittest.TestCase):
     def test_not_a_subagent(self):
         s = Session(f"t-sub-{os.getpid()}", {"cwd": TMP.name, "parent": "x"})
         self.assertFalse(Manager._resumable(s))
+
+
+class Daydream(unittest.TestCase):
+    """Its free time (harness/daydream.py): when it may start, what it dreams from, and the piece it leaves."""
+
+    def dd(self, sessions=(), slots_busy=False):
+        from harness import daydream
+        st = types.SimpleNamespace(sessions={s.id: s for s in sessions}, get=lambda i: None)
+        mgr = types.SimpleNamespace(on_turn_end=[], on_user=[], agents={}, get=lambda i: None)
+        app = types.SimpleNamespace(store=st, manager=mgr, model=None)
+        with mock.patch.object(daydream.threading, "Thread"):
+            d = daydream.Daydreamer(app)
+        d.model_free = lambda: not slots_busy
+        return d
+
+    def chat(self, title, said, ago, **meta):
+        s = Session(f"t-dd-{title.replace(' ', '')}-{os.getpid()}", {"cwd": TMP.name, "title": title, **meta})
+        for t in said:
+            s.add("user", text=t)
+        s.events[-1]["t"] = time.time() - ago
+        s.meta["updated"] = time.time() - ago
+        return s
+
+    def test_when_it_may_start(self):
+        from harness import daydream
+        d = daydream.load()
+        d["settings"]["on"] = True
+        away = self.chat("Prices", ["what does an MRI cost"], 3600)
+        self.assertEqual(self.dd([away]).due(d, time.time()), "")
+        self.assertEqual(self.dd([away], slots_busy=True).due(d, time.time()), "model busy")
+        here = self.chat("Game", ["make it faster"], 60)
+        self.assertEqual(self.dd([away, here]).due(d, time.time()), "not idle")
+        working = self.chat("Busy", ["go"], 3600, state="tools")
+        self.assertEqual(self.dd([away, working]).due(d, time.time()), "not idle")
+        d["runs"] = [{"id": "x", "at": time.time() - 600}]          # nothing new said since the last one
+        self.assertEqual(self.dd([away]).due(d, time.time()), "nothing new since the last one")
+        d["runs"] = [{"id": "x", "at": time.time() - 7200}, {"id": "y", "at": time.time() - 7000}]
+        self.assertEqual(self.dd([away]).due(d, time.time()), "enough for today")
+        d["settings"]["on"] = False
+        self.assertEqual(self.dd([away]).due(d, time.time()), "off")
+
+    def test_what_it_dreams_from(self):
+        from harness import daydream
+        mine = self.chat("Connect Drop game", ["make a connect four game", "add sounds"], 100)
+        test = self.chat("Test: something", ["a test"], 100)
+        dream = self.chat("Daydream", ["x"], 100, daydream=True)
+        st = types.SimpleNamespace(sessions={s.id: s for s in (mine, test, dream)})
+        got = daydream.digest(st)
+        self.assertIn(f"[{mine.id}] Connect Drop game", got)
+        self.assertIn("add sounds", got)
+        self.assertNotIn("a test", got)
+        self.assertNotIn("Daydream", got)
+        self.assertIn("loved it", daydream.taste({"pieces": [{"title": "Drum pad", "reaction": "❤️"}]}))
+
+    def test_the_piece_it_leaves(self):
+        from harness import daydream
+        s = Session(f"t-dd-piece-{os.getpid()}", {"cwd": TMP.name, "daydream": True})
+        root = store.HOME / "sandboxes" / s.id
+        root.mkdir(parents=True, exist_ok=True)
+        (root / "tune.wav").write_bytes(b"RIFF")
+        (root / "showcase.json").write_text(json.dumps({"title": "A tune", "main": "/sandbox/tune.wav",
+                                                         "sparked_by": "nope"}))
+        s.add("assistant", content=[{"type": "text", "text": "I made you a tune."}])
+        d = self.dd()
+        d.sid = s.id
+        with mock.patch.object(daydream, "change", side_effect=lambda f: f(self.state)):
+            self.state = {"pieces": [], "runs": [{"id": s.id, "state": "running"}], "settings": {}}
+            d._finish(s)
+        p = self.state["pieces"][0]
+        self.assertEqual((p["title"], p["main"], p["note"], p["sparked"]), ("A tune", "/sandbox/tune.wav", "I made you a tune.", None))
+        self.assertEqual(self.state["runs"][0]["state"], "done")
+        self.assertIsNone(daydream._inside(root, "/sandbox/../../../etc/passwd"))   # never outside its sandbox
+
+    def test_it_steps_aside_for_the_user(self):
+        d = self.dd()
+        a = types.SimpleNamespace(busy=True, cancel=types.SimpleNamespace(is_set=lambda: False), stopped=False,
+                                  session=types.SimpleNamespace(meta={}))
+        a.stop = lambda: setattr(a, "stopped", True)
+        d.sid, d._agent = "x", lambda: a
+        d.pause(types.SimpleNamespace(session=types.SimpleNamespace(meta={"daydream": True})))   # its own message: no
+        self.assertFalse(a.stopped)
+        d.pause(types.SimpleNamespace(session=types.SimpleNamespace(meta={})))
+        self.assertTrue(a.stopped)
 
 
 if __name__ == "__main__":

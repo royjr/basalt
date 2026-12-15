@@ -14,6 +14,7 @@ const BAgent = (function () {
         <input id="ag-filter" type="search" placeholder="Search" aria-label="Find a session (Ctrl K)" title="Ctrl K"></label>
       <button class="new-btn" id="ag-new" title="New session" aria-label="New session"><svg viewBox="0 0 20 20"><path d="M10 4v12M4 10h12"/></svg></button>
     </div>
+    <button class="dream-row" id="ag-dream" hidden></button>
     <nav class="sessions" id="ag-sessions" aria-label="Sessions"></nav>
     <div class="side-foot"><button class="btn ghost wide bg-btn" id="ag-bg" hidden aria-haspopup="dialog" title="Tasks still running in the background, in every session"><span class="bg-dot"></span>Background <b id="ag-bg-n"></b></button><button class="btn ghost wide" id="ag-arts" title="Everything the agent made, in every chat"><svg viewBox="0 0 20 20"><rect x="3" y="3" width="6" height="6" rx="1.5"/><rect x="11" y="3" width="6" height="6" rx="1.5"/><rect x="3" y="11" width="6" height="6" rx="1.5"/><rect x="11" y="11" width="6" height="6" rx="1.5"/></svg>Artifacts</button><button class="btn ghost wide" id="ag-settings"><svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="2.6"/><path d="M10 2.5v2M10 15.5v2M2.5 10h2M15.5 10h2M4.7 4.7l1.4 1.4M13.9 13.9l1.4 1.4M4.7 15.3l1.4-1.4M13.9 6.1l1.4-1.4"/></svg>Settings</button><span class="conn" id="ag-conn" hidden></span></div>
   </aside>
@@ -43,6 +44,7 @@ const BAgent = (function () {
         <h1>Basalt<span class="plus">+</span> Agent</h1>
         <p class="where-q" id="ag-where-q">Where should it work?</p>
         <div class="where" id="ag-starts" role="radiogroup" aria-label="Where the session works"></div>
+        <section class="shelf" id="ag-shelf" hidden aria-label="Made while you were away"></section>
       </section>
       <div class="log" id="ag-log" tabindex="-1" aria-live="polite"></div>
       <div class="loading" id="ag-loading" hidden role="status" aria-label="Loading the chat"></div>
@@ -1349,16 +1351,22 @@ const BAgent = (function () {
   }
   // ---------- reactions: an emoji on a reply; the agent answers it (agent.react) ----------
   const REACTS = ["👍", "👎", "❤️", "😂", "🤔", "🎉", "👀", "🙏"];
-  const reactHtml = seq => {
-    const r = (S.reacts || {})[seq];
-    return r ? `<button class="react-chip" data-react-pick="${seq}" title="Your reaction: click to change or remove">${esc(r)}</button>`
-      : `<button class="ib react-add" data-react-pick="${seq}" title="React" aria-label="React"><svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="6"/><path d="M5.6 9.6c.6.9 1.4 1.3 2.4 1.3s1.8-.4 2.4-1.3"/><circle cx="6" cy="6.6" r=".5" fill="currentColor"/><circle cx="10" cy="6.6" r=".5" fill="currentColor"/></svg></button>`;
-  };
+  const reactHtml = seq => reactBtn((S.reacts || {})[seq], `data-react-pick="${seq}"`);
+  const reactBtn = (r, attr) => r ? `<button class="react-chip" ${attr} title="Your reaction: click to change or remove">${esc(r)}</button>`
+      : `<button class="ib react-add" ${attr} title="React" aria-label="React"><svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="6"/><path d="M5.6 9.6c.6.9 1.4 1.3 2.4 1.3s1.8-.4 2.4-1.3"/><circle cx="6" cy="6.6" r=".5" fill="currentColor"/><circle cx="10" cy="6.6" r=".5" fill="currentColor"/></svg></button>`;
   function reactPicker(btn) {
-    document.querySelector(".react-pop")?.remove();
     const seq = +btn.dataset.reactPick, cur = (S.reacts || {})[seq];
+    emojiPop(btn, cur, async emoji => {
+      S.reacts[seq] = emoji; $(`#ag-log [data-react="${seq}"]`).innerHTML = reactHtml(seq);
+      stick = true;
+      try { await api(`/agent/api/sessions/${S.id}/react`, { seq, emoji }); } catch (y) { S.reacts[seq] = cur || null; $(`#ag-log [data-react="${seq}"]`).innerHTML = reactHtml(seq); toast(y.message); }
+    });
+  }
+  /* the reactions menu above a button: pick(emoji), or pick(null) to take it back (the one already chosen, again) */
+  function emojiPop(btn, cur, pick) {
+    document.querySelector(".react-pop")?.remove();
     const pop = frag(`<div class="react-pop" role="menu">${REACTS.map(r => `<button type="button" role="menuitem" class="${r === cur ? "on" : ""}" data-r="${r}">${r}</button>`).join("")}${cur ? `<button type="button" class="rm" data-r="" title="Remove">✕</button>` : ""}</div>`);
-    document.body.append(pop);
+    (btn.closest("dialog") || document.body).append(pop);      // in an open dialog, on top with it
     const b = btn.getBoundingClientRect(), w = pop.offsetWidth;
     pop.style.left = Math.max(8, Math.min(innerWidth - w - 8, b.left - 6)) + "px";
     pop.style.top = (b.top - pop.offsetHeight - 6 < 8 ? b.bottom + 6 : b.top - pop.offsetHeight - 6) + "px";
@@ -1370,10 +1378,7 @@ const BAgent = (function () {
     pop.onclick = async ev => {
       const x = ev.target.closest("[data-r]"); if (!x) return;
       pop.remove(); document.removeEventListener("pointerdown", close, true);
-      const emoji = x.dataset.r && x.dataset.r !== cur ? x.dataset.r : null;
-      S.reacts[seq] = emoji; $(`#ag-log [data-react="${seq}"]`).innerHTML = reactHtml(seq);
-      stick = true;
-      try { await api(`/agent/api/sessions/${S.id}/react`, { seq, emoji }); } catch (y) { S.reacts[seq] = cur || null; $(`#ag-log [data-react="${seq}"]`).innerHTML = reactHtml(seq); toast(y.message); }
+      pick(x.dataset.r && x.dataset.r !== cur ? x.dataset.r : null);
     };
   }
   function frag(html) { const d = document.createElement("div"); d.innerHTML = html.trim(); return d.firstElementChild; }
@@ -4398,16 +4403,110 @@ const BAgent = (function () {
   ]);
   // ---------- settings: memory and permission rules ----------
   let setTab = "memory", memEdit = null;           // memEdit: "project :: name" of the open note, or "new"
+  // ---------- daydream: what the agent made in its free time (harness/daydream.py) ----------
+  /* A row atop the chat list while it daydreams (with Stop) or when it has made something you haven't seen; the shelf on
+     the start page; and a piece opened in its own viewer: the thing itself (a page played in place, a sound, a picture),
+     its note, the chat it came from, and what you think of it. */
+  const DD = { pieces: [], now: {}, settings: {} };
+  async function loadDream() {
+    try { Object.assign(DD, await api("/agent/api/daydream")); } catch (_) { return; }
+    drawDream();
+  }
+  const ddFile = (id, p) => `/agent/api/sessions/${encodeURIComponent(id)}/file?path=${encodeURIComponent(p)}`;
+  const ddView = (id, p) => `/agent/api/sessions/${encodeURIComponent(id)}/view${p.split("/").map(encodeURIComponent).join("/")}`;
+  const ddKind = p => /\.(html?|svg)$/i.test(p) ? "page" : /\.(wav|mp3|ogg|flac|m4a|opus)$/i.test(p) ? "sound" : /\.(png|jpe?g|gif|webp)$/i.test(p) ? "picture" : "file";
+  const ddAgo = t => { const m = Math.round((Date.now() / 1000 - t) / 60); return m < 60 ? `${m || 1} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} d ago`; };
+  function drawDream() {
+    const row = $("#ag-dream"), fresh = DD.pieces.filter(p => !p.seen);
+    if (DD.now?.running) {
+      row.hidden = false; row.className = "dream-row on"; row.title = "It's making something while you're away";
+      row.innerHTML = `<span class="dd-ic"><i></i><i></i><i></i></span><span class="dd-t">Daydreaming<small>${esc(DD.now.doing || "Making something for you")}</small></span><span class="btn sm" data-dd-stop role="button" title="Stop it; it won't carry on">Stop</span>`;
+    } else if (fresh.length) {
+      row.hidden = false; row.className = "dream-row new"; row.title = "See what it made";
+      row.innerHTML = `<span class="dd-ic star">✦</span><span class="dd-t">I made you something<small>${esc(fresh[0].title)}${fresh.length > 1 ? ` and ${fresh.length - 1} more` : ""}</small></span>`;
+    } else row.hidden = true;
+    const sh = $("#ag-shelf");
+    sh.hidden = !DD.pieces.length;
+    sh.innerHTML = DD.pieces.length ? `<h2>While you were away, I made…</h2><div class="dd-cards">${DD.pieces.map(p =>
+      `<button class="dd-card${p.seen ? "" : " fresh"}" data-dd="${esc(p.id)}">
+        <span class="dd-pic">${p.preview ? `<img src="${esc(ddFile(p.id, p.preview))}" alt="" loading="lazy">` : `<span class="dd-ph">${ddKind(p.main)}</span>`}</span>
+        <b>${esc(p.title)}</b><span class="dim">${p.reaction ? esc(p.reaction) + " " : ""}${esc(ddAgo(p.at))}${p.sparked ? ` · from ${esc(p.sparked.title)}` : ""}</span></button>`).join("")}</div>` : "";
+  }
+  function dreamPiece(id) {
+    const p = DD.pieces.find(x => x.id === id); if (!p) return;
+    const k = ddKind(p.main);
+    const stage = k === "page" ? `<iframe sandbox="allow-scripts allow-popups allow-forms allow-modals" referrerpolicy="no-referrer" title="${esc(p.title)}"></iframe>`
+      : k === "sound" ? `${p.preview ? `<img src="${esc(ddFile(p.id, p.preview))}" alt="">` : ""}<audio controls src="${esc(ddFile(p.id, p.main))}"></audio>`
+      : k === "picture" ? `<img src="${esc(ddFile(p.id, p.main))}" alt="${esc(p.title)}">`
+      : `<a class="btn" href="${esc(ddFile(p.id, p.main))}" target="_blank" rel="noopener">Open ${esc(p.main.split("/").pop())}</a>`;
+    dialog(`<div class="set-head"><h3>${esc(p.title)}</h3><button class="ib" data-close aria-label="Close"><svg viewBox="0 0 16 16"><path d="m4 4 8 8M12 4l-8 8"/></svg></button></div>
+      <div class="dd-stage ${k}">${stage}</div>
+      <div class="dd-note md">${mdRender(p.note)}</div>
+      <p class="dim dd-from">${p.unfinished ? "Not quite finished: time ran out. " : ""}Made ${esc(ddAgo(p.at))}${p.sparked ? ` · sparked by <a href="/agent/${esc(p.sparked.id)}" data-dd-chat="${esc(p.sparked.id)}">${esc(p.sparked.title)}</a>` : ""}</p>
+      <div class="acts dd-acts" data-dd-piece="${esc(p.id)}">
+        <span class="react-slot dd-react">${reactBtn(p.reaction, "data-dd-react")}</span>
+        <span style="flex:1"></span>
+        <button class="btn sm" data-dd-dismiss title="Take it off the shelf">Put away</button>
+        <button class="btn sm primary" data-dd-keep title="Open it as a chat and keep working on it together">Keep going</button></div>`);
+    $("#ag-dlg").classList.add("wide", "dd-dlg");
+    $("#ag-dlg").addEventListener("close", () => $("#ag-dlg").classList.remove("wide", "dd-dlg"), { once: true });
+    $("#ag-dlg-body").onclick = dreamClick;
+    const fr = $("#ag-dlg-body .dd-stage iframe");
+    if (fr) {                                   // as the Files panel shows a page (showFile): no origin of its own, its storage kept here
+      fr.name = "__basalt_store=" + pageStore.get(`dd:${p.id}:${p.main}`); fr._store = pageStore.key(`dd:${p.id}:${p.main}`);
+      if (key()) fetchBlob(ddFile(p.id, p.main)).then(b => b.text()).then(t => pageStore.inline(t)).then(h => { fr.srcdoc = h; }).catch(x => toast(x.message));
+      else fr.src = ddView(p.id, p.main);
+    }
+    if (!p.seen) { p.seen = true; drawDream(); api("/agent/api/daydream", { act: "seen", ids: [p.id] }).catch(() => {}); }
+  }
+  async function dreamClick(e) {
+    const chat = e.target.closest("[data-dd-chat]");
+    if (chat) { e.preventDefault(); $("#ag-dlg").close(); return open(chat.dataset.ddChat, true); }
+    const b = e.target.closest("button"), box = e.target.closest("[data-dd-piece]"); if (!b || !box) return;
+    const id = box.dataset.ddPiece, p = DD.pieces.find(x => x.id === id);
+    try {
+      if (b.dataset.ddReact !== undefined) {
+        return emojiPop(b, p.reaction, async r => {
+          const slot = box.querySelector(".dd-react"), was = p.reaction;
+          p.reaction = r; slot.innerHTML = reactBtn(r, "data-dd-react");
+          try { Object.assign(DD, await api("/agent/api/daydream", { act: "react", id, reaction: r })); drawDream(); }
+          catch (x) { p.reaction = was; slot.innerHTML = reactBtn(was, "data-dd-react"); toast(x.message); }
+        });
+      } else if (b.dataset.ddDismiss !== undefined) {
+        Object.assign(DD, await api("/agent/api/daydream", { act: "dismiss", id })); $("#ag-dlg").close();
+      } else if (b.dataset.ddKeep !== undefined) {
+        const x = await api("/agent/api/daydream", { act: "keep", id }); Object.assign(DD, x); $("#ag-dlg").close();
+        open(x.session, true);
+      }
+      drawDream();
+    } catch (x) { toast(x.message); }
+  }
+  $("#ag-shelf").addEventListener("click", e => { const c = e.target.closest("[data-dd]"); if (c) dreamPiece(c.dataset.dd); });
+  $("#ag-dream").addEventListener("click", async e => {
+    if (e.target.closest("[data-dd-stop]")) {
+      try { Object.assign(DD, await api("/agent/api/daydream", { act: "stop" })); drawDream(); } catch (x) { toast(x.message); }
+      return;
+    }
+    if (DD.now?.running) return;
+    const fresh = DD.pieces.filter(p => !p.seen);
+    if (fresh.length === 1) return dreamPiece(fresh[0].id);
+    if (S.id) open(null);
+    setTimeout(() => $("#ag-shelf").scrollIntoView({ behavior: "smooth", block: "center" }), 60);
+  });
+  loadDream();
+  setInterval(() => { if (!document.hidden) loadDream(); }, 20000);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) loadDream(); });
+
   async function settingsDialog(tab) {
     if (tab) setTab = tab;
     let data;
     try { data = setTab === "memory" ? await api("/agent/api/memory") : setTab === "rules" ? await api("/agent/api/permissions")
       : setTab === "routines" ? await api("/agent/api/routines") : setTab === "notify" ? await pushState()
-      : setTab === "browser" ? await api("/agent/api/browser") : null; } catch (x) { return toast(x.message); }
-    const tabs = [["memory", "Memory"], ["routines", "Routines"], ["notify", "Notifications"], ["browser", "Browser"], ["voice", "Voice"], ["chat", "Chat"], ["phone", "Phone"]].map(([k, t]) =>
+      : setTab === "browser" ? await api("/agent/api/browser") : setTab === "dream" ? await api("/agent/api/daydream") : null; } catch (x) { return toast(x.message); }
+    const tabs = [["memory", "Memory"], ["routines", "Routines"], ["notify", "Notifications"], ["browser", "Browser"], ["dream", "Daydream"], ["voice", "Voice"], ["chat", "Chat"], ["phone", "Phone"]].map(([k, t]) =>
       `<button class="set-tab${k === setTab ? " on" : ""}" data-tab="${k}" role="tab" aria-selected="${k === setTab}">${t}</button>`).join("");
     dialog(`<div class="set-head"><h3>Settings</h3><button class="ib" data-close aria-label="Close"><svg viewBox="0 0 16 16"><path d="m4 4 8 8M12 4l-8 8"/></svg></button></div>
-      <div class="set-tabs" role="tablist">${tabs}</div><div class="set-body">${setTab === "memory" ? memoryHtml(data) : setTab === "rules" ? rulesHtml(data) : setTab === "routines" ? routinesHtml(data.routines) : setTab === "notify" ? notifyHtml(data) : setTab === "browser" ? browserHtml(data) : setTab === "voice" ? voiceHtml() : setTab === "chat" ? chatHtml() : phoneHtml()}</div>`);
+      <div class="set-tabs" role="tablist">${tabs}</div><div class="set-body">${setTab === "memory" ? memoryHtml(data) : setTab === "rules" ? rulesHtml(data) : setTab === "routines" ? routinesHtml(data.routines) : setTab === "notify" ? notifyHtml(data) : setTab === "browser" ? browserHtml(data) : setTab === "dream" ? dreamHtml(data) : setTab === "voice" ? voiceHtml() : setTab === "chat" ? chatHtml() : phoneHtml()}</div>`);
     if (setTab === "voice") voiceWire();
     if (setTab === "chat") $("#ag-steps").onchange = e => { localStorage.setItem("ag-steps", e.target.value); fold(); };
     // Browser: the extension's state followed live while the tab is open, so it shows Connected the moment it checks in
@@ -4528,6 +4627,21 @@ const BAgent = (function () {
   }
   // ---------- settings: voice (Kokoro speaks, Whisper hears, both on this machine; the choices kept on this device) ----------
   // ---------- settings: how the chat shows the agent's work (kept on this device) ----------
+  function dreamHtml(d) {
+    const st = d.settings, row = (label, hint, ctl) => `<div class="vs-row"><div class="vs-l"><b>${label}</b>${hint ? `<span class="dim">${hint}</span>` : ""}</div><div class="vs-c">${ctl}</div></div>`;
+    const num = (k, lo, hi) => `<input type="number" class="dd-num" data-dd-set="${k}" min="${lo}" max="${hi}" value="${st[k]}">`;
+    return `<p class="dim set-intro">While you're away, the agent makes something small of its own, sparked by your recent chats: a game, a tool, a chart, a sound. It shows it to you on the start page when you're back. It works in an offline sandbox of its own, can't touch your files or accounts, and steps aside the moment you send a message.</p>
+      <section class="vs-sec"><h4>Daydream</h4>
+      ${row("Daydream while I'm away", "Off: it never runs by itself", `<label class="vs-sw"><input type="checkbox" id="ag-dd-on"${st.on ? " checked" : ""}><span></span></label>`)}
+      ${row("After I've been away", "Minutes with nothing happening in your chats", num("idle_minutes", 5, 600) + ` <span class="dim">min</span>`)}
+      ${row("At most", "Things a day", num("per_day", 1, 12) + ` <span class="dim">a day</span>`)}
+      ${row("Make one now", DD.now?.running ? "It's daydreaming now" : "Starts one now, whether you're here or not", `<button type="button" class="btn sm" id="ag-dd-now"${DD.now?.running ? " disabled" : ""}>Dream now</button>`)}
+      </section>`;
+  }
+  $("#ag-dlg").addEventListener("change", async e => {
+    const k = e.target.dataset?.ddSet; if (!k) return;
+    try { Object.assign(DD, await api("/agent/api/daydream", { act: "settings", [k]: +e.target.value })); } catch (x) { toast(x.message); }
+  });
   function chatHtml() {
     const v = localStorage.getItem("ag-steps") || "";
     return `<section class="vs-sec"><h4>Steps</h4><div class="vs-row"><div class="vs-l"><b>While it works</b><span class="dim">Its steps one per line to watch, or folded into one summary line you can open</span></div>
@@ -4741,6 +4855,15 @@ const BAgent = (function () {
       <div class="br-opts">${opt("fresh", "Fresh browser", "Hidden, signed in nowhere")}${opt("extension", "Your Chrome", "Through the Basalt Agent extension, signed in as you")}${d.use === "chrome" ? opt("chrome", "Your Chrome (remote debugging)", "The old way: Chrome asks to allow each connection") : ""}${opt("off", "Off", "The agent doesn't browse; it still searches and fetches pages")}</div>${state}`;
   }
   async function settingsClick(e) {
+    const dd = e.target.closest("#ag-dd-on,#ag-dd-now");
+    if (dd) {
+      try {
+        if (dd.id === "ag-dd-on") { const x = await api("/agent/api/daydream", { act: "settings", on: dd.checked }); Object.assign(DD, x); }
+        else { const x = await api("/agent/api/daydream", { act: "now" }); Object.assign(DD, x); $("#ag-dlg").close(); }
+        drawDream(); if (dd.id === "ag-dd-on") settingsDialog();
+      } catch (x) { toast(x.message); }
+      return;
+    }
     const nb = e.target.closest("[data-nt],[data-nt-rm]"); if (nb) return pushClick(nb);
     if (e.target.matches('input[name="br-prof"]')) {
       try { await api("/agent/api/browser", { use: e.target.value }); settingsDialog(); }
