@@ -2201,3 +2201,7 @@
 /* Background: a plain row like the others (no border or ring), shaded only on hover */
 .ag .side-foot .bg-btn { border-color: transparent; background: none; box-shadow: none; }
 .ag .side-foot .bg-btn:hover, .ag .side-foot .bg-btn:focus-visible { background: var(--surface-2, rgba(255,255,255,.05)); border-color: transparent; outline: none; }
+/* something new: the plain status dot an unread chat has (no number), at the row's end like the running one */
+.ag #ag-dreams.fresh::after { content: ""; flex: none; width: 7px; height: 7px; margin-left: auto; margin-right: 3px; border-radius: 50%; background: var(--accent); }
+.ag #ag-dreams.fresh #ag-dreams-n { display: none; }
+.ag #ag-dreams.fresh .dd-lab { flex: 1 1 auto; }
