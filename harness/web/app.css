@@ -476,17 +476,19 @@
 
 /* steps taken back to back (thinking, tool calls, answered permissions) join into one stack, within a reply
    and across replies, background processes among them: a step's top joins the step before it, its bottom the step after */
-.ag :is(.think, .tool):not(.folded) + :is(.think, .tool):not(.folded),
+.ag :is(.think, .tool, .think-switch):not(.folded) + :is(.think, .tool, .think-switch):not(.folded),
 .ag .procc:not(.folded) + .procc:not(.folded),
-.ag .turn:has(> :is(.think, .tool):not(.folded):last-child) + .procc:not(.folded),
-.ag .turn:has(> :is(.think, .tool):not(.folded):last-child) + .turn > :is(.think, .tool):not(.folded):first-child,
-.ag .procc:not(.folded) + .turn > :is(.think, .tool):not(.folded):first-child {
+.ag .turn:has(> :is(.think, .tool, .think-switch):not(.folded):last-child) + .procc:not(.folded),
+.ag .turn:has(> :is(.think, .tool, .think-switch):not(.folded):last-child) + .turn > :is(.think, .tool, .think-switch):not(.folded):first-child,
+.ag .procc:not(.folded) + .turn > :is(.think, .tool, .think-switch):not(.folded):first-child,
+.ag .think-switch:not(.folded) + .turn > :is(.think, .tool, .think-switch):not(.folded):first-child {
   margin-top: -1px; border-top-left-radius: 0; border-top-right-radius: 0; }
-.ag :is(.think, .tool):not(.folded):has(+ :is(.think, .tool):not(.folded)),
+.ag :is(.think, .tool, .think-switch):not(.folded):has(+ :is(.think, .tool, .think-switch):not(.folded)),
 .ag .procc:not(.folded):has(+ .procc:not(.folded)),
-.ag .turn:has(+ .procc:not(.folded)) > :is(.think, .tool):not(.folded):last-child,
-.ag .turn:has(+ .turn > :is(.think, .tool):not(.folded):first-child) > :is(.think, .tool):not(.folded):last-child,
-.ag .procc:not(.folded):has(+ .turn > :is(.think, .tool):not(.folded):first-child) {
+.ag .turn:has(+ .procc:not(.folded)) > :is(.think, .tool, .think-switch):not(.folded):last-child,
+.ag .turn:has(+ .turn > :is(.think, .tool, .think-switch):not(.folded):first-child) > :is(.think, .tool, .think-switch):not(.folded):last-child,
+.ag .procc:not(.folded):has(+ .turn > :is(.think, .tool, .think-switch):not(.folded):first-child),
+.ag .think-switch:not(.folded):has(+ .turn > :is(.think, .tool, .think-switch):not(.folded):first-child) {
   margin-bottom: 0; border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
 
 /* an answered permission: one line among the steps */
@@ -1170,11 +1172,11 @@
 .ag .working .logo-spin { width: 16px; height: 16px; }
 .ag .working .wt { color: transparent; background: linear-gradient(90deg, var(--fg-3) 0%, var(--fg-3) 40%, var(--fg) 50%, var(--fg-3) 60%, var(--fg-3) 100%);
   background-size: 250% 100%; -webkit-background-clip: text; background-clip: text; animation: shimmer 1.8s linear infinite; font: 600 12.5px/1 var(--font-mono); }
-.ag :is(.think, .tool, .procc):not(.folded) + .working,
-.ag .turn:has(> :is(.think, .tool):not(.folded):last-child) + .working {
+.ag :is(.think, .tool, .procc, .think-switch):not(.folded) + .working,
+.ag .turn:has(> :is(.think, .tool, .think-switch):not(.folded):last-child) + .working {
   margin-top: -1px; border-top-left-radius: 0; border-top-right-radius: 0; }
-.ag :is(.think, .tool, .procc):not(.folded):has(+ .working),
-.ag .turn:has(+ .working) > :is(.think, .tool):not(.folded):last-child {
+.ag :is(.think, .tool, .procc, .think-switch):not(.folded):has(+ .working),
+.ag .turn:has(+ .working) > :is(.think, .tool, .think-switch):not(.folded):last-child {
   margin-bottom: 0; border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
 @media (prefers-reduced-motion: reduce) { .ag .working .wt { animation: none; color: var(--fg-2); background: none; } }
 /* the read-aloud button while reading, and the Voice settings */
@@ -2050,7 +2052,6 @@
 .ag .dd-all { margin-left: auto; border: 0; background: none; padding: 0; color: var(--fg-3); font: inherit; font-size: 13px; cursor: pointer; }
 .ag .dd-all:hover { color: var(--accent); }
 .ag .tks-modes { display: flex; gap: 6px; }
-.ag .think-switch[hidden] { display: none; }
 .ag .think-switch { margin: 6px auto; display: flex; align-items: center; gap: 9px; padding: 7px 11px; min-height: 36px; box-sizing: border-box;
   border: 1px solid var(--line); border-radius: 9px; background: var(--surface); font-size: 13.5px; color: var(--fg-3); }
 .ag .think-switch .tic { width: 16px; height: 16px; flex: none; fill: none; stroke: var(--fg-3); stroke-width: 1.3; stroke-linecap: round; stroke-linejoin: round; }

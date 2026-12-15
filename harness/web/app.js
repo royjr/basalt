@@ -1635,10 +1635,10 @@ const BAgent = (function () {
     c.innerHTML = thinkCardHtml(lv ? (lv === "off" ? "none" : lv) : "", "switched");
     return c;
   }
-  // a thinking line that names the level already in effect says nothing new: hidden
+  // a thinking card that names the level already in effect says nothing new: taken out
   new MutationObserver(() => {
     let cur = "";
-    for (const x of root.querySelectorAll("#ag-log .think-switch[data-lv]")) { x.hidden = x.dataset.lv === cur; cur = x.dataset.lv; }
+    for (const x of root.querySelectorAll("#ag-log .think-switch[data-lv]")) { if (x.dataset.lv === cur) x.remove(); else cur = x.dataset.lv; }   // gone, not hidden: the steps either side join
   }).observe(root.querySelector("#ag-log"), { childList: true, subtree: true });
   function toolCard(b) {
     if (b.name === "Thinking") return thinkSwitch(b);
