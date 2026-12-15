@@ -1431,7 +1431,7 @@ const BAgent = (function () {
         if (slot) slot.innerHTML = reactHtml(e.target);
         return null;
       }
-      case "thinking_level": return frag(`<div class="note-line think-switch">thinking set to ${esc(THINK_WORD[e.level] || e.level)}</div>`);   // Auto's pick for a new message (agent._auto_pick)
+      case "thinking_level": return frag(`<div class="note-line think-switch" data-lv="${esc(e.level)}">${e.level === "none" ? "thinking turned off" : `thinking set to ${esc(THINK_WORD[e.level] || e.level)}`}</div>`);   // Auto's pick for a new message (agent._auto_pick)
       case "tool_result": {
         const c = S.cards.get(e.tool_use_id);
         if (c) fillCard(c, e);
@@ -1627,10 +1627,15 @@ const BAgent = (function () {
   const THINK_WORD = { none: "no", low: "low", medium: "medium", high: "high", max: "max" };
   function thinkSwitch(b) {
     const lv = b.input?.level, c = document.createElement("div");
-    c.className = "note-line think-switch"; c.dataset.id = b.id || "";
-    c.textContent = lv ? `switched to ${THINK_WORD[lv] || lv} thinking` : "changing its thinking…";
+    c.className = "note-line think-switch"; c.dataset.id = b.id || ""; if (lv) c.dataset.lv = lv === "off" ? "none" : lv;
+    c.textContent = !lv ? "changing its thinking…" : lv === "off" || lv === "none" ? "turned thinking off" : `switched to ${THINK_WORD[lv] || lv} thinking`;
     return c;
   }
+  // a thinking line that names the level already in effect says nothing new: hidden
+  new MutationObserver(() => {
+    let cur = "";
+    for (const x of root.querySelectorAll("#ag-log .think-switch[data-lv]")) { x.hidden = x.dataset.lv === cur; cur = x.dataset.lv; }
+  }).observe(root.querySelector("#ag-log"), { childList: true, subtree: true });
   function toolCard(b) {
     if (b.name === "Thinking") return thinkSwitch(b);
     if (b.name === "Task") b = { ...b, name: "Agent" };    // its name before it was renamed, in older sessions

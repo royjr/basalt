@@ -2050,3 +2050,4 @@
 .ag .dd-all { margin-left: auto; border: 0; background: none; padding: 0; color: var(--fg-3); font: inherit; font-size: 13px; cursor: pointer; }
 .ag .dd-all:hover { color: var(--accent); }
 .ag .tks-modes { display: flex; gap: 6px; }
+.ag .think-switch[hidden] { display: none; }

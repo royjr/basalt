@@ -888,6 +888,14 @@ class Agent:
         return bool(last and last.get("live")) and self.kind == "main"
 
     AUTO_LEVELS = ("low", "medium", "high", "max")
+    AUTO_EXAMPLES = {"off": ["thanks!", "hi", "ok cool"],                # what each answer of the rater means, by example
+                     "low": ["what does HTTP stand for", "capital of Japan?", "rename this file to notes.txt"],
+                     "high": ["write a python function that parses dates, with tests", "why is my build failing? here's the log",
+                              "summarize this report and list the risks"],
+                     "max": ["prove that the square root of 2 is irrational", "solve this logic puzzle about wrongly labelled boxes",
+                             "think harder: 5+5", "design the database schema for a booking app, carefully"]}
+    AUTO_NEAREST = {"off": ("none", "minimal", "low"), "low": ("low", "minimal", "medium"),     # the rater's word -> the
+                    "high": ("high", "medium", "xhigh", "max"), "max": ("max", "xhigh", "high")}  # model's own level
 
     def _auto_pick(self):
         """Thinking on Auto: before the model starts on a new message (and so before it has thought at all), one short
@@ -903,22 +911,26 @@ class Agent:
         try:
             self._state("thinking")
             said = (last.get("text") or "")[-6000:]
+            have = [x["value"] for x in (self.m.model.thinking_levels().get("levels") or [])] or list(self.AUTO_LEVELS)
             reply = self.m.model.stream(model=self._model(), system=(
-                "You rate how much thinking a message needs before it is answered. low: a greeting, a quick fact, a "
-                "simple reply. medium: needs some care. high: real work, code, several steps. max: a hard problem, such "
-                "as a puzzle or riddle, a proof, maths, a tricky bug, or a plan that must be right. Between two levels, pick the "
-                "higher one. Reply with exactly one word: "
-                "low, medium, high or max. Never answer the message itself."),
-                messages=[{"role": "user", "content": [{"type": "text", "text": f"The message:\n<<<\n{said}\n>>>\n\nOne word: low, medium, high or max?"}]}],
-                tools=[], max_tokens=8, on_event=lambda k, d: None, cancelled=self.cancel.is_set,
+                "You sort messages by how much thinking they need before they are answered. Reply with exactly one word: "
+                "off, low, high or max. Never answer the message.\n\n"
+                + "\n".join(f"{k}: " + " | ".join(v) for k, v in self.AUTO_EXAMPLES.items())
+                + "\n\nAnything asking to think harder or more carefully is max. Any puzzle, riddle, proof or maths beyond "
+                "simple arithmetic is max. Code or multi-step work is high. Unsure between two: pick the higher."),
+                messages=[{"role": "user", "content": [{"type": "text", "text": f"Message: {said}\nLevel:"}]}],
+                tools=[], max_tokens=6, on_event=lambda k, d: None, cancelled=self.cancel.is_set,
                 extra={"output_config": {"effort": "none"}})
             word = " ".join(b.get("text", "") for b in reply.content if b.get("type") == "text").strip().lower()
-            lv = next((x for x in self.AUTO_LEVELS if re.match(rf"\W*{x}\b", word)), None)
+            pick = next((w for w in self.AUTO_NEAREST if re.match(rf"\W*{w}\b", word)), None)
+            lv = next((v for v in self.AUTO_NEAREST.get(pick, ()) if v in have), None)
         except Exception:
             return                                # a pick is extra: the turn goes on at the default
         if lv and not self.cancel.is_set():
-            self.session.set(auto_effort=lv)
-            self.session.add("thinking_level", level=lv, auto=True)
+            was = m.get("auto_last")                  # said in the chat only when it changes from the last message's
+            self.session.set(auto_effort=lv, auto_last=lv)
+            if lv != was:
+                self.session.add("thinking_level", level=lv, auto=True)
 
     def _auto_reset(self):
         """Thinking on Auto: a new message from the user starts again at the model's default (harness/tools/thinking.py)."""
