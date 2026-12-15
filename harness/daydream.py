@@ -386,7 +386,7 @@ class Daydreamer:
         from harness.prompts import unsaid
         sparked = self.app.store.get(str(show.get("sparked_by") or ""))
         piece = {"id": sid, "at": time.time(), "title": str(show.get("title") or "Something I made")[:80],
-                 "note": unsaid(note)[:1200], "main": "/sandbox/" + str(main.relative_to(root)),
+                 "note": _no_pics(unsaid(note))[:1200], "main": "/sandbox/" + str(main.relative_to(root)),
                  "preview": ("/sandbox/" + str(preview.relative_to(root))) if preview else "",
                  "sparked": {"id": sparked.id, "title": sparked.meta.get("title") or ""} if sparked else None,
                  "seen": False, "unfinished": gave_up}
@@ -399,6 +399,12 @@ class Daydreamer:
                 if r["id"] == sid:
                     r["state"] = "done"
         change(f)
+
+
+def _no_pics(note: str) -> str:
+    """The note without pictures: the piece's own picture is shown above it, and a sandbox path in the text doesn't load."""
+    import re
+    return re.sub(r"\n{3,}", "\n\n", re.sub(r"!\[[^\]]*\]\([^)]*\)", "", note)).strip()
 
 
 def _midnight(now: float) -> float:
