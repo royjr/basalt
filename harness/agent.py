@@ -523,7 +523,7 @@ class Agent:
         step, folders = self.access
         verdict, why = permissions.decide(self.mode, tool, inp, self.cwd if not self.sandbox else "(sandbox)",
                                           sandboxed=bool(self.sandbox), scratch=self._scratch(), step=step,
-                                          writable=self.writable())
+                                          writable=self.writable(), own=[str(self.session.dir / "output")])
         if verdict == "allow":
             return True, ""
         if verdict == "deny":

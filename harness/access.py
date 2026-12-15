@@ -92,6 +92,9 @@ def secret(path: str) -> bool:
     own = getattr(_cur, "scratch", "")
     if own and (p == Path(own) or Path(own) in p.parents):
         return False
+    for d in getattr(_cur, "own", ()) or ():         # its own saved tool output (a long result, kept to read in parts)
+        if p == Path(d) or Path(d) in p.parents:
+            return False
     return any(p == s or s in p.parents for s in SECRETS)
 
 

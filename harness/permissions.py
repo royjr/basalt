@@ -642,7 +642,7 @@ NEVER = "never allowed, in any mode: this {why}. If the user truly wants it, the
 
 
 def decide(mode: str, tool, inp: dict, cwd: str, sandboxed: bool = False, scratch: str = "", step: str = "everything",
-           writable: list | tuple = ()) -> tuple[str, str]:
+           writable: list | tuple = (), own: list | tuple = ()) -> tuple[str, str]:
     """("allow" | "ask" | "deny", why). An "ask" with a why is auto mode's (the step looked risky), an ask rule's, or a
     step past the chat's access (OUTSIDE). scratch: the chat's own scratch folder; writable: every place it may write
     (scratch, its folders), which count as inside. step: its access (harness/access.py)."""
@@ -650,6 +650,7 @@ def decide(mode: str, tool, inp: dict, cwd: str, sandboxed: bool = False, scratc
     _own.scratch = os.path.realpath(scratch) if scratch else ""
     _own.writable = [os.path.realpath(w) for w in writable]
     access._cur.scratch = _own.scratch
+    access._cur.own = [os.path.realpath(d) for d in own if d]
     if tool.name == "Bash" and (why := catastrophic(inp.get("command", ""))):
         return "deny", NEVER.format(why=why)
     try:
@@ -663,6 +664,7 @@ def decide(mode: str, tool, inp: dict, cwd: str, sandboxed: bool = False, scratc
         _own.scratch = ""
         _own.writable = []
         access._cur.scratch = ""
+        access._cur.own = []
 
 
 OUTSIDE = "outside this chat's access: "
