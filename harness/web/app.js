@@ -430,13 +430,18 @@ const BAgent = (function () {
   // an Agent step returns at once (the agent goes on in the background): its card's time is the agent's own, counting
   // up while it works and its total once it is done
   function agentClocks() {
+    let flip = false;
     for (const x of subs) {
       const c = x.call && S.cards.get(x.call), t = c?.querySelector(":scope > .th > .tm"); if (!t || !x.created) continue;
       const run = x.state && x.state !== "idle", n = (run ? Date.now() / 1000 : x.updated || x.created) - x.created;
       c._agentSecs = Math.max(0, n);                  // the one clock for this card (the step clock leaves it alone)
+      if (c._agentRun !== run) { c._agentRun = run; flip = true; }
       const txt = dur(c._agentSecs); if (t.textContent !== txt) t.textContent = txt;
       if (!run) c.dataset.secs = Math.max(0, n).toFixed(1);
     }
+    if (flip) $("#ag-log").querySelectorAll(".stepsum").forEach(sum => {   // "running 4 agents…" becomes "ran 4 agents"
+      if (!sum._run) return; const w = stepWords(sum._run); if (sum._words !== w) { sum._words = w; sum.querySelector(".ts").innerHTML = w; }
+    });
   }
   setInterval(() => { if (S.id && subsFor === S.id && subs.some(x => x.state && x.state !== "idle")) agentClocks(); }, 1000);
   $("#ag-agents-btn").onclick = e => {
@@ -1234,7 +1239,7 @@ const BAgent = (function () {
       else if (name === "Glob") add("list");
       else if (name === "WebSearch") add("web");
       else if (name === "WebFetch") add("fetch");
-      else if (name === "Agent") add("agent");
+      else if (name === "Agent") { add("agent"); if (el._agentRun) n.agentrun = (n.agentrun || 0) + 1; }   // not a word of its own: it turns "ran" into "running"
       else if (name === "TodoWrite") add("todo");
       else if (name === "AskUserQuestion") add("ask", (el._input?.questions || []).length || 1);
       else if (name === "ExitPlanMode") add("plan");
@@ -1258,7 +1263,7 @@ const BAgent = (function () {
       edit: pl(files.edit.size, "edited 1 file", "edited # files"), read: pl(files.read.size, "read 1 file", "read # files"),
       bash: pl(n.bash, "ran a command", "ran # commands"), search: pl(n.search, "searched files", "searched files # times"), list: pl(n.list, "listed files", "listed files # times"),
       web: pl(n.web, "searched the web", "searched the web # times"), fetch: pl(n.fetch, "opened a web page", "opened # web pages"),
-      agent: pl(n.agent, "ran an agent", "ran # agents"), todo: "updated the tasks",
+      agent: n.agentrun ? pl(n.agent, "running an agent…", "running # agents…") : pl(n.agent, "ran an agent", "ran # agents"), todo: "updated the tasks",
       ask: pl(n.ask, "asked a question", "asked # questions"), plan: "proposed a plan",
       peek: pl(n.peek, "checked a background task", "checked background tasks # times"),
       kill: pl(n.kill, "stopped a background task", "stopped # background tasks"),
