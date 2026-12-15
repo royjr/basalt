@@ -1012,8 +1012,7 @@ const BAgent = (function () {
     if (document.activeElement !== $("#ag-title")) $("#ag-title").value = S.meta.title || "New session";
     document.title = S.meta.title || "Session";
     // the folder, under the title; not for a sandbox (the place button below says so) or a subagent (its chat's place)
-    $("#ag-where").textContent = S.meta.sandbox || S.meta.parent || /\/\.basalt\/agent\/sandboxes\/[^/]+\/?$/.test(S.meta.cwd || "") ? ""   // its own scratch folder: nothing to show
-      : (S.meta.cwd || "").replace(info.home, "~");
+    $("#ag-where").textContent = "";                    // no folder under the title: the access picker says where it works
     drawCrumb();
     drawPlace();
     drawGoal();
