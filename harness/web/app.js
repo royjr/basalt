@@ -430,6 +430,7 @@ const BAgent = (function () {
       icon: `<span class="bg-dot${x.state && x.state !== "idle" ? "" : " off"}"></span>`, run: () => open(x.id, true) })));
   };
   function drawSessions() {
+    $("#ag-new").classList.toggle("on", !S.id);       // shaded only on the new-chat page, like the chat it opens
     const f = $("#ag-filter").value.trim().toLowerCase();
     const list = sessions.filter(s => !s.archived && (!f || `${s.title} ${s.cwd} ${s.preview}`.toLowerCase().includes(f)));
     // newest first, under when they last changed; each row names its folder
