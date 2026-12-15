@@ -11,6 +11,14 @@ from dataclasses import dataclass, field
 from typing import Callable, Iterator
 
 
+
+def wire(body) -> bytes:
+    """The request as UTF-8. Text cut in the middle of a two-part character (a page's 𝗯𝗼𝗹𝗱 letters, an emoji, sliced by
+    a browser script) leaves half of it behind, which UTF-8 can't carry and the server refuses, failing the whole turn:
+    a pair is joined back into its character and a lone half becomes \ufffd."""
+    t = json.dumps(body, ensure_ascii=False)
+    return t.encode("utf-16", "surrogatepass").decode("utf-16", "replace").encode()
+
 class ModelError(Exception):
     pass
 
@@ -31,7 +39,7 @@ class Model:
         self.key = key
 
     def _req(self, path: str, body: dict | None = None, timeout: float = 30):
-        req = urllib.request.Request(self.base_url + path, data=json.dumps(body).encode() if body is not None else None,
+        req = urllib.request.Request(self.base_url + path, data=wire(body) if body is not None else None,
                                      headers={"Content-Type": "application/json"})
         if self.key:
             req.add_header("Authorization", f"Bearer {self.key}")
