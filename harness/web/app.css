@@ -2178,3 +2178,14 @@
 .ag .us-bar i { height: 8px; border-radius: 4px; background: linear-gradient(90deg, var(--accent) var(--w), var(--surface) var(--w)); }
 .ag .us-bar b { font-weight: 500; text-align: right; font-variant-numeric: tabular-nums; }
 @media (max-width: 600px) { .ag .us-models th:nth-child(4), .ag .us-models td:nth-child(4) { display: none; } .ag .us-bar { grid-template-columns: 90px 1fr 48px; } }
+.ag .dd-ico { flex: none; width: 18px; height: 18px; display: grid; place-items: center; }
+.ag .dd-ico > svg { grid-area: 1 / 1; } .ag .dd-ico > .dd-ic { grid-area: 1 / 1; display: none; }
+.ag #ag-dreams.live .dd-ico > svg { display: none; } .ag #ag-dreams.live .dd-ico > .dd-ic { display: flex; }
+.ag .dd-lab { display: flex; flex-direction: column; min-width: 0; line-height: 1.25; }
+.ag .dd-lab .dd-doing { font-size: 12px; color: var(--fg-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ag .dd-lab .dd-doing:empty { display: none; }
+.ag #ag-dreams.live { height: auto; min-height: 44px; padding-top: 6px; padding-bottom: 6px; }
+.ag #ag-dreams.live .dd-name { color: var(--fg); font-weight: 550; }
+.ag #ag-dreams .dd-stop { margin-left: auto; flex: none; }
+.ag #ag-dreams .dd-stop[hidden] { display: none; }
+.ag .dd-ico > .dd-ic { width: auto; align-items: center; }

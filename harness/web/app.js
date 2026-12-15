@@ -13,7 +13,7 @@ const BAgent = (function () {
     <div class="side-nav">
       <button class="nav-row new" id="ag-new" title="New session (a folder, or a sandbox)"><svg viewBox="0 0 20 20"><path d="M10 4.5v11M4.5 10h11"/></svg>New chat</button>
       <label class="nav-row side-find"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="9" cy="9" r="5"/><path d="m13 13 3.5 3.5"/></svg><input id="ag-filter" type="search" placeholder="Search" aria-label="Find a session (Ctrl K)" title="Ctrl K"></label>
-      <button class="nav-row" id="ag-arts" title="Everything the agent made, in every chat"><svg viewBox="0 0 20 20"><rect x="3" y="3" width="6" height="6" rx="1.5"/><rect x="11" y="3" width="6" height="6" rx="1.5"/><rect x="3" y="11" width="6" height="6" rx="1.5"/><rect x="11" y="11" width="6" height="6" rx="1.5"/></svg>Artifacts</button><button class="nav-row" id="ag-dreams" title="What it made while you were away"><svg viewBox="0 0 20 20"><path d="M6 15.5h8.2a3.3 3.3 0 0 0 .4-6.6A4.6 4.6 0 0 0 5.8 8.3 3.6 3.6 0 0 0 6 15.5z"/><path d="M14.8 2.5v2.4M13.6 3.7H16"/></svg>Daydreams<b class="dd-n" id="ag-dreams-n" hidden></b></button></div>
+      <button class="nav-row" id="ag-arts" title="Everything the agent made, in every chat"><svg viewBox="0 0 20 20"><rect x="3" y="3" width="6" height="6" rx="1.5"/><rect x="11" y="3" width="6" height="6" rx="1.5"/><rect x="3" y="11" width="6" height="6" rx="1.5"/><rect x="11" y="11" width="6" height="6" rx="1.5"/></svg>Artifacts</button><button class="nav-row" id="ag-dreams" title="What it made while you were away"><span class="dd-ico"><svg viewBox="0 0 20 20"><path d="M6 15.5h8.2a3.3 3.3 0 0 0 .4-6.6A4.6 4.6 0 0 0 5.8 8.3 3.6 3.6 0 0 0 6 15.5z"/><path d="M14.8 2.5v2.4M13.6 3.7H16"/></svg><span class="dd-ic"><i></i><i></i><i></i></span></span><span class="dd-lab"><span class="dd-name">Daydreams</span><small class="dd-doing"></small></span><b class="dd-n" id="ag-dreams-n" hidden></b><span class="btn sm dd-stop" data-dd-stop role="button" title="Stop it; it won't carry on" hidden>Stop</span></button></div>
     <button class="dream-row" id="ag-dream" hidden></button>
     <nav class="sessions" id="ag-sessions" aria-label="Sessions"></nav>
     <div class="side-foot"><button class="btn ghost wide bg-btn" id="ag-bg" hidden aria-haspopup="dialog" title="Tasks still running in the background, in every session"><span class="bg-dot"></span>Background <b id="ag-bg-n"></b></button><div class="me-wrap"><button class="nav-row me" id="ag-settings" aria-haspopup="menu" aria-expanded="false" title="You, and settings"><span class="me-t"><b id="ag-me-name"></b></span><b class="dd-n" id="ag-set-n" hidden title="New failures: see Settings > Failures"></b><svg class="me-chev" viewBox="0 0 16 16"><path d="m4.5 6.5 3.5 3.5 3.5-3.5"/></svg></button><div class="menu-list me-menu" id="ag-me-menu" role="menu" hidden></div></div><span class="conn" id="ag-conn" hidden></span></div>
@@ -4536,10 +4536,14 @@ const BAgent = (function () {
   };
   function drawDream() {
     const row = $("#ag-dream"), fresh = DD.pieces.filter(p => !p.seen);
-    if (DD.now?.running) {
-      row.hidden = false; row.className = "dream-row on"; row.title = "It's making something while you're away. Click to peek in";
-      row.innerHTML = `<span class="dd-ic"><i></i><i></i><i></i></span><span class="dd-t">Daydreaming<small>${esc(DD.now.doing || "Making something for you")}</small></span><span class="btn sm" data-dd-stop role="button" title="Stop it; it won't carry on">Stop</span>`;
-    } else if (fresh.length) {
+    const live = !!DD.now?.running, nav = $("#ag-dreams");   // running: the Daydreams row itself says so, with its Stop
+    nav.classList.toggle("live", live);
+    nav.title = live ? "It's making something while you're away. Click to peek in" : "What it made while you were away";
+    nav.querySelector(".dd-name").textContent = live ? "Daydreaming" : "Daydreams";
+    nav.querySelector(".dd-doing").textContent = live ? (DD.now.doing || "Making something for you") : "";
+    nav.querySelector(".dd-stop").hidden = !live;
+    if (live) row.hidden = true;
+    else if (fresh.length) {
       row.hidden = false; row.className = "dream-row new"; row.title = "See what it made";
       row.innerHTML = `<span class="dd-ic star">✦</span><span class="dd-t">I made you something<small>${esc(fresh[0].title)}${fresh.length > 1 ? ` and ${fresh.length - 1} more` : ""}</small></span>`;
     } else row.hidden = true;
@@ -4547,8 +4551,8 @@ const BAgent = (function () {
     sh.hidden = !DD.pieces.length;
     const more = DD.pieces.length > 3;                 // the newest three; the rest in the Daydreams gallery
     sh.innerHTML = DD.pieces.length ? `<h2>${esc(ddHeading(DD.pieces[0]))}${more ? `<button class="dd-all" data-dd-all>See all</button>` : ""}</h2><div class="dd-cards">${DD.pieces.slice(0, 3).map(p => ddCard(p)).join("")}</div>` : "";
-    const n = $("#ag-dreams-n"); n.hidden = !fresh.length && !DD.now?.running;
-    n.textContent = fresh.length || ""; n.classList.toggle("on", !!DD.now?.running && !fresh.length);
+    const n = $("#ag-dreams-n"); n.hidden = !fresh.length;
+    n.textContent = fresh.length || ""; n.classList.remove("on");
   }
   /* the Daydreams button: everything it ever made (the put away and faded too), newest first, with what it is doing */
   async function dreamsDialog() {
@@ -5344,7 +5348,14 @@ const BAgent = (function () {
     });
   }
   $("#ag-arts").onclick = () => artifactsDialog();
-  $("#ag-dreams").onclick = () => dreamsDialog();
+  $("#ag-dreams").onclick = async e => {
+    if (e.target.closest("[data-dd-stop]")) {
+      try { Object.assign(DD, await api("/agent/api/daydream", { act: "stop" })); drawDream(); } catch (x) { toast(x.message); }
+      return;
+    }
+    if (DD.now?.running && DD.now.id) return open(DD.now.id, true);     // peek in on it while it works
+    dreamsDialog();
+  };
   function helpDialog() {
     dialog(`<h3>Basalt+ Agent</h3><div class="md" style="font-size:14px">${mdRender(`The agent reads, searches and edits files, runs commands (also in the background), searches and fetches the web, plans, keeps a todo list and hands work to subagents. It works in the session's folder, or in a sandbox.
 
