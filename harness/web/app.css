@@ -2225,3 +2225,13 @@
 .ag .nav-row.bg-btn .bg-ico { width: 20px; height: 20px; display: inline-flex; align-items: center; justify-content: center; flex: none; }
 .ag .bg-pill { gap: 6px; }
 .ag .bg-pill svg { width: 15px; height: 15px; stroke-width: 1.4; }
+/* the live browser's first frame on its way: a spinner on the panel's own colour, not a white page */
+.ag .lb-pop:not(.ready) .lb-screen { background: var(--bg, #0b0d0f); }
+.ag .lb-pop:not(.ready) .lb-screen img { visibility: hidden; }
+.ag .lb-spin { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; pointer-events: none; }
+.ag .lb-spin svg { width: 28px; height: 28px; }
+.ag .lb-pop.ready .lb-spin { display: none; }
+/* expanded: over everything on a dark backdrop, like a picture, the page as large as fits */
+.ag .lb-back { position: fixed; inset: 0; z-index: 59; background: rgba(0,0,0,.85); }
+.ag .lb-pop.big { left: 24px; right: 24px; top: 24px; bottom: 24px; width: auto; display: flex; flex-direction: column; }
+.ag .lb-pop.big .lb-screen { flex: 1; min-height: 0; aspect-ratio: auto !important; background: #000; }

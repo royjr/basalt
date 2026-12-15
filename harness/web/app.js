@@ -5399,7 +5399,21 @@ const BAgent = (function () {
     try { const r = await api(`/agent/api/sessions/${S.id}/browser`); b.hidden = !r.open; b.classList.toggle("on", !!LB.el);
       if (!r.open && LB.el) lbClose(); } catch (_) { b.hidden = true; }
   }
-  function lbClose() { clearTimeout(LB.timer); if (LB.held) lbAct("release"); LB.el?.remove(); LB.el = null; LB.held = false; $("#ag-lb-btn").classList.remove("on"); }
+  function lbBig(on) {                               // over everything, as a picture opens; still live, still takes over
+    const m = LB.el; if (!m) return;
+    m.classList.toggle("big", on);
+    const b = m.querySelector("[data-lb=big]");
+    b.title = b.ariaLabel = on ? "Make it small again" : "Expand";
+    b.innerHTML = on ? `<svg viewBox="0 0 16 16"><path d="M13.5 6.5h-4v-4M2.5 9.5h4v4M9.5 6.5 14 2M6.5 9.5 2 14"/></svg>`
+                     : `<svg viewBox="0 0 16 16"><path d="M9.5 2.5h4v4M6.5 13.5h-4v-4M13.5 2.5 9 7M2.5 13.5 7 9"/></svg>`;
+    if (on && !LB.back) {
+      const bd = LB.back = document.createElement("div"); bd.className = "lb-back"; bd.onclick = () => lbBig(false);
+      root.append(bd);
+      LB.esc = e => { if (e.key === "Escape" && !LB.held) lbBig(false); }; addEventListener("keydown", LB.esc);
+    } else if (!on && LB.back) { LB.back.remove(); LB.back = null; removeEventListener("keydown", LB.esc); }
+    lbFrame(true);                                    // the next frame at the new size
+  }
+  function lbClose() { if (LB.back) lbBig(false); clearTimeout(LB.timer); if (LB.held) lbAct("release"); LB.el?.remove(); LB.el = null; LB.held = false; $("#ag-lb-btn").classList.remove("on"); }
   let lbQ = Promise.resolve();                       // one at a time, in order: a click, then the letters typed after it
   function lbAct(act, extra = {}) { return (lbQ = lbQ.then(() => lbSend(act, extra))); }
   async function lbSend(act, extra) {
@@ -5425,7 +5439,7 @@ const BAgent = (function () {
       if (r.status === 404) { lbClose(); lbCheck(); return; }
       if (r.ok) {
         const u = URL.createObjectURL(await r.blob()), img = m.querySelector(".lb-screen img");
-        img.onload = () => { if (LB.url) URL.revokeObjectURL(LB.url); LB.url = u;
+        img.onload = () => { if (LB.url) URL.revokeObjectURL(LB.url); LB.url = u; m.classList.add("ready");
           if (img.naturalWidth) m.querySelector(".lb-screen").style.aspectRatio = `${img.naturalWidth} / ${img.naturalHeight}`; };   // the page's own shape
         img.src = u;
         const d = v => { try { return decodeURIComponent(v || ""); } catch (_) { return v || ""; } };
@@ -5444,19 +5458,22 @@ const BAgent = (function () {
     const m = LB.el = document.createElement("div");
     m.className = "lb-pop"; m.setAttribute("role", "dialog"); m.setAttribute("aria-label", "The agent's browser");
     m.innerHTML = `<div class="lb-bar"><button class="ib" data-lb="back" title="Back" aria-label="Back"><svg viewBox="0 0 16 16"><path d="M10 3.5 5.5 8l4.5 4.5"/></svg></button>
-        <span class="lb-url"></span><button class="btn sm" data-lb="hold">Take over</button>
+        <span class="lb-url"></span><button class="ib" data-lb="big" title="Expand" aria-label="Expand"><svg viewBox="0 0 16 16"><path d="M9.5 2.5h4v4M6.5 13.5h-4v-4M13.5 2.5 9 7M2.5 13.5 7 9"/></svg></button><button class="btn sm" data-lb="hold">Take over</button>
         <button class="ib" data-lb="close" title="Close" aria-label="Close"><svg viewBox="0 0 16 16"><path d="m4 4 8 8M12 4l-8 8"/></svg></button></div>
-      <div class="lb-screen" tabindex="0"><img alt="The agent's browser"></div><div class="lb-note">Watching the agent's browser</div>`;
+      <div class="lb-screen" tabindex="0"><img alt="The agent's browser"><span class="lb-spin">${LOGO_SPIN}</span></div><div class="lb-note">Watching the agent's browser</div>`;
     root.append(m); $("#ag-lb-btn").classList.add("on");
     const scr = m.querySelector(".lb-screen"), img = scr.querySelector("img");
     m.querySelector(".lb-bar").onclick = e => {
       const b = e.target.closest("[data-lb]")?.dataset.lb;
-      if (b === "close") lbClose(); else if (b === "hold") lbAct(LB.held ? "release" : "hold"); else if (b === "back") { if (!LB.held) return toast("Take over first"); lbAct("back"); }
+      if (b === "big") lbBig(!m.classList.contains("big")); else if (b === "close") lbClose(); else if (b === "hold") lbAct(LB.held ? "release" : "hold"); else if (b === "back") { if (!LB.held) return toast("Take over first"); lbAct("back"); }
     };
     img.onclick = e => {                              // a click on the frame: at that point of the page
       if (!LB.held) return toast("Take over to click in it");
-      const r = img.getBoundingClientRect();
-      lbAct("click", { x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height });
+      const r = img.getBoundingClientRect(), k = Math.min(r.width / (img.naturalWidth || r.width), r.height / (img.naturalHeight || r.height));
+      const w = (img.naturalWidth || r.width) * k, h = (img.naturalHeight || r.height) * k;   // the page as drawn (contain)
+      const x = (e.clientX - r.left - (r.width - w) / 2) / w, y = (e.clientY - r.top - (r.height - h) / 2) / h;
+      if (x < 0 || y < 0 || x > 1 || y > 1) return;   // the bars around it
+      lbAct("click", { x, y });
     };
     let wheel = 0, wt = 0;
     scr.onwheel = e => { if (!LB.held) return; e.preventDefault(); wheel += e.deltaY; clearTimeout(wt); wt = setTimeout(() => { lbAct("scroll", { dy: wheel }); wheel = 0; }, 120); };
