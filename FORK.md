@@ -113,6 +113,7 @@ Each addition lives in files of its own. Where upstream code has to call it, the
 | The model picker widens to the longest name | `serve/web/fork.css` | `serve/web/index.html`: the `fork.css` stylesheet line |
 | The Models page; a Models link in the Console's top bar; a spinner in place of a model row's power button while it loads | `serve/fork/models_page.py`, `serve/fork/modelinfo.py`, `serve/fork/community.py`, `serve/web/fork-models.js`, `serve/web/fork-engine.js`, `serve/web/fork.js`, `serve/tests/test_fork_models_page.py`, `serve/tests/test_fork_community.py` | `serve/handler.py`: one line at the top of `do_GET` and one after the key check in `do_POST`; `serve/web/index.html`: the `fork-early.js` and `fork.js` scripts, on the `fork.css` line |
 | The agent: the `/agent` view, its service and the pass-through | `harness/`, `serve/fork/agent_proxy.py`, `serve/web/fork.js` (the view), `serve/tests/test_fork_agent.py`, `serve/tests/test_fork_agent_fixes.py` | none of its own: `serve/fork/models_page.py` routes `/agent` to `agent_proxy.py` behind the Models page's hooks |
+| Qwen4's reasoning effort goes last, not first, when the engine has `--tail-role-token`: a level that changes keeps the conversation's cache | `serve/fork/effort_last.py`, `serve/tests/test_fork_effort_last.py` | `serve/models/qwen4.py`, `Qwen4Template.render_spans`; `serve/server.py`, where the engine's arguments are built |
 | The `basalt` command | `tools/basalt-ctl.sh` | none |
 
 ## Keeping in step with upstream

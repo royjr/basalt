@@ -20,6 +20,7 @@ from __future__ import annotations
 import argparse
 import base64
 import hmac
+import gzip
 import json
 import mimetypes
 import shutil
@@ -123,7 +124,12 @@ class Handler(BaseHTTPRequestHandler):
             self.wfile.write(body)
 
     def _json(self, code: int, obj) -> bool:
-        self._send(code, json.dumps(obj).encode(), "application/json")
+        body = json.dumps(obj).encode()
+        # a long chat's log runs to megabytes, a third of that gzipped: on a phone over the tailnet, seconds saved
+        if len(body) > 32_768 and "gzip" in (self.headers.get("Accept-Encoding") or "") and self.command != "HEAD":
+            self._send(code, gzip.compress(body, 5), "application/json", {"Content-Encoding": "gzip", "Vary": "Accept-Encoding"})
+        else:
+            self._send(code, body, "application/json")
         return True
 
     def _error(self, code: int, msg: str) -> bool:

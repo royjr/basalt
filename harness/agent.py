@@ -614,6 +614,28 @@ class Agent:
                        "way; carry on without it, or ask the user how they'd like to go on.")
 
     # ---- the conversation for the model ----
+    def _system(self, model: str) -> str:
+        """The system prompt, the same from step to step of a chat: the model server keeps the conversation read so far,
+        and a prompt whose start changes is read again from its start, every step (hundreds of thousands of tokens in a
+        long chat). What it says about the moment (the git status and recent commits, saved memories, the project's
+        instructions) is as it was when this chat's prompt was first written: the agent sees what changes since in its
+        own tool results. Written afresh when what the chat is set to changes (mode, access, model, voice, style), on a
+        new day, and after a compaction (which reads the conversation afresh anyway)."""
+        key = (self.cwd, bool(self.sandbox), self.mode, self.access_line(), self.session.meta.get("style") or "",
+               self.top.session.meta.get("device") or "", model, self.kind, bool(self.session.meta.get("voice")),
+               self.live_turn(), time.strftime("%Y-%m-%d"),
+               next((e["seq"] for e in reversed(self.session.events) if e["kind"] == "compact"), None))
+        held = self.__dict__.get("_system_held")
+        if held and held[0] == key:
+            return held[1]
+        text = prompts.system(self.cwd if not self.sandbox else "/sandbox", mode=self.mode, sandbox=bool(self.sandbox),
+                              access=self.access_line(), style=self.session.meta.get("style") or "",
+                              device=self.top.session.meta.get("device") or "", model=model, kind=self.kind,
+                              context=self.m.context_length(model), voice=bool(self.session.meta.get("voice")),
+                              live=self.live_turn())
+        self._system_held = (key, text)
+        return text
+
     def messages(self) -> list[dict]:
         evs = self.session.events
         start = 0
@@ -742,12 +764,11 @@ class Agent:
             self.maybe_compact(model)
             reply = self.m.model.stream(
                 model=model,
-                system=prompts.system(self.cwd if not self.sandbox else "/sandbox", mode=self.mode, sandbox=bool(self.sandbox), access=self.access_line(), style=self.session.meta.get("style") or "", device=self.top.session.meta.get("device") or "",
-                                      model=model, kind=self.kind, context=self.m.context_length(model), voice=bool(self.session.meta.get("voice")),
-                                      live=self.live_turn()),
+                system=self._system(model),
                 messages=self.messages(),
                 tools=[] if last else [t.declaration() for t in self.tools()],
                 max_tokens=int(self.session.meta.get("max_tokens") or REPLY_TOKENS),
+                session=self.session.id,
                 on_event=lambda kind, d: self.session.emit(kind, d),
                 cancelled=lambda: self.cancel.is_set() or self.steering.is_set(),
                 extra=self._extra())
@@ -1178,8 +1199,7 @@ class Agent:
                                                                     tools=tools, extra=self._extra())
         from concurrent.futures import ThreadPoolExecutor
         pool = ThreadPoolExecutor(1)                  # one at a time: the server counts them one by one anyway
-        system = prompts.system(self.cwd if not self.sandbox else "/sandbox", mode=self.mode, sandbox=bool(self.sandbox), access=self.access_line(), style=self.session.meta.get("style") or "", device=self.top.session.meta.get("device") or "",
-                                model=model, kind=self.kind, context=self.m.context_length(model))
+        system = self._system(model)
         i_sk, i_in = system.find("\n# Skills\n"), system.find("\n# Project instructions from ")
         cut = [x for x in (i_sk, i_in) if x >= 0]
         base = system[:min(cut)] if cut else system
@@ -1283,10 +1303,10 @@ class Agent:
                 "they would type it, under 12 words, in plain words: no quotes, labels, code, markup or data. If the "
                 "conversation is over or nothing natural "
                 "follows, reply with exactly NONE.]"}]})
-            system = prompts.system(self.cwd if not self.sandbox else "/sandbox", mode=self.mode, sandbox=bool(self.sandbox), access=self.access_line(), style=self.session.meta.get("style") or "", device=self.top.session.meta.get("device") or "",
-                                    model=self._model(), kind=self.kind, context=self.m.context_length(self._model()))
+            system = self._system(self._model())
             reply = self.m.model.stream(model=self._model(), system=system, messages=msgs,
                                         tools=[t.declaration() for t in self.tools()], max_tokens=60,
+                                        session=self.session.id,
                                         on_event=lambda k, d: None, cancelled=lambda: self.busy,
                                         extra={"output_config": {"effort": "none"}})
             if self.busy or reply.stop_reason == "cancelled":

@@ -19,7 +19,7 @@ import threading
 AGENT = (os.environ.get("BASALT_AGENT_HOST", "127.0.0.1"), int(os.environ.get("BASALT_AGENT_PORT", 8081)))
 LOCAL = {"127.0.0.1", "::1", "::ffff:127.0.0.1"}
 TAILNET = [ipaddress.ip_network("100.64.0.0/10"), ipaddress.ip_network("fd7a:115c:a1e0::/48")]
-PASS = ("Content-Type", "Authorization", "Origin", "Accept", "Last-Event-ID", "Range", "If-Range", "Sec-Fetch-Site")   # Sec-Fetch-Site: the agent turns away other sites
+PASS = ("Content-Type", "Authorization", "Origin", "Accept", "Last-Event-ID", "Range", "If-Range", "Sec-Fetch-Site", "Accept-Encoding")   # Sec-Fetch-Site: the agent turns away other sites
 DOWN = """<!DOCTYPE html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Basalt+ Agent</title><body style="background:#090B0D;color:#E9ECEE;font:15px/1.6 system-ui,sans-serif;display:grid;
 place-items:center;height:100vh;margin:0"><div style="max-width:440px;padding:24px"><h2 style="margin:0 0 8px">The agent is

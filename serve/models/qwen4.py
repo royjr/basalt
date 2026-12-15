@@ -46,9 +46,12 @@ class Qwen4Template:
         messages = [dict(m, content=[{"type": "text", "text": p} for p in m["content"].parts])
                     if isinstance(m.get("content"), frontend.TextParts) else m for m in messages]
         try:
-            segments = self.encoder.encode(messages, tools, add_generation_prompt=add_generation_prompt,
-                                           enable_thinking=enable_thinking, reasoning_effort=reasoning_effort,
-                                           preserve_thinking=preserve_thinking)
+            from serve.fork import effort_last   # fork hook: a level other than the default goes last (FORK.md)
+            if (segments := effort_last.segments(self.encoder, messages, tools, add_generation_prompt, enable_thinking,
+                                                 reasoning_effort, preserve_thinking)) is None:
+                segments = self.encoder.encode(messages, tools, add_generation_prompt=add_generation_prompt,
+                                               enable_thinking=enable_thinking, reasoning_effort=reasoning_effort,
+                                               preserve_thinking=preserve_thinking)
         except (ValueError, TypeError, KeyError, AttributeError) as e:
             raise frontend.TemplateRequestError(str(e)) from None
         texts, plain, cuts, at = [], [], [], 0

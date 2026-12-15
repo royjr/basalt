@@ -9,6 +9,7 @@ import base64
 import difflib
 import hashlib
 import fnmatch
+import functools
 import os
 import re
 import shutil
@@ -673,21 +674,34 @@ def _hide(ctx):
     return access.secret if a is not None and a.access[0] in ("read", "folders") else None
 
 
-def _walk(root: Path, hidden: bool = False, skip=None):
+def _walk(root: Path, hidden: bool = False, skip=None, pat: str = ""):
+    """pat: a Glob pattern with folders in it, whose leading folder names (up to any **) are the only folders worth going
+    into, and with no ** no deeper than it reaches: a pattern such as python3*/http/server.py under /usr/lib looks in a
+    handful of folders rather than walking tens of thousands of files."""
+    segs = pat.split("/") if "/" in pat else []
+    fixed = next((i for i, x in enumerate(segs) if "**" in x), len(segs))
+    deep = bool(segs) and fixed == len(segs)            # no **: files sit exactly len(segs) - 1 folders down
+    base = len(root.parts)
     for d, dirs, files in os.walk(root):
+        k = len(Path(d).parts) - base
         dirs[:] = sorted(x for x in dirs if x not in SKIP_DIRS and (hidden or not x.startswith("."))
-                         and not (skip and skip(os.path.join(d, x))))
+                         and not (skip and skip(os.path.join(d, x)))
+                         and (k >= fixed or fnmatch.fnmatchcase(x, segs[k]))
+                         and not (deep and k >= len(segs) - 1))
+        if deep and k != len(segs) - 1:
+            continue
         for f in files:
             if (hidden or not f.startswith(".")) and not (skip and skip(os.path.join(d, f))):
                 yield Path(d) / f
 
 
-def files_under(root: Path, hidden: bool = False, skip=None):
-    """skip: a path to leave out, folder or file (the hidden ones on a walled chat: harness/access.py)."""
+def files_under(root: Path, hidden: bool = False, skip=None, pat: str = ""):
+    """skip: a path to leave out, folder or file (the hidden ones on a walled chat: harness/access.py). pat: a Glob
+    pattern, to leave out folders it can't match (_walk)."""
     if skip and skip(str(root)):
         return []
     got = _git_files(root, hidden, skip)
-    return got if got is not None else _walk(root, hidden, skip)
+    return got if got is not None else _walk(root, hidden, skip, pat)
 
 
 def _match(rel: str, name: str, pat: str) -> bool:
@@ -697,6 +711,7 @@ def _match(rel: str, name: str, pat: str) -> bool:
     return bool(rx.fullmatch(rel))
 
 
+@functools.lru_cache(maxsize=64)
 def _glob_rx(pat: str) -> re.Pattern:
     out, i = "", 0
     while i < len(pat):
@@ -749,7 +764,7 @@ file names anywhere). Newest first. Follows .gitignore in a repository and skips
             raise ToolError(f"no folder {ctx.shown(root)}{_suggest(root, ctx)}")
         pat, limit = inp["pattern"].removeprefix("./"), max(1, int(inp.get("limit") or 200))
         hits = []
-        for f in files_under(root, bool(inp.get("hidden")), _hide(ctx)):
+        for f in files_under(root, bool(inp.get("hidden")), _hide(ctx), pat):
             if _match(f.relative_to(root).as_posix(), f.name, pat):
                 hits.append(f)
                 if len(hits) >= 20000:

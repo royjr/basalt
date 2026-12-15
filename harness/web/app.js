@@ -508,6 +508,7 @@ const BAgent = (function () {
   let findJump = null;                          // {id, q, nth}: open this chat at what was searched for
   function findHere() {
     const j = findJump; if (!j || j.id !== S.id) return false;
+    drawHeld(true);                             // what was searched for may be in the chat's older part
     const log = $("#ag-log"); let want = j.q.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
     if (!want || !log.querySelector(".msg")) return false;
     let flat = "", map = [];
@@ -894,7 +895,7 @@ const BAgent = (function () {
     setTimeout(viewingTick, 400);                       // this chat is on screen now: no pushes for it
     if (S.stream) S.stream.stop();
     S.stream = null;
-    Object.assign(S, { id, meta: {}, events: [], last: -1, since: 0, busy: false, live: {} });
+    Object.assign(S, { id, meta: {}, events: [], held: [], last: -1, since: 0, busy: false, live: {} });
     loadSubs();
     S.els = new Map(); S.cards = new Map(); S.draft = new Map(); S.reacts = {};
     $("#ag-log").innerHTML = "";
@@ -976,12 +977,13 @@ const BAgent = (function () {
     switch (ev.kind) {
       case "hello":
         if (ev.reset || (S.last >= 0 && ev.events.length && ev.events[0].seq !== S.last + 1)) {   // the log is not the one we had
-          $("#ag-log").innerHTML = ""; S.events = []; S.els.clear(); S.cards.clear(); S.last = -1;
+          $("#ag-log").innerHTML = ""; S.events = []; S.held = []; S.els.clear(); S.cards.clear(); S.last = -1;
         }
         S.since = ev.now;
         setMeta(ev.meta);
         for (const c of ev.changed || []) { const e = S.events.find(x => x.seq === c.seq); if (e) { Object.assign(e, c); redraw(e); } }
-        for (const e of ev.events) addEvent(e);
+        { const cut = !S.events.length && ev.events.length > HOLD_FROM ? holdCut(ev.events, HOLD_PART) : 0;
+          ev.events.forEach((e, i) => addEvent(e, i < cut)); }
         F.list = collectFiles(); drawFiles(true); checkDisk(true);
         clearDraft();
         drawQueued(ev.live.queued || { count: 0 });
@@ -1405,10 +1407,16 @@ const BAgent = (function () {
     if (ms.some(m => m.type === "childList" ? rowLevel(m.target) : rowLevel(m.target.parentElement) && !m.target.classList.contains("stepsum"))) regroup();
   });
   foldWatch.observe($("#ag-log"), { childList: true, subtree: true, attributes: true, attributeFilter: ["class", "hidden"] });
-  function addEvent(e) {
+  function addEvent(e, hold) {
     if (e.seq <= S.last && S.events.some(x => x.seq === e.seq)) return;
     S.last = Math.max(S.last, e.seq);
     S.events.push(e);
+    if (hold) {                                          // an older part of a long chat: drawn once scrolled up to (drawHeld)
+      if (e.kind === "react") S.reacts[e.target] = e.emoji || null;
+      if (e.kind === "tool_result") filesChanged(e);
+      S.held.push(e);
+      return;
+    }
     if (e.kind === "user") lockStyle();
     if (e.kind === "tool_result") filesChanged(e);
     // voice mode: its words before a step are read now, while it works (not a reply loaded from the past)
@@ -1425,6 +1433,18 @@ const BAgent = (function () {
       trimPad();                                         // room held for a closed fold: given back as the chat grows into it
     }
     scrollEnd();
+  }
+  // a long chat opens on its newest part: drawing thousands of steps at once holds a phone up for seconds. The rest is
+  // drawn a part at a time as the chat is scrolled up to it, each cut at a message of the user's, so a reply's steps
+  // come with their results
+  const HOLD_FROM = 150, HOLD_PART = 100;
+  const holdCut = (evs, n) => { let i = Math.max(0, evs.length - n); while (i > 0 && evs[i].kind !== "user") i--; return i; };
+  function drawHeld(all) {
+    if (!S.held?.length) return;
+    const part = S.held.splice(all ? 0 : holdCut(S.held, HOLD_PART)), lg = $("#ag-log");
+    const h0 = lg.scrollHeight, top0 = lg.scrollTop, first = lg.firstChild;
+    for (const e of part) { const el = render(e); if (el) { S.els.set(e.seq, el); lg.insertBefore(el, first); } }
+    lg.scrollTop = top0 + (lg.scrollHeight - h0);      // what was on screen stays put
   }
   function redraw(e) {
     if (e.kind === "proc") { render(e); return; }   // no step of its own: its Run step takes the news
@@ -2066,6 +2086,7 @@ const BAgent = (function () {
   log.addEventListener("pointerover", e => { if (e.target.tagName === "IFRAME") overFrame = true; });
   log.addEventListener("pointerout", e => { if (e.target.tagName === "IFRAME") { overFrame = false; touched(); } });
   log.addEventListener("scroll", trimPad, { passive: true });
+  log.addEventListener("scroll", () => { if (S.held?.length && log.scrollTop < 2 * log.clientHeight) requestAnimationFrame(() => drawHeld()); }, { passive: true });
   log.addEventListener("scroll", () => {
     if (overFrame) touched();
     const gap = log.scrollHeight - log.scrollTop - log.clientHeight, atEnd = gap < 80;

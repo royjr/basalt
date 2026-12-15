@@ -33,14 +33,24 @@ class Reply:
     tool_began: dict = field(default_factory=dict)      # a tool call's id: when the model began writing it
 
 
+SIDE = "basalt-agent-side"           # the slot shared by small requests of no chat's own (Model._req)
+
+
 class Model:
     def __init__(self, base_url: str, key: str = ""):
         self.base_url = base_url.rstrip("/")
         self.key = key
 
-    def _req(self, path: str, body: dict | None = None, timeout: float = 30):
+    def _req(self, path: str, body: dict | None = None, timeout: float = 30, session: str = SIDE):
         req = urllib.request.Request(self.base_url + path, data=wire(body) if body is not None else None,
                                      headers={"Content-Type": "application/json"})
+        if session and body is not None:
+            # each chat in a slot of its own, pinned there, where its conversation is already read: a side request on
+            # it (the guess at the next message) leaves a checkpoint the next turn doesn't continue, and unpinned the
+            # turn would move to another slot and read the whole conversation again. Small requests of no chat's
+            # (titles, Auto's level) share one slot rather than pushing a chat out of its own.
+            req.add_header("X-Session-Id", session)
+            req.add_header("X-Session-Conversations", "1")
         if self.key:
             req.add_header("Authorization", f"Bearer {self.key}")
         return urllib.request.urlopen(req, timeout=timeout)
@@ -115,15 +125,16 @@ class Model:
 
     def stream(self, *, model: str, system: str, messages: list, tools: list, max_tokens: int = 32000,
                on_event: Callable[[str, dict], None] = lambda k, d: None, cancelled: Callable[[], bool] = lambda: False,
-               extra: dict | None = None) -> Reply:
-        """One assistant message. on_event(kind, data) sees each piece as it arrives: ("block_start", {index, block}),
+               extra: dict | None = None, session: str = SIDE) -> Reply:
+        """One assistant message. session: the chat it belongs to, so each of its calls (and the next-message guess,
+        which shares its start) lands in the slot that already holds it. on_event(kind, data) sees each piece as it arrives: ("block_start", {index, block}),
         ("delta", {index, type, text}) and ("block_stop", {index, block}) with the finished block."""
         body = {"model": model, "system": system, "messages": messages, "max_tokens": max_tokens, "stream": True}
         if tools:
             body["tools"] = tools
         body.update(extra or {})
         try:
-            resp = self._req("/v1/messages", body, timeout=900)
+            resp = self._req("/v1/messages", body, timeout=900, session=session)
         except urllib.error.HTTPError as e:
             text = _error_text(e)
             room = re.search(r"max_tokens \(at most (\d+) here\)", text)
@@ -137,7 +148,7 @@ class Model:
             # a model with a small context: the reply gets the room the prompt leaves (the server names it)
             body["max_tokens"] = int(room.group(1))
             try:
-                resp = self._req("/v1/messages", body, timeout=900)
+                resp = self._req("/v1/messages", body, timeout=900, session=session)
             except urllib.error.HTTPError as e2:
                 raise ModelError(_error_text(e2)) from None
         except (urllib.error.URLError, OSError) as e:

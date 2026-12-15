@@ -458,6 +458,7 @@ def build_model(a, cfg: dict, logs, multi: bool, known) -> Service:
             print(tagged("disk", f"conversations={cdir} disk-mib={cmib}"), flush=True)
         # --debug turns the engine's decode-gap warnings and flight recorder on, unless the model's args carry one
         margs = engine_args(cfg)
+        __import__("serve.fork.effort_last").fork.effort_last.configure(margs)   # fork hook: effort last (FORK.md)
         gwarn_words = debug_gap_words(a.debug, known, margs) + debug_trace_words(a.debug, known, margs)
         # always built unloaded: the load itself is the lazy path's, started by the caller instead of by a request
         engine = ProcessEngine(cfg["engine_bin"], margs + gwords + gwarn_words, log=cfg.get("log"), env=env, lazy=True)
