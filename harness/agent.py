@@ -1070,6 +1070,13 @@ class Agent:
     def _note_failure(self, call: dict, tool, res: Result):
         """The failure log (harness/failures.py): an error is logged with its call; the calls after it are added to it,
         until the same tool works again (fixed) or the turn ends without that (not fixed: _turn)."""
+        try:                                    # bookkeeping: it never stops a turn (said in the log instead)
+            with self.__dict__.setdefault("_failing_lock", threading.Lock()):   # calls finish in parallel threads
+                self._note_failure_locked(call, tool, res)
+        except Exception as e:
+            print(f"failure log: {type(e).__name__}: {e}", flush=True)
+
+    def _note_failure_locked(self, call: dict, tool, res: Result):
         open_ = self.__dict__.setdefault("_failing", {})        # tool name -> [failure id, calls logged after it]
         name = call["name"]
         what = tool.summary(call.get("input") or {}) if tool else ""
@@ -1079,7 +1086,7 @@ class Agent:
                 f[1] += 1
             if n == name and not res.is_error:
                 failures.ended(f[0], True, f"{name} worked on a later try: {what}")
-                del open_[n]
+                open_.pop(n, None)
         d = res.display or {}
         if res.is_error and not d.get("denied") and not self.cancel.is_set():
             err = res.content if isinstance(res.content, str) else " ".join(b.get("text", "") for b in res.content if isinstance(b, dict))

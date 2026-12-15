@@ -602,5 +602,27 @@ class OutputGuard(unittest.TestCase):
             self.assertEqual(stat.S_IMODE((Path(d) / "ext_key").stat().st_mode), 0o600)
 
 
+    def test_failure_log_parallel_successes(self):
+        import threading
+        from harness import agent as A
+        a = A.Agent.__new__(A.Agent)
+        a.cancel = threading.Event()
+        a._failing = {"Read": ["f1", 0]}
+        ok = types.SimpleNamespace(is_error=False, display={}, content="")
+        tool = types.SimpleNamespace(summary=lambda inp: "x")
+        errs = []
+        with mock.patch.object(A.failures, "then"), mock.patch.object(A.failures, "ended"):
+            def go():
+                try:
+                    for _ in range(50):
+                        a._failing.setdefault("Read", ["f1", 0])
+                        a._note_failure({"name": "Read", "input": {}}, tool, ok)
+                except Exception as e:
+                    errs.append(e)
+            ts = [threading.Thread(target=go) for _ in range(8)]
+            [t.start() for t in ts]; [t.join() for t in ts]
+        self.assertEqual(errs, [])
+
+
 if __name__ == "__main__":
     unittest.main()
