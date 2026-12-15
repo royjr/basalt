@@ -2570,7 +2570,7 @@ const BAgent = (function () {
         catch (x) { const a = el.querySelector?.(".btw-a") || document.querySelector(`#ag-log .btw[data-btw="${CSS.escape(id)}"] .btw-a`); if (a) { a.classList.add("err"); a.textContent = `Couldn't ask: ${x.message}`; } }
         return true;
       }
-      case "/compact": await api(`/agent/api/sessions/${S.id}/compact`, { focus: arg }); toast("Summarizing…"); return true;
+      case "/compact": await api(`/agent/api/sessions/${S.id}/compact`, { focus: arg }); return true;
       case "/clear": setWhere(accessOf(S.meta)); open(null, true); return true;   // the start page, set to this chat's place: the chat is made when you send
       case "/new": newDialog(); return true;
       case "/plan": await setMode("plan"); return true;
@@ -2582,7 +2582,7 @@ const BAgent = (function () {
         stick = true; await api(`/agent/api/sessions/${S.id}/research`, { text: arg }); return true;
       case "/rename": if (arg) await api(`/agent/api/sessions/${S.id}/settings`, { title: arg }); return true;
       case "/stop": await stopTurn(); return true;
-      case "/export": await copy(exportMd()); toast("Copied the conversation as Markdown"); return true;
+      case "/export": await copy(exportMd()); return true;
       case "/help": helpDialog(); return true;
     }
     return false;
@@ -3684,7 +3684,6 @@ const BAgent = (function () {
         const r = await api(`/agent/api/sessions/${S.id}/branch`, { seq });
         await open(r.session, true);
         input.value = r.text; grow(); input.focus();
-        toast("Branched: change the message and send it, the original chat stays as it was");
       } catch (x) { toast(x.message); }
       return;
     }
@@ -4236,13 +4235,12 @@ const BAgent = (function () {
       for (const p of list) {
         try { procs = ((await api("/agent/api/procs/kill", { session: p.session, id: p.id, kind: p.kind })).procs || []).filter(x => !x.foreground); n++; } catch (x) { toast(x.message); }
       }
-      toast(`Stopped ${n} background task${n === 1 ? "" : "s"}`);
       drawProcs();
     };
     m.querySelectorAll("[data-k]").forEach(b => b.onclick = async () => {
       const p = list[+b.dataset.k];
       b.disabled = true; b.classList.add("stopping"); b.setAttribute("aria-label", "Stopping");
-      try { procs = ((await api("/agent/api/procs/kill", { session: p.session, id: p.id, kind: p.kind })).procs || []).filter(x => !x.foreground); toast(`Stopped ${p.kind === "agent" ? "the subagent" : p.id}`); }
+      try { procs = ((await api("/agent/api/procs/kill", { session: p.session, id: p.id, kind: p.kind })).procs || []).filter(x => !x.foreground); }
       catch (x) { toast(x.message); }
       drawProcs();
     });
@@ -4273,7 +4271,7 @@ const BAgent = (function () {
     m.onclick = e => {
       const a = e.target.closest("[data-cons]")?.dataset.cons; if (!a) return;
       if (a === "clear") { BTConsole.clear(); m._close(); }
-      else navigator.clipboard?.writeText(BTConsole.list.map(x => `[${x.level}${x.n > 1 ? ` x${x.n}` : ""}] ${new Date(x.t).toISOString()} ${x.where} ${x.msg}`).join("\n")).then(() => toast("Copied"));
+      else navigator.clipboard?.writeText(BTConsole.list.map(x => `[${x.level}${x.n > 1 ? ` x${x.n}` : ""}] ${new Date(x.t).toISOString()} ${x.where} ${x.msg}`).join("\n"));
     };
     const off = e => { if (!m.contains(e.target) && !anchor.contains(e.target)) m._close(); };
     m._close = () => { m.remove(); document.removeEventListener("click", off, true); };
@@ -4584,7 +4582,6 @@ const BAgent = (function () {
     eng.onchange = () => {
       localStorage.setItem("ag-engine", eng.value); $("#ag-kokoro-rows").hidden = eng.value !== "kokoro"; $("#ag-cbox-rows").hidden = eng.value === "kokoro";
       api("/agent/api/tts/warm", { engine: live.engine() }).catch(() => {});
-      if (live.on) toast("Live voice changes the next time you start it");
     };
     sel.onchange = () => { localStorage.setItem("ag-live-voice", sel.value); tts.say("This is how I'll sound.", null); };
     const cv = $("#ag-cvoice"), xp = $("#ag-express"); xp.value = cvoice.level();
@@ -4713,7 +4710,6 @@ const BAgent = (function () {
         const raw = Uint8Array.from(atob(key.replace(/-/g, "+").replace(/_/g, "/")), c => c.charCodeAt(0));
         const sub = (await reg.pushManager.getSubscription()) || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: raw });
         await api("/agent/api/push/subscribe", { subscription: sub.toJSON(), name: deviceName() });
-        toast("Notifications on for this device");
       } else if (b.dataset.nt === "off") {
         const sub = await reg.pushManager.getSubscription();
         if (sub) { const d = await api("/agent/api/push"); const me = d.devices.find(x => sub.endpoint.includes(x.host)); await sub.unsubscribe(); if (me) await api("/agent/api/push/unsubscribe", { id: me.id }); }
@@ -4747,7 +4743,7 @@ const BAgent = (function () {
   async function settingsClick(e) {
     const nb = e.target.closest("[data-nt],[data-nt-rm]"); if (nb) return pushClick(nb);
     if (e.target.matches('input[name="br-prof"]')) {
-      try { await api("/agent/api/browser", { use: e.target.value }); toast({ chrome: "The agent uses your Chrome", extension: "The agent uses your Chrome, through the extension", off: "The agent's browser is off" }[e.target.value] || "The agent uses a fresh browser"); settingsDialog(); }
+      try { await api("/agent/api/browser", { use: e.target.value }); settingsDialog(); }
       catch (x) { toast(x.message); }
       return;
     }
