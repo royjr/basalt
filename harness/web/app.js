@@ -4124,7 +4124,9 @@ const BAgent = (function () {
     const autoNow = () => isAuto && S.id ? lv.findIndex(o => o.value === S.meta?.auto_effort) : -1;   // the level Auto picked for this message
     const draw = () => {
       const i = autoNow() >= 0 ? autoNow() : isDef ? Math.max(0, autoAt()) : at, x = i / Math.max(1, lv.length - 1);
-      m.style.setProperty("--v", x); m.classList.toggle("is-def", isDef);
+      m.style.setProperty("--v", x); m.classList.toggle("is-def", isDef); m.classList.toggle("is-auto", isAuto);   // Auto: the slider only shows its pick
+      tr.setAttribute("aria-disabled", String(isAuto)); tr.tabIndex = isAuto ? -1 : 0;
+      m.querySelectorAll(".tks-labels button").forEach(b => { b.disabled = isAuto; });
       def.setAttribute("aria-pressed", String(isDef && !isAuto)); autoB.setAttribute("aria-pressed", String(isAuto));
       m.querySelector(".tks-v span").textContent = isAuto ? (autoNow() >= 0 ? `It chose ${lv[i].text.toLowerCase()} for this message` : info.d.auto) : info.d[lv[i].value] || "";   // the level the handle is on, Default's too
       m.querySelectorAll(".tks-labels button").forEach((b, k) => b.classList.toggle("on", !isDef && k === i));
@@ -4135,11 +4137,13 @@ const BAgent = (function () {
     const set = (i, apply = true) => { i = Math.max(0, Math.min(lv.length - 1, i)); if (!isDef && i === at) return; isDef = isAuto = false; at = i; draw(); if (apply) choose(lv[i].value); };
     const fromX = cx => { const r = tr.getBoundingClientRect(); return Math.round((cx - r.left) / r.width * (lv.length - 1)); };
     tr.onpointerdown = e => {
+      if (isAuto) return;
       e.preventDefault(); tr.focus(); tr.setPointerCapture(e.pointerId); m.classList.add("drag"); set(fromX(e.clientX), false);
       tr.onpointermove = ev => set(fromX(ev.clientX), false);
       tr.onpointerup = tr.onpointercancel = () => { tr.onpointermove = tr.onpointerup = tr.onpointercancel = null; m.classList.remove("drag"); if (!isDef) choose(lv[at].value); };
     };
     tr.onkeydown = e => {
+      if (isAuto) return;
       const i = isDef ? Math.max(0, autoAt()) : at;
       const k = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1 }[e.key];
       if (k) { e.preventDefault(); if (isDef) { isDef = false; at = -1; } set(i + k); }
@@ -4156,7 +4160,7 @@ const BAgent = (function () {
     const close = refocus => { m.remove(); box.setAttribute("aria-expanded", "false"); document.removeEventListener("click", off, true); if (refocus) box.focus(); };
     const off = e => { if (!m.contains(e.target) && !box.contains(e.target)) close(); };
     setTimeout(() => document.addEventListener("click", off, true), 0);
-    draw(); requestAnimationFrame(() => m.classList.add("ready")); tr.focus();
+    draw(); requestAnimationFrame(() => m.classList.add("ready")); (isAuto ? autoB : tr).focus();
   }
   picker($("#ag-mode")); picker($("#ag-effort")); picker($("#ag-style"));
 

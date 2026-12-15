@@ -2060,3 +2060,4 @@
 .ag .think-switch .ts b { font-weight: inherit; color: inherit; }
 .ag .rt-card.off { border-color: var(--line); background: var(--surface); }
 .ag .rt-card.off > svg { stroke: var(--fg-3); }
+.ag .tks.is-auto .tks-track, .ag .tks.is-auto .tks-labels { opacity: .4; pointer-events: none; cursor: default; }
