@@ -2108,3 +2108,4 @@
 .ag .dd-dlg .dd-shot-link { display: block; cursor: pointer; }
 .ag .dd-dlg .dd-shot-link img { transition: opacity .15s; }
 .ag .dd-dlg .dd-shot-link:hover img { opacity: .88; }
+.ag .dd-acts { align-items: center; }
