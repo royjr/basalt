@@ -68,7 +68,9 @@ window.BRich = (() => {
         else if (!lang && c.textContent.length < 20000) {        // no tag: the language is guessed, and named if it's a clear guess
           // text art (bar charts, grids, boxes) is no language: a guess that greys most of it as comments, or block and
           // box-drawing characters, leaves it plain rather than half-dimmed
-          const src = c.textContent, r = hljs.highlightAuto(src), t = document.createElement("div");
+          const src = c.textContent;
+          if (prose(src)) { c.classList.add("hljs"); continue; }   // a poem, lyrics, a letter: words, no language
+          const r = hljs.highlightAuto(src, GUESS.filter(l => hljs.getLanguage(l))), t = document.createElement("div");
           t.innerHTML = r.value;
           const greyed = [...t.querySelectorAll(".hljs-comment")].reduce((n, e) => n + e.textContent.length, 0);
           const art = /[\u2500-\u259F]/.test(src) || greyed > 0.3 * src.replace(/\s/g, "").length;
@@ -81,6 +83,19 @@ window.BRich = (() => {
       c.classList.add("hljs");
       if (lang) c.closest("pre").dataset.lang = lang;
     }
+  }
+
+  // the languages an untagged block may be guessed as: the common ones (the whole list guesses Visual Basic, Lisp and
+  // the like for plain words)
+  const GUESS = ["bash", "shell", "python", "javascript", "typescript", "json", "xml", "css", "scss", "sql", "yaml", "ini",
+    "c", "cpp", "csharp", "java", "kotlin", "go", "rust", "swift", "php", "ruby", "lua", "perl", "r", "dockerfile",
+    "makefile", "diff", "markdown", "plaintext", "powershell", "nginx", "cmake", "graphql", "protobuf"];
+  // mostly words and ordinary punctuation, hardly any of the symbols code is made of
+  function prose(src) {
+    const t = src.replace(/\s+/g, ""); if (!t) return true;
+    const sym = (t.match(/[{}()[\];=<>$#@\\|&*+\/^~`%]/g) || []).length;
+    const letters = (t.match(/\p{L}/gu) || []).length;
+    return sym / t.length < 0.02 && letters / t.length > 0.75;
   }
 
   /* text-art bars: the code font has no block characters, so the browser borrows them from another font and they
