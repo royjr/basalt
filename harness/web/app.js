@@ -4668,11 +4668,15 @@ const BAgent = (function () {
     const draw = r => {
       if (!r) { el.innerHTML = `<span class="dim">This routine was deleted.</span>`; return; }
       el.innerHTML = `<svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="6"/><path d="M8 4.5V8l2.4 1.6"/></svg><span class="rt-t"><b>${esc(r.name)}</b> ${esc(r.when)}</span>`
-        + (r.enabled ? `<span class="rt-ok">On</span>` : `<button type="button" class="btn sm primary">Turn on</button>`)
-        + `<button type="button" class="btn sm rt-set">Routines</button>`;
-      el.querySelector(".primary")?.addEventListener("click", async () => {
-        try { const x = await api("/agent/api/routines/save", { id, enabled: true }); draw(x.routines.find(y => y.id === id)); } catch (e) { toast(e.message); }
-      });
+        + (r.enabled ? `<button type="button" class="btn sm rt-tog">Turn off</button>` : `<button type="button" class="btn sm primary rt-tog">Turn on</button>`)
+        + `<button type="button" class="btn sm rt-del">Delete</button><button type="button" class="btn sm rt-set">Routines</button>`;
+      el.classList.toggle("off", !r.enabled);
+      el.querySelector(".rt-tog").onclick = async () => {
+        try { const x = await api("/agent/api/routines/save", { id, enabled: !r.enabled }); draw(x.routines.find(y => y.id === id)); } catch (e) { toast(e.message); }
+      };
+      el.querySelector(".rt-del").onclick = async () => {
+        try { await api("/agent/api/routines/delete", { id }); draw(null); } catch (e) { toast(e.message); }
+      };
       el.querySelector(".rt-set").onclick = () => settingsDialog("routines");
     };
     try { draw((await api("/agent/api/routines")).routines.find(r => r.id === id)); } catch (_) { el.remove(); }

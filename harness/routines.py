@@ -43,7 +43,7 @@ def check(r: dict) -> dict:
            "sandbox": bool(r.get("sandbox", not r.get("cwd"))), "cwd": str(r.get("cwd") or "").strip(),
            "mode": "auto" if r.get("mode") == "acceptEdits" else r.get("mode") or "default", "enabled": bool(r.get("enabled", True)),
            "proposed": bool(r.get("proposed")), "last_run": r.get("last_run"), "last_session": r.get("last_session"),
-           "created": r.get("created") or time.time()}
+           "created": r.get("created") or time.time(), "chat": str(r.get("chat") or "")}   # chat: the one whose agent made it
     if not out["prompt"]:
         raise ValueError("a routine needs its prompt: the whole task, since the run sees nothing of this chat")
     if not out["name"]:
