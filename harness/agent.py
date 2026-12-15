@@ -782,7 +782,7 @@ class Agent:
             self._began = reply.tool_began              # a step's time counts from when the model began writing it
             self._run_calls(calls)
             for warn in filter(None, map(guard.see, calls)):   # the same call again and again: say so
-                self.session.add("note", text=warn, to_model=True)
+                self.session.add("note", text=warn, to_model=True, background="nudge")   # for the model, not shown
             if guard.stuck:                      # the brake: warned and still at it, the turn stops for the user
                 self.session.add("note", to_model=True, text=f"stopped: {guard.stuck}, after warnings. The turn stopped so "
                                  "you can look; send a message to carry on or change course.")
@@ -1042,6 +1042,8 @@ class Agent:
             err = res.content if isinstance(res.content, str) else " ".join(b.get("text", "") for b in res.content if isinstance(b, dict))
             if name in open_:
                 return                                          # the same tool failing again: one failure, its steps above
+            if name == "WebFetch" and re.match(r"HTTP 4(0[1-4]|10|29) from ", err):
+                return                                          # the site's own answer (no such page, no bots): not ours
             open_[name] = [failures.failed(self.session, "tool", err, tool=name, args=call.get("input") or {}, what=what), 0]
 
     def _end_failures(self, why: str):

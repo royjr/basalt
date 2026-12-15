@@ -1493,7 +1493,8 @@ const BAgent = (function () {
         if (rs) return frag(evCard("restart", EV_IC.restart, "Restarted", rs === "resumed" ? "the agent restarted and carried on" : "the agent restarted, so this reply stopped",
                                    "The agent service restarted (an update or a crash)"));
         if (e.background === "reaction" || e.background === "nudge" || e.background === "proc") return null;   // the chip / the command's own step says it; nudges are for the model
-        if (/^the user interrupted your reply with a new message/.test(e.text || "")) return null;   // for the model: your message shows it
+        if (/^the user interrupted your reply with a new message/.test(e.text || "")) return null;
+        if (/^that is \d+ (reads of .* in a row|\S+ calls in a row with the same arguments)/.test(e.text || "")) return null;   // older chats: the repeat warning, for the model   // for the model: your message shows it
         if (/^the command's cd to .* was not kept:/.test(e.text || "")) return null;   // older chats: for the model, now said in the command's result
         if (e.background === "subagent") {
           const what = (/^Subagent \S+ \((.+?)\) finished/.exec(e.text || "") || [])[1] || "";
@@ -2956,7 +2957,7 @@ const BAgent = (function () {
   });
   // where a reply begins: your message, or something else that set the agent going without one (a reaction, a
   // background task ending), so reading or copying a reply never runs on into the one before it
-  function turnStart(x) { return x.kind === "user" || x.kind === "react" || (x.kind === "note" && !!x.background); }
+  function turnStart(x) { return x.kind === "user" || x.kind === "react" || (x.kind === "note" && !!x.background && x.background !== "nudge"); }   // a nudge comes mid-turn
   function replyText(at, skip) {               // what the agent wrote, from event `at` back to your last message
     const parts = [];
     for (let i = at; i >= 0; i--) {
