@@ -567,6 +567,21 @@ const BAgent = (function () {
     const n = sessions.filter(news).length;
     (n ? navigator.setAppBadge(n) : navigator.clearAppBadge()).catch(() => {});
   }
+  /* the connection, when it isn't there: offline (the device has no network; what's on screen is as it last was) or
+     reconnecting (the network is up, the agent isn't answering yet) */
+  let connOk = true;
+  function connShow(ok) {
+    if (ok !== undefined) connOk = ok;
+    const el = $("#ag-conn"); if (!el) return;
+    const off = !navigator.onLine;
+    el.hidden = connOk && !off;
+    if (el.hidden) return;
+    el.className = "conn " + (off ? "is-off" : "is-re");
+    el.title = off ? "No network on this device: what's on screen is as it last was. It catches up when you're back online."
+                   : "The agent isn't answering yet: it may be restarting. This retries by itself.";
+    el.innerHTML = `<span class="conn-dot"></span><span>${off ? "Offline" : "Reconnecting…"}</span>`;
+  }
+  addEventListener("online", () => connShow()); addEventListener("offline", () => connShow());
   /* the offline shell: the list and the chat on screen are kept here as they last were, and shown when the page opens
      without a connection (the worker keeps the page itself); the streams bring them up to date once they connect */
   const SNAP_MAX = 2_000_000;
@@ -635,7 +650,7 @@ const BAgent = (function () {
       } else if (ev.kind === "deleted") sessions = sessions.filter(s => s.id !== ev.id);
       drawSessions(); snapSoon();
       if (!S.id) drawStarts();
-    }, ok => { $("#ag-conn").hidden = ok; $("#ag-conn").textContent = ok ? "" : "reconnecting…"; if (!ok) snapList(); });
+    }, ok => { connShow(ok); if (!ok) snapList(); });
   }
 
   // ---------- welcome and new sessions ----------
@@ -885,7 +900,7 @@ const BAgent = (function () {
     stick = true;
     setTimeout(focusInput, 60);
     S.stream = stream(() => `/agent/api/sessions/${id}/stream?after=${S.last}${S.since ? `&since=${S.since}` : ""}`, onEvent,
-      ok => { $("#ag-conn").hidden = ok; $("#ag-conn").textContent = ok ? "" : "reconnecting…"; if (!ok) snapChat(id); },
+      ok => { connShow(ok); if (!ok) snapChat(id); },
       () => { if (S.id !== id) return; toast("That session no longer exists"); sessions = sessions.filter(x => x.id !== id); open(null, false); history.replaceState(null, "", "/agent"); });
   }
   function routeFromPath() {

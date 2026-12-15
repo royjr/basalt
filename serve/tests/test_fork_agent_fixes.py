@@ -302,14 +302,46 @@ class Daydream(unittest.TestCase):
     def test_it_sets_its_own_thinking(self):
         from harness.tools.thinking import Thinking
         from harness.tools.base import Context, ToolError
-        s = Session(f"t-dd-think-{os.getpid()}", {"cwd": TMP.name, "daydream": True, "effort": "max"})
+        from harness.agent import Agent
+        s = Session(f"t-dd-think-{os.getpid()}", {"cwd": TMP.name, "daydream": True, "effort": "auto", "auto_effort": "max"})
         ctx = types.SimpleNamespace(session=s)
         Thinking().run(ctx, {"level": "medium"})
-        self.assertEqual(s.meta["effort"], "medium")
+        self.assertEqual((s.meta["effort"], s.meta["auto_effort"]), ("auto", "medium"))   # shown as Auto · Medium
+        Agent._auto_reset(types.SimpleNamespace(session=s))                 # its brief is not the user: kept
+        self.assertEqual(s.meta["auto_effort"], "medium")
         with self.assertRaises(ToolError):
             Thinking().run(ctx, {"level": "huge"})
         from harness import daydream
         self.assertIn("Thinking tool", daydream.PROMPT)
+
+    def test_tool_arguments_checked(self):
+        from harness.tools import BY_NAME
+        from harness.tools.base import check_input, ToolError
+        self.assertEqual(check_input(BY_NAME["Read"], {"file_path": "a", "offset": "5"}), {"file_path": "a", "offset": 5})
+        self.assertEqual(check_input(BY_NAME["Edit"], {"file_path": "a", "old_string": "x", "new_string": ""})["new_string"], "")
+        for tool, inp, says in [("Edit", {"file_path": "a", "old_string": "x"}, "new_string is required"),
+                                ("Read", {"path": "a"}, "there is no argument path"),
+                                ("Read", {"file_path": "a", "limit": "lots"}, "limit must be a whole number"),
+                                ("Browser", {"action": "fly"}, "action must be one of")]:
+            with self.assertRaises(ToolError) as e:
+                check_input(BY_NAME[tool], inp)
+            self.assertIn(says, str(e.exception))
+
+    def test_unchanged_read_not_sent_again(self):
+        from harness.tools import BY_NAME
+        f = Path(TMP.name) / "same.txt"
+        f.write_text("one\ntwo\n")
+        s = Session(f"t-reread-{os.getpid()}", {"cwd": TMP.name})
+        ag = types.SimpleNamespace(read_files={}, shown_reads={})
+        ctx = Context(session=s, cwd=TMP.name, agent=ag)
+        R = BY_NAME["Read"]
+        self.assertIn("one", R.run(ctx, {"file_path": str(f)}).content)
+        self.assertIn("has not changed", R.run(ctx, {"file_path": str(f)}).content)
+        self.assertIn("two", R.run(ctx, {"file_path": str(f), "offset": 2}).content)        # other lines: sent
+        s.add("compact", summary="x")                                                    # summarized away: sent again
+        self.assertIn("one", R.run(ctx, {"file_path": str(f)}).content)
+        time.sleep(0.01); f.write_text("three\n")                                       # changed: sent
+        self.assertIn("three", R.run(ctx, {"file_path": str(f)}).content)
 
     def test_thinking_on_auto_in_a_chat(self):
         from harness.agent import Agent

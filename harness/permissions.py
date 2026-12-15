@@ -463,6 +463,9 @@ def own_server(url: str, cwd: str) -> bool:
 def risky(tool, inp: dict, cwd: str, sandboxed: bool = False, _depth: int = 0) -> str:
     """Why auto mode should still ask about this call, or "" when it may just run. What a command runs inside $(...),
     backticks or `bash -c` is checked too, so a risky step can't hide in one."""
+    if tool.name == "Browser" and inp.get("action") == "steps":     # a batch: as risky as its riskiest step
+        return next((w for st in inp.get("steps") or [] if isinstance(st, dict)
+                     for w in [risky(tool, st, cwd, sandboxed, _depth + 1)] if w), "")
     if tool.name == "Bash":
         cmd = inp.get("command", "")
         if inp.get("workdir") and _depth == 0:
@@ -685,6 +688,9 @@ def past_access(tool, inp: dict, cwd: str, step: str, sandboxed: bool = False) -
     places or reading a hidden one (keys, tokens), or a command that says it must (outside: true), or one that writes
     outside by its words. "" when it stays within. Commands run walled in anyway: this only lets the user say yes."""
     from harness import access
+    if tool.name == "Browser" and inp.get("action") == "steps":
+        return next((w for st in inp.get("steps") or [] if isinstance(st, dict)
+                     for w in [past_access(tool, st, cwd, step, sandboxed)] if w), "")
     where = "its folders" if step == "folders" else "its scratch folder"
     url = inp.get("url", "") if tool.name in ("WebFetch", "Browser") and inp.get("action", "open") in ("open", "navigate", "") else ""
     if url and private_url(url if "://" in url else "http://" + url) and not own_server(url, cwd):

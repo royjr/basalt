@@ -274,7 +274,7 @@ class Daydreamer:
         used = {p["sparked"]["id"] for p in d["pieces"] if p.get("sparked")}
         text = PROMPT.format(digest=digest(app.store, used=used) or "(no recent chats: make something you think they'd like)",
                              taste=taste(d))
-        s = app.store.create(title="Daydream", cwd="", root="", sandbox=True, mode="bypass", model=None, effort="max",
+        s = app.store.create(title="Daydream", cwd="", root="", sandbox=True, mode="bypass", model=None, effort="auto", auto_effort="max",   # Auto, from max: it sets its own
                              hidden=True, daydream=True, offline=True)
         self.sid, self.started, self.pauses, self._pause_reason = s.id, time.time(), 0, ""
 
@@ -480,7 +480,7 @@ def api(dd: Daydreamer, body: dict | None = None, every: bool = False) -> dict:
             s = dd.app.store.get(pid)
             if s is None:
                 raise ValueError("that piece's chat is gone")
-            s.set(hidden=False, daydream=False, offline=False, mode="auto", effort=None, updated=time.time())
+            s.set(hidden=False, daydream=False, offline=False, mode="auto", effort=None, auto_effort=None, updated=time.time())
             a = dd.app.manager.agents.get(pid)
             if a is not None:
                 a._box = None                   # its sandbox made again, with the network

@@ -131,8 +131,16 @@ one reply to read several files at once. Read a file before you Edit or Write it
                 return r
             return Result(_overview(rows) + f"\n\n[{len(rows)} lines in all; this is an overview.] " + note,
                           display={"office": ctx.shown(p), "overview": True})
+        mtime, key = p.stat().st_mtime, (str(p), offset, limit)
+        seen = getattr(ctx.agent, "shown_reads", {}).get(key)
+        if seen and seen[0] == mtime and _still_in_context(ctx.session, seen[1]):
+            ctx.agent.read_files[str(p)] = mtime
+            return Result(f"{ctx.shown(p)} has not changed since you read these same lines earlier in this chat, so they are "
+                          "not sent again: that earlier Read's result still holds. Use it.", display={"unchanged": True})
         text = _decode(p.read_bytes(), p, ctx)
-        ctx.agent.read_files[str(p)] = p.stat().st_mtime
+        ctx.agent.read_files[str(p)] = mtime
+        if hasattr(ctx.agent, "shown_reads"):
+            ctx.agent.shown_reads[key] = (mtime, len(ctx.session.events))
         lines = text.splitlines()
         if not lines:
             return Result(f"({ctx.shown(p)} is empty)", display={"lines": 0})
@@ -237,6 +245,12 @@ def _normalized_sibling(p: Path) -> Path | None:
 
 
 # ---------- writing and editing ----------
+
+def _still_in_context(session, at: int) -> bool:
+    """Whether what was logged from event `at` on still reaches the model: no compaction has summarized it away since."""
+    evs = session.events
+    return not any(evs[i]["kind"] == "compact" for i in range(min(at, len(evs)), len(evs)))
+
 
 def _check_read(ctx: Context, p: Path):
     seen = ctx.agent.read_files.get(str(p))

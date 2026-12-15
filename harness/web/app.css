@@ -324,7 +324,15 @@
 .ag .side-foot { padding: 10px 14px 14px; border-top: 1px solid var(--line-soft); display: flex; flex-direction: column; gap: 6px; }
 .ag .btn.ghost { background: none; color: var(--fg-2); }
 .ag .btn.ghost:hover { color: var(--fg); }
-.ag .conn { font: 500 12px/1 var(--font-mono); color: var(--warn); text-align: center; }
+.ag .conn { display: inline-flex; align-items: center; justify-content: center; gap: 7px; align-self: center; margin: 4px auto 0;
+  padding: 5px 11px; border-radius: 99px; border: 1px solid var(--line); background: var(--surface);
+  font: 500 12px/1 var(--font-sans, inherit); color: var(--fg-2); cursor: default; }
+.ag .conn[hidden] { display: none; }
+.ag .conn .conn-dot { width: 7px; height: 7px; border-radius: 50%; flex: none; background: var(--fg-3); }
+.ag .conn.is-re .conn-dot { background: var(--warn); animation: conn-pulse 1.4s ease-in-out infinite; }
+.ag .conn.is-off .conn-dot { background: transparent; box-shadow: inset 0 0 0 1.5px var(--fg-3); }
+@keyframes conn-pulse { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: .35; transform: scale(.75); } }
+@media (prefers-reduced-motion: reduce) { .ag .conn.is-re .conn-dot { animation: none; } }
 .ag .pop { position: fixed; }
 
 /* the files the session made */

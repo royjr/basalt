@@ -41,6 +41,11 @@ Actions:
   something the outline doesn't show. Don't use it to get round what the page asks of a person.
 - screenshot {full?}: what the page looks like (the visible part, or the whole page): for layout, images, charts.
 - close: shut the browser (it also closes itself after 10 idle minutes).
+- steps {steps}: several actions in one call, run in order, stopping at the first that fails: a list of the actions
+  above as objects, like [{"action": "open", "url": "..."}, {"action": "type", "ref": 3, "text": "...", "submit": true},
+  {"action": "screenshot"}]. Returns one line for each step and the last step's full result. Much quicker than a call
+  each: use it whenever you know the next few steps (open, then type, then click; or several keys). A ref in a later step
+  must be a number you already saw, since numbers can change when the page does.
 Only when the browser is the user's Chrome through the Basalt Agent extension (the first result says "the user's Chrome"):
 - tabs: the user's own open tabs (number, title, address).
 - read {tab?}: the text, links and any selected text of one of the user's own tabs (a number from tabs; default: the
@@ -53,7 +58,8 @@ Numbers change when the page does: act on the latest outline. Don't sign in or e
 Signed in as the user, you act as them: read freely, but post, send, buy, delete or change an account's settings only
 when the user asked for exactly that."""
     schema = schema({
-        "action": {"type": "string", "enum": list(ACTIONS + CHROME)},
+        "action": {"type": "string", "enum": list(ACTIONS + CHROME) + ["steps"]},
+        "steps": {"type": "array", "items": {"type": "object"}, "description": "steps: the actions to run in order, each an object with its own action and arguments"},
         "url": {"type": "string", "description": "open: the address"},
         "ref": {"type": "integer", "description": "click, hover, type, select: the element's number from the latest outline"},
         "x": {"type": "number", "description": "click: across, in the latest screenshot's pixels"},
@@ -106,6 +112,9 @@ when the user asked for exactly that."""
 
     def summary(self, inp: dict) -> str:
         a = inp.get("action", "")
+        if a == "steps":
+            st = [x for x in inp.get("steps") or [] if isinstance(x, dict)]
+            return " → ".join(self.summary(x) for x in st[:6]) + (f" → … ({len(st)} steps)" if len(st) > 6 else "")
         if a == "open":
             return inp.get("url", "")
         if a in CHROME:
@@ -122,9 +131,57 @@ when the user asked for exactly that."""
             return f"{a} [{inp.get('ref', '?')}]" + (f" {inp.get('text', '')!r}" if a == "type" else f" {inp.get('option', '')!r}" if a == "select" else "")
         return a
 
+    MAX_STEPS = 20
+
+    def _steps(self, ctx: Context, inp: dict) -> Result:
+        """A batch: each step run as its own call would be, in order; the first error stops it. Earlier steps come back as
+        a line each (and any screenshot they took), the last in full."""
+        from harness.tools.base import check_input
+        steps = inp.get("steps")
+        if not isinstance(steps, list) or not steps:
+            raise ToolError('steps needs a list of actions, like [{"action": "open", "url": "..."}, {"action": "screenshot"}]')
+        if len(steps) > self.MAX_STEPS:
+            raise ToolError(f"at most {self.MAX_STEPS} steps in one call")
+        lines, images, last, disp = [], [], None, {}
+        for i, st in enumerate(steps, 1):
+            label = f"{i}. {self.summary(st) if isinstance(st, dict) else '?'}"
+            try:
+                if not isinstance(st, dict) or st.get("action") in ("steps", None):
+                    raise ToolError("each step is an object with its own action (not another steps)")
+                if ctx.cancelled.is_set():
+                    raise ToolError("stopped by the user")
+                r = self.run(ctx, check_input(self, st))
+            except ToolError as e:
+                lines.append(f"{label}: failed: {e}")
+                if i < len(steps):
+                    lines.append(f"Stopped there: steps {i + 1} to {len(steps)} did not run.")
+                return Result("\n".join(lines), is_error=True, display={**disp, "steps": len(steps), "failed": i})
+            if r.is_error:
+                lines.append(f"{label}: failed: {r.content if isinstance(r.content, str) else ''}"[:600])
+                if i < len(steps):
+                    lines.append(f"Stopped there: steps {i + 1} to {len(steps)} did not run.")
+                return Result("\n".join(lines), is_error=True, display={**disp, "steps": len(steps), "failed": i})
+            disp.update({k: v for k, v in (r.display or {}).items() if k in ("browser", "title", "image", "user_chrome")})
+            if isinstance(r.content, list) and i < len(steps):
+                images += [b for b in r.content if b.get("type") == "image"]
+            said = r.content if isinstance(r.content, str) else ""
+            if i < len(steps) and st.get("action") in ("find", "js") and said:   # an answer, not a page: kept
+                lines.append(f"{label}:\n{cut(said, 3000)}")
+            else:
+                lines.append(f"{label}: done")
+            last = r
+        head = "\n".join(lines) + f"\n\nAfter step {len(steps)}:\n"
+        if isinstance(last.content, list):
+            content = images + [{"type": "text", "text": head}] + list(last.content)
+        else:
+            content = (images + [{"type": "text", "text": head + str(last.content)}]) if images else head + str(last.content)
+        return Result(content, display={**disp, **(last.display or {}), "steps": len(steps)})
+
     def run(self, ctx: Context, inp: dict) -> Result:
         from harness import browser as br
         a = inp.get("action")
+        if a == "steps":
+            return self._steps(ctx, inp)
         if a in CHROME:
             return self._chrome(a, inp)
         if a not in ACTIONS:

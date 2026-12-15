@@ -22,6 +22,7 @@ from harness import sandbox as sandbox_mod
 from harness.sandbox import Sandbox
 from harness.store import Session, Store
 from harness.tools import ALL, BY_NAME, READ_ONLY, Context, Procs, Result, ToolError
+from harness.tools.base import check_input, unparsed_hint
 
 DAYDREAM_WITHOUT = {"WebSearch", "WebFetch", "Browser", "ImageSearch", "AskUserQuestion", "Schedule", "Memory", "Agent",
                     "OpenFile", "ExitPlanMode", "Worktree", "RenameSession"}
@@ -109,6 +110,7 @@ class Agent:
         self.kind = kind                  # main | general | explore
         self.parent = parent
         self.read_files: dict[str, float] = {}
+        self.shown_reads: dict[tuple, tuple] = {}   # (path, offset, limit) -> (mtime, event count when read): Read skips a repeat (tools/files.py)
         self.procs = Procs(self)
         self.lock = threading.RLock()
         self.thread: threading.Thread | None = None
@@ -934,7 +936,7 @@ class Agent:
 
     def _auto_reset(self):
         """Thinking on Auto: a new message from the user starts again at the model's default (harness/tools/thinking.py)."""
-        if self.session.meta.get("auto_effort"):
+        if self.session.meta.get("auto_effort") and not self.session.meta.get("daydream"):   # its brief is not the user
             self.session.set(auto_effort=None)
 
     def _extra(self) -> dict:
@@ -974,7 +976,8 @@ class Agent:
                                         "arguments were cut off and nothing ran. Send big content in parts, each well under "
                                         "the limit: Write the first part, then add the rest with Bash (cat >> file) or Edit; "
                                         "or give it in the chat, where a long reply carries on by itself.")
-                    raise ToolError("the arguments were not valid JSON; send them again")
+                    raise ToolError(unparsed_hint(inp["_unparsed"]))
+                inp = check_input(tool, inp)
                 ok, why = self.permit(ctx, tool, inp)
                 if not ok:
                     res = Result(f"Not run: {why}", is_error=True, display={"denied": True})
@@ -984,6 +987,13 @@ class Agent:
                     res = tool.run(ctx, inp)
                     if tool.kind == "edit" and not res.is_error and isinstance(res.content, str):
                         self._check_edit(ctx, call["name"], inp, res)
+                    if self.cancel.is_set() and tool.kind in ("exec", "edit"):   # Stop came while it ran
+                        cut = ("\n\n[Stopped by the user while this call was running: it may have done some or all of its "
+                               "work. Check what it changed before running it again.]")
+                        if isinstance(res.content, str):
+                            res.content += cut
+                        else:
+                            res.content = list(res.content) + [{"type": "text", "text": cut.strip()}]
             except ToolError as e:
                 res = Result(f"Error: {e}", is_error=True)
             except Exception as e:
