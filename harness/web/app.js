@@ -4494,6 +4494,18 @@ const BAgent = (function () {
   const ddView = (id, p) => `/agent/api/sessions/${encodeURIComponent(id)}/view${p.split("/").map(encodeURIComponent).join("/")}`;
   const ddKind = p => /\.(html?|svg)$/i.test(p) ? "page" : /\.(wav|mp3|ogg|flac|m4a|opus)$/i.test(p) ? "sound" : /\.(png|jpe?g|gif|webp)$/i.test(p) ? "picture" : "file";
   const ddAgo = t => { const m = Math.round((Date.now() / 1000 - t) / 60); return m < 60 ? `${m || 1} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} d ago`; };
+  const ddHeading = p => {                        // the shelf's heading, from when its newest piece was made
+    if (!p) return "While you were away, I made…";
+    const at = new Date(p.at * 1000), now = new Date(), h = at.getHours(), m = (now - at) / 60000;
+    const day = x => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+    const days = Math.round((day(now) - day(at)) / 864e5);
+    if ((h < 6 || h >= 23) && m < 14 * 60 && now.getHours() >= 6 && now.getHours() < 12) return "While you slept, I made…";
+    if (m < 90) return "While you were away, I made…";
+    if (days === 0) return h < 12 ? "This morning, I made…" : h < 17 ? "This afternoon, I made…" : "This evening, I made…";
+    if (days === 1) return h >= 18 ? "Last night, I made…" : "Yesterday, I made…";
+    if (days < 7) return `On ${at.toLocaleDateString(undefined, { weekday: "long" })}, I made…`;
+    return "A while back, I made…";
+  };
   function drawDream() {
     const row = $("#ag-dream"), fresh = DD.pieces.filter(p => !p.seen);
     if (DD.now?.running) {
@@ -4506,7 +4518,7 @@ const BAgent = (function () {
     const sh = $("#ag-shelf");
     sh.hidden = !DD.pieces.length;
     const more = DD.pieces.length > 3;                 // the newest three; the rest in the Daydreams gallery
-    sh.innerHTML = DD.pieces.length ? `<h2>While you were away, I made…${more ? `<button class="dd-all" data-dd-all>See all</button>` : ""}</h2><div class="dd-cards">${DD.pieces.slice(0, 3).map(p => ddCard(p)).join("")}</div>` : "";
+    sh.innerHTML = DD.pieces.length ? `<h2>${esc(ddHeading(DD.pieces[0]))}${more ? `<button class="dd-all" data-dd-all>See all</button>` : ""}</h2><div class="dd-cards">${DD.pieces.slice(0, 3).map(p => ddCard(p)).join("")}</div>` : "";
     const n = $("#ag-dreams-n"); n.hidden = !fresh.length && !DD.now?.running;
     n.textContent = fresh.length || ""; n.classList.toggle("on", !!DD.now?.running && !fresh.length);
   }
