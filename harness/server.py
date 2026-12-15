@@ -306,6 +306,17 @@ class Handler(BaseHTTPRequestHandler):
             if m.group(2) == "file":
                 return self._file(a, q.get("path", ""), bool(q.get("download")))
             return self._zip(a)
+        m = re.fullmatch(r"/api/sessions/([\w-]+)/browser", path)
+        if m:
+            from harness import browser_live
+            self._session(m.group(1))
+            return self._json(200, browser_live.status(app.store, m.group(1)))
+        m = re.fullmatch(r"/api/sessions/([\w-]+)/browser/frame", path)
+        if m:                                     # the agent's browser as it is now (harness/browser_live.py)
+            from harness import browser_live
+            self._session(m.group(1))
+            img, extra = browser_live.frame(app.store, m.group(1))
+            return self._send(200, img, "image/jpeg", extra) if img else self._json(404, {"error": extra})
         m = re.fullmatch(r"/api/sessions/([\w-]+)/view(/.+)", path)
         if m:                                     # a page in Files, at an address: its relative links find the files beside it
             return self._view(self._session(m.group(1)), urllib.parse.unquote(m.group(2)))
@@ -494,6 +505,11 @@ class Handler(BaseHTTPRequestHandler):
             except ValueError as e:
                 return self._error(400, str(e))
             return self._json(200, permissions._load())
+        m = re.fullmatch(r"/api/sessions/([\w-]+)/browser", path)
+        if m and method == "POST":                # the user takes over the agent's browser, or hands it back
+            from harness import browser_live
+            self._session(m.group(1))
+            return self._json(200, browser_live.act(app.store, m.group(1), body))
         m = re.fullmatch(r"/api/sessions/([\w-]+)(?:/(\w+))?", path)
         if not m:
             return self._error(404, "no such API")

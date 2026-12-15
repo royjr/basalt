@@ -193,6 +193,14 @@ when the user asked for exactly that."""
         try:
             fresh = sid not in br._open
             b = br.get(sid)
+            if getattr(b, "held", False):         # the user took the page over: wait till they hand it back
+                from harness import browser_live
+                if not browser_live.wait_for_user(b, getattr(ctx.agent, "cancel", None)):
+                    return Result("The user has taken over the browser and is still using it. Don't use the browser "
+                                  "until they hand it back; tell them what you were about to do.")
+                a_note = "(The user had taken over the browser and has handed it back: the page may have changed.)\n\n"
+            else:
+                a_note = ""
             if a == "open":
                 url = (inp.get("url") or "").strip()
                 if not url:
@@ -247,7 +255,7 @@ when the user asked for exactly that."""
                 o = b.outline()
                 return Result([{"type": "image", "source": {"type": "base64", "media_type": "image/jpeg",
                                                             "data": base64.b64encode(img).decode()}},
-                               {"type": "text", "text": f"Screenshot of {o['title'] or o['url']} ({o['url']}), {len(img) // 1024} kB. "
+                               {"type": "text", "text": a_note + f"Screenshot of {o['title'] or o['url']} ({o['url']}), {len(img) // 1024} kB. "
                                                        "The user sees it in the chat, under this step: no need to save or show it again."}],
                               display={"browser": o["url"], "title": o["title"]})
             o = b.outline()
@@ -262,4 +270,4 @@ when the user asked for exactly that."""
         if fresh:
             text = ("(Browser: a tab of your own in the user's Chrome, signed in to their sites as them.)\n\n"
                     if b.mine else "(Browser started with a fresh profile: signed in nowhere.)\n\n") + text
-        return Result(cut(text, 40000), display={"browser": o["url"], "title": o["title"]})
+        return Result(cut(a_note + text, 40000), display={"browser": o["url"], "title": o["title"]})

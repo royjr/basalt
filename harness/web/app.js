@@ -30,6 +30,7 @@ const BAgent = (function () {
         </div>
         <span class="grow"></span>
         <div class="hbg">
+          <button class="hb lb-btn" id="ag-lb-btn" hidden title="Watch the agent's browser live, or take it over" aria-label="Live browser"><svg viewBox="0 0 16 16"><rect x="1.8" y="2.8" width="12.4" height="10.4" rx="1.8"/><path d="M1.8 5.8h12.4"/><circle cx="4" cy="4.3" r=".4"/><circle cx="5.6" cy="4.3" r=".4"/></svg><span>Browser</span></button>
           <button class="hb bg-pill" id="ag-bg-here" hidden aria-haspopup="dialog" title="This session's tasks still running in the background"><span class="bg-dot"></span><b></b></button>
           <button class="hb cons-btn" id="ag-cons" hidden title="This page's warnings and errors" aria-label="Page warnings and errors" aria-haspopup="dialog"><svg viewBox="0 0 16 16"><path d="M8 2.2 14.3 13H1.7z M8 6.4v3.2 M8 11.3v.1"/></svg><b id="ag-cons-n"></b></button>
           <button class="hb files-btn" id="ag-agents-btn" hidden title="The agents this session started" aria-label="Agents" aria-haspopup="menu"><svg viewBox="0 0 16 16"><circle cx="8" cy="5" r="2.3"/><path d="M3.6 13.5c.5-2.4 2.3-3.8 4.4-3.8s3.9 1.4 4.4 3.8"/><circle cx="3.2" cy="6.6" r="1.5"/><circle cx="12.8" cy="6.6" r="1.5"/></svg><b id="ag-agents-n"></b></button>
@@ -862,7 +863,7 @@ const BAgent = (function () {
   }
   // ---------- opening a session ----------
   function open(id, push) {
-    if (id !== S.id) quiet();
+    if (id !== S.id) { quiet(); if (LB?.el) lbClose(); setTimeout(() => lbCheck(), 300); }
     if (live.on && S.id && id !== S.id) live.stop();    // live voice belongs to the chat it was started in: leaving it ends it
     setTimeout(viewingTick, 400);                       // this chat is on screen now: no pushes for it
     if (S.stream) S.stream.stop();
@@ -5377,6 +5378,86 @@ const BAgent = (function () {
     });
   }
   $("#ag-arts").onclick = () => artifactsDialog();
+  /* ---------- the agent's browser, live (harness/browser_live.py): a floating panel with its page refreshed a few
+     times a second; "Take over" hands the page to the user (clicks, typing, scrolling go to it) and the agent's
+     browser steps wait until "Hand back" ---------- */
+  var LB = { sid: null, el: null, timer: 0, url: null, held: false };   // var: open() may run before this line
+  async function lbCheck() {                         // is a browser open in this chat? (cheap: no screenshot)
+    const b = $("#ag-lb-btn"); if (!S.id) { b.hidden = true; return; }
+    try { const r = await api(`/agent/api/sessions/${S.id}/browser`); b.hidden = !r.open; b.classList.toggle("on", !!LB.el);
+      if (!r.open && LB.el) lbClose(); } catch (_) { b.hidden = true; }
+  }
+  function lbClose() { clearTimeout(LB.timer); if (LB.held) lbAct("release"); LB.el?.remove(); LB.el = null; LB.held = false; $("#ag-lb-btn").classList.remove("on"); }
+  let lbQ = Promise.resolve();                       // one at a time, in order: a click, then the letters typed after it
+  function lbAct(act, extra = {}) { return (lbQ = lbQ.then(() => lbSend(act, extra))); }
+  async function lbSend(act, extra) {
+    try { const r = await api(`/agent/api/sessions/${LB.sid}/browser`, { act, ...extra }); if (!r.ok) toast(r.error || "The browser didn't take it"); else if ("held" in r) lbHeld(r.held); }
+    catch (x) { toast(x.message); }
+    lbFrame(true);
+  }
+  function lbHeld(on) {
+    LB.held = on; const m = LB.el; if (!m) return;
+    m.classList.toggle("held", on);
+    m.querySelector("[data-lb=hold]").textContent = on ? "Hand back" : "Take over";
+    m.querySelector(".lb-note").textContent = on ? "You have the browser: the agent waits until you hand it back" : "Watching the agent's browser";
+    if (on) m.querySelector(".lb-screen").focus();
+  }
+  async function lbFrame(now) {
+    clearTimeout(LB.timer); const m = LB.el; if (!m) return;
+    if (!now && document.hidden) { LB.timer = setTimeout(lbFrame, 1000); return; }
+    try {
+      const r = await fetch(`/agent/api/sessions/${LB.sid}/browser/frame`, { headers: key() ? { Authorization: "Bearer " + key() } : {} });
+      if (r.status === 404) { lbClose(); lbCheck(); return; }
+      if (r.ok) {
+        const u = URL.createObjectURL(await r.blob()), img = m.querySelector(".lb-screen img");
+        img.onload = () => { if (LB.url) URL.revokeObjectURL(LB.url); LB.url = u;
+          if (img.naturalWidth) m.querySelector(".lb-screen").style.aspectRatio = `${img.naturalWidth} / ${img.naturalHeight}`; };   // the page's own shape
+        img.src = u;
+        const d = v => { try { return decodeURIComponent(v || ""); } catch (_) { return v || ""; } };
+        m.querySelector(".lb-url").textContent = d(r.headers.get("X-Url")).replace(/^https?:\/\//, "") || "about:blank";
+        m.querySelector(".lb-url").title = d(r.headers.get("X-Title"));
+        const held = r.headers.get("X-Held") === "1"; if (held !== LB.held) lbHeld(held);
+      }
+    } catch (_) {}
+    if (LB.el) LB.timer = setTimeout(lbFrame, LB.held ? 350 : 700);
+  }
+  function lbOpen() {
+    if (LB.el) return lbClose();
+    LB.sid = S.id;
+    const m = LB.el = document.createElement("div");
+    m.className = "lb-pop"; m.setAttribute("role", "dialog"); m.setAttribute("aria-label", "The agent's browser");
+    m.innerHTML = `<div class="lb-bar"><button class="ib" data-lb="back" title="Back" aria-label="Back"><svg viewBox="0 0 16 16"><path d="M10 3.5 5.5 8l4.5 4.5"/></svg></button>
+        <span class="lb-url"></span><button class="btn sm" data-lb="hold">Take over</button>
+        <button class="ib" data-lb="close" title="Close" aria-label="Close"><svg viewBox="0 0 16 16"><path d="m4 4 8 8M12 4l-8 8"/></svg></button></div>
+      <div class="lb-screen" tabindex="0"><img alt="The agent's browser"></div><div class="lb-note">Watching the agent's browser</div>`;
+    root.append(m); $("#ag-lb-btn").classList.add("on");
+    const scr = m.querySelector(".lb-screen"), img = scr.querySelector("img");
+    m.querySelector(".lb-bar").onclick = e => {
+      const b = e.target.closest("[data-lb]")?.dataset.lb;
+      if (b === "close") lbClose(); else if (b === "hold") lbAct(LB.held ? "release" : "hold"); else if (b === "back") { if (!LB.held) return toast("Take over first"); lbAct("back"); }
+    };
+    img.onclick = e => {                              // a click on the frame: at that point of the page
+      if (!LB.held) return toast("Take over to click in it");
+      const r = img.getBoundingClientRect();
+      lbAct("click", { x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height });
+    };
+    let wheel = 0, wt = 0;
+    scr.onwheel = e => { if (!LB.held) return; e.preventDefault(); wheel += e.deltaY; clearTimeout(wt); wt = setTimeout(() => { lbAct("scroll", { dy: wheel }); wheel = 0; }, 120); };
+    let buf = "", bt = 0;                             // typed letters go as text, in a burst; the other keys as keys
+    const flush = () => { if (buf) { lbAct("text", { text: buf }); buf = ""; } };
+    scr.onkeydown = e => {
+      if (!LB.held) return;
+      if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); buf += e.key; clearTimeout(bt); bt = setTimeout(flush, 150); return; }
+      const named = { Enter: 1, Backspace: 1, Tab: 1, Escape: 1, ArrowUp: 1, ArrowDown: 1, ArrowLeft: 1, ArrowRight: 1, Delete: 1, Home: 1, End: 1, PageUp: 1, PageDown: 1 };
+      if (named[e.key] || ((e.ctrlKey || e.metaKey) && e.key.length === 1)) {
+        e.preventDefault(); flush();
+        lbAct("key", { keys: [(e.ctrlKey || e.metaKey) && "ctrl", e.shiftKey && e.key.length > 1 && "shift", e.key].filter(Boolean).join("+") });
+      }
+    };
+    lbFrame(true);
+  }
+  $("#ag-lb-btn").onclick = () => lbOpen();
+  setInterval(() => { if (!document.hidden) lbCheck(); }, 4000);
   $("#ag-dreams").onclick = async e => {
     if (DD.now?.running && DD.now.id) return open(DD.now.id, true);     // peek in on it while it works
     const fresh = DD.pieces.filter(p => !p.seen);

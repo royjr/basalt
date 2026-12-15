@@ -2205,3 +2205,17 @@
 .ag #ag-dreams.fresh::after { content: ""; flex: none; width: 7px; height: 7px; margin-left: auto; margin-right: 3px; border-radius: 50%; background: var(--accent); }
 .ag #ag-dreams.fresh #ag-dreams-n { display: none; }
 .ag #ag-dreams.fresh .dd-lab { flex: 1 1 auto; }
+/* the agent's browser, live: a floating panel at the chat's lower right; held, it takes the user's clicks and keys */
+.ag .lb-btn { display: inline-flex; align-items: center; gap: 6px; }
+.ag .lb-btn span { font-size: 12.5px; } .ag .lb-btn.on { color: var(--fg); background: var(--surface-2, rgba(255,255,255,.06)); }
+.ag .lb-pop { position: fixed; right: 18px; bottom: 96px; z-index: 60; width: min(560px, calc(100vw - 36px)); border-radius: 14px;
+  background: var(--surface); border: 1px solid var(--line); box-shadow: 0 18px 50px rgba(0,0,0,.45); overflow: hidden; }
+.ag .lb-bar { display: flex; align-items: center; gap: 6px; padding: 7px 8px; border-bottom: 1px solid var(--line-soft, var(--line)); }
+.ag .lb-url { flex: 1; min-width: 0; font-size: 12.5px; color: var(--fg-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  padding: 4px 10px; border-radius: 8px; background: var(--bg, rgba(0,0,0,.2)); }
+.ag .lb-screen { position: relative; aspect-ratio: 1280 / 900; background: #fff; outline: none; }
+.ag .lb-screen img { display: block; width: 100%; height: 100%; object-fit: contain; user-select: none; -webkit-user-drag: none; }
+.ag .lb-pop.held .lb-screen { cursor: pointer; box-shadow: inset 0 0 0 2px var(--accent); }
+.ag .lb-pop.held [data-lb=hold] { background: var(--accent); color: #fff; border-color: transparent; }
+.ag .lb-note { padding: 6px 12px 8px; font-size: 12px; color: var(--fg-3); }
+.ag .lb-pop.held .lb-note { color: var(--accent); }
