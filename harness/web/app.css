@@ -2117,7 +2117,8 @@
 .ag .dd-acts { align-items: center; }
 .ag .side-foot > .btn.wide { justify-content: flex-start; padding-left: 14px; }
 .ag .side-foot > .btn.wide > .dd-n, .ag .side-foot > .btn.wide > #ag-bg-n { margin-left: auto; }
-.ag .dd-gallery { overflow-y: auto; padding: 2px 4px 2px 2px; margin: -2px -4px -2px -2px; overscroll-behavior: contain; }
+.ag .dd-gallery.tight .dd-pic { aspect-ratio: auto; height: var(--dd-pic-h); }   /* a short screen: still two rows */
+.ag .dd-gallery { grid-auto-rows: max-content; min-height: 0; overflow-y: auto; padding: 2px 4px 2px 2px; margin: -2px -4px -2px -2px; overscroll-behavior: contain; }
 .ag .side-nav { padding: 12px 8px 10px; display: flex; flex-direction: column; gap: 1px; }
 .ag .nav-row { display: flex; align-items: center; gap: 11px; height: 36px; padding: 0 10px; border: 0; border-radius: 8px; background: none;
   color: var(--fg-2); font: inherit; font-size: 14px; text-align: left; cursor: pointer; width: 100%; box-sizing: border-box; }

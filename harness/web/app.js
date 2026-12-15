@@ -4676,12 +4676,19 @@ const BAgent = (function () {
       <div id="ag-dd-status">${ddStatusHtml(DD)}</div>
       ${all.length ? `<div class="dd-cards dd-gallery">${all.map(p => ddCard(p, !p.shelf)).join("")}</div>`
         : `<p class="dim dd-empty">Nothing yet. Turn it on in Settings, or press Dream now, and it'll make you something from your recent chats.</p>`}`);
-    const gal = $("#ag-dlg .dd-gallery");             // six in view, the rest scroll
-    const fit = () => {
+    const gal = $("#ag-dlg .dd-gallery");             // two rows in view, the rest scroll: on a short screen the pictures
+    const fit = () => {                                 // get shorter, so both rows still fit
       if (!gal?.isConnected) return removeEventListener("resize", fit);
-      gal.style.maxHeight = "";
-      const c = gal.children; if (c.length <= 6) return;
-      gal.style.maxHeight = Math.ceil(c[5].getBoundingClientRect().bottom - gal.getBoundingClientRect().top + 2) + "px";
+      gal.style.maxHeight = ""; gal.classList.remove("tight"); gal.style.removeProperty("--dd-pic-h");
+      const c = [...gal.children]; if (!c.length) return;
+      const cols = c.filter(x => x.offsetTop === c[0].offsetTop).length, rows = Math.min(2, Math.ceil(c.length / cols));
+      const dlg = $("#ag-dlg"), ds = getComputedStyle(dlg), gap = parseFloat(getComputedStyle(gal).rowGap) || 0;
+      gal.style.maxHeight = "0px"; const others = dlg.scrollHeight; gal.style.maxHeight = "";   // all but the cards
+      const room = parseFloat(ds.maxHeight) - others - 4;
+      const pic = c[0].querySelector(".dd-pic"), rest = c[0].offsetHeight - pic.offsetHeight;
+      const h = Math.floor((room - gap * (rows - 1)) / rows - rest);
+      if (h < pic.offsetHeight) { gal.classList.add("tight"); gal.style.setProperty("--dd-pic-h", Math.max(36, h) + "px"); }
+      if (c.length > cols * 2) gal.style.maxHeight = Math.ceil(c[cols * 2 - 1].getBoundingClientRect().bottom - gal.getBoundingClientRect().top + 4) + "px";
     };
     if (gal) { requestAnimationFrame(fit); gal.querySelectorAll("img").forEach(i => i.complete || i.addEventListener("load", fit, { once: true })); addEventListener("resize", fit); }
     $("#ag-dlg").classList.add("wide", "dd-dlg");
