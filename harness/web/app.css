@@ -489,14 +489,16 @@
 .ag .turn:has(> :is(.think, .tool, .think-switch):not(.folded):last-child) + .procc:not(.folded),
 .ag .turn:has(> :is(.think, .tool, .think-switch):not(.folded):last-child) + .turn > :is(.think, .tool, .think-switch):not(.folded):first-child,
 .ag .procc:not(.folded) + .turn > :is(.think, .tool, .think-switch):not(.folded):first-child,
-.ag .think-switch:not(.folded) + .turn > :is(.think, .tool, .think-switch):not(.folded):first-child {
+.ag .think-switch:not(.folded) + .turn > :is(.think, .tool, .think-switch):not(.folded):first-child,
+.ag .turn:has(> :is(.think, .tool, .think-switch):not(.folded):last-child) + .think-switch:not(.folded) {
   margin-top: -1px; border-top-left-radius: 0; border-top-right-radius: 0; }
 .ag :is(.think, .tool, .think-switch):not(.folded):has(+ :is(.think, .tool, .think-switch):not(.folded)),
 .ag .procc:not(.folded):has(+ .procc:not(.folded)),
 .ag .turn:has(+ .procc:not(.folded)) > :is(.think, .tool, .think-switch):not(.folded):last-child,
 .ag .turn:has(+ .turn > :is(.think, .tool, .think-switch):not(.folded):first-child) > :is(.think, .tool, .think-switch):not(.folded):last-child,
 .ag .procc:not(.folded):has(+ .turn > :is(.think, .tool, .think-switch):not(.folded):first-child),
-.ag .think-switch:not(.folded):has(+ .turn > :is(.think, .tool, .think-switch):not(.folded):first-child) {
+.ag .think-switch:not(.folded):has(+ .turn > :is(.think, .tool, .think-switch):not(.folded):first-child),
+.ag .turn:has(+ .think-switch:not(.folded)) > :is(.think, .tool, .think-switch):not(.folded):last-child {
   margin-bottom: 0; border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
 
 /* an answered permission: one line among the steps */

@@ -1208,6 +1208,7 @@ const BAgent = (function () {
     for (const el of run) {
       if (el.classList.contains("think")) { add("think"); thought += +el.dataset.secs || 0; continue; }
       if (el.classList.contains("procc")) continue;
+      if (el.dataset.ev) { add("ev:" + el.dataset.ev); continue; }
       if (el.classList.contains("think-switch")) { if (el.dataset.lv && el.dataset.lv !== lvls.at(-1)) lvls.push(el.dataset.lv); add("level", 0); continue; }
       const name = el.dataset.name || "", what = el.querySelector(".ts")?.textContent || "";
       if (/^(Edit|Write|MultiEdit|NotebookEdit|ApplyPatch)$/.test(name)) { files.edit.add(what); add("edit", 0); }
@@ -1235,6 +1236,7 @@ const BAgent = (function () {
     }
     const pl = (k, one, many) => k === 1 ? one : many.replace("#", k);
     return order.map(k => ({
+      "ev:restart": "restarted", "ev:sub": pl(n["ev:sub"], "a subagent finished", "# subagents finished"), "ev:bg": pl(n["ev:bg"], "a task finished", "# tasks finished"),
       level: "thinking " + lvls.map(v => v === "none" ? "off" : THINK_WORD[v] || v).join(" → "),
       think: "thought",   /* its time is in the line's total, at the end */ bg: pl(n.bg, "started a background task", "started # background tasks"),
       edit: pl(files.edit.size, "edited 1 file", "edited # files"), read: pl(files.read.size, "read 1 file", "read # files"),
@@ -1462,11 +1464,17 @@ const BAgent = (function () {
         if (m) return frag(`<div class="note-line modenote" title="${esc(e.text)}">Mode changed to ${esc(MODES[m] || m)}</div>`);
         if (e.access) return frag(`<div class="note-line modenote" title="${esc(e.text)}">Access changed to ${esc({ sandbox: "Sandbox", read: "Read", folders: "Folders", everything: "Everything" }[e.access] || e.access)}${e.access === "folders" && e.folders ? `: ${esc(e.folders)}` : ""}</div>`);
         const rs = e.restart || (/^the agent service restarted during this turn/.test(e.text || "") ? "resumed" : /^the agent service restarted; the turn under way was stopped/.test(e.text || "") ? "stopped" : "");
-        if (rs) return frag(`<div class="note-line" title="The agent service restarted (an update or a crash)">${rs === "resumed" ? "agent restarted · carrying on" : "agent restarted · this reply was stopped"}</div>`);
+        if (rs) return frag(evCard("restart", EV_IC.restart, "Restarted", rs === "resumed" ? "the agent restarted and carried on" : "the agent restarted, so this reply stopped",
+                                   "The agent service restarted (an update or a crash)"));
         if (e.background === "reaction" || e.background === "nudge" || e.background === "proc") return null;   // the chip / the command's own step says it; nudges are for the model
         if (/^the user interrupted your reply with a new message/.test(e.text || "")) return null;   // for the model: your message shows it
         if (/^the command's cd to .* was not kept:/.test(e.text || "")) return null;   // older chats: for the model, now said in the command's result
-        return frag(`<div class="note-line${e.background ? " bg" : ""}">${esc(e.background ? (e.background === "proc" ? "background process finished" : "subagent finished") : e.text)}</div>`);
+        if (e.background === "subagent") {
+          const what = (/^Subagent \S+ \((.+?)\) finished/.exec(e.text || "") || [])[1] || "";
+          return frag(evCard("sub", EV_IC.sub, "Subagent", what ? `finished: ${what}` : "finished", "A subagent this chat started finished; its report went to the agent"));
+        }
+        if (e.background) return frag(evCard("bg", EV_IC.bg, "Background", "a task finished", e.text || ""));
+        return frag(`<div class="note-line">${esc(e.text)}</div>`);
       }
       case "error": return frag(`<div class="error"><b>Something went wrong.</b> ${esc(e.message)}${e.trace ? `<details><summary class="dim">Details</summary><pre>${esc(e.trace)}</pre></details>` : ""}</div>`);
       case "compact": { const d = frag(`<details class="compact"><summary>The conversation above was summarized to free context</summary><div class="md"></div></details>`); d.querySelector(".md").innerHTML = mdRender(e.summary); return d; }
@@ -1642,6 +1650,15 @@ const BAgent = (function () {
     Worktree: "Branch copy", Browser: "Browser", Agent: "Agent", Skill: "Skill", Wait: "Wait", OpenFile: "Open" };
   /* Thinking on Auto (harness/tools/thinking.py): the level it switched to, a line of its own in the chat, not a step */
   const THINK_WORD = { none: "no", low: "low", medium: "medium", high: "high", max: "max" };
+  /* a thing that happened among the steps (a restart, a subagent finishing): a card like the steps', joined into their
+     stack and folded with them (stepWords: data-ev) */
+  const EV_IC = {
+    restart: `<path d="M13 8a5 5 0 1 1-1.5-3.6M13 2.5v3h-3"/>`,
+    sub: `<circle cx="8" cy="5.5" r="2.5"/><path d="M3.5 13.5a4.5 4.5 0 0 1 9 0"/>`,
+    bg: `<path d="m3.5 8.5 3 3 6-7"/>`,
+  };
+  const evCard = (ev, ic, label, text, title) => `<div class="think-switch ev-card" data-ev="${ev}" title="${esc(title || "")}"><svg class="tic" viewBox="0 0 16 16">${ic}</svg>
+    <span class="tn">${esc(label)}</span><span class="ts">${esc(text)}</span></div>`;
   const thinkCardHtml = (lv, how) => `<svg class="tic" viewBox="0 0 16 16"><path d="M6 12.5h4M6.5 14.5h3M8 1.8a4.4 4.4 0 0 0-2.6 8c.4.3.6.8.6 1.2v.5h4V11c0-.4.2-.9.6-1.2A4.4 4.4 0 0 0 8 1.8z"/></svg>
     <span class="tn">Thinking</span><span class="ts">${!lv ? "changing…" : lv === "none" ? (how === "set" ? "off for this message" : "switched off") : `${how === "set" ? "set to" : "switched to"} <b class="lv-${esc(lv)}">${esc(THINK_WORD[lv] || lv)}</b>`}</span>`;
   function thinkSwitch(b) {

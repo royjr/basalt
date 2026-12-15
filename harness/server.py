@@ -327,6 +327,9 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/daydream":               # what the agent made in its free time (harness/daydream.py)
             from harness import daydream
             return self._json(200, daydream.api(app.daydream, every=bool(q.get("all"))))
+        if path == "/api/failures":                       # the failure log (harness/failures.py), newest first
+            from harness import failures
+            return self._json(200, {"failures": failures.listing(int(q.get("limit") or 200))})
         if path == "/api/routines":
             from harness import routines
             return self._json(200, {"routines": routines.listing()})

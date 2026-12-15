@@ -15,7 +15,7 @@ import time
 import traceback
 from concurrent.futures import ThreadPoolExecutor
 
-from harness import permissions, prompts, research
+from harness import failures, permissions, prompts, research
 from harness.model import Model, ModelError
 from harness import access, store
 from harness import sandbox as sandbox_mod
@@ -673,7 +673,10 @@ class Agent:
                                     "Free some memory (close other programs), then send your message again."))
             else:
                 self.session.add("error", message=f"{type(e).__name__}: {e}", trace=traceback.format_exc()[-4000:])
+            failures.failed(self.session, "turn", f"{type(e).__name__}: {e}\n{traceback.format_exc()[-1500:]}")
         finally:
+            self._end_failures("stopped by the user" if self.cancel.is_set() else
+                               "the turn ended without that tool working again (it may have done it another way)")
             self.session.emit("draft_clear", {})
             again = False
             with self.lock:
@@ -1002,6 +1005,7 @@ class Agent:
             began = min(started, (getattr(self, "_began", None) or {}).get(call["id"], started))
             res.display["seconds"] = res.display.get("seconds", round(time.time() - began, 2))
             self.session.emit("tool_done", {"id": call["id"]})
+            self._note_failure(call, tool, res)
             self.session.add("tool_result", tool_use_id=call["id"], name=call["name"], content=res.content,
                              is_error=res.is_error, display=res.display)
 
@@ -1010,6 +1014,30 @@ class Agent:
             return
         with ThreadPoolExecutor(max_workers=min(len(calls), 8)) as ex:
             list(ex.map(one, calls))
+
+    def _note_failure(self, call: dict, tool, res: Result):
+        """The failure log (harness/failures.py): an error is logged with its call; the calls after it are added to it,
+        until the same tool works again (fixed) or the turn ends without that (not fixed: _turn)."""
+        open_ = self.__dict__.setdefault("_failing", {})        # tool name -> [failure id, calls logged after it]
+        name = call["name"]
+        what = tool.summary(call.get("input") or {}) if tool else ""
+        for n, f in list(open_.items()):
+            if f[1] < 5:
+                failures.then(f[0], f"{name}: {what}" + (" (failed too)" if res.is_error else ""))
+                f[1] += 1
+            if n == name and not res.is_error:
+                failures.ended(f[0], True, f"{name} worked on a later try: {what}")
+                del open_[n]
+        d = res.display or {}
+        if res.is_error and not d.get("denied") and not self.cancel.is_set():
+            err = res.content if isinstance(res.content, str) else " ".join(b.get("text", "") for b in res.content if isinstance(b, dict))
+            if name in open_:
+                return                                          # the same tool failing again: one failure, its steps above
+            open_[name] = [failures.failed(self.session, "tool", err, tool=name, args=call.get("input") or {}, what=what), 0]
+
+    def _end_failures(self, why: str):
+        for f in (self.__dict__.pop("_failing", None) or {}).values():
+            failures.ended(f[0], False, why)
 
     def _check_edit(self, ctx: Context, name: str, inp: dict, res: Result):
         """The edited files checked (harness/checks.py): what they find joins the edit's result, for the model to fix."""
