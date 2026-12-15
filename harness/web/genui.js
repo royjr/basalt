@@ -289,8 +289,35 @@ window.BUI = (() => {
 
   // a block as written, or as a model often writes it: two blocks side by side ({...}, {...}) or a comma before a bracket
   function whole(src) {
-    for (const t of [src, `[${src}]`, src.replace(/,(\s*[}\]])/g, "$1"), `[${src.replace(/,(\s*[}\]])/g, "$1")}]`]) { try { return JSON.parse(t); } catch (_) {} }
+    const j = joined(src), t2 = s => s.replace(/,(\s*[}\]])/g, "$1");
+    for (const t of [src, `[${src}]`, t2(src), `[${t2(src)}]`, `[${j}]`, `[${t2(j)}]`]) { try { return JSON.parse(t); } catch (_) {} }
+    const b = balanced(src), bj = joined(b);        // a stray closing bracket (one } too many): left out
+    for (const t of [b, t2(b), `[${bj}]`, `[${t2(bj)}]`]) { try { return JSON.parse(t); } catch (_) {} }
     return undefined;
+  }
+  // a closing bracket that matches nothing open is dropped; what's still open at the end is closed
+  function balanced(src) {
+    const st = []; let inStr = false, esc_ = false, out = "";
+    for (const ch of src) {
+      if (inStr) { out += ch; if (esc_) esc_ = false; else if (ch === "\\") esc_ = true; else if (ch === '"') inStr = false; continue; }
+      if (ch === '"') inStr = true;
+      else if (ch === "{" || ch === "[") st.push(ch === "{" ? "}" : "]");
+      else if (ch === "}" || ch === "]") { if (st[st.length - 1] !== ch) continue; st.pop(); }
+      out += ch;
+    }
+    return out + st.reverse().join("");
+  }
+  // blocks written one after another with nothing between them ({…}\n{…}): the commas a list of them needs
+  function joined(src) {
+    let depth = 0, inStr = false, esc_ = false, out = "";
+    for (let i = 0; i < src.length; i++) {
+      const ch = src[i];
+      if (!inStr && depth === 0 && (ch === "{" || ch === "[") && /[}\]]\s*$/.test(out)) out += ",";
+      out += ch;
+      if (inStr) { if (esc_) esc_ = false; else if (ch === "\\") esc_ = true; else if (ch === '"') inStr = false; continue; }
+      if (ch === '"') inStr = true; else if (ch === "{" || ch === "[") depth++; else if (ch === "}" || ch === "]") depth--;
+    }
+    return out;
   }
   function several(src) {                      // a first block closed, and more after it
     let depth = 0, inStr = false, esc_ = false;
@@ -332,7 +359,7 @@ window.BUI = (() => {
     [...root.querySelectorAll("pre > code.language-ui")].forEach((c, i) => {
       const src = c.textContent;
       let spec = whole(src), growing = false;
-      if (spec === undefined) { if (!live) return; spec = partial(several(src) ? `[${src}` : src); growing = true; }
+      if (spec === undefined) { if (!live) return; spec = partial(several(src) ? `[${joined(src)}` : src); growing = true; }
       let html = spec == null ? "" : node(spec, 0);
       if (!html && !growing) return;
       if (growing) html += `<div class="u-skel" aria-hidden="true"><i></i><i></i><i></i></div>`;

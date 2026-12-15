@@ -62,13 +62,34 @@ whenever the user wants to see what something looks like (a product, place, anim
 searching the web for pages. Results come from a web image search (Openverse's openly licensed images when that finds
 nothing); each comes back with its saved path and where it came from. Show them on their cards ("image": path) when your reply has a ui block with cards, else as Markdown images: ![caption](path), one per line, with the credit under each.
 query: what to look for, plainly (a product's maker and name helps: "comma 4 driving device", not "comma 4").
-count: how many (1 to 6, default 4)."""
-    schema = schema({"query": {"type": "string"}, "count": {"type": "integer"}}, ["query"])
+count: how many (1 to 6, default 4).
+queries: instead of query, several things at once (up to 8): one best picture of each, in one call. Use it for a reply
+with a card per product, place or thing: one picture for every card."""
+    schema = schema({"query": {"type": "string"}, "count": {"type": "integer"},
+                     "queries": {"type": "array", "items": {"type": "string"}}}, [])
 
     def summary(self, inp):
-        return inp.get("query", "")
+        return inp.get("query", "") or " · ".join(str(x) for x in (inp.get("queries") or [])[:8])
 
     def run(self, ctx: Context, inp: dict) -> Result:
+        many = [str(x).strip() for x in (inp.get("queries") or []) if str(x).strip()][:8]
+        if many:                                   # a picture for each card: one each, every result listed together
+            out, got = [], 0
+            for q in many:
+                try:
+                    r = self.run(ctx, {"query": q, "count": 1})
+                    lines = [l for l in str(r.content).splitlines() if "  |  " in l]
+                    if lines:
+                        got += 1
+                        out.append(f"{q}: {lines[0]}")
+                    else:
+                        out.append(f"{q}: no picture found")
+                except ToolError as e:
+                    out.append(f"{q}: {e}")
+            return Result(f"One picture each for {len(many)} things ({got} found; path | credit | source):\n" + "\n".join(out) +
+                          "\n\nPut each on its own card as \"image\": \"<path>\" and don't show them again below. These are "
+                          "search results: one that may not be the exact model is better left off its card.",
+                          display={"images": got})
         q = (inp.get("query") or "").strip()
         if not q:
             raise ToolError("a query is needed")
