@@ -58,9 +58,11 @@ The user watches the list tick as you work: one step at a time as each finishes,
             if not todos:
                 raise ToolError("there is no list yet: send todos, the whole list, first")
             n = len(todos)
-            for i in inp.get("done") or []:
+            mark = {"completed": "x", "cancelled": "-", "in_progress": ">"}
+            steps = "; ".join(f"{k}. [{mark.get(t.get('status'), ' ')}] {(t.get('content') or '')[:60]}" for k, t in enumerate(todos, 1))
+            for i in inp.get("done") or []:          # a number from an older list: the list as it is now, to count from
                 if not (isinstance(i, int) and 1 <= i <= n):
-                    raise ToolError(f"done: step numbers 1 to {n}")
+                    raise ToolError(f"done: no step {i}. The list has {n} step{'s' * (n != 1)} now: {steps}")
                 todos[i - 1]["status"] = "completed"
             if inp.get("advance"):
                 cur = next((i for i, t in enumerate(todos) if t.get("status") == "in_progress"), None)
@@ -74,7 +76,7 @@ The user watches the list tick as you work: one step at a time as each finishes,
                     t.get("status") in ("completed", "cancelled") for t in todos)):   # "start the step after the last": done
                 i = inp["start"]
                 if not (isinstance(i, int) and 1 <= i <= n):
-                    raise ToolError(f"start: a step number 1 to {n}")
+                    raise ToolError(f"start: no step {i}. The list has {n} step{'s' * (n != 1)} now: {steps}")
                 for t in todos:
                     if t.get("status") == "in_progress":
                         t["status"] = "pending"

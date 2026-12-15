@@ -32,6 +32,8 @@ REPLY_TOKENS = 64000                  # one reply's length limit (the server low
 
 
 
+FILE_EDITS = {"Edit", "MultiEdit", "Write"}    # one way of changing a file, for the failure log: any of them working fixes it
+
 class Repeats:
     """Identical tool calls in a row in one turn, and reads of one file in a row whatever their ranges: a local model
     stuck in a loop gets told so (at the 3rd identical call, firmly at the 5th and from the 8th; at the 4th, 6th and 8th+
@@ -1105,13 +1107,13 @@ class Agent:
             if f[1] < 5:
                 failures.then(f[0], f"{name}: {what}" + (" (failed too)" if res.is_error else ""))
                 f[1] += 1
-            if n == name and not res.is_error:
+            if (n == name or {n, name} <= FILE_EDITS) and not res.is_error:   # Edit failing, MultiEdit then working: fixed
                 failures.ended(f[0], True, f"{name} worked on a later try: {what}")
                 open_.pop(n, None)
         d = res.display or {}
         if res.is_error and not d.get("denied") and not self.cancel.is_set():
             err = res.content if isinstance(res.content, str) else " ".join(b.get("text", "") for b in res.content if isinstance(b, dict))
-            if name in open_:
+            if name in open_ or (name in FILE_EDITS and open_.keys() & FILE_EDITS):
                 return                                          # the same tool failing again: one failure, its steps above
             if name == "WebFetch" and re.match(r"(Error: )?HTTP 4(0[1-4]|10|29) from ", err):
                 return                                          # the site's own answer (no such page, no bots): not ours
