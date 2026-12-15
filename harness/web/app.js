@@ -4437,11 +4437,10 @@ const BAgent = (function () {
     drawDream();
     const run = DD.now?.running;
     const all = DD.all || [];
-    dialog(`<div class="set-head"><h3>Daydreams</h3><button class="ib" data-close aria-label="Close"><svg viewBox="0 0 16 16"><path d="m4 4 8 8M12 4l-8 8"/></svg></button></div>
-      <div id="ag-dd-status">${ddStatusHtml(DD)}</div>
-      <div class="dd-bar"><span style="flex:1"></span>
+    dialog(`<div class="set-head"><h3>Daydreams</h3><span class="dd-head-acts">
         ${run ? `<button class="btn sm" data-dd-stop>Stop</button>` : `<button class="btn sm" data-dd-now>Dream now</button>`}
-        <button class="btn sm" data-dd-set>Settings</button></div>
+        <button class="btn sm" data-dd-set>Settings</button></span><button class="ib" data-close aria-label="Close"><svg viewBox="0 0 16 16"><path d="m4 4 8 8M12 4l-8 8"/></svg></button></div>
+      <div id="ag-dd-status">${ddStatusHtml(DD)}</div>
       ${all.length ? `<div class="dd-cards">${all.map(p => ddCard(p, !p.shelf)).join("")}</div>`
         : `<p class="dim dd-empty">Nothing yet. Turn it on in Settings, or press Dream now, and it'll make you something from your recent chats.</p>`}`);
     $("#ag-dlg").classList.add("wide", "dd-dlg");
