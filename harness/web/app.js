@@ -2406,10 +2406,16 @@ const BAgent = (function () {
     const key = `${S.id}|${todos.length}|${todos[0]?.content || ""}`;
     const shut = !todosOpen.has(key);
     $("#ag-todos").classList.toggle("shut", shut);
+    const was = $("#ag-todos .todo-head .bar i")?.style.width;    // the fill grows from where it was, not from nothing
     $("#ag-todos").innerHTML = `<button type="button" class="todo-head" aria-expanded="${!shut}" title="${shut ? "Show the list" : "Fold the list"}">
       <svg class="chev" viewBox="0 0 16 16"><path d="m4.5 6 3.5 3.5L11.5 6"/></svg><b>Tasks</b><span class="cnt">${todoStep(todos)}/${todos.length}</span>${open ? "" : `<span class="fin">✓ Done</span>`}
       <span class="cur">${shut && open && now ? esc(now.status === "in_progress" && now.activeForm ? now.activeForm : now.content) : ""}</span>
       <span class="bar"><i style="width:${Math.round(100 * todoStep(todos) / todos.length)}%"></i></span></button>${shut ? "" : todoList(todos)}`;
+    const fill = $("#ag-todos .todo-head .bar i"), to = fill.style.width;
+    // a redraw keeps the sheen and the shine where they were in their sweep: no restart, no jump
+    $("#ag-todos").style.setProperty("--todo-t", `${-(performance.now() % 2400)}ms`);
+    $("#ag-todos").style.setProperty("--shim-t", `${-(performance.now() % 1800)}ms`);
+    if (was && was !== to) { fill.style.width = was; fill.getBoundingClientRect(); fill.style.width = to; }
     $("#ag-todos .todo-head").onclick = () => { if (shut) todosOpen.add(key); else todosOpen.delete(key); drawTodos(todos); };
   }
   const todosOpen = new Set();                 // the lists opened by a click, by chat and list

@@ -1618,13 +1618,17 @@
 @media (max-width: 600px) { .ag .cardgrid.one .card { flex-direction: column; } .ag .cardgrid.one .card .ci { width: auto; aspect-ratio: 16 / 10; } }
 
 /* the task line while the agent works: the step under way shines like a running tool, and a sheen runs along the bar */
-@keyframes todo-sheen { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
+@keyframes todo-sheen { from { transform: translateX(-120%); } to { transform: translateX(320%); } }
 .ag .todos.live:not(.all-done) .todo-head .cur {
   color: transparent; background: linear-gradient(100deg, var(--fg-3) 0%, var(--fg-3) 35%, var(--fg) 47%, var(--fg) 53%, var(--fg-3) 65%, var(--fg-3) 100%);
-  background-size: 250% 100%; -webkit-background-clip: text; background-clip: text; animation: shimmer 1.8s linear infinite; }
-.ag .todos.live:not(.all-done) .todo-head .bar i { position: relative; overflow: hidden; min-width: 8px; transition: width .4s ease; }
-.ag .todos.live:not(.all-done) .todo-head .bar i::after { content: ""; position: absolute; inset: 0; width: 40%;
-  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--surface) 75%, transparent), transparent); animation: todo-sheen 1.4s ease-in-out infinite; }
+  background-size: 250% 100%; -webkit-background-clip: text; background-clip: text; animation: shimmer 1.8s linear infinite;
+  animation-delay: var(--shim-t, 0s); }
+.ag .todo-head .bar i { transition: width .7s cubic-bezier(.22, 1, .36, 1); }
+.ag .todos.live:not(.all-done) .todo-head .bar i { position: relative; overflow: hidden; min-width: 8px; }
+.ag .todos.live:not(.all-done) .todo-head .bar i::after { content: ""; position: absolute; inset: 0; width: 45%; will-change: transform;
+  background: linear-gradient(90deg, transparent 0%, color-mix(in srgb, var(--surface) 30%, transparent) 30%,
+    color-mix(in srgb, var(--surface) 65%, transparent) 50%, color-mix(in srgb, var(--surface) 30%, transparent) 70%, transparent 100%);
+  animation: todo-sheen 2.4s cubic-bezier(.45, 0, .55, 1) infinite; animation-delay: var(--todo-t, 0s); }
 @media (prefers-reduced-motion: reduce) {
   .ag .todos.live .todo-head .cur { animation: none; color: var(--fg); background: none; }
   .ag .todos.live .todo-head .bar i::after { animation: none; display: none; } }
