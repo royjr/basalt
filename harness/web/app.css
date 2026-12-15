@@ -1953,3 +1953,7 @@
   text-shadow: 0 0 14px color-mix(in srgb, var(--accent) 55%, transparent), 0 0 2px color-mix(in srgb, var(--accent) 40%, transparent);
   text-decoration: underline 1.5px color-mix(in srgb, var(--accent) 85%, transparent); text-underline-offset: 5px; }
 [data-theme="light"] ::highlight(ag-spoken), html.light ::highlight(ag-spoken) { color: var(--fg); text-shadow: none; background-color: color-mix(in srgb, var(--accent) 12%, transparent); }
+/* a fact that is a web address: a link to it, shown as its site */
+.ag .u-vlink { display: inline-flex; align-items: center; gap: 4px; color: var(--accent); text-decoration: none; font-weight: 500; max-width: 100%; }
+.ag .u-vlink:hover { text-decoration: underline; text-underline-offset: 3px; }
+.ag .u-vlink svg { width: 13px; height: 13px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }

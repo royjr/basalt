@@ -251,7 +251,7 @@ window.BRich = (() => {
           + `<div class="chd"><div class="ctt">${k.title ? `<span class="ct">${txt(k.title)}</span>` : ""}${k.subtitle ? `<span class="cs">${txt(k.subtitle)}</span>` : ""}</div>`
           + (badge ? `<span class="cbadge${tone}">${txt(badge)}</span>` : "") + `</div>`
           + (k.value != null && k.value !== "" ? `<div class="cv${String(k.value).length > 22 ? " long" : ""}">${txt(k.value)}</div>` : "")   // a sentence, not a figure: body size
-          + (fields.length ? `<div class="cf">${fields.slice(0, 12).map(([l, v]) => `<div><span class="cfl">${txt(l)}</span><span class="cfv">${txt(v)}</span></div>`).join("")}</div>` : "")
+          + (fields.length ? `<div class="cf">${fields.slice(0, 12).map(([l, v]) => `<div><span class="cfl">${txt(l)}</span><span class="cfv">${window.BUI?.asLink(v) || txt(v)}</span></div>`).join("")}</div>` : "")
           + (k.body ? `<p class="cp">${txt(k.body)}</p>` : "")
           + (Array.isArray(k.tags) && k.tags.length ? `<div class="ctags">${k.tags.slice(0, 8).map(t => `<span>${txt(t)}</span>`).join("")}</div>` : "")
           + (url ? `<a class="cl" href="${esc(url)}" target="_blank" rel="noopener noreferrer">${txt(link.label || new URL(url).hostname)} ↗</a>` : "")

@@ -17,6 +17,13 @@ window.BUI = (() => {
   const str = v => v == null ? "" : typeof v === "object" ? (Array.isArray(v) ? v.join(", ") : JSON.stringify(v)) : String(v);
   // text: escaped, with **bold**, *italic* and `code`
   const CARET = "\u2063";                       // marks where a streaming string is still being written
+  // a value that is a web address, whole: a link (shown as its site, the full address on hover)
+  const asLink = v => {
+    const s = str(v).trim();
+    if (!s || /\s/.test(s) || !/^(https?:\/\/)?(www\.)?([a-z0-9-]+\.)+[a-z]{2,}(:\d+)?(\/\S*)?$/i.test(s)) return "";
+    let u; try { u = new URL(/^https?:/i.test(s) ? s : "https://" + s); } catch (_) { return ""; }
+    return `<a class="u-vlink" href="${esc(u.href)}" target="_blank" rel="noopener noreferrer" title="${esc(u.href)}">${esc(u.hostname.replace(/^www\./, ""))}<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5H3.5v9h9V10M9 3.5h3.5V7M12.5 3.5 7 9"/></svg></a>`;
+  };
   const tx = v => esc(str(v)).replace(CARET, '<span class="u-caret"></span>').replace(/`([^`]+)`/g, "<code>$1</code>").replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>")
     .replace(/(^|[^*\w])\*([^*\s][^*]*?)\*(?!\w)/g, "$1<i>$2</i>");
   const pic = p => typeof p === "string" && p && !/^(javascript|data|vbscript|file):/i.test(p) ? (/^https?:/i.test(p) ? p : imgUrl(p)) : "";
@@ -134,7 +141,7 @@ window.BUI = (() => {
         return `<div class="u-lw">${title ? `<div class="u-h u-h4">${tx(title)}</div>` : ""}<${ord ? "ol" : "ul"} class="u-list${check ? " chk" : ""}">${items}</${ord ? "ol" : "ul"}></div>`;
       }
       case "kv": case "keyvalue": case "fields": case "specs": case "details": case "properties": case "facts": case "datalist":
-        return `<dl class="u-kv${n.columns === 1 || n.layout === "rows" ? " rows" : ""}">${title ? `<div class="u-h u-h4">${tx(title)}</div>` : ""}${pairs(n.fields ?? n.items ?? n.data).slice(0, 30).map(([l, v]) => `<div><dt>${tx(l)}</dt><dd>${tx(v)}</dd></div>`).join("")}</dl>`;
+        return `<dl class="u-kv${n.columns === 1 || n.layout === "rows" ? " rows" : ""}">${title ? `<div class="u-h u-h4">${tx(title)}</div>` : ""}${pairs(n.fields ?? n.items ?? n.data).slice(0, 30).map(([l, v]) => `<div><dt>${tx(l)}</dt><dd>${asLink(v) || tx(v)}</dd></div>`).join("")}</dl>`;
       case "table": case "datatable": {
         let cols = arr(n.columns ?? n.headers ?? n.head), rows = arr(n.rows ?? n.data ?? n.items);
         if (!cols.length && rows[0] && typeof rows[0] === "object" && !Array.isArray(rows[0])) cols = Object.keys(rows[0]);
@@ -341,5 +348,5 @@ window.BUI = (() => {
     });
     if (boxes.length) kept.set(root, boxes);
   }
-  return { render, node, setImgUrl: f => { imgUrl = f; }, setSend: f => { sendFn = f; } };
+  return { asLink, render, node, setImgUrl: f => { imgUrl = f; }, setSend: f => { sendFn = f; } };
 })();
