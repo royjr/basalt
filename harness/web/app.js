@@ -4223,7 +4223,10 @@ const BAgent = (function () {
     };
     m.querySelectorAll(".tks-labels button").forEach(b => b.onclick = () => set(+b.dataset.i));
     def.onclick = () => { if (isDef && !isAuto) return; isDef = true; isAuto = false; at = -1; draw(); choose(""); };
-    autoB.onclick = () => { if (isAuto) return; isDef = isAuto = true; at = -1; draw(); choose("auto"); };
+    autoB.onclick = () => {
+      if (isAuto) { isAuto = false; isDef = true; at = -1; draw(); return choose(""); }   // Auto again: off, back to the model's default
+      isDef = isAuto = true; at = -1; draw(); choose("auto");
+    };
     const r = box.getBoundingClientRect(), up = r.top > innerHeight / 2;
     m.style.left = `${Math.max(8, Math.min(r.left, innerWidth - m.offsetWidth - 8))}px`;
     if (up) m.style.bottom = `${innerHeight - r.top + 6}px`; else m.style.top = `${r.bottom + 6}px`;
