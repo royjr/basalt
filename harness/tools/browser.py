@@ -201,6 +201,12 @@ when the user asked for exactly that."""
                 a_note = "(The user had taken over the browser and has handed it back: the page may have changed.)\n\n"
             else:
                 a_note = ""
+            if a not in ("open", "close"):            # where an earlier step's script or click took it, checked first
+                try:
+                    here = b.js("location.href", 5) or ""
+                except br.BrowserError:
+                    here = ""
+                _guard(b, ctx, {"url": here})
             if a == "open":
                 url = (inp.get("url") or "").strip()
                 if not url:
@@ -210,6 +216,7 @@ when the user asked for exactly that."""
                 if not url.startswith(("http://", "https://")):
                     raise ToolError("only http and https pages")
                 b.open(url)
+                b.__dict__.setdefault("ok_local", set()).add(_origin(url))   # past the permission check: this one may stay
             elif a == "click" and not isinstance(inp.get("ref"), int) and isinstance(inp.get("x"), (int, float)) \
                     and isinstance(inp.get("y"), (int, float)):
                 k = b.view_scale()
@@ -252,13 +259,13 @@ when the user asked for exactly that."""
                 b.back()
             if a == "screenshot":
                 img = b.screenshot(bool(inp.get("full")))
-                o = b.outline()
+                o = _guard(b, ctx, b.outline())
                 return Result([{"type": "image", "source": {"type": "base64", "media_type": "image/jpeg",
                                                             "data": base64.b64encode(img).decode()}},
                                {"type": "text", "text": a_note + f"Screenshot of {o['title'] or o['url']} ({o['url']}), {len(img) // 1024} kB. "
                                                        "The user sees it in the chat, under this step: no need to save or show it again."}],
                               display={"browser": o["url"], "title": o["title"]})
-            o = b.outline()
+            o = _guard(b, ctx, b.outline())
         except br.BrowserError as e:
             raise ToolError(str(e))
         where = f"{'more below' if o['scroll'] + o['view'] < o['height'] - 4 else 'the end of the page'}"
@@ -271,3 +278,27 @@ when the user asked for exactly that."""
             text = ("(Browser: a tab of your own in the user's Chrome, signed in to their sites as them.)\n\n"
                     if b.mine else "(Browser started with a fresh profile: signed in nowhere.)\n\n") + text
         return Result(cut(a_note + text, 40000), display={"browser": o["url"], "title": o["title"]})
+
+
+def _origin(url: str) -> str:
+    import urllib.parse
+    u = urllib.parse.urlsplit(url)
+    return f"{u.scheme}://{u.netloc}".lower()
+
+
+def _guard(b, ctx, o: dict) -> dict:
+    """A page that reached this machine or the local network some way other than `open` (a link, a script, a redirect, a
+    form) is sent back to a blank page: there it would count as this machine's own sites, the agent's own included, which
+    `open` asks the user about first."""
+    from harness import permissions
+    url = o.get("url") or ""
+    if not url.startswith(("http://", "https://")) or not permissions.private_url(url):
+        return o
+    if _origin(url) in getattr(b, "ok_local", set()) or permissions.own_server(url, getattr(ctx.agent, "cwd", "") or ""):
+        return o
+    try:
+        b.open("about:blank")
+    except Exception:
+        pass
+    raise ToolError(f"the page went to {url}, on this machine or the local network, without the user's OK, so it was "
+                    "closed. If you need that page, open it with action open (the user is asked).")

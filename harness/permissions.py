@@ -192,6 +192,12 @@ def _safe(words: list[str]) -> bool:
     if w[:2] == ["git", "tag"] and not any(a in ("-l", "--list") for a in w[2:]) and any(a in ("-d", "--delete", "-f", "--force", "-a", "-s", "-m") or not a.startswith("-") for a in w[2:]
                                        if a not in ("-l", "--list", "-n", "--sort", "--contains", "--points-at")):
         return False                             # git tag lists tags; with a name or these it makes or deletes one
+    if w[:1] == ["sort"] and any(a in ("-o", "--output") or a.startswith(("-o", "--output=")) for a in w[1:]):
+        return False                             # sort -o writes a file
+    if w[:1] == ["uniq"] and len([a for a in w[1:] if not a.startswith("-")]) > 1:
+        return False                             # uniq IN OUT writes OUT
+    if w[:1] == ["git"] and any(a == "--output" or a.startswith("--output=") or a in ("--ext-diff", "--textconv") for a in w[1:]):
+        return False                             # git diff/log --output writes a file; an external diff runs a program
     return tuple(w[:1]) in SAFE or tuple(w[:2]) in SAFE
 
 
@@ -570,6 +576,10 @@ def risky(tool, inp: dict, cwd: str, sandboxed: bool = False, _depth: int = 0) -
         return ""
     if tool.name == "WebFetch" and private_url(inp.get("url", "")):
         return "fetches from this machine or the local network"
+    if tool.name == "Browser" and inp.get("action") in ("read", "history", "bookmarks"):
+        return "reads your own Chrome (your tabs, history or bookmarks)"
+    if tool.name == "Browser" and inp.get("action") == "downloads" and inp.get("url"):
+        return "downloads a file with your own Chrome"
     if tool.name == "Browser" and inp.get("action") == "open" and private_url(inp.get("url", "") if "://" in inp.get("url", "") else "http://" + inp.get("url", "")) \
             and not own_server(inp.get("url", ""), cwd):
         return "opens a page on this machine or the local network"
@@ -692,7 +702,11 @@ def past_access(tool, inp: dict, cwd: str, step: str, sandboxed: bool = False) -
         return next((w for st in inp.get("steps") or [] if isinstance(st, dict)
                      for w in [past_access(tool, st, cwd, step, sandboxed)] if w), "")
     where = "its folders" if step == "folders" else "its scratch folder"
-    url = inp.get("url", "") if tool.name in ("WebFetch", "Browser") and inp.get("action", "open") in ("open", "navigate", "") else ""
+    if tool.name == "Worktree" and inp.get("action") in ("create", "remove"):   # a checkout made or thrown away somewhere
+        dest = inp.get("path") or os.path.join(os.path.dirname(os.path.realpath(cwd)), "worktree")
+        if _outside(dest, cwd, sandboxed):
+            return f"{'puts' if inp.get('action') == 'create' else 'removes'} a worktree at {_tilde(dest)}, outside {where}"
+    url = inp.get("url", "") if tool.name in ("WebFetch", "Browser") and inp.get("action", "open") in ("open", "navigate", "", "downloads") else ""
     if url and private_url(url if "://" in url else "http://" + url) and not own_server(url, cwd):
         return "opens a page on this machine or the local network (its services sit outside the walls)"
     if sandboxed:

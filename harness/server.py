@@ -159,6 +159,10 @@ class Handler(BaseHTTPRequestHandler):
             return self._static(path)
         if not self._authorized():
             return self._error(403, "this service answers this machine only; open it at /agent on the Basalt server")
+        # a read asked by another site's page (an <img>, an EventSource, a link): its browser says so, and it gets nothing
+        # (the browser would hide most answers from that page anyway; the live browser's frame, an image, it wouldn't)
+        if (self.headers.get("Sec-Fetch-Site") or "").lower() in ("cross-site", "same-site"):
+            return self._error(403, "another site may not do this")
         if path == "/api/voice/ws":            # live voice's socket (harness/voice_ws.py); from this page's own site only
             origin = self.headers.get("Origin") or ""
             if urllib.parse.urlsplit(origin).netloc != self.headers.get("Host"):

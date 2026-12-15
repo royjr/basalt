@@ -925,7 +925,8 @@ const BAgent = (function () {
       () => { if (S.id !== id) return; toast("That session no longer exists"); sessions = sessions.filter(x => x.id !== id); open(null, false); history.replaceState(null, "", "/agent"); });
   }
   function routeFromPath() {
-    const m = location.pathname.match(/^\/agent\/([\w-]+)\/?$/), old = new URLSearchParams(location.search).get("s");
+    const m = location.pathname.match(/^\/agent\/([\w-]+)\/?$/), old0 = new URLSearchParams(location.search).get("s");
+    const old = old0 && /^[\w-]+$/.test(old0) ? old0 : null;   // a session id, nothing else
     const id = (m && m[1]) || old;
     if (old) history.replaceState(null, "", `/agent/${encodeURIComponent(old)}`);   // an older ?s= link, tidied
     if (id && id === S.id && S.stream) return;

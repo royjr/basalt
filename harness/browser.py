@@ -290,7 +290,7 @@ OUTLINE_JS = r"""
     let what = tag === 'a' ? 'link' : tag === 'input' ? `input${type}` : tag === 'textarea' ? 'textbox' : tag === 'select' ? 'select' : e.getAttribute('role') || tag;
     let extra = '';
     if (tag === 'a') { try { extra = ' -> ' + new URL(e.href).pathname.slice(0, 60); } catch (_) {} }
-    if (tag === 'input' || tag === 'textarea') extra = e.value ? ` = "${String(e.value).slice(0, 40)}"` : '';
+    if (tag === 'input' || tag === 'textarea') extra = !e.value ? '' : (e.type === 'password' || /cc-|one-time-code|current-password|new-password/.test(e.autocomplete || '')) ? ' = (filled, hidden)' : ` = "${String(e.value).slice(0, 40)}"`;
     if (tag === 'select') extra = ` = "${(e.selectedOptions[0] || {}).text || ''}"`;
     if (e.checked) extra += ' (checked)';
     if (e.disabled) extra += ' (disabled)';

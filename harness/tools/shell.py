@@ -58,7 +58,21 @@ def _argv(ctx: Context, command: str, tag: str, cwd_file: str, rc_file: str, cwd
     if walls:                    # the Read and Folders steps: all read-only but the chat's writable places (harness/access.py)
         return walls.wrap(access.jailed(["bash", "-c", _script(command, tag, cwd_file, rc_file, exit_file)], _ours(ctx)), cwd,
                           binds=[os.path.dirname(cwd_file)])
+    if ctx.agent and not ctx.unwalled and getattr(ctx.agent, "access", ("everything",))[0] in ("read", "folders"):
+        raise ToolError("this chat's commands run inside walls, and bubblewrap (bwrap), which makes them, isn't installed: "
+                        "tell the user (sudo apt install bubblewrap), or ask them to switch the chat to Everything")
     return ["bash", "-c", _script(command, tag, cwd_file, rc_file, exit_file)]
+
+
+# what a walled or sandboxed command doesn't get from the agent's own environment: the keys to this desktop's agents and
+# session (ssh, gpg, the session bus, the display) and the Basalt server's own settings
+_PRIVATE_ENV = ("SSH_AUTH_SOCK", "SSH_AGENT_PID", "GPG_AGENT_INFO", "DBUS_SESSION_BUS_ADDRESS", "XAUTHORITY", "DISPLAY",
+                "WAYLAND_DISPLAY", "BASALT_URL", "BASALT_PORT", "BASALT_CONFIG", "BASALT_HOME")
+
+
+def _env(ctx) -> dict:
+    walled = bool(ctx.sandbox) or bool(ctx.agent and not ctx.unwalled and getattr(ctx.agent, "access", ("everything",))[0] in ("read", "folders"))
+    return {k: v for k, v in os.environ.items() if not (walled and k in _PRIVATE_ENV)}
 
 
 def _start_time(pid: int) -> str:
@@ -393,7 +407,7 @@ class Procs:
         cwd_file, rc_file, exit_file = str(out / f".cwd-{pid_}"), str(out / f".rc-{pid_}"), str(out / f".exit-{pid_}")
         p = _popen(_argv(ctx, command, pid_, cwd_file, rc_file, cwd, exit_file), cwd=cwd if not ctx.sandbox else None, stdout=f,
                              stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, start_new_session=True,
-                             env={**os.environ, **ENV, TAG: pid_})
+                             env={**_env(ctx), **ENV, TAG: pid_})
         f.close()
         self.fg[pid_] = item = {"id": pid_, "p": p, "log": log, "read": 0, "seq": None, "started": time.time(), "command": command, "description": description,
                 "cwd_file": cwd_file, "rc_file": rc_file, "exit_file": exit_file, "keep_cwd": keep_cwd, "session": ctx.session,
@@ -547,6 +561,9 @@ lines matching this regex."""
         return inp.get("bash_id", "")
 
     def run(self, ctx, inp):
+        if not ctx.agent.procs.items:                # "is anything still running?": a plain answer, not a failure
+            return Result("No background tasks are running in this chat. A command you start with run_in_background "
+                          "gets an id; what you wait on otherwise (an agent, a message) arrives as a message by itself.")
         return ctx.agent.procs.output(inp["bash_id"], ctx, inp.get("filter") or "")
 
 

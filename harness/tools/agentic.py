@@ -195,7 +195,13 @@ and plain text come back as they are. For docs, issues, APIs. Redirects are foll
                 data = r.read(5_000_000)
                 final = r.geturl()
         except urllib.error.HTTPError as e:
-            raise ToolError(f"HTTP {e.code} from {url}")
+            why = {404: "no page at that address. Don't guess addresses: find the page with WebSearch, or open the "
+                        "site and follow its links",
+                   410: "that page is gone",
+                   401: "the site wants a sign-in", 403: "the site turned away an automated fetch: try another source, "
+                        "or open it with the Browser tool",
+                   429: "the site is limiting automated fetches: try another source, or open it with the Browser tool"}.get(e.code)
+            raise ToolError(f"HTTP {e.code} from {url}" + (f": {why}" if why else ""))
         except (urllib.error.URLError, OSError) as e:
             raise ToolError(f"could not fetch {url}: {e}")
         text = data.decode("utf-8", "replace")
@@ -447,6 +453,8 @@ scope: project (sessions in this folder) or all; by default this folder's first,
 
     @staticmethod
     def _search(ctx, terms, folder, tools) -> list:
+        if ctx.sandbox:
+            raise ToolError("a sandbox chat can't look into the user's other chats")
         out = []
         for s in ctx.agent.m.store.sessions.values():
             if s.id == ctx.session.id or s.meta.get("hidden") or s.meta.get("parent"):
@@ -508,6 +516,9 @@ from the start. full shows tool inputs and outputs whole."""
         s = ctx.agent.m.store.get(inp["session_id"])
         if not s:
             raise ToolError(f"no session {inp['session_id']}")
+        top = ctx.session.meta.get("parent") or ctx.session.id
+        if ctx.sandbox and s.id != top and s.meta.get("parent") != top:   # its own and its agents' only
+            raise ToolError("a sandbox chat can't look into the user's other chats")
         n = min(max(int(inp.get("count") or 12), 1), 60)
         evs = [e for e in s.events if _event_text(e)]
         at = inp.get("around")
@@ -620,9 +631,13 @@ def _chrome_google(q, n):
     in, gets real results where a script gets junk or a challenge. Never the fresh headless one (Google turns it away)."""
     from harness import browser
     from harness import chrome_relay
-    if browser.settings().get("use") != "chrome" or not browser.chrome_state()["debugging"] or not chrome_relay.running():
+    use = browser.settings().get("use")
+    if use == "chrome" and browser.chrome_state()["debugging"] and chrome_relay.running():
+        b = browser.Browser("chrome")
+    elif use == "extension" and browser.Ext.state()["connected"]:   # the extension: a background tab in its group
+        b = browser.ExtBrowser()
+    else:
         return []                           # never the moment Chrome asks to allow the agent: only once it's connected
-    b = browser.Browser("chrome")
     try:
         b.call("Page.navigate", {"url": "https://www.google.com/search?hl=en&num=" + str(min(n, 20)) + "&q=" + urllib.parse.quote(q)})
         found = []

@@ -36,7 +36,7 @@ async function answer(d, action) {
 self.addEventListener("notificationclick", e => {
   e.notification.close();
   const d = e.notification.data || {};
-  const url = new URL(d.url || "/agent", self.location.origin).href;
+  const u0 = new URL(d.url || "/agent", self.location.origin), url = u0.origin === self.location.origin ? u0.href : self.location.origin + "/agent";   // this site's pages only
   e.waitUntil((async () => {
     if (e.action && d.act && await answer(d, e.action)) return;
     await openChat(url);
@@ -49,7 +49,7 @@ self.addEventListener("notificationclick", e => {
 self.addEventListener("push", e => {
   let d = {};
   try { d = e.data ? e.data.json() : {}; } catch (_) { d = { title: "Basalt+ Agent", body: e.data ? e.data.text() : "" }; }
-  const url = new URL(d.url || "/agent", self.location.origin).href;
+  const u0 = new URL(d.url || "/agent", self.location.origin), url = u0.origin === self.location.origin ? u0.href : self.location.origin + "/agent";   // this site's pages only
   e.waitUntil((async () => {
     if (typeof d.badge === "number" && "setAppBadge" in self.navigator)
       await (d.badge ? self.navigator.setAppBadge(d.badge) : self.navigator.clearAppBadge()).catch(() => {});

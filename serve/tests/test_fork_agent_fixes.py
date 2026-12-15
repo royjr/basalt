@@ -443,5 +443,54 @@ class Daydream(unittest.TestCase):
         self.assertEqual(a.session.meta["paused_for"], "user")             # its chat says why
 
 
+class SafetyReview(unittest.TestCase):
+    """What the harness's own safety review found (Dec 2026)."""
+
+    def test_writing_commands_are_not_safe(self):
+        from harness import permissions as p
+        for c in ("sort -o x a", "sort --output=x a", "uniq a b", "git diff --output=x", "git log --ext-diff"):
+            self.assertFalse(p._safe(c.split()), c)
+        for c in ("sort a", "uniq a", "git diff", "ls -la"):
+            self.assertTrue(p._safe(c.split()), c)
+
+    def test_auto_mode_asks_before_reading_your_chrome(self):
+        from harness import permissions as p
+        tool = types.SimpleNamespace(name="Browser", kind="exec")
+        for a in ("read", "history", "bookmarks"):
+            self.assertTrue(p.risky(tool, {"action": a}, "/tmp"), a)
+        self.assertTrue(p.risky(tool, {"action": "downloads", "url": "https://example.com/x.zip"}, "/tmp"))
+        self.assertTrue(p.risky(tool, {"action": "steps", "steps": [{"action": "snapshot"}, {"action": "history"}]}, "/tmp"))
+        self.assertEqual(p.risky(tool, {"action": "snapshot"}, "/tmp"), "")
+
+    def test_a_page_that_wanders_onto_this_machine_is_closed(self):
+        from harness.tools import browser as tb
+        from harness.tools.base import ToolError
+        b = types.SimpleNamespace(opened=[], open=lambda u: b.opened.append(u))
+        ctx = types.SimpleNamespace(agent=types.SimpleNamespace(cwd="/tmp"))
+        with mock.patch("harness.permissions.own_server", return_value=False):
+            with self.assertRaises(ToolError):
+                tb._guard(b, ctx, {"url": "http://127.0.0.1:8081/api/sessions"})
+            self.assertEqual(b.opened, ["about:blank"])
+            b.ok_local = {"http://127.0.0.1:8790"}                     # one the user allowed with open
+            self.assertEqual(tb._guard(b, ctx, {"url": "http://127.0.0.1:8790/lb.html"})["url"], "http://127.0.0.1:8790/lb.html")
+        self.assertEqual(tb._guard(b, ctx, {"url": "https://example.com/"})["url"], "https://example.com/")
+
+    def test_walled_commands_lose_the_desktops_keys(self):
+        from harness.tools import shell
+        env = {"PATH": "/bin", "SSH_AUTH_SOCK": "/run/x", "DBUS_SESSION_BUS_ADDRESS": "unix:x"}
+        with mock.patch.dict(os.environ, env, clear=True):
+            boxed = types.SimpleNamespace(sandbox=object(), agent=None, unwalled=False)
+            bare = types.SimpleNamespace(sandbox=None, agent=types.SimpleNamespace(access=("everything", [])), unwalled=False)
+            self.assertEqual(set(shell._env(boxed)), {"PATH"})
+            self.assertIn("SSH_AUTH_SOCK", shell._env(bare))       # Everything: the user's own shell, as it is
+
+    def test_no_walls_no_commands(self):
+        from harness.tools import shell
+        from harness.tools.base import ToolError
+        ctx = types.SimpleNamespace(sandbox=None, unwalled=False, agent=types.SimpleNamespace(walls=None, access=("read", [])))
+        with self.assertRaises(ToolError):
+            shell._argv(ctx, "ls", "bg1", "/tmp/c", "/tmp/r", "/tmp", "/tmp/e")
+
+
 if __name__ == "__main__":
     unittest.main()
