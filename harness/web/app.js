@@ -423,9 +423,21 @@ const BAgent = (function () {
     b.hidden = !subs.length;
     $("#ag-agents-n").textContent = subs.length || "";
     for (const x of subs) { const c = x.call && S.cards.get(x.call); if (c && !c.dataset.session) agentLink(c, x.id); }   // a page loaded mid-run: its cards' Open
-    b.classList.toggle("working", !!busy);
+    b.classList.toggle("agents-busy", !!busy);
     b.title = busy ? `${busy} of ${subs.length} agents working` : "The agents this session started";
+    try { agentClocks(); } catch (_) {}               // before the page's clock helpers are set up: the next tick does it
   }
+  // an Agent step returns at once (the agent goes on in the background): its card's time is the agent's own, counting
+  // up while it works and its total once it is done
+  function agentClocks() {
+    for (const x of subs) {
+      const c = x.call && S.cards.get(x.call), t = c?.querySelector(":scope > .th > .tm"); if (!t || !x.created) continue;
+      const run = x.state && x.state !== "idle", n = (run ? Date.now() / 1000 : x.updated || x.created) - x.created;
+      const txt = dur(Math.max(0, n)); if (t.textContent !== txt) t.textContent = txt;
+      if (!run) c.dataset.secs = Math.max(0, n).toFixed(1);
+    }
+  }
+  setInterval(() => { if (S.id && subsFor === S.id && subs.some(x => x.state && x.state !== "idle")) agentClocks(); }, 1000);
   $("#ag-agents-btn").onclick = e => {
     popMenu(e.currentTarget, "Agents", subs.map(x => ({
       label: x.title || "Agent", sub: x.state && x.state !== "idle" ? (x.waiting ? "waiting for you" : "working") : "done",

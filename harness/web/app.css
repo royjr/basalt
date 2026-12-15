@@ -1514,7 +1514,7 @@
   color: var(--accent); letter-spacing: .02em; }
 .ag .msg.user .rtag svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; }
 /* the Agents button (beside Files): its count lit while one of them works; done ones' dots grey in its menu */
-.ag #ag-agents-btn.working { color: var(--ok, #4cc38a); }
+
 .ag .bg-dot.off { background: var(--fg-3); box-shadow: none; animation: none; }
 /* a message search: the words in a result's snippet, and in the chat once opened (app.js findGo); the one gone to brighter */
 .ag .si.found .p mark { background: none; color: var(--accent); font-weight: 600; }
