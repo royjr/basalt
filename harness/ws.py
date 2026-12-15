@@ -59,6 +59,8 @@ class Socket:
             if op != 0:
                 op0 = op
             parts.append(data)
+            if sum(map(len, parts)) > 8 * 1024 * 1024:     # one message in endless pieces: refused, not kept in memory
+                raise Closed("message too large")
             if fin:
                 msg = b"".join(parts)
                 return (TEXT, msg.decode("utf-8", "replace")) if op0 == TEXT else (BINARY, msg)

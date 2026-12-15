@@ -809,6 +809,8 @@ class Handler(BaseHTTPRequestHandler):
         files = [(shown, f) for shown, f in touched(a) if f.is_file()]
         if not files:
             return self._error(404, "this session has made no files")
+        if sum(f.stat().st_size for _, f in files) > 500_000_000:   # built in memory: past this, open the folder instead
+            return self._error(413, "this session's files are over 500 MB: open its folder instead")
         base = os.path.commonpath([str(f.parent) for _, f in files])
         buf = io.BytesIO()
         with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:

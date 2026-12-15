@@ -76,7 +76,11 @@ def serve(h):
                     sock.send(b, ws.BINARY)
                 except (OSError, ws.Closed):
                     cbox.cancel(rid)
-            ok = cbox.speak(rid, str(item.get("text") or ""), str(item.get("lang") or "en"), float(item.get("ex") or 0.5), piece,
+            try:                                # a bad number from the page: the default, not a dead speaker
+                ex = min(max(float(item.get("ex") or 0.5), 0.0), 2.0)
+            except (TypeError, ValueError):
+                ex = 0.5
+            ok = cbox.speak(rid, str(item.get("text") or ""), str(item.get("lang") or "en"), ex, piece,
                             str(item.get("voice") or ""), str(item.get("mood") or ""))
             now["id"] = None
             say({"type": "say_end", "id": rid, "ok": ok})
@@ -121,7 +125,10 @@ def serve(h):
                     except ValueError:
                         continue
                     if msg.get("type") == "say":
-                        lines.put(msg)
+                        if lines.qsize() < 64:      # far ahead of the speaker: the page is looping; the rest is dropped
+                            lines.put(msg)
+                        else:
+                            say({"type": "say_end", "id": str(msg.get("id")), "ok": False})
                     elif msg.get("type") == "hush":
                         while not lines.empty():
                             try:
