@@ -253,7 +253,22 @@ class Handler(BaseHTTPRequestHandler):
             raise NotFound(f"no session {sid}: it was deleted, or never existed")
         return a
 
+    def _profile(self, body: dict | None = None):
+        """The user's name, shared by every device (the user menu): GET it, or POST {name} (empty: forget it)."""
+        f = HOME / "profile.json"
+        try:
+            prof = json.loads(f.read_text()) if f.is_file() else {}
+        except (OSError, ValueError):
+            prof = {}
+        if body is not None:
+            name = str(body.get("name") or "").strip()[:40]
+            prof = {**prof, "name": name} if name else {k: v for k, v in prof.items() if k != "name"}
+            tmp = f.with_suffix(".tmp"); tmp.write_text(json.dumps(prof)); tmp.replace(f)
+        return self._json(200, {"name": prof.get("name") or ""})
+
     def _get(self, path: str, q: dict):
+        if path == "/api/profile":
+            return self._profile()
         app = self.app
         if path == "/api/thinking":
             try:
@@ -429,6 +444,8 @@ class Handler(BaseHTTPRequestHandler):
         if method == "POST" and path == "/api/daydream":
             from harness import daydream
             return self._json(200, daydream.api(app.daydream, body))
+        if method == "POST" and path == "/api/profile":
+            return self._profile(body)
         if method == "POST" and path == "/api/failures/clear":
             from harness import failures
             failures.clear()
@@ -1173,6 +1190,8 @@ def main(argv=None):
     app.scheduler = Scheduler(app)                # routines start their chats from here
     from harness.daydream import Daydreamer
     app.daydream = Daydreamer(app)                # its free time: things it makes while the user is away
+    from harness import sandbox as _sbx              # sandboxes' /tmp: what sat a week untouched goes (sandbox.sweep_tmp)
+    _sbx.start_sweeper(lambda sid: bool(getattr(app.manager.agents.get(sid), "busy", False)))
     from harness import push
     # no "is done" push when a turn ends (the user turned those off); push.asking still alerts a chat that waits for you
     push.attach(app.store)                         # its badge counts the chats (harness/push.py)

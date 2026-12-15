@@ -384,6 +384,20 @@ class Daydream(unittest.TestCase):
             b.host_path("/tmp/../../etc/passwd", "/sandbox")
         self.assertIn(str(b.tmp), b.wrap(["true"], str(b.root)))       # bound as /tmp for its commands
 
+    def test_sandbox_tmp_sweep_keeps_the_rest(self):
+        from harness import sandbox
+        b = sandbox.Sandbox(f"t-sweep-{os.getpid()}")
+        old, new, kept = b.tmp / "old.txt", b.tmp / "new.txt", b.root / "keep.txt"
+        for f in (old, new, kept):
+            f.write_text("x")
+        week = time.time() - 8 * 86400
+        os.utime(old, (week, week)); os.utime(kept, (week, week))
+        sandbox.sweep_tmp(lambda sid: sid == "someone-else")
+        self.assertEqual((old.exists(), new.exists(), kept.exists()), (False, True, True))   # only /tmp's old files
+        os.utime(new, (week, week))
+        sandbox.sweep_tmp(lambda sid: sid == b.root.name)                # its chat at work: left alone
+        self.assertTrue(new.exists())
+
     def test_thinking_on_auto_in_a_chat(self):
         from harness.agent import Agent
         from harness.tools.thinking import Thinking

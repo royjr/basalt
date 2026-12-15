@@ -5192,7 +5192,7 @@ const BAgent = (function () {
       memEdit = null; settingsDialog();
     } catch (x) { toast(x.message); }
   });
-  // the user, bottom of the sidebar: a menu of what applies here (a name kept on this device, like the Chat settings)
+  // the user, bottom of the sidebar: a menu of what applies here (its name kept on the server: /api/profile)
   const meName = () => { try { return localStorage.getItem("agent.you") || ""; } catch (_) { return ""; } };
   const ME_IC = {
     set: `<path d="M15.44 8.67 L17.54 9.01 L17.54 10.99 L15.44 11.33 L14.79 12.91 L16.03 14.63 L14.63 16.03 L12.91 14.79 L11.33 15.44 L10.99 17.54 L9.01 17.54 L8.67 15.44 L7.09 14.79 L5.37 16.03 L3.97 14.63 L5.21 12.91 L4.56 11.33 L2.46 10.99 L2.46 9.01 L4.56 8.67 L5.21 7.09 L3.97 5.37 L5.37 3.97 L7.09 5.21 L8.67 4.56 L9.01 2.46 L10.99 2.46 L11.33 4.56 L12.91 5.21 L14.63 3.97 L16.03 5.37 L14.79 7.09Z"/><circle cx="10" cy="10" r="2.4"/>`,
@@ -5260,6 +5260,19 @@ const BAgent = (function () {
     $("#ag-me-name").textContent = n || "You";
   }
   drawMe();
+  // the name is kept on the server, for every device; this browser keeps a copy, to show it at once
+  const meSave = async v => {
+    try { v ? localStorage.setItem("agent.you", v) : localStorage.removeItem("agent.you"); } catch (_) {}
+    drawMe();
+    try { await api("/agent/api/profile", { name: v }); } catch (x) { toast(x.message); }
+  };
+  (async () => {
+    try {
+      const r = await api("/agent/api/profile");
+      if (r.name) { try { localStorage.setItem("agent.you", r.name); } catch (_) {} drawMe(); }
+      else if (meName()) meSave(meName());            // set on this device before the server kept it: share it
+    } catch (_) {}
+  })();
   function meMenu(open) {
     const m = $("#ag-me-menu"), b = $("#ag-settings");
     if (open === undefined) open = m.hidden;
@@ -5283,7 +5296,7 @@ const BAgent = (function () {
       const h = it, cur = meName();
       h.innerHTML = `<input class="me-input" maxlength="40" placeholder="Your name" value="${esc(cur)}" aria-label="Your name">`;
       const inp = h.querySelector("input"); inp.focus(); inp.select();
-      const done = save => { if (save) { try { const v = inp.value.trim(); v ? localStorage.setItem("agent.you", v) : localStorage.removeItem("agent.you"); } catch (_) {} drawMe(); } meMenu(true); };
+      const done = save => { if (save && inp.value.trim() !== meName()) meSave(inp.value.trim()); meMenu(true); };
       inp.onkeydown = ev => { if (ev.key === "Enter") { ev.preventDefault(); done(true); } else if (ev.key === "Escape") { ev.preventDefault(); ev.stopPropagation(); done(false); } };
       inp.onblur = () => { if (!$("#ag-me-menu").hidden) done(true); };
       return;

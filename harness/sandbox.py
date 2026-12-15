@@ -5,6 +5,8 @@ from __future__ import annotations
 
 import os
 import shutil
+import threading
+import time
 from pathlib import Path
 
 from harness.store import HOME
@@ -79,3 +81,46 @@ class Sandbox:
         for src, dst in binds:                  # after /run's tmpfs, so they show inside it
             args += ["--bind", src, dst]
         return args + argv
+
+
+TMP_DAYS = 7
+
+
+def sweep_tmp(busy=lambda sid: False, days: float = TMP_DAYS) -> int:
+    """Each sandbox's /tmp loses what nobody touched for `days`; a chat at work is left alone. Only /tmp: the files a
+    chat keeps (under /sandbox) are never touched, so going back to an old chat finds them as they were."""
+    cut, gone = time.time() - days * 86400, 0
+    top = HOME / "sandboxes"
+    for box in (top.iterdir() if top.is_dir() else ()):
+        tmp = box / ".tmp"
+        if not tmp.is_dir() or busy(box.name):
+            continue
+        for d, dirs, files in os.walk(tmp, topdown=False, followlinks=False):
+            for f in files:
+                q = Path(d) / f
+                try:
+                    if q.lstat().st_mtime < cut:
+                        q.unlink()
+                        gone += 1
+                except OSError:
+                    pass
+            for x in dirs:                      # folders left empty, and old
+                q = Path(d) / x
+                try:
+                    if not q.is_symlink() and q.lstat().st_mtime < cut and not any(q.iterdir()):
+                        q.rmdir()
+                except OSError:
+                    pass
+    return gone
+
+
+def start_sweeper(busy) -> None:
+    """At start, then every six hours."""
+    def run():
+        while True:
+            try:
+                sweep_tmp(busy)
+            except Exception as e:
+                print(f"sandbox tmp sweep: {type(e).__name__}: {e}", flush=True)
+            time.sleep(6 * 3600)
+    threading.Thread(target=run, daemon=True, name="tmp-sweep").start()

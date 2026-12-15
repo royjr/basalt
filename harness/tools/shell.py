@@ -255,7 +255,9 @@ into ONE command, joined with ; or && (say `ls src; git status -s; node -v`), an
 (head, tail, wc -l, grep -c). A file you will change still needs Read before Edit, and prefer Read, Grep, Glob and Edit
 over cat, grep, find and sed. Nothing is
 interactive: no stdin, so pass -y and similar flags and never open an editor or pager. Slow independent commands
-(builds, tests, downloads) can be several Bash calls in one reply; they run at the same time. Quote paths with spaces. Commands run within this chat's
+(builds, tests, downloads) can be several Bash calls in one reply; they run at the same time. Quote paths with spaces. In a sandbox,
+/tmp is scratch: it lasts between commands, but what sits there a week untouched is cleared, so keep anything worth
+keeping under /sandbox. Commands run within this chat's
 access: outside the folders it may write, files are read-only ("Read-only file system"). When one truly has to write
 there, set outside: true and the user is asked; don't look for ways around it."""
     schema = schema({"command": {"type": "string"},
