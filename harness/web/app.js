@@ -223,6 +223,24 @@ const BAgent = (function () {
   let info = { models: [] }, sessions = [], current = null, listStream = null, infoTimer = null, procTimer = null;
   // the session on screen
   const S = { id: null, meta: {}, events: [], last: -1, els: new Map(), cards: new Map(), draft: new Map(), reacts: {}, live: {}, stream: null, busy: false };
+  // the screen stays on while you talk to it or it talks to you: live mode, the mic, a reply read aloud, or the open
+  // chat's reply still being worked on. A phone that locks mid-way stops listening or playing. The browser lets the lock go whenever the page is hidden, so it's taken
+  // again on coming back if still wanted
+  const awake = {
+    lock: null, asking: false,
+    want() { try { return live.on || !!voice.rec || !!tts.playing || !!S.busy; } catch (_) { return false; } },   // before these exist: no
+    sync() { this.want() ? this.hold() : this.free(); },
+    async hold() {
+      if (this.lock || this.asking || document.hidden || !navigator.wakeLock) return;
+      this.asking = true;
+      try { const l = this.lock = await navigator.wakeLock.request("screen"); l.onrelease = () => { if (this.lock === l) this.lock = null; }; }
+      catch (_) { this.lock = null; }
+      this.asking = false;
+      if (!this.want()) this.free();           // ended while it was being asked for
+    },
+    free() { const l = this.lock; this.lock = null; l?.release().catch(() => {}); },
+  };
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) awake.sync(); });
 
   // ---------- markdown ----------
   let md = null, mdUser = null;
@@ -1178,6 +1196,7 @@ const BAgent = (function () {
   }
 
   function drawBusy() {
+    awake.sync();                              // a reply being worked on keeps the screen on too
     regroup();
     if (S.busy && !ppTimer) { ppTick(); ppTimer = setInterval(ppTick, 200); } else if (!S.busy && ppTimer) ppStop();
     if (!S.busy) $("#ag-log").querySelectorAll(".tool .st.run").forEach(st => setStatus(st.closest(".tool"), "stop"));  // cut off
@@ -2932,7 +2951,7 @@ const BAgent = (function () {
       try { this.src?.stop(); } catch (_) {} this.src = null;
       if (this.live) { const l = this.live; this.live = null; try { l.ws.close(); } catch (_) {} l.srcs.forEach(x => { try { x.onended = null; x.stop(); } catch (_) {} }); }
       if (this.on) { this.on.classList.remove("speaking"); this.on.innerHTML = I_SPEAK; this.on.title = "Read aloud"; } this.on = null;
-      setTimeout(() => hum.sync());
+      setTimeout(() => { hum.sync(); awake.sync(); });
     },
     // a sentence or so at a time: the next is made while one plays, so it reads without gaps
     clip(text, speed) {
@@ -2989,7 +3008,7 @@ const BAgent = (function () {
       const todo = bits.map(t => t.trim()).filter(t => /[\p{L}\p{N}]/u.test(t));
       if (!todo.length) return;
       if (btn) { this.on = btn; btn.classList.add("speaking"); btn.innerHTML = I_STOP; btn.title = "Stop reading"; }
-      this.playing = true; setTimeout(() => hum.sync());
+      this.playing = true; setTimeout(() => { hum.sync(); awake.sync(); });
       // the expressive voice streams: its sound plays as it's made (live voice's socket), the first words in well under
       // a second, not after each whole sentence is made; the other voice, or no stream, reads a sentence at a time
       if (live.engine() === "cbox" && await this.stream(todo, gen)) { if (gen === this.gen) { this.stop(); if (done) done(); } return; }
@@ -3263,19 +3282,6 @@ const BAgent = (function () {
      message (agent: thinking off, a spoken reply); the reply is spoken sentence by sentence as it streams, by Kokoro
      (POST /agent/api/tts, harness/voice.py), and then it listens again. Speaking over it, or tapping the orb, cuts it off.
      The microphone's level (with echo cancellation) moves the orb and notices you speaking over a reply. */
-  // live mode keeps the screen on: a phone that locks mid-conversation stops listening. The browser lets the lock go
-  // whenever the page is hidden, so it's taken again on coming back while still live
-  const awake = {
-    lock: null,
-    async hold() {
-      if (!live.on || this.lock || document.hidden || !navigator.wakeLock) return;
-      try { this.lock = await navigator.wakeLock.request("screen"); this.lock.onrelease = () => { this.lock = null; }; }
-      catch (_) { this.lock = null; }
-      if (!live.on) this.free();               // ended while it was being asked for
-    },
-    free() { const l = this.lock; this.lock = null; l?.release().catch(() => {}); },
-  };
-  document.addEventListener("visibilitychange", () => { if (!document.hidden) awake.hold(); });
   const live = {
     on: false, state: "", rec: null, heard: "", buf: "", fence: false, ended: false,
     lines: new Map(), lineN: 0, cb: false, carry: "", mood: undefined, nextAt: 0, cur: null,   // the expressive voice's lines
@@ -3286,7 +3292,7 @@ const BAgent = (function () {
       if (!voice.R) return toast("This browser can't hear speech");
       if (this.on) return;
       this.on = true; this.isMuted = false; this.cb = false; tts.stop(); hum.unlock(); hum.sync(); sfx.play("listen");
-      awake.hold();
+      awake.sync();
       try { this.ctx ||= new (window.AudioContext || window.webkitAudioContext)(); await this.ctx.resume(); } catch (_) {}
       this.outAn = this.ctx.createAnalyser(); this.outAn.fftSize = 1024; this.outAn.smoothingTimeConstant = .6; this.outAn.connect(this.ctx.destination);
       this.outGain = this.ctx.createGain(); this.outGain.connect(this.outAn);   // its voice goes through here: ducked while you might be cutting in
@@ -3309,7 +3315,7 @@ const BAgent = (function () {
       if (!this.on) return;
       sfx.play("unlisten");                    // while still live: sounds "in live voice" still play
       this.on = false; this.gen++; spoken.clear();
-      awake.free();
+      awake.sync();
       try { this.rec?.abort(); } catch (_) {}
       this.rec = null; this.cut();
       this.mic?.getTracks().forEach(t => t.stop()); this.mic = null; this.micAn = null;
@@ -3858,6 +3864,7 @@ const BAgent = (function () {
     const m = $("#ag-mic"), on = !!voice.rec, lv = typeof live !== "undefined" && live.on;
     m.classList.toggle("listening", lv ? !live.isMuted : on); m.classList.toggle("hands", voice.hands() && !lv && !on);
     m.classList.toggle("muted", lv && live.isMuted); m.setAttribute("aria-pressed", String(lv && !!live.isMuted));
+    awake.sync();
     m.title = lv ? (live.isMuted ? "Unmute" : "Mute the microphone") : on ? "Stop listening" : voice.hands() ? "Talk (hands-free: sends when you pause)" : "Talk: speak your message";
   }
   localStorage.removeItem("ag-speak");
