@@ -483,7 +483,9 @@ def risky(tool, inp: dict, cwd: str, sandboxed: bool = False, _depth: int = 0) -
                 why = risky(tool, {"command": inner}, cwd, sandboxed, _depth + 1)
                 if why:
                     return why
-        if re.search(r"\b(curl|wget)\b[^|]*\|\s*(sudo\s+|xargs\s+(-\S+\s+)*)?['\"]?((ba|z|da|k)?sh|python[\d.]*|node|perl|ruby|php|deno|bun)\b", cmd):
+        if re.search(r"\b(curl|wget)\b[^|]*\|\s*(sudo\s+|xargs\s+(-\S+\s+)*)?['\"]?((ba|z|da|k)?sh|python[\d.]*|node|perl|ruby|php|deno|bun)\b(?![-.\w])(?!\s+(-[a-zA-Z]*[ceEmp]\b|--eval\b|--command\b))", cmd):
+            # piped into an interpreter that runs what it reads; `python3 -c "..."`, `node -e`, `python3 -m json.tool`
+            # run their own script and only read the download as data
             return "runs a script straight from the internet"
         ps = parts(cmd) or [_words(p) for p in re.split(r"\|\||&&|[;|&\n]", cmd)]
         allexport = re.search(r"\bset\s+(-\w*a|-o\s+allexport)\b", cmd)
@@ -576,10 +578,10 @@ def risky(tool, inp: dict, cwd: str, sandboxed: bool = False, _depth: int = 0) -
         return ""
     if tool.name == "WebFetch" and private_url(inp.get("url", "")):
         return "fetches from this machine or the local network"
-    if tool.name == "Browser" and inp.get("action") in ("read", "history", "bookmarks"):
+    if tool.name == "Browser" and inp.get("action") in ("read", "history", "bookmarks", "tabs"):
         return "reads your own Chrome (your tabs, history or bookmarks)"
-    if tool.name == "Browser" and inp.get("action") == "downloads" and inp.get("url"):
-        return "downloads a file with your own Chrome"
+    if tool.name == "Browser" and inp.get("action") == "downloads":
+        return "downloads a file with your own Chrome" if inp.get("url") else "reads your own Chrome's downloads"
     if tool.name == "Browser" and inp.get("action") == "open" and private_url(inp.get("url", "") if "://" in inp.get("url", "") else "http://" + inp.get("url", "")) \
             and not own_server(inp.get("url", ""), cwd):
         return "opens a page on this machine or the local network"
@@ -704,7 +706,7 @@ def past_access(tool, inp: dict, cwd: str, step: str, sandboxed: bool = False) -
     where = "its folders" if step == "folders" else "its scratch folder"
     if tool.name == "Worktree" and inp.get("action") in ("create", "remove"):   # a checkout made or thrown away somewhere
         dest = inp.get("path") or os.path.join(os.path.dirname(os.path.realpath(cwd)), "worktree")
-        if _outside(dest, cwd, sandboxed):
+        if _outside(dest, cwd, False):            # git runs it outside the walls, so a sandbox's don't count
             return f"{'puts' if inp.get('action') == 'create' else 'removes'} a worktree at {_tilde(dest)}, outside {where}"
     url = inp.get("url", "") if tool.name in ("WebFetch", "Browser") and inp.get("action", "open") in ("open", "navigate", "", "downloads") else ""
     if url and private_url(url if "://" in url else "http://" + url) and not own_server(url, cwd):

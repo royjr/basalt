@@ -359,8 +359,12 @@ repository) or remove (path; force only if the user agreed to lose its changes).
         return f"{inp.get('action')} {inp.get('branch') or inp.get('path') or ''}".strip()
 
     def run(self, ctx: Context, inp: dict) -> Result:
+        if ctx.sandbox:
+            raise ToolError("a sandbox chat has no worktrees: git would run outside its walls")
         cwd = ctx.agent.cwd
         top = _git(cwd, "rev-parse", "--show-toplevel")
+        if inp.get("path"):                    # a relative path: from the chat's folder, as the permission check reads it
+            inp = {**inp, "path": str(Path(cwd) / Path(inp["path"]).expanduser())}
         act = inp["action"]
         if act == "list":
             return Result(_git(top, "worktree", "list"))
@@ -453,8 +457,8 @@ scope: project (sessions in this folder) or all; by default this folder's first,
 
     @staticmethod
     def _search(ctx, terms, folder, tools) -> list:
-        if ctx.sandbox:
-            raise ToolError("a sandbox chat can't look into the user's other chats")
+        if ctx.agent.access[0] != "everything":
+            raise ToolError("on this chat's access step, other chats are hidden (the user can switch it to Everything)")
         out = []
         for s in ctx.agent.m.store.sessions.values():
             if s.id == ctx.session.id or s.meta.get("hidden") or s.meta.get("parent"):
@@ -517,8 +521,8 @@ from the start. full shows tool inputs and outputs whole."""
         if not s:
             raise ToolError(f"no session {inp['session_id']}")
         top = ctx.session.meta.get("parent") or ctx.session.id
-        if ctx.sandbox and s.id != top and s.meta.get("parent") != top:   # its own and its agents' only
-            raise ToolError("a sandbox chat can't look into the user's other chats")
+        if ctx.agent.access[0] != "everything" and s.id != top and s.meta.get("parent") != top:   # its own and its agents' only
+            raise ToolError("on this chat's access step, other chats are hidden: only this chat and its agents can be read")
         n = min(max(int(inp.get("count") or 12), 1), 60)
         evs = [e for e in s.events if _event_text(e)]
         at = inp.get("around")

@@ -491,6 +491,27 @@ class SafetyReview(unittest.TestCase):
         with self.assertRaises(ToolError):
             shell._argv(ctx, "ls", "bg1", "/tmp/c", "/tmp/r", "/tmp", "/tmp/e")
 
+    def test_round_two(self):
+        from harness import permissions as p
+        from harness.tools import browser as tb, shell
+        from harness.tools.agentic import Worktree, SessionSearch
+        from harness.tools.base import ToolError
+        br = types.SimpleNamespace(name="Browser", kind="exec")
+        self.assertTrue(p.risky(br, {"action": "tabs"}, "/tmp"))
+        self.assertTrue(p.risky(br, {"action": "downloads"}, "/tmp"))
+        b = types.SimpleNamespace(opened=[], open=lambda u: b.opened.append(u))
+        with self.assertRaises(ToolError):
+            tb._guard(b, types.SimpleNamespace(agent=None), {"url": "file:///etc/passwd"})
+        ctx = types.SimpleNamespace(sandbox=object(), agent=types.SimpleNamespace(cwd="/tmp", access=("sandbox", [])))
+        with self.assertRaises(ToolError):
+            Worktree().run(ctx, {"action": "create", "branch": "x", "path": "/tmp/wt"})
+        ctx = types.SimpleNamespace(sandbox=None, session=types.SimpleNamespace(id="a", meta={}),
+                                    agent=types.SimpleNamespace(cwd="/tmp", access=("read", [])))
+        with self.assertRaises(ToolError):
+            SessionSearch()._search(ctx, ["x"], None, None)
+        with mock.patch.dict(os.environ, {"PATH": "/bin", "GITHUB_TOKEN": "t", "OPENAI_API_KEY": "k", "HOME": "/h"}, clear=True):
+            self.assertEqual(set(shell._env(types.SimpleNamespace(sandbox=object(), agent=None, unwalled=False))), {"PATH", "HOME"})
+
 
 if __name__ == "__main__":
     unittest.main()

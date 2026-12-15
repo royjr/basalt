@@ -70,9 +70,17 @@ _PRIVATE_ENV = ("SSH_AUTH_SOCK", "SSH_AGENT_PID", "GPG_AGENT_INFO", "DBUS_SESSIO
                 "WAYLAND_DISPLAY", "BASALT_URL", "BASALT_PORT", "BASALT_CONFIG", "BASALT_HOME")
 
 
+_SECRETISH = re.compile(r"TOKEN|SECRET|PASSW|_KEY$|^KEY$|API_?KEY|CREDENTIAL|^AWS_|^AZURE_|^GOOGLE_APPLICATION|^GH_|^HF_", re.I)
+
+
+def _short(command: str) -> str:
+    one = " ".join(command.split())
+    return one if len(one) <= 60 else one[:57] + "…"
+
+
 def _env(ctx) -> dict:
     walled = bool(ctx.sandbox) or bool(ctx.agent and not ctx.unwalled and getattr(ctx.agent, "access", ("everything",))[0] in ("read", "folders"))
-    return {k: v for k, v in os.environ.items() if not (walled and k in _PRIVATE_ENV)}
+    return {k: v for k, v in os.environ.items() if not (walled and (k in _PRIVATE_ENV or _SECRETISH.search(k)))}
 
 
 def _start_time(pid: int) -> str:
@@ -528,8 +536,13 @@ class Procs:
             item["killed"] = True
             item["by"] = by
             _kill(item["p"], item["id"])
-            return Result(f"Stopped {pid_}.")
-        return Result(f"{pid_} had already ended ({_exit_text(item['p'].returncode)}).")
+            return Result(f"Stopped {pid_} ({_short(item['command'])})." + self._left(pid_))
+        return Result(f"{pid_} ({_short(item['command'])}) had already ended ({_exit_text(item['p'].returncode)})." + self._left(pid_))
+
+    def _left(self, but: str) -> str:
+        """What else is still running, so a stop aimed at the wrong id shows."""
+        on = [f"{i['id']} ({_short(i['command'])})" for i in self.items.values() if i["id"] != but and i["p"].poll() is None]
+        return (" Still running: " + "; ".join(on) + ".") if on else " Nothing else of yours is running."
 
     def kill_all(self, by: str = ""):
         for item in list(self.items.values()):

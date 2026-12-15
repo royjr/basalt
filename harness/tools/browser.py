@@ -292,6 +292,12 @@ def _guard(b, ctx, o: dict) -> dict:
     `open` asks the user about first."""
     from harness import permissions
     url = o.get("url") or ""
+    if url.startswith(("file:", "view-source:", "filesystem:", "chrome:", "devtools:")):
+        try:
+            b.open("about:blank")
+        except Exception:
+            pass
+        raise ToolError(f"the page went to {url.split('?')[0][:120]}, which the browser here doesn't show (only http and https pages)")
     if not url.startswith(("http://", "https://")) or not permissions.private_url(url):
         return o
     if _origin(url) in getattr(b, "ok_local", set()) or permissions.own_server(url, getattr(ctx.agent, "cwd", "") or ""):
