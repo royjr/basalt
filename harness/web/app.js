@@ -4369,7 +4369,7 @@ const BAgent = (function () {
       if (!r.levels || !r.levels.length) return;
       levels = r;
       const sel = $("#ag-effort");
-      sel.innerHTML = `<option value="">Default</option><option value="auto">Auto</option>` +   // what Default means is in its menu line
+      sel.innerHTML = `<option value="">${esc(r.auto || "Default")}</option><option value="auto">Auto</option>` +   // Default shows as the level it is
         r.levels.map(l => `<option value="${esc(l.value)}">${esc(l.label)}</option>`).join("");
       showEffort(S.id ? S.meta.effort : localStorage.getItem("agent.effort"));
       $("#ag-effort-pick").hidden = r.levels.length < 2 && r.auto === "Off";       // a model that cannot think
