@@ -4536,7 +4536,7 @@ const BAgent = (function () {
   }
   const ddCard = (p, away) => `<button class="dd-card${p.seen ? "" : " fresh"}${away ? " away" : ""}" data-dd="${esc(p.id)}">
         <span class="dd-pic">${p.preview ? `<img src="${esc(ddFile(p.id, p.preview))}" alt="" loading="lazy">` : `<span class="dd-ph">${ddKind(p.main)}</span>`}</span>
-        <b title="${esc(p.title)}">${esc(p.title)}</b><span class="dim">${p.reaction ? esc(p.reaction) + " " : ""}${esc(ddAgo(p.at))}</span></button>`;
+        <b title="${esc(p.title)}">${esc(p.title)}</b><span class="dim">${esc(ddAgo(p.at))}</span></button>`;
   function dreamPiece(id, fromAll) {
     const p = DD.pieces.find(x => x.id === id) || (DD.all || []).find(x => x.id === id); if (!p) return;
     const k = ddKind(p.main);
