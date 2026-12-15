@@ -16,7 +16,7 @@ const BAgent = (function () {
     </div>
     <button class="dream-row" id="ag-dream" hidden></button>
     <nav class="sessions" id="ag-sessions" aria-label="Sessions"></nav>
-    <div class="side-foot"><button class="btn ghost wide bg-btn" id="ag-bg" hidden aria-haspopup="dialog" title="Tasks still running in the background, in every session"><span class="bg-dot"></span>Background <b id="ag-bg-n"></b></button><button class="btn ghost wide" id="ag-arts" title="Everything the agent made, in every chat"><svg viewBox="0 0 20 20"><rect x="3" y="3" width="6" height="6" rx="1.5"/><rect x="11" y="3" width="6" height="6" rx="1.5"/><rect x="3" y="11" width="6" height="6" rx="1.5"/><rect x="11" y="11" width="6" height="6" rx="1.5"/></svg>Artifacts</button><button class="btn ghost wide" id="ag-dreams" title="What it made while you were away"><svg viewBox="0 0 20 20"><path d="M6 15.5h8.2a3.3 3.3 0 0 0 .4-6.6A4.6 4.6 0 0 0 5.8 8.3 3.6 3.6 0 0 0 6 15.5z"/><path d="M14.8 2.5v2.4M13.6 3.7H16"/></svg>Daydreams<b class="dd-n" id="ag-dreams-n" hidden></b></button><button class="btn ghost wide" id="ag-settings"><svg viewBox="0 0 20 20"><path d="M15.44 8.67 L17.54 9.01 L17.54 10.99 L15.44 11.33 L14.79 12.91 L16.03 14.63 L14.63 16.03 L12.91 14.79 L11.33 15.44 L10.99 17.54 L9.01 17.54 L8.67 15.44 L7.09 14.79 L5.37 16.03 L3.97 14.63 L5.21 12.91 L4.56 11.33 L2.46 10.99 L2.46 9.01 L4.56 8.67 L5.21 7.09 L3.97 5.37 L5.37 3.97 L7.09 5.21 L8.67 4.56 L9.01 2.46 L10.99 2.46 L11.33 4.56 L12.91 5.21 L14.63 3.97 L16.03 5.37 L14.79 7.09Z" stroke-linejoin="round"/><circle cx="10" cy="10" r="2.4"/></svg>Settings</button><span class="conn" id="ag-conn" hidden></span></div>
+    <div class="side-foot"><button class="btn ghost wide bg-btn" id="ag-bg" hidden aria-haspopup="dialog" title="Tasks still running in the background, in every session"><span class="bg-dot"></span>Background <b id="ag-bg-n"></b></button><button class="btn ghost wide" id="ag-arts" title="Everything the agent made, in every chat"><svg viewBox="0 0 20 20"><rect x="3" y="3" width="6" height="6" rx="1.5"/><rect x="11" y="3" width="6" height="6" rx="1.5"/><rect x="3" y="11" width="6" height="6" rx="1.5"/><rect x="11" y="11" width="6" height="6" rx="1.5"/></svg>Artifacts</button><button class="btn ghost wide" id="ag-dreams" title="What it made while you were away"><svg viewBox="0 0 20 20"><path d="M6 15.5h8.2a3.3 3.3 0 0 0 .4-6.6A4.6 4.6 0 0 0 5.8 8.3 3.6 3.6 0 0 0 6 15.5z"/><path d="M14.8 2.5v2.4M13.6 3.7H16"/></svg>Daydreams<b class="dd-n" id="ag-dreams-n" hidden></b></button><button class="btn ghost wide" id="ag-settings"><svg viewBox="0 0 20 20"><path d="M15.44 8.67 L17.54 9.01 L17.54 10.99 L15.44 11.33 L14.79 12.91 L16.03 14.63 L14.63 16.03 L12.91 14.79 L11.33 15.44 L10.99 17.54 L9.01 17.54 L8.67 15.44 L7.09 14.79 L5.37 16.03 L3.97 14.63 L5.21 12.91 L4.56 11.33 L2.46 10.99 L2.46 9.01 L4.56 8.67 L5.21 7.09 L3.97 5.37 L5.37 3.97 L7.09 5.21 L8.67 4.56 L9.01 2.46 L10.99 2.46 L11.33 4.56 L12.91 5.21 L14.63 3.97 L16.03 5.37 L14.79 7.09Z" stroke-linejoin="round"/><circle cx="10" cy="10" r="2.4"/></svg>Settings<b class="dd-n" id="ag-set-n" hidden title="New failures: see Settings > Failures"></b></button><span class="conn" id="ag-conn" hidden></span></div>
   </aside>
   <div class="scrim" id="ag-scrim" hidden></div>
 
@@ -4600,11 +4600,13 @@ const BAgent = (function () {
     let data;
     try { data = setTab === "memory" ? await api("/agent/api/memory") : setTab === "rules" ? await api("/agent/api/permissions")
       : setTab === "routines" ? await api("/agent/api/routines") : setTab === "notify" ? await pushState()
-      : setTab === "browser" ? await api("/agent/api/browser") : setTab === "dream" ? await api("/agent/api/daydream") : null; } catch (x) { return toast(x.message); }
-    const tabs = [["memory", "Memory"], ["routines", "Routines"], ["notify", "Notifications"], ["browser", "Browser"], ["dream", "Daydream"], ["voice", "Voice"], ["chat", "Chat"], ["phone", "Phone"]].map(([k, t]) =>
-      `<button class="set-tab${k === setTab ? " on" : ""}" data-tab="${k}" role="tab" aria-selected="${k === setTab}">${t}</button>`).join("");
+      : setTab === "browser" ? await api("/agent/api/browser") : setTab === "dream" ? await api("/agent/api/daydream")
+      : setTab === "fails" ? await api("/agent/api/failures") : null; } catch (x) { return toast(x.message); }
+    const tabs = [["memory", "Memory"], ["routines", "Routines"], ["notify", "Notifications"], ["browser", "Browser"], ["dream", "Daydream"], ["voice", "Voice"], ["chat", "Chat"], ["phone", "Phone"], ["fails", "Failures"]].map(([k, t]) =>
+      `<button class="set-tab${k === setTab ? " on" : ""}" data-tab="${k}" role="tab" aria-selected="${k === setTab}">${t}${k === "fails" && FAILS.fresh ? `<b class="dd-n">${FAILS.fresh}</b>` : ""}</button>`).join("");
     dialog(`<div class="set-head"><h3>Settings</h3><button class="ib" data-close aria-label="Close"><svg viewBox="0 0 16 16"><path d="m4 4 8 8M12 4l-8 8"/></svg></button></div>
-      <div class="set-tabs" role="tablist">${tabs}</div><div class="set-body">${setTab === "memory" ? memoryHtml(data) : setTab === "rules" ? rulesHtml(data) : setTab === "routines" ? routinesHtml(data.routines) : setTab === "notify" ? notifyHtml(data) : setTab === "browser" ? browserHtml(data) : setTab === "dream" ? dreamHtml(data) : setTab === "voice" ? voiceHtml() : setTab === "chat" ? chatHtml() : phoneHtml()}</div>`);
+      <div class="set-tabs" role="tablist">${tabs}</div><div class="set-body">${setTab === "memory" ? memoryHtml(data) : setTab === "rules" ? rulesHtml(data) : setTab === "routines" ? routinesHtml(data.routines) : setTab === "notify" ? notifyHtml(data) : setTab === "browser" ? browserHtml(data) : setTab === "dream" ? dreamHtml(data) : setTab === "voice" ? voiceHtml() : setTab === "chat" ? chatHtml() : setTab === "fails" ? failsHtml(data.failures) : phoneHtml()}</div>`);
+    if (setTab === "fails") failsSeen(data.failures);
     if (setTab === "voice") voiceWire();
     if (setTab === "chat") $("#ag-steps").onchange = e => { localStorage.setItem("ag-steps", e.target.value); fold(); };
     // Browser: the extension's state followed live while the tab is open, so it shows Connected the moment it checks in
@@ -4990,7 +4992,54 @@ const BAgent = (function () {
       sites as you, and closes them when it's done; your other tabs are never touched. Signed in, it acts as you, so in Ask first it asks before each step.</p>
       <div class="br-opts">${opt("fresh", "Fresh browser", "Hidden, signed in nowhere")}${opt("extension", "Your Chrome", "Through the Basalt Agent extension, signed in as you")}${d.use === "chrome" ? opt("chrome", "Your Chrome (remote debugging)", "The old way: Chrome asks to allow each connection") : ""}${opt("off", "Off", "The agent doesn't browse; it still searches and fetches pages")}</div>${state}`;
   }
+  /* Failures: every tool error and crashed turn the harness logged (harness/failures.py), for fixing the harness by hand.
+     The Settings button shows how many came since this device last looked. */
+  const FAILS = { fresh: 0 };
+  const failAt = () => +localStorage.getItem("ag-fails-seen") || 0;
+  async function failsPoll() {
+    try {
+      const fs = (await api("/agent/api/failures?limit=200")).failures || [];
+      FAILS.fresh = fs.filter(f => f.at * 1000 > failAt()).length;
+    } catch (_) { return; }
+    const n = $("#ag-set-n"); if (!n) return;
+    n.hidden = !FAILS.fresh; n.textContent = FAILS.fresh > 99 ? "99+" : FAILS.fresh || "";
+  }
+  function failsSeen(fs) {
+    if (fs?.length) localStorage.setItem("ag-fails-seen", String(Math.ceil(fs[0].at * 1000)));
+    FAILS.fresh = 0; const n = $("#ag-set-n"); if (n) n.hidden = true;
+    document.querySelector('.set-tab[data-tab="fails"] .dd-n')?.remove();   // the new ones stay marked in the list
+  }
+  setTimeout(failsPoll, 1500); setInterval(failsPoll, 60000);
+  function failsHtml(fs) {
+    fs = fs || [];
+    const was = failAt(), fixed = fs.filter(f => f.fixed).length, open = fs.filter(f => f.fixed === false).length;
+    const when = t => { const d = new Date(t * 1000); return d.toDateString() === new Date().toDateString() ? d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : d.toLocaleDateString([], { month: "short", day: "numeric" }) + " " + d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }); };
+    const card = f => {
+      const st = f.fixed ? ["ok", "Fixed"] : f.fixed === false ? ["bad", "Not fixed"] : ["", f.kind === "turn" ? "Crashed" : "Open"];
+      const err = String(f.error || "").replace(/^Error: /, "");
+      return `<details class="fl-card${f.at * 1000 > was ? " new" : ""}"><summary>
+          <span class="fl-st ${st[0]}">${st[1]}</span><b>${esc(f.kind === "turn" ? "Turn" : f.tool)}</b>
+          <span class="fl-what">${esc(f.what || err.split("\n")[0])}</span><i>${when(f.at)}</i></summary>
+        <div class="fl-body">
+          <div class="fl-err">${esc(err.slice(0, 1200))}</div>
+          ${f.then?.length ? `<div class="fl-h">Then</div><ol>${f.then.map(t => `<li>${esc(t)}</li>`).join("")}</ol>` : ""}
+          ${f.how ? `<div class="fl-h">Outcome</div><p>${esc(f.how)}</p>` : ""}
+          ${f.args && Object.keys(f.args).length ? `<div class="fl-h">Arguments</div><pre>${esc(JSON.stringify(f.args, null, 1))}</pre>` : ""}
+          <div class="fl-foot"><a href="/agent/${esc(f.chat)}" data-fl-chat="${esc(f.chat)}">${esc(f.title || "Open the chat")}</a><span>${esc(f.agent)} · ${esc(f.model || "")}</span></div>
+        </div></details>`;
+    };
+    return `<p class="dim set-intro">Every time a tool failed or a turn crashed, with what the agent did next and whether that fixed it. It's for fixing the harness by hand; the agent never sees this list.</p>
+      ${fs.length ? `<div class="fl-top"><span>${fs.length} logged · ${fixed} fixed · ${open} not fixed</span><button type="button" class="btn sm" data-fl-clear>Clear all</button></div>
+        <div class="fl-list">${fs.map(card).join("")}</div>` : `<p class="dd-empty dim">Nothing has failed yet.</p>`}`;
+  }
   async function settingsClick(e) {
+    const flc = e.target.closest("[data-fl-chat]");
+    if (flc) { e.preventDefault(); $("#ag-dlg").close(); return open(flc.dataset.flChat, true); }
+    if (e.target.closest("[data-fl-clear]")) {
+      if (!confirm("Clear the whole failure log? This can't be undone.")) return;
+      try { await api("/agent/api/failures/clear", {}); failsSeen([]); settingsDialog(); } catch (x) { toast(x.message); }
+      return;
+    }
     const dd = e.target.closest("#ag-dd-on,#ag-dd-now");
     if (dd) {
       try {

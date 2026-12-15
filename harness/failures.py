@@ -63,3 +63,12 @@ def listing(limit: int = 200) -> list[dict]:
             else:
                 f["fixed"], f["how"] = r.get("fixed"), r.get("how", "")
     return sorted(out.values(), key=lambda r: -r["at"])[:limit]
+
+
+def clear():
+    """The user fixed what was in it: start the log again."""
+    with _lock:
+        try:
+            FILE.unlink()
+        except FileNotFoundError:
+            pass

@@ -426,6 +426,10 @@ class Handler(BaseHTTPRequestHandler):
         if method == "POST" and path == "/api/daydream":
             from harness import daydream
             return self._json(200, daydream.api(app.daydream, body))
+        if method == "POST" and path == "/api/failures/clear":
+            from harness import failures
+            failures.clear()
+            return self._json(200, {"failures": []})
         if method == "POST" and path in ("/api/routines/save", "/api/routines/delete", "/api/routines/run"):
             from harness import routines
             if path.endswith("save"):
