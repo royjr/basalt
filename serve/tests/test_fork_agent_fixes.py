@@ -1,0 +1,234 @@
+"""Fork: the agent's fixes that an upstream merge could quietly undo: broken ui blocks still drawn, half characters
+cleaned before they reach the model server, the device a message came from, files played in parts (Range), office
+files read as text, uploads kept in the chat's own folder, and a turn carried on after a restart. Runs on its own
+data folder, never the real ~/.basalt/agent."""
+from __future__ import annotations
+
+import io
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import types
+import unittest
+import zipfile
+from pathlib import Path
+from unittest import mock
+
+TMP = tempfile.TemporaryDirectory()
+os.environ["BASALT_AGENT_HOME"] = TMP.name                    # before any harness import: HOME is read at import
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT))
+
+from harness import device, store  # noqa: E402
+from harness.agent import Manager  # noqa: E402
+from harness.model import wire  # noqa: E402
+from harness.server import byte_range, save_uploads  # noqa: E402
+from harness.store import Session  # noqa: E402
+from harness.tools import office  # noqa: E402
+from harness.tools.base import Context  # noqa: E402
+from harness.tools.files import OVERVIEW_OVER, Read  # noqa: E402
+
+
+@unittest.skipUnless(shutil.which("node"), "needs node")
+class GenUI(unittest.TestCase):
+    """A ```ui block as a small model writes it is still drawn (harness/web/genui.js, BUI.parse)."""
+
+    def parse(self, src: str):
+        js = ("globalThis.window = {}; " + (ROOT / "harness/web/genui.js").read_text() +
+              "\nconst r = window.BUI.parse(require('fs').readFileSync(0, 'utf8'));"
+              "process.stdout.write(r === undefined ? 'undefined' : JSON.stringify(r));")
+        out = subprocess.run(["node", "-e", js], input=src, capture_output=True, text=True, timeout=30)
+        self.assertEqual(out.returncode, 0, out.stderr)
+        return None if out.stdout == "undefined" else json.loads(out.stdout)
+
+    def test_whole_json(self):
+        self.assertEqual(self.parse('{"type": "Text", "text": "hi"}'), {"type": "Text", "text": "hi"})
+
+    def test_one_closing_bracket_too_many(self):          # the 3 product cards that showed as raw code
+        got = self.parse('[{"type": "Card", "children": [{"type": "Text", "text": "a"}]}}, {"type": "Card"}, '
+                         '{"type": "Card", "title": "c"}]')
+        self.assertEqual(len(got), 3)
+        self.assertEqual(got[0]["children"][0]["text"], "a")
+
+    def test_blocks_side_by_side_and_trailing_commas(self):
+        self.assertEqual(self.parse('{"a": 1}\n{"b": 2}'), [{"a": 1}, {"b": 2}])
+        self.assertEqual(self.parse('{"a": [1, 2,],}'), {"a": [1, 2]})
+
+    def test_a_bracket_inside_a_string_is_text(self):
+        self.assertEqual(self.parse('{"t": "a } b ] c"}'), {"t": "a } b ] c"})
+
+
+class Wire(unittest.TestCase):
+    """Text cut in the middle of a two-part character never fails a turn (harness/model.py)."""
+
+    def test_a_pair_is_joined_back(self):
+        self.assertEqual(json.loads(wire({"t": "x𝐛y"}))["t"], "x\U0001d41by")
+
+    def test_a_lone_half_becomes_a_replacement(self):
+        body = wire({"t": "cut \ud835", "u": "\udc1b end"})
+        body.decode("utf-8")                                # strict: the server must be able to read it
+        self.assertEqual(json.loads(body), {"t": "cut �", "u": "� end"})
+
+    def test_plain_text_is_unchanged(self):
+        self.assertEqual(json.loads(wire({"t": "héllo ✓ 😀"})), {"t": "héllo ✓ 😀"})
+
+
+class Device(unittest.TestCase):
+    """Where the user is: this machine, or another device its Chrome and speakers don't reach (harness/device.py)."""
+
+    def test_this_machine(self):
+        self.assertEqual(device.describe("127.0.0.1", "Mozilla/5.0 (X11; Linux x86_64)"), "here")
+        self.assertEqual(device.describe("", ""), "here")
+
+    def test_another_device_on_the_tailnet(self):
+        mac = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Safari/605.1.15"
+        with mock.patch.object(device, "_own", return_value=False), \
+                mock.patch.object(device, "_whois", return_value=("their-laptop", "macOS")):
+            got = device.describe("100.64.0.9", mac)
+        self.assertEqual(got, 'a Mac ("their-laptop")')
+        self.assertIn("not at this computer", device.line(got))
+        with mock.patch.object(device, "_own", return_value=False), \
+                mock.patch.object(device, "_whois", return_value=("", "")):
+            self.assertEqual(device.describe("100.64.0.10", "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0)"), "an iPhone")
+
+    def test_the_proxy_passes_on_who_is_asking(self):
+        from serve.fork import agent_proxy
+
+        def h(ip, headers):
+            return types.SimpleNamespace(client_address=(ip, 1), headers=headers)
+        self.assertEqual(agent_proxy._client(h("127.0.0.1", {"X-Forwarded-For": "100.64.0.9, 127.0.0.1"})), "100.64.0.9")
+        self.assertEqual(agent_proxy._client(h("127.0.0.1", {"Tailscale-Funnel-Request": "?1",
+                                                             "X-Forwarded-For": "1.2.3.4"})), "")
+        self.assertEqual(agent_proxy._client(h("100.64.0.9", {"X-Forwarded-For": "6.6.6.6"})), "100.64.0.9")
+
+
+class Ranges(unittest.TestCase):
+    """A file asked for in parts, as players seeking and Safari do (harness/server.py byte_range)."""
+
+    def test_ranges(self):
+        self.assertEqual(byte_range("bytes=0-99", 1000), (0, 99))
+        self.assertEqual(byte_range("bytes=500-", 1000), (500, 999))
+        self.assertEqual(byte_range("bytes=-100", 1000), (900, 999))
+        self.assertEqual(byte_range("bytes=900-5000", 1000), (900, 999))
+        self.assertEqual(byte_range("bytes=1000-", 1000), "bad")
+        for whole in ("", "bytes=-", "items=0-9", "bytes=0-9,20-29"):
+            self.assertIsNone(byte_range(whole, 1000), whole)
+
+
+def _xlsx(rows: list[list], date_col: int = -1) -> bytes:
+    """A small spreadsheet written by hand, as Excel lays one out: shared strings, a date style, a bool."""
+    strings: list[str] = []
+    cells = []
+    for r, row in enumerate(rows, 1):
+        cs = []
+        for c, v in enumerate(row):
+            ref = f"{chr(65 + c)}{r}"
+            if isinstance(v, bool):
+                cs.append(f'<c r="{ref}" t="b"><v>{int(v)}</v></c>')
+            elif isinstance(v, (int, float)):
+                cs.append(f'<c r="{ref}"{" s=\"1\"" if c == date_col else ""}><v>{v}</v></c>')
+            else:
+                strings.append(v)
+                cs.append(f'<c r="{ref}" t="s"><v>{len(strings) - 1}</v></c>')
+        cells.append(f'<row r="{r}">{"".join(cs)}</row>')
+    ns = 'xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"'
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        z.writestr("xl/workbook.xml", f'<workbook {ns} xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/'
+                   'relationships"><sheets><sheet name="Prices" sheetId="1" r:id="rId1"/></sheets></workbook>')
+        z.writestr("xl/_rels/workbook.xml.rels", '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/'
+                   'relationships"><Relationship Id="rId1" Target="worksheets/sheet1.xml"/></Relationships>')
+        z.writestr("xl/sharedStrings.xml", f'<sst {ns}>' + "".join(f"<si><t>{s}</t></si>" for s in strings) + "</sst>")
+        z.writestr("xl/styles.xml", f'<styleSheet {ns}><cellXfs><xf numFmtId="0"/><xf numFmtId="14"/></cellXfs></styleSheet>')
+        z.writestr("xl/worksheets/sheet1.xml", f'<worksheet {ns}><sheetData>{"".join(cells)}</sheetData></worksheet>')
+    return buf.getvalue()
+
+
+def _docx() -> bytes:
+    w = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"'
+    body = ('<w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t>Quote</w:t></w:r></w:p>'
+            '<w:p><w:r><w:t>Hello </w:t></w:r><w:r><w:t>there</w:t></w:r></w:p>'
+            '<w:tbl><w:tr><w:tc><w:p><w:r><w:t>A</w:t></w:r></w:p></w:tc><w:tc><w:p><w:r><w:t>1</w:t></w:r></w:p></w:tc>'
+            '</w:tr></w:tbl>')
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        z.writestr("word/document.xml", f"<w:document {w}><w:body>{body}</w:body></w:document>")
+    return buf.getvalue()
+
+
+class Office(unittest.TestCase):
+    """Spreadsheets and documents read as text (harness/tools/office.py); a big one opens as an overview, its whole text
+    saved where the chat can grep it (harness/tools/files.py)."""
+
+    def setUp(self):
+        self.dir = Path(tempfile.mkdtemp(dir=TMP.name))
+
+    def test_a_sheet_is_rows_of_cells(self):
+        f = self.dir / "p.xlsx"
+        f.write_bytes(_xlsx([["Code", "Price", "Day", "Paid"], ["MRI", 1200.5, 45418, True]], date_col=2))
+        got = office.lines(f)
+        self.assertEqual(got[0], "1 sheet: Prices")
+        self.assertIn("row\tA\tB\tC\tD", got)
+        self.assertIn("2\tMRI\t1200.5\t2024-05-06\tTRUE", got)
+
+    def test_a_document_keeps_headings_and_tables(self):
+        f = self.dir / "q.docx"
+        f.write_bytes(_docx())
+        self.assertEqual(office.lines(f), ["# Quote", "Hello there", "", "| A | 1 |"])
+
+    def test_not_really_a_spreadsheet(self):
+        f = self.dir / "bad.xlsx"
+        f.write_text("not a zip")
+        with self.assertRaises(office.OfficeError):
+            office.lines(f)
+
+    def test_a_big_sheet_opens_as_an_overview(self):
+        f = self.dir / "big.xlsx"
+        f.write_bytes(_xlsx([["Code", "Price"]] + [[f"ITEM-{i:04d}", i * 3] for i in range(1, OVERVIEW_OVER + 50)]))
+        s = Session(f"t-office-{os.getpid()}", {"cwd": str(self.dir)})
+        ctx = Context(session=s, cwd=str(self.dir), agent=types.SimpleNamespace(read_files={}))
+        text = Read().run(ctx, {"file_path": str(f)}).content
+        self.assertLess(len(text), 5000)
+        self.assertIn("this is an overview", text)
+        self.assertNotIn("ITEM-0300", text)
+        copy = Path(text.split("saved as ")[1].split(", line for line")[0])
+        self.assertTrue(copy.is_relative_to(store.HOME / "sandboxes" / s.id))   # the chat's own folder: its commands see it
+        self.assertIn("ITEM-0300\t900", copy.read_text())
+        page = Read().run(ctx, {"file_path": str(f), "offset": 300, "limit": 3}).content
+        self.assertIn("   300\t", page)
+
+
+class Uploads(unittest.TestCase):
+    """A file sent to a chat with no project lands in the chat's own folder, where its Files list and commands see it."""
+
+    def test_saved_in_the_chats_folder(self):
+        s = Session(f"t-up-{os.getpid()}", {"cwd": TMP.name})
+        a = types.SimpleNamespace(session=s, sandbox=None)
+        import base64
+        got = save_uploads(a, [{"name": "prices.csv", "type": "text/csv", "data": base64.b64encode(b"a,1\n").decode()}])
+        self.assertEqual(Path(got[0]["path"]), store.HOME / "sandboxes" / s.id / "uploads" / "prices.csv")
+        self.assertEqual(got[0]["text"], "a,1\n")
+
+
+class Resume(unittest.TestCase):
+    """A turn cut by a restart carries on, at most twice for the same message; a subagent's doesn't (harness/agent.py)."""
+
+    def test_twice_then_no_more(self):
+        s = Session(f"t-res-{os.getpid()}", {"cwd": TMP.name})
+        s.add("user", text="do it")
+        self.assertTrue(Manager._resumable(s))
+        self.assertTrue(Manager._resumable(s))
+        self.assertFalse(Manager._resumable(s))
+        s.add("user", text="a new message")                 # a new turn starts the count again
+        self.assertTrue(Manager._resumable(s))
+
+    def test_not_a_subagent(self):
+        s = Session(f"t-sub-{os.getpid()}", {"cwd": TMP.name, "parent": "x"})
+        self.assertFalse(Manager._resumable(s))
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -644,12 +644,11 @@ class Handler(BaseHTTPRequestHandler):
         extra = {"Content-Security-Policy": csp, "Accept-Ranges": "bytes",
                  "Content-Disposition": f"{'attachment' if download else 'inline'}; filename*=UTF-8''{name}"}
         data, size = f.read_bytes(), f.stat().st_size
-        m = re.fullmatch(r"bytes=(\d*)-(\d*)", (self.headers.get("Range") or "").strip())
-        if m and (m[1] or m[2]) and not download:    # a part of it: a player seeking, or Safari, which plays only this way
-            lo, hi = (int(m[1]), int(m[2]) if m[2] else size - 1) if m[1] else (max(0, size - int(m[2])), size - 1)
-            hi = min(hi, size - 1)
-            if lo > hi:
-                return self._send(416, b"", ctype, {"Content-Range": f"bytes */{size}"})
+        part = None if download else byte_range(self.headers.get("Range") or "", size)
+        if part == "bad":
+            return self._send(416, b"", ctype, {"Content-Range": f"bytes */{size}"})
+        if part:                                     # a part of it: a player seeking, or Safari, which plays only this way
+            lo, hi = part
             extra["Content-Range"] = f"bytes {lo}-{hi}/{size}"
             return self._send(206, data[lo:hi + 1], ctype, extra)
         self._send(200, data, ctype, extra)
@@ -834,6 +833,17 @@ def _host(a, p: str, cwd: str | None = None) -> Path | None:
         return Path(cwd, os.path.expanduser(p)).resolve()
     except Exception:
         return None
+
+
+def byte_range(header: str, size: int):
+    """A Range header's one byte range as (first, last), inclusive; None for no range (the whole file), "bad" for one
+    past the end."""
+    m = re.fullmatch(r"bytes=(\d*)-(\d*)", header.strip())
+    if not m or not (m[1] or m[2]):
+        return None
+    lo, hi = (int(m[1]), int(m[2]) if m[2] else size - 1) if m[1] else (max(0, size - int(m[2])), size - 1)
+    hi = min(hi, size - 1)
+    return "bad" if lo > hi else (lo, hi)
 
 
 def save_uploads(a, files: list) -> list[dict]:

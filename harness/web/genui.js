@@ -375,5 +375,5 @@ window.BUI = (() => {
     });
     if (boxes.length) kept.set(root, boxes);
   }
-  return { asLink, render, node, setImgUrl: f => { imgUrl = f; }, setSend: f => { sendFn = f; } };
+  return { asLink, render, node, parse: whole, setImgUrl: f => { imgUrl = f; }, setSend: f => { sendFn = f; } };
 })();
