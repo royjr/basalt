@@ -655,6 +655,8 @@ class Agent:
             if resume:                            # the calls a restart cut off while they waited on the user
                 self._state("tools")
                 self._run_calls(resume)
+            else:
+                self._auto_pick()
             self._loop()
             if self._ended:                       # not on a brake (stuck, hollow, out of steps): it ended by answering
                 self._finish_todos()
@@ -884,6 +886,39 @@ class Agent:
         "none": with no thinking, the model writes its reasoning into the reply instead, and that would be said aloud."""
         last = next((e for e in reversed(self.session.events) if e["kind"] == "user"), None)
         return bool(last and last.get("live")) and self.kind == "main"
+
+    AUTO_LEVELS = ("low", "medium", "high", "max")
+
+    def _auto_pick(self):
+        """Thinking on Auto: before the model starts on a new message (and so before it has thought at all), one short
+        call without thinking judges how hard the message is, and the turn starts at that level. The model can still
+        change it as it goes (harness/tools/thinking.py). Shown in the chat as a line of its own (a thinking_level event,
+        never sent to the model)."""
+        m = self.session.meta
+        if self.kind != "main" or m.get("effort") != "auto" or m.get("auto_effort") or m.get("daydream") or self.live_turn():
+            return
+        last = self.session.events[-1] if self.session.events else None
+        if not last or last["kind"] != "user" or last.get("research"):
+            return
+        try:
+            self._state("thinking")
+            said = (last.get("text") or "")[-6000:]
+            reply = self.m.model.stream(model=self._model(), system=(
+                "You rate how much thinking a message needs before it is answered. low: a greeting, a quick fact, a "
+                "simple reply. medium: needs some care. high: real work, code, several steps. max: a hard problem, such "
+                "as a puzzle or riddle, a proof, maths, a tricky bug, or a plan that must be right. Between two levels, pick the "
+                "higher one. Reply with exactly one word: "
+                "low, medium, high or max. Never answer the message itself."),
+                messages=[{"role": "user", "content": [{"type": "text", "text": f"The message:\n<<<\n{said}\n>>>\n\nOne word: low, medium, high or max?"}]}],
+                tools=[], max_tokens=8, on_event=lambda k, d: None, cancelled=self.cancel.is_set,
+                extra={"output_config": {"effort": "none"}})
+            word = " ".join(b.get("text", "") for b in reply.content if b.get("type") == "text").strip().lower()
+            lv = next((x for x in self.AUTO_LEVELS if re.match(rf"\W*{x}\b", word)), None)
+        except Exception:
+            return                                # a pick is extra: the turn goes on at the default
+        if lv and not self.cancel.is_set():
+            self.session.set(auto_effort=lv)
+            self.session.add("thinking_level", level=lv, auto=True)
 
     def _auto_reset(self):
         """Thinking on Auto: a new message from the user starts again at the model's default (harness/tools/thinking.py)."""
@@ -1216,12 +1251,12 @@ class Manager:
                 s.set(state="idle", waiting=True)
             elif s.meta.get("state") not in (None, "idle"):
                 if self._resumable(s):          # carried on below, once the agent is up
-                    s.add("note", to_model=True, text="the agent service restarted during this turn (an update or a "
+                    s.add("note", to_model=True, restart="resumed", text="the agent service restarted during this turn (an update or a "
                           "crash) and it carries on now: pick up where you left off. A call that was running when it "
                           "restarted may have been cut short, so check what it did before running it again.")
                     resume.append(s)
                 else:
-                    s.add("note", text="the agent service restarted; the turn under way was stopped", to_model=True)
+                    s.add("note", text="the agent service restarted; the turn under way was stopped", to_model=True, restart="stopped")
                 s.set(state="idle", waiting=False)
             for ev in s.events:
                 if ev["kind"] == "proc" and ev.get("state") == "running" and ev.get("id") not in self._adoptable:

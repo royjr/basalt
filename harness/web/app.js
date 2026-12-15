@@ -1431,6 +1431,7 @@ const BAgent = (function () {
         if (slot) slot.innerHTML = reactHtml(e.target);
         return null;
       }
+      case "thinking_level": return frag(`<div class="note-line think-switch">thinking set to ${esc(THINK_WORD[e.level] || e.level)}</div>`);   // Auto's pick for a new message (agent._auto_pick)
       case "tool_result": {
         const c = S.cards.get(e.tool_use_id);
         if (c) fillCard(c, e);
@@ -1443,6 +1444,8 @@ const BAgent = (function () {
         const m = e.mode || ({ "plan mode": "plan", "ask first": "default", "ask": "default", "accept edits": "acceptEdits", "auto": "auto", "bypass": "bypass" })[(/^The user changed the permission mode to ([a-z ]+):/.exec(e.text || "") || [])[1]];
         if (m) return frag(`<div class="note-line modenote" title="${esc(e.text)}">Mode changed to ${esc(MODES[m] || m)}</div>`);
         if (e.access) return frag(`<div class="note-line modenote" title="${esc(e.text)}">Access changed to ${esc({ sandbox: "Sandbox", read: "Read", folders: "Folders", everything: "Everything" }[e.access] || e.access)}${e.access === "folders" && e.folders ? `: ${esc(e.folders)}` : ""}</div>`);
+        const rs = e.restart || (/^the agent service restarted during this turn/.test(e.text || "") ? "resumed" : /^the agent service restarted; the turn under way was stopped/.test(e.text || "") ? "stopped" : "");
+        if (rs) return frag(`<div class="note-line" title="The agent service restarted (an update or a crash)">${rs === "resumed" ? "agent restarted · carrying on" : "agent restarted · this reply was stopped"}</div>`);
         if (e.background === "reaction" || e.background === "nudge" || e.background === "proc") return null;   // the chip / the command's own step says it; nudges are for the model
         if (/^the user interrupted your reply with a new message/.test(e.text || "")) return null;   // for the model: your message shows it
         if (/^the command's cd to .* was not kept:/.test(e.text || "")) return null;   // older chats: for the model, now said in the command's result
@@ -1624,9 +1627,8 @@ const BAgent = (function () {
   const THINK_WORD = { none: "no", low: "low", medium: "medium", high: "high", max: "max" };
   function thinkSwitch(b) {
     const lv = b.input?.level, c = document.createElement("div");
-    c.className = "think-switch" + (lv ? ` lv-${lv}` : ""); c.dataset.id = b.id || "";
-    c.innerHTML = `<svg viewBox="0 0 16 16"><path d="M6 12.5h4M6.5 14.5h3M8 1.8a4.4 4.4 0 0 0-2.6 8c.4.3.6.8.6 1.2v.5h4V11c0-.4.2-.9.6-1.2A4.4 4.4 0 0 0 8 1.8z"/></svg>
-      <span>${lv ? `Switched to <b>${esc(THINK_WORD[lv] || lv)}</b> thinking` : "Changing how hard it thinks…"}</span>`;
+    c.className = "note-line think-switch"; c.dataset.id = b.id || "";
+    c.textContent = lv ? `switched to ${THINK_WORD[lv] || lv} thinking` : "changing its thinking…";
     return c;
   }
   function toolCard(b) {

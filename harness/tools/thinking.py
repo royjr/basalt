@@ -9,10 +9,12 @@ LEVELS = ("low", "medium", "high", "max")
 class Thinking(Tool):
     name = "Thinking"
     kind = "meta"
-    description = """Set how hard you think before each step, from your next step on: "max" for the hard choices
-(picking the idea, a tricky bug), "high" for building, "medium" or "low" for routine steps (writing files you've
-planned, rerunning a test). Change it whenever the work changes. In a chat it holds until the user's next message.
-Don't call it for a quick reply: only when the work clearly needs more (or less) thought than you're giving it."""
+    description = """You choose how hard you think: this sets your thinking level from your next step on. Judge each new
+message from the user before you start on it: a hard problem (a puzzle or proof, maths, a tricky bug, a design or plan
+to get right) calls for "max", so call this FIRST, then think; a long run of routine steps (writing files you've
+planned, rerunning tests) goes faster on "medium" or "low"; "high" is the usual default. Change it again whenever the
+work changes, e.g. down once the plan is set, back up when stuck. In a chat it holds until the user's next message.
+For a quick question or a simple reply, leave it as it is."""
     schema = schema({"level": {"type": "string", "enum": list(LEVELS)}}, ["level"])
 
     def summary(self, inp):
