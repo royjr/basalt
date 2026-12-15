@@ -1431,7 +1431,7 @@ const BAgent = (function () {
         if (slot) slot.innerHTML = reactHtml(e.target);
         return null;
       }
-      case "thinking_level": return frag(`<div class="note-line think-switch" data-lv="${esc(e.level)}">${e.level === "none" ? "thinking turned off" : `thinking set to ${esc(THINK_WORD[e.level] || e.level)}`}</div>`);   // Auto's pick for a new message (agent._auto_pick)
+      case "thinking_level": return frag(`<div class="think-switch" data-lv="${esc(e.level)}" title="Thinking is on Auto: it picked this for your message">${thinkCardHtml(e.level, "set")}</div>`);   // Auto's pick for a new message (agent._auto_pick)
       case "tool_result": {
         const c = S.cards.get(e.tool_use_id);
         if (c) fillCard(c, e);
@@ -1625,10 +1625,12 @@ const BAgent = (function () {
     Worktree: "Branch copy", Browser: "Browser", Agent: "Agent", Skill: "Skill", Wait: "Wait", OpenFile: "Open" };
   /* Thinking on Auto (harness/tools/thinking.py): the level it switched to, a line of its own in the chat, not a step */
   const THINK_WORD = { none: "no", low: "low", medium: "medium", high: "high", max: "max" };
+  const thinkCardHtml = (lv, how) => `<svg class="tic" viewBox="0 0 16 16"><path d="M6 12.5h4M6.5 14.5h3M8 1.8a4.4 4.4 0 0 0-2.6 8c.4.3.6.8.6 1.2v.5h4V11c0-.4.2-.9.6-1.2A4.4 4.4 0 0 0 8 1.8z"/></svg>
+    <span class="tn">Thinking</span><span class="ts">${!lv ? "changing…" : lv === "none" ? (how === "set" ? "off for this message" : "switched off") : `${how === "set" ? "set to" : "switched to"} <b class="lv-${esc(lv)}">${esc(THINK_WORD[lv] || lv)}</b>`}</span>`;
   function thinkSwitch(b) {
     const lv = b.input?.level, c = document.createElement("div");
-    c.className = "note-line think-switch"; c.dataset.id = b.id || ""; if (lv) c.dataset.lv = lv === "off" ? "none" : lv;
-    c.textContent = !lv ? "changing its thinking…" : lv === "off" || lv === "none" ? "turned thinking off" : `switched to ${THINK_WORD[lv] || lv} thinking`;
+    c.className = "think-switch"; c.dataset.id = b.id || ""; if (lv) c.dataset.lv = lv === "off" ? "none" : lv;
+    c.innerHTML = thinkCardHtml(lv ? (lv === "off" ? "none" : lv) : "", "switched");
     return c;
   }
   // a thinking line that names the level already in effect says nothing new: hidden
