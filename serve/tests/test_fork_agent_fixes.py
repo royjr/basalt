@@ -378,12 +378,14 @@ class Daydream(unittest.TestCase):
         d = self.dd()
         a = types.SimpleNamespace(busy=True, cancel=types.SimpleNamespace(is_set=lambda: False), stopped=False,
                                   session=types.SimpleNamespace(meta={}))
+        a.session.set = lambda **kw: a.session.meta.update(kw)
         a.stop = lambda: setattr(a, "stopped", True)
         d.sid, d._agent = "x", lambda: a
         d.pause(types.SimpleNamespace(session=types.SimpleNamespace(meta={"daydream": True})))   # its own message: no
         self.assertFalse(a.stopped)
         d.pause(types.SimpleNamespace(session=types.SimpleNamespace(meta={})))
         self.assertTrue(a.stopped)
+        self.assertEqual(a.session.meta["paused_for"], "user")             # its chat says why
 
 
 if __name__ == "__main__":
