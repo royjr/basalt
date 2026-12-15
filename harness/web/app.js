@@ -928,7 +928,7 @@ const BAgent = (function () {
           x.el.classList.remove("live"); x.el.querySelector(".lbl").textContent = "Thought";
           const st = x.el.querySelector(".st"); st.className = "st ok"; st.innerHTML = `<svg viewBox="0 0 16 16"><path d="m3.5 8.5 3 3 6-7"/></svg>`;
           thinkPreview(x.el);
-        }
+        } else if (x && live.on) live.flush(false, true);   // its words are done (a tool or thinking comes next): said now, not when that ends
         return;
       }
       case "draft_clear": clearDraft(); S.phase = ""; ctxStream = 0; if (live.on) live.flush(); return;
@@ -3246,8 +3246,8 @@ const BAgent = (function () {
         return;
       }
     },
-    flush(final) {
-      if (!final && S.busy && !/[.!?…:]["'”’)\]]*\s*$/.test(this.buf)) return;   // mid-turn, an unfinished phrase waits for more
+    flush(final, done = false) {
+      if (!final && !done && S.busy && !/[.!?…:]["'”’)\]]*\s*$/.test(this.buf)) return;   // mid-turn, an unfinished phrase waits for more
       if (!this.cmt) this.buf = this.buf.replace(/<(!(-(-)?)?)?$/, "");   // a comment's first characters, the rest yet to come
       if (!this.fence && !this.cmt && this.buf.trim()) this.queue(this.buf, final); else if (final && this.carry) this.queue("", true);
       this.buf = ""; this.fence = false; this.cmt = false;
