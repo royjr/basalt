@@ -380,7 +380,11 @@ class Daydreamer:
             return
         self._nudged = False
         preview = _inside(root, show.get("preview"))
-        if preview is None or preview.suffix.lower() not in (".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg"):
+        if preview is not None and preview.suffix.lower() not in (".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg"):
+            preview = None
+        if main.suffix.lower() in (".html", ".htm"):      # a page: pictured the same way every time, no scrollbars
+            preview = _screenshot(main, root / ".daydream-preview.png") or preview
+        elif preview is None:
             preview = main if main.suffix.lower() in (".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg") else \
                 _screenshot(main, root / ".daydream-preview.png")
         note = next((" ".join(b.get("text", "") for b in e["content"] if b.get("type") == "text")

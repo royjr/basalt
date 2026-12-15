@@ -368,7 +368,7 @@ class Browser:
             [exe, "--headless=new", "--remote-debugging-port=0", "--remote-debugging-address=127.0.0.1",
              f"--user-data-dir={self.profile}", "--no-first-run", "--no-default-browser-check", "--disable-gpu",
              "--disable-extensions", "--disable-background-networking", "--disable-sync", "--mute-audio",
-             "--window-size=1280,900", "about:blank"],
+             "--hide-scrollbars", "--window-size=1280,900", "about:blank"],
             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, start_new_session=True)
         try:
             self._connect()
