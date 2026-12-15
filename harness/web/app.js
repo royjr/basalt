@@ -433,7 +433,8 @@ const BAgent = (function () {
     for (const x of subs) {
       const c = x.call && S.cards.get(x.call), t = c?.querySelector(":scope > .th > .tm"); if (!t || !x.created) continue;
       const run = x.state && x.state !== "idle", n = (run ? Date.now() / 1000 : x.updated || x.created) - x.created;
-      const txt = dur(Math.max(0, n)); if (t.textContent !== txt) t.textContent = txt;
+      c._agentSecs = Math.max(0, n);                  // the one clock for this card (the step clock leaves it alone)
+      const txt = dur(c._agentSecs); if (t.textContent !== txt) t.textContent = txt;
       if (!run) c.dataset.secs = Math.max(0, n).toFixed(1);
     }
   }
@@ -1267,6 +1268,7 @@ const BAgent = (function () {
   }
   // a step's time: its seconds once done, else how long it has been going; a folded stack's, all of its steps' together
   function stepSecs(el) {
+    if (el._agentSecs != null) return el._agentSecs;   // an agent's own time (agentClocks)
     if (el.dataset.secs) return +el.dataset.secs;
     return el._t0 && el.querySelector(":scope > .th .st.run, :scope > summary .st:not(.ok)") ? (Date.now() - el._t0) / 1000 : 0;
   }
@@ -1284,7 +1286,7 @@ const BAgent = (function () {
   setInterval(() => {                     // the clocks of steps under way, and of the stacks they're folded into
     const log = $("#ag-log"); if (!log || !S.busy) return;
     for (const c of log.querySelectorAll(".tool:not(.stepsum)")) {
-      if (!c._t0 || c.dataset.bg || !c.querySelector(":scope > .th > .st.run")) continue;
+      if (!c._t0 || c.dataset.bg || c._agentSecs != null || !c.querySelector(":scope > .th > .st.run")) continue;
       const t = c.querySelector(":scope > .th > .tm"), n = (Date.now() - c._t0) / 1000;
       if (t && (c._clock || !t.textContent)) { c._clock = true; t.textContent = dur(n); }
     }
