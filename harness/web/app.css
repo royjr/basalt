@@ -2122,7 +2122,7 @@
 .ag .nav-row.new.on:hover { background: rgba(255,255,255,.09); }
 .ag .nav-row > .dd-n { margin-left: auto; }
 .ag .side-nav .side-find { flex: none; border: 0; background: none; cursor: text; height: 36px; min-height: 36px; padding: 0 10px; }
-.ag .side-nav .side-find:focus-within { background: var(--surface-2, rgba(255,255,255,.05)); }
+.ag .side-nav .side-find:focus-within { background: none; border-color: transparent; }   /* typing in it: no highlight */
 .ag .side-nav .side-find svg { width: 18px; height: 18px; stroke-width: 1.5; }
 .ag .side-nav .side-find input { font-size: 14px; }
 .ag .side-nav .side-find input::placeholder { color: var(--fg-2); opacity: 1; }
