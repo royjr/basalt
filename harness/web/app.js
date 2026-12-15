@@ -1803,6 +1803,8 @@ const BAgent = (function () {
     const meta = [];
     if (d.seconds != null) c.dataset.secs = d.seconds;
     if (d.denied) meta.push("denied");
+    if (d.guard?.injection) { meta.push("⚠ instructions to AI"); c.title = "The guard found text written as instructions to an AI in this result:\n" + d.guard.injection.join("\n") + "\nThe agent was told to treat it as information, not to follow it."; }
+    if (d.guard?.redacted) meta.push(`secret hidden`);
     if (name === "Bash" && d.exit) meta.push(`exit ${d.exit}`);
     if (d.background && name === "Bash") { meta.push("background"); c.dataset.bg = d.background; }
     if (d.lines != null && name === "Read") meta.push(`${num(d.lines)} lines`);

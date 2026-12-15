@@ -15,7 +15,7 @@ import time
 import traceback
 from concurrent.futures import ThreadPoolExecutor
 
-from harness import failures, permissions, prompts, research
+from harness import failures, guard, permissions, prompts, research
 from harness.model import Model, ModelError
 from harness import access, store
 from harness import sandbox as sandbox_mod
@@ -989,6 +989,9 @@ class Agent:
                     res = Result(f"Not run: {why}", is_error=True, display={"denied": True})
                 elif self.cancel.is_set():
                     res = Result("not run: stopped by the user", is_error=True)
+                elif tool.kind == "edit" and guard.writes_placeholder(inp):
+                    raise ToolError("this writes a [REDACTED:…] placeholder into a file: it would replace the real secret "
+                                    "with that text. Leave the secret's line as it is (edit around it), or ask the user")
                 else:
                     res = tool.run(ctx, inp)
                     if tool.kind == "edit" and not res.is_error and isinstance(res.content, str):
@@ -1007,6 +1010,16 @@ class Agent:
             # from when the model began writing the call (a long Memory note or file takes a while), not just its run
             began = min(started, (getattr(self, "_began", None) or {}).get(call["id"], started))
             res.display["seconds"] = res.display.get("seconds", round(time.time() - began, 2))
+            try:                                   # the output guard (harness/guard.py): injections noted, secrets hidden
+                res.content, note, seen = guard.check(call["name"], res.content, call.get("input") or {})
+                if note:
+                    if isinstance(res.content, str):
+                        res.content = f"[{note}]\n\n{res.content}"
+                    else:
+                        res.content = [{"type": "text", "text": f"[{note}]"}] + list(res.content)
+                    res.display["guard"] = seen
+            except Exception:
+                pass
             self.session.emit("tool_done", {"id": call["id"]})
             self._note_failure(call, tool, res)
             self.session.add("tool_result", tool_use_id=call["id"], name=call["name"], content=res.content,
