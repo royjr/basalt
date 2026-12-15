@@ -401,6 +401,65 @@ def private_url(url: str) -> bool:
     return False
 
 
+def own_server(url: str, cwd: str) -> bool:
+    """True when the URL is a page this chat serves itself: on this machine (loopback or one of its own addresses), from a
+    process the agent started (a server a command of its left running) whose folder is this chat's own (cwd or below).
+    Its own page, out of its own files: opening it reaches nothing past the chat's walls, so it needn't be asked about."""
+    import ipaddress
+    import socket
+    try:
+        u = urlsplit(url if "://" in url else "http://" + url)
+        host, port = (u.hostname or "").strip("[]").lower(), u.port or (443 if u.scheme == "https" else 80)
+        if host != "localhost":
+            ip = ipaddress.ip_address(host)
+            mine = {"127.0.0.1", "::1"}
+            try:
+                mine |= {ai[4][0] for ai in socket.getaddrinfo(socket.gethostname(), None)}
+            except OSError:
+                pass
+            from harness.prompts import tailnet_ip
+            if not (ip.is_loopback or str(ip) in mine or str(ip) == (tailnet_ip() or "")):
+                return False
+        inodes = set()
+        for f in ("/proc/net/tcp", "/proc/net/tcp6"):
+            try:
+                for line in open(f).read().splitlines()[1:]:
+                    c = line.split()
+                    if c[3] == "0A" and int(c[1].rsplit(":", 1)[1], 16) == port:     # 0A: listening
+                        inodes.add(c[9])
+            except OSError:
+                pass
+        if not inodes:
+            return False
+        root, me = os.path.realpath(cwd), os.getpid()
+        for d in os.listdir("/proc"):
+            if not d.isdigit():
+                continue
+            try:
+                socks = {os.readlink(f"/proc/{d}/fd/{fd}") for fd in os.listdir(f"/proc/{d}/fd")}
+            except OSError:
+                continue
+            if not any(f"socket:[{i}]" in socks for i in inodes):
+                continue
+            try:
+                here = os.path.realpath(os.readlink(f"/proc/{d}/cwd"))
+            except OSError:
+                return False
+            if here != root and not here.startswith(root + "/"):
+                return False
+            pid = int(d)
+            for _ in range(64):                                  # the agent started it: its process is an ancestor
+                if pid == me:
+                    return True
+                if pid <= 1:
+                    return False
+                pid = int(open(f"/proc/{pid}/stat").read().rsplit(")", 1)[1].split()[1])
+            return False
+    except (ValueError, OSError):
+        return False
+    return False
+
+
 def risky(tool, inp: dict, cwd: str, sandboxed: bool = False, _depth: int = 0) -> str:
     """Why auto mode should still ask about this call, or "" when it may just run. What a command runs inside $(...),
     backticks or `bash -c` is checked too, so a risky step can't hide in one."""
@@ -508,7 +567,8 @@ def risky(tool, inp: dict, cwd: str, sandboxed: bool = False, _depth: int = 0) -
         return ""
     if tool.name == "WebFetch" and private_url(inp.get("url", "")):
         return "fetches from this machine or the local network"
-    if tool.name == "Browser" and inp.get("action") == "open" and private_url(inp.get("url", "") if "://" in inp.get("url", "") else "http://" + inp.get("url", "")):
+    if tool.name == "Browser" and inp.get("action") == "open" and private_url(inp.get("url", "") if "://" in inp.get("url", "") else "http://" + inp.get("url", "")) \
+            and not own_server(inp.get("url", ""), cwd):
         return "opens a page on this machine or the local network"
     if tool.kind == "edit" or tool.name in EDIT_TOOLS:
         if any(_outside(p, cwd, sandboxed) for p in _paths(tool.name, inp) if p):
@@ -625,7 +685,7 @@ def past_access(tool, inp: dict, cwd: str, step: str, sandboxed: bool = False) -
     from harness import access
     where = "its folders" if step == "folders" else "its scratch folder"
     url = inp.get("url", "") if tool.name in ("WebFetch", "Browser") and inp.get("action", "open") in ("open", "navigate", "") else ""
-    if url and private_url(url if "://" in url else "http://" + url):
+    if url and private_url(url if "://" in url else "http://" + url) and not own_server(url, cwd):
         return "opens a page on this machine or the local network (its services sit outside the walls)"
     if sandboxed:
         return ""                                  # the sandbox's own walls hold its files
