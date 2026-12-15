@@ -2469,10 +2469,19 @@ const BAgent = (function () {
       return;
     }
     if ((e.key === "ArrowUp" || e.key === "ArrowDown") && !e.shiftKey && !e.altKey && !e.metaKey && !e.ctrlKey && !e.isComposing && recall(e.key === "ArrowUp" ? -1 : 1)) { e.preventDefault(); return; }
+    // ⌘/Ctrl+Enter while it works: steer now, as the queue's arrow does (what you typed goes in first, then all of it now)
+    if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && !e.isComposing && S.busy) { e.preventDefault(); steerNow(); return; }
     if (e.key === "Enter" && !e.shiftKey && !e.isComposing && !touch) { e.preventDefault(); send(); }
     else if (e.key === "Tab" && e.shiftKey) { e.preventDefault(); cycleMode(); }
     else if (e.key === "Escape" && S.busy && !live.on) { stopTurn(); }   // live: Esc ends live mode, the turn goes on
   });
+  async function steerNow() {
+    const sid = S.id;
+    if (input.value.trim()) await send();
+    if (S.id !== sid || !S.busy) return;
+    $("#ag-queued [data-steer]")?.classList.add("busy");
+    api(`/agent/api/sessions/${encodeURIComponent(sid)}/steer`, {}).then(r => { if (!r.ok) toast("Nothing to steer with: the agent already has it"); }).catch(x => toast(x.message));
+  }
   $("#ag-composer").addEventListener("submit", e => {
     e.preventDefault(); voice.rec?.abort(); send();
   });
@@ -3820,7 +3829,7 @@ const BAgent = (function () {
     q.hidden = !ev.count;
     if (!ev.count) { q.innerHTML = ""; return; }
     const items = texts.length ? texts : Array(ev.count).fill("");
-    const steer = `<button class="ib qd-steer" data-steer title="Steer now: stop the reply being written and go on from ${ev.count > 1 ? "these" : "this"} now" aria-label="Steer now"><svg viewBox="0 0 20 20"><path d="M10 16V4m0 0-5 5m5-5 5 5"/></svg></button>`;   // the send arrow, small: send it now
+    const steer = `<button class="ib qd-steer" data-steer title="Steer now: stop the reply being written and go on from ${ev.count > 1 ? "these" : "this"} now (${/Mac|iP/.test(navigator.platform) ? "⌘" : "Ctrl"}+Enter)" aria-label="Steer now"><svg viewBox="0 0 20 20"><path d="M10 16V4m0 0-5 5m5-5 5 5"/></svg></button>`;   // the send arrow, small: send it now
     // compact: one line a message, each with edit and cancel; steer (all of them, now) on the first
     q.innerHTML = items.map((t, i) => `<div class="qd-r"><svg class="qd-clock" viewBox="0 0 16 16" aria-label="Waiting for the agent's next step"><title>Waiting for the agent's next step</title><circle cx="8" cy="8" r="6"/><path d="M8 4.8V8l2.2 1.4"/></svg>
         <div class="qd-m">${t ? esc(t) : "A message"}</div>
