@@ -451,7 +451,8 @@ const BAgent = (function () {
       if (local >= s.updated && (s.seen || 0) < s.updated) postSeen(s.id, s.updated);   // read here before the server kept it: tell it
       return s.updated > Math.max(s.seen || 0, local ?? seenFrom) ? (s.waiting ? "wait" : "new") : "";
     };
-    $("#ag-sessions").innerHTML = [...groups].map(([g, ss]) => `<div class="grp"><span>${g}</span></div>` +
+    $("#ag-sessions").innerHTML = [...groups].map(([g, ss]) =>       // no day headings: one list, newest first
+
       ss.map(s => `<button class="si${s.id === picked ? " kb" : ""}" data-sid="${esc(s.id)}" aria-current="${s.id === S.id || s.id === S.meta.parent}">
         <span class="dot ${dot(s)}"></span><span class="b"><span class="t">${esc(s.title || "New session")}</span>
         <span class="p"><span class="fo" title="${esc(s.sandbox ? "Sandbox" : s.cwd || "")}">${esc(where(s))}</span>${(t => t ? `<span>${esc(t)}</span>` : "")(s.waiting ? "Waiting for you" : s.preview || "")}</span></span></button>`).join("")).join("")
