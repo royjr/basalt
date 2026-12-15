@@ -2186,3 +2186,5 @@
 .ag #ag-dreams:is(.live, .fresh) { height: auto; min-height: 44px; padding-top: 6px; padding-bottom: 6px; }
 .ag #ag-dreams:is(.live, .fresh) .dd-name { color: var(--fg); font-weight: 550; }
 .ag .dd-ico > .dd-ic { width: auto; align-items: center; }
+.ag #ag-settings > .dd-n:not([hidden]) { margin-left: auto; }   /* the badge and the arrow together, at the right */
+.ag #ag-settings > .dd-n:not([hidden]) + .me-chev { margin-left: 8px; }
