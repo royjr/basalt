@@ -2058,4 +2058,3 @@
 .ag .think-switch .tn { font: 600 12.5px/1 var(--font-mono); color: var(--fg); flex: none; }
 .ag .think-switch .ts { font: 400 12.5px/1.35 var(--font-sans, inherit); color: var(--fg-3); }
 .ag .think-switch .ts b { font-weight: 600; color: var(--fg-2); }
-.ag .think-switch .ts b.lv-max { color: var(--accent); }
