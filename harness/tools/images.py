@@ -118,6 +118,9 @@ with a card per product, place or thing: one picture for every card."""
             for url in (h.get("url"), h.get("thumbnail")):   # the picture itself; its thumbnail when that won't load
                 if not url:
                     continue
+                from harness.permissions import private_url
+                if private_url(url):                 # a result pointing into this machine or its network: never fetched
+                    continue
                 try:
                     data = _get(url, 8_000_000)
                 except Exception:                    # noqa: BLE001 - try the next source

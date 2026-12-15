@@ -71,6 +71,8 @@ def _converted(p: Path, to: str) -> Path:
 
 def _xml(z: zipfile.ZipFile, name: str):
     try:
+        if z.getinfo(name).file_size > 200_000_000:   # a part that unpacks to more than this is a trap, not a document
+            raise OfficeError(f"{name} in this file unpacks to over 200 MB: too large to read")
         return ET.fromstring(z.read(name))
     except KeyError:
         return None
