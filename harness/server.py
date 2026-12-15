@@ -132,7 +132,27 @@ class Handler(BaseHTTPRequestHandler):
         return self.client_address[0] in LOCAL
 
     def _authorized(self) -> bool:
-        return self._local()                 # the Basalt server, passing /agent through, or a script on this machine
+        return self._local() and self._host_ok()   # the Basalt server, passing /agent through, or a script on this machine
+
+    def _host_ok(self) -> bool:
+        """The address the request was sent to is one of this machine's own names: a numeric address, localhost, its own
+        name, or its tailnet name. Another name means a page that made its own domain point here (DNS rebinding), to
+        read the agent as if it were that page's own site."""
+        import ipaddress
+        import socket
+        h = urllib.parse.urlsplit("//" + (self.headers.get("Host") or "")).hostname or ""
+        h = h.strip("[]").lower().rstrip(".")
+        if not h:
+            return True                      # an HTTP/1.0 client with no Host: no name to have been tricked by
+        try:
+            ipaddress.ip_address(h)
+            return True
+        except ValueError:
+            pass
+        me = socket.gethostname().lower()
+        extra = {x.strip().lower() for x in (os.environ.get("BASALT_AGENT_HOSTS") or "").split(",") if x.strip()}
+        return (h == "localhost" or h.endswith(".localhost") or h.endswith(".ts.net") or h in extra
+                or h in (me, me + ".local", me + ".lan", me + ".home"))
 
     def _body(self) -> dict:
         n = int(self.headers.get("Content-Length") or 0)

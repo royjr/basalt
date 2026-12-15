@@ -512,6 +512,17 @@ class SafetyReview(unittest.TestCase):
         with mock.patch.dict(os.environ, {"PATH": "/bin", "GITHUB_TOKEN": "t", "OPENAI_API_KEY": "k", "HOME": "/h"}, clear=True):
             self.assertEqual(set(shell._env(types.SimpleNamespace(sandbox=object(), agent=None, unwalled=False))), {"PATH", "HOME"})
 
+    def test_only_this_machines_names(self):
+        from harness.server import Handler
+        import socket
+        ok = ["127.0.0.1:8081", "localhost:8080", "[::1]:8081", "100.101.102.104:8080", "my-box.tail0000.ts.net:8443",
+              f"{socket.gethostname()}:8080", f"{socket.gethostname().lower()}.local", ""]
+        bad = ["evil.example:8080", f"{socket.gethostname().lower()}.evil.example", "localhost.evil.example", "ts.net.evil.example"]
+        for host, want in [(h, True) for h in ok] + [(h, False) for h in bad]:
+            h = Handler.__new__(Handler)
+            h.headers = {"Host": host}
+            self.assertEqual(Handler._host_ok(h), want, host)
+
 
 if __name__ == "__main__":
     unittest.main()

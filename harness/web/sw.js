@@ -18,7 +18,7 @@ async function openChat(url) {
    the API key the page left here when the server has one. A prompt already answered, or no connection: the chat opens */
 async function answer(d, action) {
   const b = (d.act.buttons || []).find(x => x.action === action);
-  if (!b) return false;
+  if (!b || !/^[\w-]{1,80}$/.test(String(d.act.session || "")) || !/^[\w-]{1,80}$/.test(String(d.act.ask || ""))) return false;   // a chat id and an ask id, nothing else
   const headers = { "Content-Type": "application/json" };
   try {
     const k = await (await caches.open("agent-key")).match("/agent/__key");
