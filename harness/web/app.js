@@ -5253,7 +5253,7 @@ const BAgent = (function () {
     m.innerHTML = `<div class="me-head" data-me="name" role="menuitem" tabindex="0" title="Change your name"><span class="me-av">${esc((n || "You").charAt(0).toUpperCase())}</span><span class="me-t"><b>${esc(n || "Add your name")}</b><small>On this device</small></span><svg class="me-edit" viewBox="0 0 16 16"><path d="M10.5 3 13 5.5 6 12.5H3.5V10z"/></svg></div>
       <hr>` + row("usage", "usage", "Usage") + row("set", "set", "Settings") + row("memory", "memory", "Memory") + row("routines", "routines", "Routines") + row("voice", "voice", "Voice")
       + row("fails", "fails", "Failures", FAILS.fresh ? `<b class="dd-n">${FAILS.fresh}</b>` : "")
-      + (window.BTForkTheme ? `<hr><div class="me-theme"><svg viewBox="0 0 20 20">${ME_IC.theme}</svg><span>Theme</span><span class="seg">${[["dark", "Dark"], ["light", "Light"], ["system", "System"]].map(([k, t]) =>
+      + (window.BTForkTheme ? `<hr><div class="me-theme"><svg viewBox="0 0 20 20" aria-hidden="true">${ME_IC.theme}</svg><span class="seg" role="group" aria-label="Theme">${[["dark", "Dark"], ["light", "Light"], ["system", "System"]].map(([k, t]) =>
           `<button data-me="theme" data-pick="${k}" aria-pressed="${BTForkTheme.pick() === k}">${t}</button>`).join("")}</span></div>` : "")
       + (key() ? `<hr>` + row("out", "out", "Sign out on this device") : "");
   }
