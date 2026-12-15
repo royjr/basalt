@@ -3263,6 +3263,19 @@ const BAgent = (function () {
      message (agent: thinking off, a spoken reply); the reply is spoken sentence by sentence as it streams, by Kokoro
      (POST /agent/api/tts, harness/voice.py), and then it listens again. Speaking over it, or tapping the orb, cuts it off.
      The microphone's level (with echo cancellation) moves the orb and notices you speaking over a reply. */
+  // live mode keeps the screen on: a phone that locks mid-conversation stops listening. The browser lets the lock go
+  // whenever the page is hidden, so it's taken again on coming back while still live
+  const awake = {
+    lock: null,
+    async hold() {
+      if (!live.on || this.lock || document.hidden || !navigator.wakeLock) return;
+      try { this.lock = await navigator.wakeLock.request("screen"); this.lock.onrelease = () => { this.lock = null; }; }
+      catch (_) { this.lock = null; }
+      if (!live.on) this.free();               // ended while it was being asked for
+    },
+    free() { const l = this.lock; this.lock = null; l?.release().catch(() => {}); },
+  };
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) awake.hold(); });
   const live = {
     on: false, state: "", rec: null, heard: "", buf: "", fence: false, ended: false,
     lines: new Map(), lineN: 0, cb: false, carry: "", mood: undefined, nextAt: 0, cur: null,   // the expressive voice's lines
@@ -3273,6 +3286,7 @@ const BAgent = (function () {
       if (!voice.R) return toast("This browser can't hear speech");
       if (this.on) return;
       this.on = true; this.isMuted = false; this.cb = false; tts.stop(); hum.unlock(); hum.sync(); sfx.play("listen");
+      awake.hold();
       try { this.ctx ||= new (window.AudioContext || window.webkitAudioContext)(); await this.ctx.resume(); } catch (_) {}
       this.outAn = this.ctx.createAnalyser(); this.outAn.fftSize = 1024; this.outAn.smoothingTimeConstant = .6; this.outAn.connect(this.ctx.destination);
       this.outGain = this.ctx.createGain(); this.outGain.connect(this.outAn);   // its voice goes through here: ducked while you might be cutting in
@@ -3295,6 +3309,7 @@ const BAgent = (function () {
       if (!this.on) return;
       sfx.play("unlisten");                    // while still live: sounds "in live voice" still play
       this.on = false; this.gen++; spoken.clear();
+      awake.free();
       try { this.rec?.abort(); } catch (_) {}
       this.rec = null; this.cut();
       this.mic?.getTracks().forEach(t => t.stop()); this.mic = null; this.micAn = null;
