@@ -457,8 +457,10 @@ scope: project (sessions in this folder) or all; by default this folder's first,
 
     @staticmethod
     def _search(ctx, terms, folder, tools) -> list:
-        if ctx.agent.access[0] != "everything":
+        if ctx.agent.access[0] != "everything" and not _dreaming(ctx):
             raise ToolError("on this chat's access step, other chats are hidden (the user can switch it to Everything)")
+        if _dreaming(ctx):
+            tools = False                      # the daydream: the user's and the agent's words only (see _dreaming)
         out = []
         for s in ctx.agent.m.store.sessions.values():
             if s.id == ctx.session.id or s.meta.get("hidden") or s.meta.get("parent"):
@@ -484,6 +486,14 @@ scope: project (sessions in this folder) or all; by default this folder's first,
                     f"matches {len(found)} of {len(terms)} words")
             out.append((len(found), upd, head + ("\n" + "\n".join(x[2] for x in sorted(scored[:3], key=lambda x: x[1])) if scored else "")))
         return out
+
+
+def _dreaming(ctx) -> bool:
+    """The daydream (harness/daydream.py): walled, offline, and it reads the user's chats for its spark, but only what
+    the user and the agent said. Tool results (web pages, search results, command output) are where text written to
+    steer an AI gets in, and they're left out, so a piece can't be steered into carrying a chat out when it's opened."""
+    top = getattr(ctx.agent, "top", None)
+    return bool((top.session if top else ctx.session).meta.get("daydream"))
 
 
 def _event_text(e: dict, tools: bool = True) -> str:
@@ -521,15 +531,19 @@ from the start. full shows tool inputs and outputs whole."""
         if not s:
             raise ToolError(f"no session {inp['session_id']}")
         top = ctx.session.meta.get("parent") or ctx.session.id
-        if ctx.agent.access[0] != "everything" and s.id != top and s.meta.get("parent") != top:   # its own and its agents' only
+        dream = _dreaming(ctx) and s.id != top
+        if dream and s.meta.get("hidden"):
+            raise ToolError(f"no session {inp['session_id']}")
+        if not dream and ctx.agent.access[0] != "everything" and s.id != top and s.meta.get("parent") != top:
             raise ToolError("on this chat's access step, other chats are hidden: only this chat and its agents can be read")
+        text = (lambda e: _event_text(e, False)) if dream else _event_text   # the daydream: no tool results (see _dreaming)
         n = min(max(int(inp.get("count") or 12), 1), 60)
-        evs = [e for e in s.events if _event_text(e)]
+        evs = [e for e in s.events if text(e)]
         at = inp.get("around")
         i = next((j for j, e in enumerate(evs) if e["seq"] >= at), 0) if at is not None else 0
         part = evs[max(0, i - n // 2):max(0, i - n // 2) + n] if at is not None else evs[:n]
         lim = 100000 if inp.get("full") else 600
-        out = [f"#{e['seq']} {e['kind']}: {_event_text(e)[:lim]}" for e in part]
+        out = [f"#{e['seq']} {e['kind']}: {text(e)[:lim]}" for e in part]
         return Result(ctx.spill(f"Session {s.id} · {s.meta.get('title')} · {len(evs)} events\n\n" + "\n\n".join(out)))
 
 

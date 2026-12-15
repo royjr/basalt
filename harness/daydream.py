@@ -37,8 +37,9 @@ a parent what they made at school.
 A handful of their chats, picked at random from everything they've ever talked about here (old and new, in no
 order; [chat id] title, then some of what they said):
 {digest}
-Wander. Any of these can be your spark, or none: follow whatever catches your eye in them, or mix two unrelated chats
-into one idea (this is all you see of their chats: the chats themselves are closed to you). Be creative and vary it: if your last
+Wander. Any of these can be your spark, or none: SessionSearch and SessionRead reach every chat they've had (what they
+and the agent said; the pages and tool output are left out), so follow whatever catches your eye, or mix two unrelated
+chats into one idea. Be creative and vary it: if your last
 pieces were games, make a tool, a picture, a sound, a story or an explainer this time.
 {taste}
 You start at max thinking: use it to pick a good, surprising idea. Once you know what you're making, turn it down with
