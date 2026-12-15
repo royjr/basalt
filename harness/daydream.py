@@ -209,12 +209,14 @@ class Daydreamer:
             return "not idle"
         if left_today(d, now) <= 0:
             return "enough for today"
+        if rest_left(d, now) > 0:
+            return "resting"
         if not self.model_free():
             return "model busy"
         return ""
 
     def plan(self, d: dict, now: float | None = None) -> dict:
-        """When the next daydream starts, for the page: state (dreaming, paused, off, done, busy, waiting,
+        """When the next daydream starts, for the page: state (dreaming, paused, off, done, busy, waiting, resting,
         model_busy, soon), seconds until then where it can tell, and how many are left today."""
         now = now or time.time()
         st, a = d["settings"], self._agent()
@@ -235,6 +237,8 @@ class Daydreamer:
         why = self.due(d, now)
         if why == "not idle":
             return {**out, "state": "waiting", "in": idle_left}
+        if why == "resting":
+            return {**out, "state": "resting", "in": rest_left(d, now)}
         if why == "model busy":
             return {**out, "state": "model_busy"}
         return {**out, "state": "soon", "in": 30}
@@ -305,7 +309,7 @@ class Daydreamer:
         a, sid = self._agent(), self.sid
         self.sid = None
         if sid:
-            self._set_run(sid, state="stopped")
+            self._set_run(sid, state="stopped", ended=time.time())
         if a and a.busy:
             a.stop()
 
@@ -370,7 +374,7 @@ class Daydreamer:
                                                   "write it, then your note.", kind="daydream")
                 return
             self._nudged = False
-            self._set_run(sid, state="gave up")
+            self._set_run(sid, state="gave up", ended=time.time())
             return
         self._nudged = False
         preview = _inside(root, show.get("preview"))
@@ -397,7 +401,7 @@ class Daydreamer:
             d["pieces"] = d["pieces"][-60:]
             for r in d["runs"]:
                 if r["id"] == sid:
-                    r["state"] = "done"
+                    r["state"], r["ended"] = "done", time.time()
         change(f)
 
 
@@ -411,6 +415,14 @@ def _midnight(now: float) -> float:
     """The start of today, on this machine's clock."""
     t = time.localtime(now)
     return time.mktime((t.tm_year, t.tm_mon, t.tm_mday, 0, 0, 0, 0, 0, -1))
+
+
+def rest_left(d: dict, now: float | None = None) -> float:
+    """Seconds until the next may start: each waits the idle time again after the last one ended, so raising the count
+    for the day spreads them out instead of running the rest back to back."""
+    now = now or time.time()
+    ended = max((r.get("ended") or r["at"] for r in d["runs"] if r.get("state") not in ("running", "paused")), default=0)
+    return max(0.0, d["settings"]["idle_minutes"] * 60 - (now - ended))
 
 
 def left_today(d: dict, now: float | None = None) -> int:

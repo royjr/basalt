@@ -4926,6 +4926,7 @@ const BAgent = (function () {
       done: ["Done for today", `${st.per_day} made today. The next one can start tomorrow`],
       busy: ["Waiting for a quiet moment", `A chat is working. It starts ${away} after things go quiet`],
       waiting: [`Next daydream in ${t}`, `Once you've been away ${away}`],
+      resting: [`Next daydream in ${t}`, `Each one waits ${away} after the last`],
       model_busy: ["Waiting for the model", "Something else is using it right now"],
       soon: ["Starting any moment", "You've been away long enough"],
     })[n.state] || ["", ""];
@@ -4945,7 +4946,7 @@ const BAgent = (function () {
       <div id="ag-dd-status">${ddStatusHtml(d)}</div>
       <section class="vs-sec">
       ${row("Daydream while I'm away", st.on ? "On: it starts by itself when you've been away" : "Off: only when you press Dream now", `<label class="vs-sw"><input type="checkbox" id="ag-dd-on"${st.on ? " checked" : ""}><span></span></label>`)}
-      ${row("Start after I've been away", "With nothing happening in your chats", pick("idle_minutes", [10, 15, 20, 30, 45, 60, 90, 120, 180], v => v < 60 ? `${v} min` : `${v / 60} h`))}
+      ${row("Start after I've been away", "With nothing happening in your chats, and as long again between daydreams", pick("idle_minutes", [10, 15, 20, 30, 45, 60, 90, 120, 180], v => v < 60 ? `${v} min` : `${v / 60} h`))}
       ${row("Daydreams a day", "Counted from midnight", pick("per_day", [1, 2, 3, 4, 6, 8, 12, 16, 20, 24, 32, 40, 48], v => `${v}`))}
       ${row("Make one now", "Whether you're here or not", `<button type="button" class="btn sm" id="ag-dd-now"${d.next?.state === "dreaming" ? " disabled" : ""}>Dream now</button>`)}
       </section>`;
