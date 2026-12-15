@@ -16,7 +16,7 @@ const BAgent = (function () {
       <button class="nav-row" id="ag-arts" title="Everything the agent made, in every chat"><svg viewBox="0 0 20 20"><rect x="3" y="3" width="6" height="6" rx="1.5"/><rect x="11" y="3" width="6" height="6" rx="1.5"/><rect x="3" y="11" width="6" height="6" rx="1.5"/><rect x="11" y="11" width="6" height="6" rx="1.5"/></svg>Artifacts</button><button class="nav-row" id="ag-dreams" title="What it made while you were away"><svg viewBox="0 0 20 20"><path d="M6 15.5h8.2a3.3 3.3 0 0 0 .4-6.6A4.6 4.6 0 0 0 5.8 8.3 3.6 3.6 0 0 0 6 15.5z"/><path d="M14.8 2.5v2.4M13.6 3.7H16"/></svg>Daydreams<b class="dd-n" id="ag-dreams-n" hidden></b></button></div>
     <button class="dream-row" id="ag-dream" hidden></button>
     <nav class="sessions" id="ag-sessions" aria-label="Sessions"></nav>
-    <div class="side-foot"><button class="btn ghost wide bg-btn" id="ag-bg" hidden aria-haspopup="dialog" title="Tasks still running in the background, in every session"><span class="bg-dot"></span>Background <b id="ag-bg-n"></b></button><div class="me-wrap"><button class="nav-row me" id="ag-settings" aria-haspopup="menu" aria-expanded="false" title="You, and settings"><span class="me-av" id="ag-me-av"></span><span class="me-t"><b id="ag-me-name"></b></span><b class="dd-n" id="ag-set-n" hidden title="New failures: see Settings > Failures"></b><svg class="me-chev" viewBox="0 0 16 16"><path d="m4.5 6.5 3.5 3.5 3.5-3.5"/></svg></button><div class="menu-list me-menu" id="ag-me-menu" role="menu" hidden></div></div><span class="conn" id="ag-conn" hidden></span></div>
+    <div class="side-foot"><button class="btn ghost wide bg-btn" id="ag-bg" hidden aria-haspopup="dialog" title="Tasks still running in the background, in every session"><span class="bg-dot"></span>Background <b id="ag-bg-n"></b></button><div class="me-wrap"><button class="nav-row me" id="ag-settings" aria-haspopup="menu" aria-expanded="false" title="You, and settings"><span class="me-t"><b id="ag-me-name"></b></span><b class="dd-n" id="ag-set-n" hidden title="New failures: see Settings > Failures"></b><svg class="me-chev" viewBox="0 0 16 16"><path d="m4.5 6.5 3.5 3.5 3.5-3.5"/></svg></button><div class="menu-list me-menu" id="ag-me-menu" role="menu" hidden></div></div><span class="conn" id="ag-conn" hidden></span></div>
   </aside>
   <div class="scrim" id="ag-scrim" hidden></div>
 
@@ -5240,7 +5240,6 @@ const BAgent = (function () {
   function drawMe() {
     const n = meName();
     $("#ag-me-name").textContent = n || "You";
-    $("#ag-me-av").textContent = (n || "You").trim().charAt(0).toUpperCase();
   }
   drawMe();
   function meMenu(open) {
@@ -5250,7 +5249,7 @@ const BAgent = (function () {
     if (!open) return;
     const row = (k, ic, t, extra = "") => `<button role="menuitem" data-me="${k}"><svg viewBox="0 0 20 20">${ME_IC[ic]}</svg>${t}${extra}</button>`;
     const n = meName();
-    m.innerHTML = `<div class="me-head" data-me="name" role="menuitem" tabindex="0" title="Change your name"><span class="me-av">${esc((n || "You").charAt(0).toUpperCase())}</span><span class="me-t"><b>${esc(n || "Add your name")}</b></span><svg class="me-edit" viewBox="0 0 16 16"><path d="M10.5 3 13 5.5 6 12.5H3.5V10z"/></svg></div>
+    m.innerHTML = `<div class="me-head" data-me="name" role="menuitem" tabindex="0" title="Change your name"><span class="me-t"><b>${esc(n || "Add your name")}</b></span><svg class="me-edit" viewBox="0 0 16 16"><path d="M10.5 3 13 5.5 6 12.5H3.5V10z"/></svg></div>
       <hr>` + row("usage", "usage", "Usage") + row("set", "set", "Settings") + row("memory", "memory", "Memory") + row("routines", "routines", "Routines") + row("voice", "voice", "Voice")
       + row("fails", "fails", "Failures", FAILS.fresh ? `<b class="dd-n">${FAILS.fresh}</b>` : "")
       + (window.BTForkTheme ? `<hr><div class="me-theme"><svg viewBox="0 0 20 20" aria-hidden="true">${ME_IC.theme}</svg><span class="seg" role="group" aria-label="Theme">${[["dark", "Dark"], ["light", "Light"], ["system", "System"]].map(([k, t]) =>

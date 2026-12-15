@@ -2133,7 +2133,7 @@
 .ag .side-grip:focus-visible { outline: none; }
 @media (max-width: 860px) { .ag .side-grip { display: none; } }
 .ag .me-wrap { position: relative; }
-.ag .nav-row.me { height: 48px; gap: 10px; }
+.ag .nav-row.me { height: 40px; gap: 10px; }
 .ag .me-av { flex: none; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; background: var(--accent); color: #fff;
   font-size: 13px; font-weight: 600; }
 .ag .me-t { display: flex; flex-direction: column; min-width: 0; line-height: 1.25; }
