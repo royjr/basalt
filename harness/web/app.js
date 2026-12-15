@@ -16,7 +16,7 @@ const BAgent = (function () {
       <button class="nav-row" id="ag-arts" title="Everything the agent made, in every chat"><svg viewBox="0 0 20 20"><rect x="3" y="3" width="6" height="6" rx="1.5"/><rect x="11" y="3" width="6" height="6" rx="1.5"/><rect x="3" y="11" width="6" height="6" rx="1.5"/><rect x="11" y="11" width="6" height="6" rx="1.5"/></svg>Artifacts</button><button class="nav-row" id="ag-dreams" title="What it made while you were away"><svg viewBox="0 0 20 20"><path d="M6 15.5h8.2a3.3 3.3 0 0 0 .4-6.6A4.6 4.6 0 0 0 5.8 8.3 3.6 3.6 0 0 0 6 15.5z"/><path d="M14.8 2.5v2.4M13.6 3.7H16"/></svg>Daydreams<b class="dd-n" id="ag-dreams-n" hidden></b></button></div>
     <button class="dream-row" id="ag-dream" hidden></button>
     <nav class="sessions" id="ag-sessions" aria-label="Sessions"></nav>
-    <div class="side-foot"><button class="btn ghost wide bg-btn" id="ag-bg" hidden aria-haspopup="dialog" title="Tasks still running in the background, in every session"><span class="bg-dot"></span>Background <b id="ag-bg-n"></b></button><button class="btn ghost wide" id="ag-settings"><svg viewBox="0 0 20 20"><path d="M15.44 8.67 L17.54 9.01 L17.54 10.99 L15.44 11.33 L14.79 12.91 L16.03 14.63 L14.63 16.03 L12.91 14.79 L11.33 15.44 L10.99 17.54 L9.01 17.54 L8.67 15.44 L7.09 14.79 L5.37 16.03 L3.97 14.63 L5.21 12.91 L4.56 11.33 L2.46 10.99 L2.46 9.01 L4.56 8.67 L5.21 7.09 L3.97 5.37 L5.37 3.97 L7.09 5.21 L8.67 4.56 L9.01 2.46 L10.99 2.46 L11.33 4.56 L12.91 5.21 L14.63 3.97 L16.03 5.37 L14.79 7.09Z" stroke-linejoin="round"/><circle cx="10" cy="10" r="2.4"/></svg>Settings<b class="dd-n" id="ag-set-n" hidden title="New failures: see Settings > Failures"></b></button><span class="conn" id="ag-conn" hidden></span></div>
+    <div class="side-foot"><button class="btn ghost wide bg-btn" id="ag-bg" hidden aria-haspopup="dialog" title="Tasks still running in the background, in every session"><span class="bg-dot"></span>Background <b id="ag-bg-n"></b></button><div class="me-wrap"><button class="nav-row me" id="ag-settings" aria-haspopup="menu" aria-expanded="false" title="You, and settings"><span class="me-av" id="ag-me-av"></span><span class="me-t"><b id="ag-me-name"></b><small>Local · private</small></span><b class="dd-n" id="ag-set-n" hidden title="New failures: see Settings > Failures"></b><svg class="me-chev" viewBox="0 0 16 16"><path d="m4.5 6.5 3.5 3.5 3.5-3.5"/></svg></button><div class="menu-list me-menu" id="ag-me-menu" role="menu" hidden></div></div><span class="conn" id="ag-conn" hidden></span></div>
   </aside>
   <div class="scrim" id="ag-scrim" hidden></div>
 
@@ -5174,7 +5174,56 @@ const BAgent = (function () {
       memEdit = null; settingsDialog();
     } catch (x) { toast(x.message); }
   });
-  $("#ag-settings").onclick = () => settingsDialog();
+  // the user, bottom of the sidebar: a menu of what applies here (a name kept on this device, like the Chat settings)
+  const meName = () => { try { return localStorage.getItem("agent.you") || ""; } catch (_) { return ""; } };
+  const ME_IC = {
+    set: `<path d="M15.44 8.67 L17.54 9.01 L17.54 10.99 L15.44 11.33 L14.79 12.91 L16.03 14.63 L14.63 16.03 L12.91 14.79 L11.33 15.44 L10.99 17.54 L9.01 17.54 L8.67 15.44 L7.09 14.79 L5.37 16.03 L3.97 14.63 L5.21 12.91 L4.56 11.33 L2.46 10.99 L2.46 9.01 L4.56 8.67 L5.21 7.09 L3.97 5.37 L5.37 3.97 L7.09 5.21 L8.67 4.56 L9.01 2.46 L10.99 2.46 L11.33 4.56 L12.91 5.21 L14.63 3.97 L16.03 5.37 L14.79 7.09Z"/><circle cx="10" cy="10" r="2.4"/>`,
+    memory: `<path d="M10 3.5c-2.6 0-4.5 1.8-4.5 4.2 0 1.6.8 2.7 1.8 3.5.5.4.7.9.7 1.5v.8h4v-.8c0-.6.2-1.1.7-1.5 1-.8 1.8-1.9 1.8-3.5 0-2.4-1.9-4.2-4.5-4.2zM8.3 16h3.4"/>`,
+    routines: `<circle cx="10" cy="10" r="6.5"/><path d="M10 6.5V10l2.5 1.5"/>`,
+    voice: `<rect x="7.5" y="3" width="5" height="9" rx="2.5"/><path d="M5 9.5a5 5 0 0 0 10 0M10 14.5V17"/>`,
+    fails: `<path d="M10 3.5 17 16H3z"/><path d="M10 8.5v3.2M10 13.8v.1"/>`,
+    out: `<path d="M8 4H5.5c-.6 0-1 .4-1 1v10c0 .6.4 1 1 1H8M12 6.5 15.5 10 12 13.5M15.5 10H8"/>`,
+  };
+  function drawMe() {
+    const n = meName();
+    $("#ag-me-name").textContent = n || "You";
+    $("#ag-me-av").textContent = (n || "You").trim().charAt(0).toUpperCase();
+  }
+  drawMe();
+  function meMenu(open) {
+    const m = $("#ag-me-menu"), b = $("#ag-settings");
+    if (open === undefined) open = m.hidden;
+    m.hidden = !open; b.setAttribute("aria-expanded", open);
+    if (!open) return;
+    const row = (k, ic, t, extra = "") => `<button role="menuitem" data-me="${k}"><svg viewBox="0 0 20 20">${ME_IC[ic]}</svg>${t}${extra}</button>`;
+    const n = meName();
+    m.innerHTML = `<div class="me-head" data-me="name" role="menuitem" tabindex="0" title="Change your name"><span class="me-av">${esc((n || "You").charAt(0).toUpperCase())}</span><span class="me-t"><b>${esc(n || "Add your name")}</b><small>On this device</small></span><svg class="me-edit" viewBox="0 0 16 16"><path d="M10.5 3 13 5.5 6 12.5H3.5V10z"/></svg></div>
+      <hr>` + row("set", "set", "Settings") + row("memory", "memory", "Memory") + row("routines", "routines", "Routines") + row("voice", "voice", "Voice")
+      + row("fails", "fails", "Failures", FAILS.fresh ? `<b class="dd-n">${FAILS.fresh}</b>` : "")
+      + (key() ? `<hr>` + row("out", "out", "Sign out on this device") : "");
+  }
+  $("#ag-settings").onclick = e => { e.stopPropagation(); meMenu(); };
+  $("#ag-me-menu").addEventListener("click", e => {
+    e.stopPropagation();
+    const it = e.target.closest("[data-me]"); if (!it) return;
+    const k = it.dataset.me;
+    if (k === "name") {
+      const h = it, cur = meName();
+      h.innerHTML = `<input class="me-input" maxlength="40" placeholder="Your name" value="${esc(cur)}" aria-label="Your name">`;
+      const inp = h.querySelector("input"); inp.focus(); inp.select();
+      const done = save => { if (save) { try { const v = inp.value.trim(); v ? localStorage.setItem("agent.you", v) : localStorage.removeItem("agent.you"); } catch (_) {} drawMe(); } meMenu(true); };
+      inp.onkeydown = ev => { if (ev.key === "Enter") { ev.preventDefault(); done(true); } else if (ev.key === "Escape") { ev.preventDefault(); ev.stopPropagation(); done(false); } };
+      inp.onblur = () => { if (!$("#ag-me-menu").hidden) done(true); };
+      return;
+    }
+    meMenu(false);
+    if (k === "set") settingsDialog();
+    else if (k === "out") { try { sessionStorage.removeItem("basalt.key"); localStorage.removeItem("basalt.agent.key"); } catch (_) {} location.reload(); }
+    else settingsDialog(k);
+  });
+  $("#ag-me-menu").addEventListener("keydown", e => { if (e.key === "Enter" && e.target.dataset?.me === "name") e.target.click(); });
+  document.addEventListener("click", e => { if (!e.target.closest(".me-wrap")) meMenu(false); });
+  document.addEventListener("keydown", e => { if (e.key === "Escape" && !$("#ag-me-menu").hidden) { meMenu(false); $("#ag-settings").focus(); } });
 
   // ---------- Artifacts: every file the agent made, in every chat, to look through without finding the chat first ----------
   const ART = { list: null, q: "", kind: "all" };
