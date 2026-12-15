@@ -299,6 +299,8 @@ class Agent:
             ts = [t for t in ts if t.name not in ("Agent", "AskUserQuestion", "ExitPlanMode")]
         if self.top.session.meta.get("daydream"):     # free time, offline and alone: making, not reaching out (harness/daydream.py)
             ts = [t for t in ts if t.name not in DAYDREAM_WITHOUT]
+        else:                                         # sets its own thinking: daydreams only
+            ts = [t for t in ts if t.name != "Thinking"]
         from harness import browser
         if browser.settings()["use"] == "off":       # turned off in Settings: not offered at all
             ts = [t for t in ts if t.name != "Browser"]

@@ -41,6 +41,10 @@ Wander. Any of these can be your spark, or none: SessionSearch and SessionRead r
 follow whatever catches your eye, or mix two unrelated chats into one idea. Be creative and vary it: if your last
 pieces were games, make a tool, a picture, a sound, a story or an explainer this time.
 {taste}
+You start at max thinking: use it to pick a good, surprising idea. Once you know what you're making, turn it down with
+the Thinking tool ("high" to build, "medium" or "low" for routine steps) so you have time to finish and test it, and
+turn it back up if you get stuck.
+
 Make ONE thing, small enough to finish well in about half an hour:
 - Something they would enjoy or find useful, that builds on one of their chats: a playable mini game, a handy tool or
   calculator, a chart or explainer page, a generated sound or tune, a picture made with code. Surprise them a little:
@@ -270,7 +274,7 @@ class Daydreamer:
         used = {p["sparked"]["id"] for p in d["pieces"] if p.get("sparked")}
         text = PROMPT.format(digest=digest(app.store, used=used) or "(no recent chats: make something you think they'd like)",
                              taste=taste(d))
-        s = app.store.create(title="Daydream", cwd="", root="", sandbox=True, mode="bypass", model=None, effort=None,
+        s = app.store.create(title="Daydream", cwd="", root="", sandbox=True, mode="bypass", model=None, effort="max",
                              hidden=True, daydream=True, offline=True)
         self.sid, self.started, self.pauses, self._pause_reason = s.id, time.time(), 0, ""
 
@@ -476,7 +480,7 @@ def api(dd: Daydreamer, body: dict | None = None, every: bool = False) -> dict:
             s = dd.app.store.get(pid)
             if s is None:
                 raise ValueError("that piece's chat is gone")
-            s.set(hidden=False, daydream=False, offline=False, mode="auto", updated=time.time())
+            s.set(hidden=False, daydream=False, offline=False, mode="auto", effort=None, updated=time.time())
             a = dd.app.manager.agents.get(pid)
             if a is not None:
                 a._box = None                   # its sandbox made again, with the network

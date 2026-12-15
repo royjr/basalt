@@ -299,6 +299,18 @@ class Daydream(unittest.TestCase):
         self.assertNotIn(mine.id, daydream.digest(st, used={mine.id}))
         self.assertEqual(daydream.digest(st).count("\n["), 11)                                  # 12 chats
 
+    def test_it_sets_its_own_thinking(self):
+        from harness.tools.thinking import Thinking
+        from harness.tools.base import Context, ToolError
+        s = Session(f"t-dd-think-{os.getpid()}", {"cwd": TMP.name, "daydream": True, "effort": "max"})
+        ctx = types.SimpleNamespace(session=s)
+        Thinking().run(ctx, {"level": "medium"})
+        self.assertEqual(s.meta["effort"], "medium")
+        with self.assertRaises(ToolError):
+            Thinking().run(ctx, {"level": "huge"})
+        from harness import daydream
+        self.assertIn("Thinking tool", daydream.PROMPT)
+
     def test_the_piece_it_leaves(self):
         from harness import daydream
         s = Session(f"t-dd-piece-{os.getpid()}", {"cwd": TMP.name, "daydream": True})
