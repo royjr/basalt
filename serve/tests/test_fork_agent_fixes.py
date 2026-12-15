@@ -11,6 +11,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import types
 import unittest
@@ -29,7 +30,7 @@ from harness.model import wire  # noqa: E402
 from harness.server import byte_range, save_uploads  # noqa: E402
 from harness.store import Session  # noqa: E402
 from harness.tools import office  # noqa: E402
-from harness.tools.base import Context  # noqa: E402
+from harness.tools.base import Context, ToolError  # noqa: E402
 from harness.tools.files import OVERVIEW_OVER, Read  # noqa: E402
 
 
@@ -342,6 +343,46 @@ class Daydream(unittest.TestCase):
         self.assertIn("one", R.run(ctx, {"file_path": str(f)}).content)
         time.sleep(0.01); f.write_text("three\n")                                       # changed: sent
         self.assertIn("three", R.run(ctx, {"file_path": str(f)}).content)
+
+    def test_edit_after_a_restart_knows_what_it_read(self):
+        from harness.tools import BY_NAME
+        f = Path(TMP.name) / "kept.txt"
+        s = Session(f"t-restart-read-{os.getpid()}", {"cwd": TMP.name})
+        ctx = Context(session=s, cwd=TMP.name, agent=types.SimpleNamespace(read_files={}, shown_reads={}))
+        BY_NAME["Write"].run(ctx, {"file_path": str(f), "content": "a\n"})
+        s.add("assistant", content=[{"type": "tool_use", "id": "w1", "name": "Write", "input": {"file_path": str(f)}}])
+        s.add("tool_result", tool_use_id="w1", name="Write", content="Created", is_error=False)
+        fresh = Context(session=s, cwd=TMP.name, agent=types.SimpleNamespace(read_files={}, shown_reads={}))  # restarted
+        self.assertIn("Edited", BY_NAME["Edit"].run(fresh, {"file_path": str(f), "old_string": "a", "new_string": "b"}).content)
+        time.sleep(0.01); f.write_text("changed by someone\n")
+        again = Context(session=s, cwd=TMP.name, agent=types.SimpleNamespace(read_files={}, shown_reads={}))
+        with self.assertRaises(ToolError):                              # changed since: Read it first, as before
+            BY_NAME["Edit"].run(again, {"file_path": str(f), "old_string": "changed", "new_string": "x"})
+
+    def test_edits_in_one_reply_go_in_order(self):
+        from harness.agent import Agent
+        f = Path(TMP.name) / "two-edits.txt"
+        f.write_text("one two\n")
+        s = Session(f"t-two-edits-{os.getpid()}", {"cwd": TMP.name})
+        from harness.tools import BY_NAME
+        a = types.SimpleNamespace(session=s, cwd=TMP.name, cancel=threading.Event(), sandbox=None, read_files={}, shown_reads={},
+                                  tools=lambda: list(BY_NAME.values()), _note_failure=lambda *x: None,
+                                  _check_edit=lambda *x: None, permit=lambda *x, **k: (True, ""))
+        a.read_files[str(f)] = f.stat().st_mtime
+        calls = [{"id": f"e{i}", "name": "Edit", "input": {"file_path": str(f), "old_string": o, "new_string": n}}
+                 for i, (o, n) in enumerate([("one", "1"), ("two", "2")])]
+        Agent._run_calls(a, calls)
+        errs = [e for e in s.events if e["kind"] == "tool_result" and e.get("is_error")]
+        self.assertEqual((f.read_text(), errs), ("1 2\n", []))
+
+    def test_sandbox_tmp_is_kept(self):
+        from harness.sandbox import Sandbox
+        b = Sandbox(f"t-tmp-{os.getpid()}")
+        q = b.host_path("/tmp/shot.png", "/sandbox")
+        self.assertEqual((q.parent, b.inside_path(q)), (b.tmp, "/tmp/shot.png"))
+        with self.assertRaises(ToolError):
+            b.host_path("/tmp/../../etc/passwd", "/sandbox")
+        self.assertIn(str(b.tmp), b.wrap(["true"], str(b.root)))       # bound as /tmp for its commands
 
     def test_thinking_on_auto_in_a_chat(self):
         from harness.agent import Agent

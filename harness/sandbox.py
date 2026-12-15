@@ -1,5 +1,5 @@
 """A sandbox session: a throwaway workspace, ~/.basalt/agent/sandboxes/<id>, which the agent sees as /sandbox. Commands
-run under bubblewrap with only the workspace writable, the system read-only, its own /tmp, and no view of the home
+run under bubblewrap with only the workspace writable, the system read-only, its own /tmp (kept, at <workspace>/.tmp), and no view of the home
 folder; file tools may not leave the workspace. The network is shared (installing packages works)."""
 from __future__ import annotations
 
@@ -23,12 +23,16 @@ class Sandbox:
         self.offline = offline                  # a daydream's: no network at all (harness/daydream.py)
         self.root = (HOME / "sandboxes" / sid).resolve()
         self.root.mkdir(parents=True, exist_ok=True)
+        self.tmp = self.root / ".tmp"           # its /tmp: kept between commands, and the file tools reach it too
+        self.tmp.mkdir(exist_ok=True)
 
     def host_path(self, p: str, cwd: str) -> Path:
         p = os.path.expanduser(p) if not p.startswith("~") else p.replace("~", INSIDE, 1)
         top = next((t for t in (INSIDE, OLD) if p == t or p.startswith(t + "/")), None)
         if top:
             q = self.root / p[len(top):].lstrip("/")
+        elif p == "/tmp" or p.startswith("/tmp/"):
+            q = self.tmp / p[len("/tmp"):].lstrip("/")
         elif os.path.isabs(p):
             q = Path(p)
         else:
@@ -40,21 +44,24 @@ class Sandbox:
 
     def inside_path(self, q: Path) -> str:
         q = Path(q)
+        if q == self.tmp or self.tmp in q.parents:
+            return "/tmp" + ("/" + str(q.relative_to(self.tmp)) if q != self.tmp else "")
         try:
             return INSIDE + "/" + str(q.relative_to(self.root)) if q != self.root else INSIDE
         except ValueError:
             return str(q)
 
     def inside_text(self, text: str) -> str:
-        return text.replace(str(self.root), INSIDE)
+        return text.replace(str(self.tmp), "/tmp").replace(str(self.root), INSIDE)
 
     def wrap(self, argv: list[str], cwd: str, binds: list[tuple[str, str]] = ()) -> list[str]:
         inner = self.inside_path(Path(cwd)) if Path(cwd).is_relative_to(self.root) else INSIDE
         args = ["bwrap", "--unshare-all",   # no --die-with-parent: a background server outlives an agent restart (tools/shell.py adopts it)
                 *([] if self.offline else ["--share-net"]), "--new-session",
                 "--ro-bind", "/usr", "/usr", "--ro-bind", "/etc", "/etc",
-                "--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp", "--tmpfs", "/run",
+                "--proc", "/proc", "--dev", "/dev", "--tmpfs", "/run",
                 "--bind", str(self.root), INSIDE, "--symlink", INSIDE, OLD,
+                "--bind", str(self.tmp), "/tmp",
                 "--chdir", inner,
                 "--setenv", "HOME", INSIDE, "--setenv", "PATH", "/usr/local/bin:/usr/bin:/bin",
                 "--setenv", "TMPDIR", "/tmp"]

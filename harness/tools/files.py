@@ -253,9 +253,40 @@ def _still_in_context(session, at: int) -> bool:
     return not any(evs[i]["kind"] == "compact" for i in range(min(at, len(evs)), len(evs)))
 
 
+FILE_TOOLS = ("Read", "Write", "Edit", "MultiEdit")
+
+
+def _seen_in_chat(ctx: Context, p: Path) -> float | None:
+    """When this chat last read or wrote p, from its log (since the last compaction): what read_files knew before the
+    agent restarted, which empties it. None when it never did."""
+    evs, start = ctx.session.events, 0
+    for i in range(len(evs) - 1, -1, -1):
+        if evs[i]["kind"] == "compact":
+            start = i
+            break
+    calls, last = {}, None
+    for e in evs[start:]:
+        if e["kind"] == "assistant":
+            for b in e.get("content") or []:
+                if isinstance(b, dict) and b.get("type") == "tool_use" and b.get("name") in FILE_TOOLS:
+                    calls[b.get("id")] = (b.get("input") or {}).get("file_path")
+        elif e["kind"] == "tool_result" and e.get("name") in FILE_TOOLS and not e.get("is_error"):
+            fp = calls.get(e.get("tool_use_id"))
+            try:
+                if fp and ctx.path(fp) == p:
+                    last = e.get("t")
+            except ToolError:
+                pass
+    return last
+
+
 def _check_read(ctx: Context, p: Path):
     seen = ctx.agent.read_files.get(str(p))
     if seen is None:
+        at = _seen_in_chat(ctx, p)                  # read or written before a restart: still counts, if unchanged since
+        if at is not None and p.stat().st_mtime <= at:   # its result is logged after the file was saved
+            ctx.agent.read_files[str(p)] = seen = p.stat().st_mtime
+            return
         raise ToolError(f"read {ctx.shown(p)} with Read before changing it")
     if p.stat().st_mtime > seen + 1e-6:
         raise ToolError(f"{ctx.shown(p)} changed since you last read it (by the user or a command); Read it again first")

@@ -964,7 +964,7 @@ class Agent:
         self.session.set(usage=tot, context_used=ctx)
 
     def _run_calls(self, calls: list[dict]):
-        """Every call of one reply at once; each result is logged as it finishes."""
+        """Every call of one reply at once (the ones that change files in order); each result is logged as it finishes."""
         def one(call):
             tool = BY_NAME.get(call["name"])
             ctx = Context(session=self.session, cwd=self.cwd, call_id=call["id"], cancelled=self.cancel, agent=self,
@@ -1015,8 +1015,14 @@ class Agent:
         if len(calls) == 1:
             one(calls[0])
             return
-        with ThreadPoolExecutor(max_workers=min(len(calls), 8)) as ex:
-            list(ex.map(one, calls))
+        # the calls that change files go one after another, in the order written (two Edits of one file: the second
+        # sees the first's change); the rest run at once beside them
+        edits = [c for c in calls if getattr(BY_NAME.get(c["name"]), "kind", "") == "edit"]
+        rest = [c for c in calls if c not in edits]
+        jobs = ([lambda: [one(c) for c in edits]] if len(edits) > 1 else [lambda c=c: one(c) for c in edits]) \
+            + [lambda c=c: one(c) for c in rest]
+        with ThreadPoolExecutor(max_workers=min(len(jobs), 8)) as ex:
+            list(ex.map(lambda j: j(), jobs))
 
     def _note_failure(self, call: dict, tool, res: Result):
         """The failure log (harness/failures.py): an error is logged with its call; the calls after it are added to it,
