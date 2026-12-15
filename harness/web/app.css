@@ -820,7 +820,6 @@
 .ag .si .dot { position: absolute; left: 2px; top: 8px; margin: 0; width: 6px; height: 6px; }
 .ag .si .dot:not(.new):not(.busy):not(.wait):not(.err) { display: none; }
 .ag .si { padding-left: 10px; }
-.ag .si:has(> .dot:is(.new, .busy, .wait, .err)) { padding-left: 16px; }   /* room for the dot only when there is one */
 .ag .si .dot { left: 5px; top: 50%; margin-top: -3px; }
 /* the start screen's mark: the ring of stones settles in one by one, then the ember lights and keeps a slow glow */
 .ag svg.hero-mark { display: block; overflow: visible; }
@@ -1456,7 +1455,8 @@
 /* live voice beside Stop (rejoining a reply under way): an icon like the mic beside it, not a second white button */
 
 /* the sidebar's indicators, all at the row's right end: the chat's status outermost, a running service's green dot inside it */
-.ag .si { padding-left: 10px; padding-right: 26px; }
+.ag .si { padding-left: 10px; padding-right: 10px; }
+.ag .si:has(> .dot:is(.new, .busy, .wait, .err)) { padding-right: 26px; }   /* room at the right only for a dot that is there */
 .ag .si .dot, .ag .si .dot.busy { left: auto; right: 10px; }
 .ag .si .dot.busy { right: 8.5px; }
 .ag .si:has(.dot:is(.new, .busy, .wait, .err)):has(.run-dot) { padding-right: 40px; }
