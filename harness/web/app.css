@@ -2194,3 +2194,9 @@
 /* the chat box keeps its own border while you type in it: no highlight */
 .ag .c-box:focus-within { border-color: var(--line); }
 .ag .queued:not([hidden]) ~ .composer .c-box:focus-within, .ag .todos:not([hidden]) ~ .composer .c-box:focus-within { border-top-color: var(--line); }
+/* daydreaming: the same breathing dot a working chat has, at the row's end */
+.ag #ag-dreams.live::after { content: ""; flex: none; width: 7px; height: 7px; margin-left: auto; margin-right: 3px; border-radius: 50%;
+  background: var(--accent); animation: si-breathe 1.4s ease-in-out infinite; }
+.ag #ag-dreams.live .dd-lab { flex: 1 1 auto; }
+.ag #ag-dreams.live #ag-dreams-n { display: none; }
+@media (prefers-reduced-motion: reduce) { .ag #ag-dreams.live::after { animation: none; } }
