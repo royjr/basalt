@@ -571,7 +571,7 @@
 /* the Files panel's left edge: drag to resize */
 .ag .fp-grip { position: absolute; top: 0; bottom: 0; left: -4px; width: 8px; z-index: 5; cursor: col-resize; touch-action: none; }
 .ag .fp-grip::after { content: ""; position: absolute; top: 0; bottom: 0; left: 3px; width: 2px; background: transparent; transition: background .15s; }
-.ag .fp-grip:hover::after, .ag .fp-grip:focus-visible::after, .ag.resizing .fp-grip::after { background: var(--accent); }
+.ag .fp-grip:hover::after, .ag .fp-grip:focus-visible::after, .ag.resizing:not(.resizing-side) .fp-grip::after { background: var(--accent); }
 .ag .fp-grip:focus-visible { outline: none; }
 .ag.resizing, .ag.resizing * { cursor: col-resize !important; user-select: none; }
 .ag.resizing iframe { pointer-events: none; }
@@ -2125,3 +2125,9 @@
 .ag .side-nav .side-find svg { width: 18px; height: 18px; stroke-width: 1.5; }
 .ag .side-nav .side-find input { font-size: 14px; }
 .ag .side-nav .side-find input::placeholder { color: var(--fg-2); opacity: 1; }
+.ag .side { position: relative; }
+.ag .side-grip { position: absolute; top: 0; bottom: 0; right: -4px; width: 8px; z-index: 5; cursor: col-resize; touch-action: none; }
+.ag .side-grip::after { content: ""; position: absolute; top: 0; bottom: 0; left: 3px; width: 2px; background: transparent; transition: background .15s; }
+.ag .side-grip:hover::after, .ag .side-grip:focus-visible::after, .ag.resizing-side .side-grip::after { background: var(--accent); }
+.ag .side-grip:focus-visible { outline: none; }
+@media (max-width: 860px) { .ag .side-grip { display: none; } }

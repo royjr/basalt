@@ -9,6 +9,7 @@ const BAgent = (function () {
   const TEMPLATE = `
 <div class="app">
   <aside class="side" id="ag-side">
+    <div class="side-grip" id="ag-side-grip" role="separator" aria-orientation="vertical" aria-label="Resize the sidebar" title="Drag to resize · double-click to reset" tabindex="0"></div>
     <div class="side-nav">
       <button class="nav-row new" id="ag-new" title="New session (a folder, or a sandbox)"><svg viewBox="0 0 20 20"><path d="M10 4.5v11M4.5 10h11"/></svg>New chat</button>
       <label class="nav-row side-find"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="9" cy="9" r="5"/><path d="m13 13 3.5 3.5"/></svg><input id="ag-filter" type="search" placeholder="Search" aria-label="Find a session (Ctrl K)" title="Ctrl K"></label>
@@ -2342,6 +2343,32 @@ const BAgent = (function () {
     try { localStorage.setItem("agent.filesWidth", w); } catch (_) {}
   }
   try { const w = +localStorage.getItem("agent.filesWidth"); if (w) $("#ag-files").style.width = `${w}px`; } catch (_) {}
+  const SW = { min: 200, max: 480 };                 // the sidebar's width, dragged like the Files panel's
+  function setSideWidth(w) {
+    if (w == null) { root.style.removeProperty("--side"); try { localStorage.removeItem("agent.sideWidth"); } catch (_) {} return; }
+    w = Math.round(Math.max(SW.min, Math.min(w, SW.max, innerWidth - 420)));
+    root.style.setProperty("--side", `${w}px`);
+    try { localStorage.setItem("agent.sideWidth", w); } catch (_) {}
+  }
+  try { const w = +localStorage.getItem("agent.sideWidth"); if (w) root.style.setProperty("--side", `${w}px`); } catch (_) {}
+  {
+    const g = $("#ag-side-grip");
+    g.addEventListener("pointerdown", e => {
+      if (innerWidth <= 860) return;
+      e.preventDefault(); g.setPointerCapture(e.pointerId);
+      const left = $("#ag-side").getBoundingClientRect().left;
+      root.classList.add("resizing", "resizing-side");
+      const move = ev => setSideWidth(ev.clientX - left);
+      const up = () => { root.classList.remove("resizing", "resizing-side"); g.removeEventListener("pointermove", move); g.removeEventListener("pointerup", up); g.removeEventListener("pointercancel", up); };
+      g.addEventListener("pointermove", move); g.addEventListener("pointerup", up); g.addEventListener("pointercancel", up);
+    });
+    g.addEventListener("dblclick", () => setSideWidth(null));
+    g.addEventListener("keydown", e => {
+      const step = e.shiftKey ? 80 : 20, w = $("#ag-side").getBoundingClientRect().width;
+      if (e.key === "ArrowRight") { e.preventDefault(); setSideWidth(w + step); }
+      else if (e.key === "ArrowLeft") { e.preventDefault(); setSideWidth(w - step); }
+    });
+  }
   {
     const g = $("#ag-fp-grip");
     g.addEventListener("pointerdown", e => {
