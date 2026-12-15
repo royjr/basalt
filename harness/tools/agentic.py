@@ -51,6 +51,11 @@ The user watches the list tick as you work: one step at a time as each finishes,
             new = {(t.get("content") or "").strip().lower() for t in todos}
             dropped = [t.get("content") or "" for t in ctx.session.meta.get("todos") or []
                        if t.get("status") not in ("completed", "cancelled") and (t.get("content") or "").strip().lower() not in new]
+            # finished steps it left out stay, at the front: the numbers it counts by (done/start) stay those it knows
+            kept = [dict(t) for t in ctx.session.meta.get("todos") or []
+                    if t.get("status") == "completed" and (t.get("content") or "").strip().lower() not in new]
+            if kept and todos:
+                todos = kept + list(todos)
         if todos is None:
             if not (inp.get("advance") or inp.get("done") or inp.get("start")):
                 raise ToolError("send todos (the whole list), or advance: true, or done/start")
@@ -72,6 +77,12 @@ The user watches the list tick as you work: one step at a time as each finishes,
                            next((i for i, t in enumerate(todos) if t.get("status") == "pending"), None))
                 if nxt is not None:
                     todos[nxt]["status"] = "in_progress"
+            if inp.get("start") in (inp.get("done") or []):   # "done 2, start 2": the step is done, the next one starts
+                inp = {**inp, "start": None}
+                if not any(t.get("status") == "in_progress" for t in todos):
+                    nxt = next((i for i, t in enumerate(todos) if t.get("status") == "pending"), None)
+                    if nxt is not None:
+                        todos[nxt]["status"] = "in_progress"
             if inp.get("start") is not None and not (inp["start"] == n + 1 and all(
                     t.get("status") in ("completed", "cancelled") for t in todos)):   # "start the step after the last": done
                 i = inp["start"]
