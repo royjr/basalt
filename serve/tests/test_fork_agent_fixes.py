@@ -264,8 +264,8 @@ class Daydream(unittest.TestCase):
         self.assertEqual(self.dd([away, here]).due(d, time.time()), "not idle")
         working = self.chat("Busy", ["go"], 3600, state="tools")
         self.assertEqual(self.dd([away, working]).due(d, time.time()), "not idle")
-        d["runs"] = [{"id": "x", "at": time.time() - 600}]          # nothing new said since the last one
-        self.assertEqual(self.dd([away]).due(d, time.time()), "nothing new since the last one")
+        d["runs"] = [{"id": "x", "at": time.time() - 600}]          # nothing said since the last one: it still goes
+        self.assertEqual(self.dd([away]).due(d, time.time()), "")
         d["runs"] = [{"id": "x", "at": time.time() - 2}, {"id": "y", "at": time.time() - 1}]
         self.assertEqual(self.dd([away]).due(d, time.time()), "enough for today")
         self.assertEqual(self.dd([away]).plan(d)["state"], "done")

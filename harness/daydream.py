@@ -2,7 +2,7 @@
 game, a tool, a chart, a sound), and shows it to them when they are back: "look what I made".
 
 It runs only when nothing else does: the machine idle for a while (no chat working, the model server free), a few
-times a day at most, and only after the user has said something new since the last one. It works in an offline sandbox
+times a day at most; ideas come from a random mix of their whole history, so it never runs dry. It works in an offline sandbox
 chat of its own, hidden from the list, which can't reach the user's files, their accounts or the internet; it may read
 their chats to find its idea. The moment the user sends a message anywhere it pauses (the GPU is theirs) and carries on
 in the next quiet spell. When it finishes it leaves a piece: a title, a note in its own voice, the thing itself and a
@@ -209,17 +209,12 @@ class Daydreamer:
             return "not idle"
         if left_today(d, now) <= 0:
             return "enough for today"
-        last = max((r["at"] for r in d["runs"]), default=0)
-        said = max((e["t"] for s in self.app.store.sessions.values() if not s.meta.get("daydream")
-                    and not s.meta.get("parent") for e in s.events[-50:] if e["kind"] == "user"), default=0)
-        if said <= last:
-            return "nothing new since the last one"
         if not self.model_free():
             return "model busy"
         return ""
 
     def plan(self, d: dict, now: float | None = None) -> dict:
-        """When the next daydream starts, for the page: state (dreaming, paused, off, done, busy, waiting, nothing_new,
+        """When the next daydream starts, for the page: state (dreaming, paused, off, done, busy, waiting,
         model_busy, soon), seconds until then where it can tell, and how many are left today."""
         now = now or time.time()
         st, a = d["settings"], self._agent()
@@ -240,8 +235,6 @@ class Daydreamer:
         why = self.due(d, now)
         if why == "not idle":
             return {**out, "state": "waiting", "in": idle_left}
-        if why == "nothing new since the last one":
-            return {**out, "state": "nothing_new"}
         if why == "model busy":
             return {**out, "state": "model_busy"}
         return {**out, "state": "soon", "in": 30}

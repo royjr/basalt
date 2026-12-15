@@ -4915,7 +4915,6 @@ const BAgent = (function () {
       done: ["Done for today", `${st.per_day} made today. The next one can start tomorrow`],
       busy: ["Waiting for a quiet moment", `A chat is working. It starts ${away} after things go quiet`],
       waiting: [`Next daydream in ${t}`, `Once you've been away ${away}`],
-      nothing_new: ["Waiting for something new", "It starts after your next message somewhere, so it has fresh ideas"],
       model_busy: ["Waiting for the model", "Something else is using it right now"],
       soon: ["Starting any moment", "You've been away long enough"],
     })[n.state] || ["", ""];
