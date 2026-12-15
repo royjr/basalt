@@ -794,7 +794,8 @@ def touched(a) -> list[tuple[str, Path]]:
 
 def files_now(a) -> list[dict]:
     """Where the session's files stand now: each it wrote or edited (gone, if a command deleted it), and in a sandbox,
-    which is the session's own, every file there, so what its commands made shows too."""
+    which is the session's own (or a chat's own folder, with no project), every file there, so what its commands made
+    and the files sent to it show too."""
     out, seen = [], set()
     for shown, f in touched(a):
         seen.add(f)
@@ -809,9 +810,10 @@ def files_now(a) -> list[dict]:
                 continue
             seen.add(f)
             out.append({"path": shown, "exists": True, "size": f.stat().st_size, "extra": True})
-    if a.sandbox:
+    own = a.sandbox.root if a.sandbox else None if a.session.meta.get("root") else scratch_of(a)   # a chat's own folder
+    if own is not None and own.is_dir():                               # (its sandbox, or with no project its scratch): all of it
         n = 0
-        for dirpath, dirs, names in os.walk(a.sandbox.root):
+        for dirpath, dirs, names in os.walk(own):
             dirs[:] = sorted(d for d in dirs if not d.startswith(".") and d not in ("node_modules", "__pycache__", "venv", ".venv"))
             for name in sorted(names):
                 f = Path(dirpath, name)
@@ -820,7 +822,7 @@ def files_now(a) -> list[dict]:
                 n += 1
                 if n > 400:
                     return out
-                out.append({"path": a.sandbox.inside_path(f), "exists": True, "size": f.stat().st_size, "extra": True})
+                out.append({"path": a.sandbox.inside_path(f) if a.sandbox else str(f), "exists": True, "size": f.stat().st_size, "extra": True})
     return out
 
 
@@ -835,7 +837,7 @@ def _host(a, p: str, cwd: str | None = None) -> Path | None:
 
 
 def save_uploads(a, files: list) -> list[dict]:
-    """Files sent with a message, saved where the agent can read them: its sandbox's uploads/ folder, or, for a chat in
+    """Files sent with a message, saved where the agent can read them: its sandbox's uploads/ folder, a chat's own folder's (where its Files show them), or, for a chat in
     a project, a folder of the agent's own (not the project, which they'd clutter). Small text ones are also read into
     the message, which saves the model a Read."""
     out = []
@@ -846,6 +848,9 @@ def save_uploads(a, files: list) -> list[dict]:
         data = base64.b64decode(f["data"])
         if a.sandbox:
             folder, shown = a.sandbox.root / "uploads", "/sandbox/uploads"
+        elif not a.session.meta.get("root"):     # a chat with no project works in its own folder: there, in its Files
+            folder = scratch_of(a) / "uploads"
+            shown = str(folder)
         else:
             folder = HOME / "uploads" / a.session.id
             shown = str(folder)

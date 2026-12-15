@@ -195,8 +195,9 @@ class Walls:
     buses, keyrings, ssh and gpg agents). The network and the GPU stay; harness/jail.py then closes this machine's own
     services, abstract sockets and signals."""
 
-    def __init__(self, writable: list[str], scratch: str = "", folders: list[str] = ()):
+    def __init__(self, writable: list[str], scratch: str = "", folders: list[str] = (), shown: list[str] = ()):
         self.writable, self.scratch, self.folders = writable, scratch, list(folders)
+        self.shown = list(shown)       # read-only places under a hidden one: the files sent with this chat's messages
 
     def wrap(self, argv: list[str], cwd: str, binds: list[str] = ()) -> list[str]:
         args = ["bwrap", "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "--tmpfs", "/dev/shm",
@@ -225,6 +226,9 @@ class Walls:
         for w in own:                                   # then what sits under a hidden place: the scratch folder, the command's files
             if w not in mine and os.path.isdir(w):
                 args += ["--bind", w, w]
+        for r in self.shown:
+            if os.path.isdir(r):
+                args += ["--ro-bind", r, r]
         tmp, cache = os.path.join(self.scratch, ".tmp"), os.path.join(self.scratch, ".cache")
         for d in (tmp, cache):
             os.makedirs(d, exist_ok=True)

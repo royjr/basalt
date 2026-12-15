@@ -17,7 +17,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 from harness import permissions, prompts, research
 from harness.model import Model, ModelError
-from harness import access
+from harness import access, store
 from harness import sandbox as sandbox_mod
 from harness.sandbox import Sandbox
 from harness.store import Session, Store
@@ -148,7 +148,8 @@ class Agent:
         if self.access[0] not in ("read", "folders") or not sandbox_mod.available():
             return None
         step, folders = self.access
-        return access.Walls(self.writable(), scratch=self._scratch(), folders=folders if step == "folders" else [])
+        return access.Walls(self.writable(), scratch=self._scratch(), folders=folders if step == "folders" else [],
+                            shown=[str(store.HOME / "uploads" / self.top.session.id)])   # the files the user sent this chat
 
     def writable(self) -> list[str]:
         t = self.top
