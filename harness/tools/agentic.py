@@ -70,7 +70,8 @@ The user watches the list tick as you work: one step at a time as each finishes,
                            next((i for i, t in enumerate(todos) if t.get("status") == "pending"), None))
                 if nxt is not None:
                     todos[nxt]["status"] = "in_progress"
-            if inp.get("start") is not None:
+            if inp.get("start") is not None and not (inp["start"] == n + 1 and all(
+                    t.get("status") in ("completed", "cancelled") for t in todos)):   # "start the step after the last": done
                 i = inp["start"]
                 if not (isinstance(i, int) and 1 <= i <= n):
                     raise ToolError(f"start: a step number 1 to {n}")
