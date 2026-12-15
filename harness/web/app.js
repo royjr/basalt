@@ -4659,8 +4659,9 @@ const BAgent = (function () {
     row.hidden = true;
     const sh = $("#ag-shelf");
     sh.hidden = !DD.pieces.length;
-    const more = DD.pieces.length > 3;                 // the newest three; the rest in the Daydreams gallery
-    sh.innerHTML = DD.pieces.length ? `<h2>${esc(ddHeading(DD.pieces[0]))}${more ? `<button class="dd-all" data-dd-all>See all</button>` : ""}</h2><div class="dd-cards">${DD.pieces.slice(0, 3).map(p => ddCard(p)).join("")}</div>` : "";
+    const more = DD.pieces.length > 3;                 // three: the ones not opened yet first, then the newest; the rest in the gallery
+    const first = [...DD.pieces.filter(p => !p.seen), ...DD.pieces.filter(p => p.seen)].slice(0, 3);
+    sh.innerHTML = DD.pieces.length ? `<h2>${esc(ddHeading(DD.pieces[0]))}${more ? `<button class="dd-all" data-dd-all>See all</button>` : ""}</h2><div class="dd-cards">${first.map(p => ddCard(p)).join("")}</div>` : "";
     const n = $("#ag-dreams-n"); n.hidden = !fresh.length;
     n.textContent = fresh.length || ""; n.classList.remove("on");
   }
