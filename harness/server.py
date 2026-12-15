@@ -326,7 +326,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(200, {"artifacts": artifacts.listing(app.store)})
         if path == "/api/daydream":               # what the agent made in its free time (harness/daydream.py)
             from harness import daydream
-            return self._json(200, daydream.api(app.daydream))
+            return self._json(200, daydream.api(app.daydream, every=bool(q.get("all"))))
         if path == "/api/routines":
             from harness import routines
             return self._json(200, {"routines": routines.listing()})

@@ -16,7 +16,7 @@ const BAgent = (function () {
     </div>
     <button class="dream-row" id="ag-dream" hidden></button>
     <nav class="sessions" id="ag-sessions" aria-label="Sessions"></nav>
-    <div class="side-foot"><button class="btn ghost wide bg-btn" id="ag-bg" hidden aria-haspopup="dialog" title="Tasks still running in the background, in every session"><span class="bg-dot"></span>Background <b id="ag-bg-n"></b></button><button class="btn ghost wide" id="ag-arts" title="Everything the agent made, in every chat"><svg viewBox="0 0 20 20"><rect x="3" y="3" width="6" height="6" rx="1.5"/><rect x="11" y="3" width="6" height="6" rx="1.5"/><rect x="3" y="11" width="6" height="6" rx="1.5"/><rect x="11" y="11" width="6" height="6" rx="1.5"/></svg>Artifacts</button><button class="btn ghost wide" id="ag-settings"><svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="2.6"/><path d="M10 2.5v2M10 15.5v2M2.5 10h2M15.5 10h2M4.7 4.7l1.4 1.4M13.9 13.9l1.4 1.4M4.7 15.3l1.4-1.4M13.9 6.1l1.4-1.4"/></svg>Settings</button><span class="conn" id="ag-conn" hidden></span></div>
+    <div class="side-foot"><button class="btn ghost wide bg-btn" id="ag-bg" hidden aria-haspopup="dialog" title="Tasks still running in the background, in every session"><span class="bg-dot"></span>Background <b id="ag-bg-n"></b></button><button class="btn ghost wide" id="ag-arts" title="Everything the agent made, in every chat"><svg viewBox="0 0 20 20"><rect x="3" y="3" width="6" height="6" rx="1.5"/><rect x="11" y="3" width="6" height="6" rx="1.5"/><rect x="3" y="11" width="6" height="6" rx="1.5"/><rect x="11" y="11" width="6" height="6" rx="1.5"/></svg>Artifacts</button><button class="btn ghost wide" id="ag-dreams" title="What it made while you were away"><svg viewBox="0 0 20 20"><path d="M6 15.5h8.2a3.3 3.3 0 0 0 .4-6.6A4.6 4.6 0 0 0 5.8 8.3 3.6 3.6 0 0 0 6 15.5z"/><path d="M14.8 2.5v2.4M13.6 3.7H16"/></svg>Daydreams<b class="dd-n" id="ag-dreams-n" hidden></b></button><button class="btn ghost wide" id="ag-settings"><svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="2.6"/><path d="M10 2.5v2M10 15.5v2M2.5 10h2M15.5 10h2M4.7 4.7l1.4 1.4M13.9 13.9l1.4 1.4M4.7 15.3l1.4-1.4M13.9 6.1l1.4-1.4"/></svg>Settings</button><span class="conn" id="ag-conn" hidden></span></div>
   </aside>
   <div class="scrim" id="ag-scrim" hidden></div>
 
@@ -4427,19 +4427,47 @@ const BAgent = (function () {
     } else row.hidden = true;
     const sh = $("#ag-shelf");
     sh.hidden = !DD.pieces.length;
-    sh.innerHTML = DD.pieces.length ? `<h2>While you were away, I made…</h2><div class="dd-cards">${DD.pieces.map(p =>
-      `<button class="dd-card${p.seen ? "" : " fresh"}" data-dd="${esc(p.id)}">
-        <span class="dd-pic">${p.preview ? `<img src="${esc(ddFile(p.id, p.preview))}" alt="" loading="lazy">` : `<span class="dd-ph">${ddKind(p.main)}</span>`}</span>
-        <b>${esc(p.title)}</b><span class="dim">${p.reaction ? esc(p.reaction) + " " : ""}${esc(ddAgo(p.at))}${p.sparked ? ` · from ${esc(p.sparked.title)}` : ""}</span></button>`).join("")}</div>` : "";
+    sh.innerHTML = DD.pieces.length ? `<h2>While you were away, I made…</h2><div class="dd-cards">${DD.pieces.map(p => ddCard(p)).join("")}</div>` : "";
+    const n = $("#ag-dreams-n"); n.hidden = !fresh.length && !DD.now?.running;
+    n.textContent = fresh.length || ""; n.classList.toggle("on", !!DD.now?.running && !fresh.length);
   }
-  function dreamPiece(id) {
-    const p = DD.pieces.find(x => x.id === id); if (!p) return;
+  /* the Daydreams button: everything it ever made (the put away and faded too), newest first, with what it is doing */
+  async function dreamsDialog() {
+    try { Object.assign(DD, await api("/agent/api/daydream?all=1")); } catch (x) { return toast(x.message); }
+    drawDream();
+    const st = DD.settings, run = DD.now?.running;
+    const status = run ? `<span class="dd-ic"><i></i><i></i><i></i></span> Daydreaming now: ${esc(DD.now.doing || "making something for you")}`
+      : st.on ? `On: after you've been away ${st.idle_minutes} min, up to ${st.per_day} a day` : "Off: it only makes something when you ask";
+    const all = DD.all || [];
+    dialog(`<div class="set-head"><h3>Daydreams</h3><button class="ib" data-close aria-label="Close"><svg viewBox="0 0 16 16"><path d="m4 4 8 8M12 4l-8 8"/></svg></button></div>
+      <div class="dd-bar"><span class="dim">${status}</span><span style="flex:1"></span>
+        ${run ? `<button class="btn sm" data-dd-stop>Stop</button>` : `<button class="btn sm" data-dd-now>Dream now</button>`}
+        <button class="btn sm" data-dd-set>Settings</button></div>
+      ${all.length ? `<div class="dd-cards">${all.map(p => ddCard(p, !p.shelf)).join("")}</div>`
+        : `<p class="dim dd-empty">Nothing yet. Turn it on in Settings, or press Dream now, and it'll make you something from your recent chats.</p>`}`);
+    $("#ag-dlg").classList.add("wide", "dd-dlg");
+    $("#ag-dlg").addEventListener("close", () => $("#ag-dlg").classList.remove("wide", "dd-dlg"), { once: true });
+    $("#ag-dlg-body").onclick = async e => {
+      const c = e.target.closest("[data-dd]"); if (c) return dreamPiece(c.dataset.dd, true);
+      const b = e.target.closest("button"); if (!b) return;
+      try {
+        if (b.dataset.ddSet !== undefined) return settingsDialog("dream");
+        if (b.dataset.ddNow !== undefined) { Object.assign(DD, await api("/agent/api/daydream", { act: "now" })); return dreamsDialog(); }
+        if (b.dataset.ddStop !== undefined) { Object.assign(DD, await api("/agent/api/daydream", { act: "stop" })); return dreamsDialog(); }
+      } catch (x) { toast(x.message); }
+    };
+  }
+  const ddCard = (p, away) => `<button class="dd-card${p.seen ? "" : " fresh"}${away ? " away" : ""}" data-dd="${esc(p.id)}">
+        <span class="dd-pic">${p.preview ? `<img src="${esc(ddFile(p.id, p.preview))}" alt="" loading="lazy">` : `<span class="dd-ph">${ddKind(p.main)}</span>`}</span>
+        <b>${esc(p.title)}</b><span class="dim">${p.reaction ? esc(p.reaction) + " " : ""}${esc(ddAgo(p.at))}${p.sparked ? ` · from ${esc(p.sparked.title)}` : ""}</span></button>`;
+  function dreamPiece(id, fromAll) {
+    const p = DD.pieces.find(x => x.id === id) || (DD.all || []).find(x => x.id === id); if (!p) return;
     const k = ddKind(p.main);
     const stage = k === "page" ? `<iframe sandbox="allow-scripts allow-popups allow-forms allow-modals" referrerpolicy="no-referrer" title="${esc(p.title)}"></iframe>`
       : k === "sound" ? `${p.preview ? `<img src="${esc(ddFile(p.id, p.preview))}" alt="">` : ""}<audio controls src="${esc(ddFile(p.id, p.main))}"></audio>`
       : k === "picture" ? `<img src="${esc(ddFile(p.id, p.main))}" alt="${esc(p.title)}">`
       : `<a class="btn" href="${esc(ddFile(p.id, p.main))}" target="_blank" rel="noopener">Open ${esc(p.main.split("/").pop())}</a>`;
-    dialog(`<div class="set-head"><h3>${esc(p.title)}</h3><button class="ib" data-close aria-label="Close"><svg viewBox="0 0 16 16"><path d="m4 4 8 8M12 4l-8 8"/></svg></button></div>
+    dialog(`<div class="set-head">${fromAll ? `<button class="ib dd-back" data-dd-back aria-label="Back to Daydreams" title="Back to Daydreams"><svg viewBox="0 0 16 16"><path d="M10 3.5 5.5 8l4.5 4.5"/></svg></button>` : ""}<h3>${esc(p.title)}</h3><button class="ib" data-close aria-label="Close"><svg viewBox="0 0 16 16"><path d="m4 4 8 8M12 4l-8 8"/></svg></button></div>
       <div class="dd-stage ${k}">${stage}</div>
       <div class="dd-note md">${mdRender(p.note)}</div>
       <p class="dim dd-from">${p.unfinished ? "Not quite finished: time ran out. " : ""}Made ${esc(ddAgo(p.at))}${p.sparked ? ` · sparked by <a href="/agent/${esc(p.sparked.id)}" data-dd-chat="${esc(p.sparked.id)}">${esc(p.sparked.title)}</a>` : ""}</p>
@@ -4460,6 +4488,7 @@ const BAgent = (function () {
     if (!p.seen) { p.seen = true; drawDream(); api("/agent/api/daydream", { act: "seen", ids: [p.id] }).catch(() => {}); }
   }
   async function dreamClick(e) {
+    if (e.target.closest("[data-dd-back]")) return dreamsDialog();
     const chat = e.target.closest("[data-dd-chat]");
     if (chat) { e.preventDefault(); $("#ag-dlg").close(); return open(chat.dataset.ddChat, true); }
     const b = e.target.closest("button"), box = e.target.closest("[data-dd-piece]"); if (!b || !box) return;
@@ -4990,6 +5019,7 @@ const BAgent = (function () {
     });
   }
   $("#ag-arts").onclick = () => artifactsDialog();
+  $("#ag-dreams").onclick = () => dreamsDialog();
   function helpDialog() {
     dialog(`<h3>Basalt+ Agent</h3><div class="md" style="font-size:14px">${mdRender(`The agent reads, searches and edits files, runs commands (also in the background), searches and fetches the web, plans, keeps a todo list and hands work to subagents. It works in the session's folder, or in a sandbox.
 

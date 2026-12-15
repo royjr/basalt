@@ -2008,8 +2008,17 @@
 .ag .dd-card .dim { padding: 0 10px; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ag .dd-card.fresh::after { content: ""; position: absolute; top: 8px; right: 8px; width: 8px; height: 8px; border-radius: 50%;
   background: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
-.ag .dd-pic { display: block; aspect-ratio: 3 / 2; background: #0B0E11; margin-bottom: 6px; }
-.ag .dd-pic img { width: 100%; height: 100%; object-fit: cover; object-position: top; display: block; }
+.ag .dd-pic { position: relative; display: block; flex: none; width: 100%; aspect-ratio: 3 / 2; overflow: hidden; background: #0B0E11; margin-bottom: 6px; }
+.ag .dd-pic img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: top; display: block; }
+.ag .dd-cards { align-items: stretch; }
+.ag .dd-card.away { opacity: .7; }
+.ag .dd-bar { display: flex; align-items: center; gap: 8px; margin: 0 0 14px; font-size: 13px; }
+.ag .dd-empty { margin: 30px 0; text-align: center; }
+.ag .dd-back { margin-right: 4px; }
+.ag #ag-dreams .dd-n { margin-left: 6px; min-width: 16px; height: 16px; padding: 0 5px; border-radius: 8px; font-size: 11px; line-height: 16px;
+  background: var(--accent); color: #111; }
+.ag #ag-dreams .dd-n.on { min-width: 8px; width: 8px; height: 8px; padding: 0; animation: pulse 1.2s ease-in-out infinite; }
+.ag #ag-dreams .dd-n[hidden] { display: none; }
 .ag .dd-ph { display: flex; height: 100%; align-items: center; justify-content: center; color: var(--fg-3); font-size: 12px; text-transform: uppercase; letter-spacing: .08em; }
 
 .ag .dd-dlg .dd-stage { border-radius: 10px; overflow: hidden; background: #0B0E11; border: 1px solid var(--line); }

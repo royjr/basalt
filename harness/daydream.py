@@ -374,8 +374,9 @@ def _screenshot(main: Path, out: Path) -> Path | None:
 
 # ---------- the page's side (harness/server.py: GET and POST /api/daydream) ----------
 
-def api(dd: Daydreamer, body: dict | None = None) -> dict:
-    """GET: the settings, the shelf and what is under way. POST {act: settings | react | seen | dismiss | keep | stop | now}."""
+def api(dd: Daydreamer, body: dict | None = None, every: bool = False) -> dict:
+    """GET: the settings, the shelf and what is under way (every: also "all", each piece it ever made, newest first,
+    for the Daydreams gallery). POST {act: settings | react | seen | dismiss | keep | stop | now}."""
     out = {}
     if body is not None:
         act, pid = body.get("act"), str(body.get("id") or "")
@@ -426,4 +427,7 @@ def api(dd: Daydreamer, body: dict | None = None) -> dict:
         else:
             raise ValueError("act: settings, react, seen, dismiss, keep, stop or now")
     d = load()
+    if every:
+        on = {p["id"] for p in shown(d)}
+        out["all"] = [{**p, "shelf": p["id"] in on} for p in d["pieces"][::-1]]
     return {**out, "settings": d["settings"], "pieces": shown(d)[::-1], "now": dd.status()}
