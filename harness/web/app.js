@@ -4469,7 +4469,7 @@ const BAgent = (function () {
     dialog(`<div class="set-head">${fromAll ? `<button class="ib dd-back" data-dd-back aria-label="Back to Daydreams" title="Back to Daydreams"><svg viewBox="0 0 16 16"><path d="M10 3.5 5.5 8l4.5 4.5"/></svg></button>` : ""}<h3>${esc(p.title)}</h3><button class="ib" data-close aria-label="Close"><svg viewBox="0 0 16 16"><path d="m4 4 8 8M12 4l-8 8"/></svg></button></div>
       <div class="dd-stage ${k}">${stage}</div>
       <div class="dd-note md">${mdRender(p.note)}</div>
-      <p class="dim dd-from">${p.unfinished ? "Not quite finished: time ran out. " : ""}Made ${esc(ddAgo(p.at))}${p.sparked ? ` · sparked by <a href="/agent/${esc(p.sparked.id)}" data-dd-chat="${esc(p.sparked.id)}">${esc(p.sparked.title)}</a>` : ""}</p>
+      <p class="dim dd-from">${p.unfinished ? "Not quite finished: time ran out. " : ""}Made ${esc(ddAgo(p.at))}${p.sparked ? ` · sparked by <a href="/agent/${esc(p.sparked.id)}" data-dd-chat="${esc(p.sparked.id)}">${esc(p.sparked.title)}</a>` : ""} · <a href="/agent/${esc(p.id)}" data-dd-chat="${esc(p.id)}" title="The daydream's own chat: every step it took">See how it made this</a></p>
       <div class="acts dd-acts" data-dd-piece="${esc(p.id)}">
         <span class="react-slot dd-react">${reactBtn(p.reaction, "data-dd-react")}</span>
         <span style="flex:1"></span>
