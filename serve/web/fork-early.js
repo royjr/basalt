@@ -54,7 +54,7 @@ window.BTForkTheme = (() => {
   sys.addEventListener("change", apply);
   const NAMES = [["dark", "Dark"], ["light", "Light"], ["system", "Match the system"]];
   const check = '<svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="m3.5 8.5 3 3 6-7" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>';
-  // the top bar's ... menu draws this section (one hook line in topbar.js); a pick is handled here, the menu stays open
+  // a menu that offers these picks (the agent page: its user menu, harness/web/app.js) handles them; menu() is kept for others
   const menu = () => '<div class="hr"></div><div class="lab"><span>Theme</span></div><div style="height:6px"></div>' + NAMES.map(([k, n]) =>
     `<button type="button" class="mi lng" role="menuitemradio" aria-checked="${k === pick()}" data-theme-pick="${k}"><span class="tx">${n}</span>${k === pick() ? check : ""}</button>`).join("");
   document.addEventListener("click", e => {

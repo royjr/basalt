@@ -136,7 +136,8 @@ one reply to read several files at once. Read a file before you Edit or Write it
         if seen and seen[0] == mtime and _still_in_context(ctx.session, seen[1]):
             ctx.agent.read_files[str(p)] = mtime
             return Result(f"{ctx.shown(p)} has not changed since you read these same lines earlier in this chat, so they are "
-                          "not sent again: that earlier Read's result still holds. Use it.", display={"unchanged": True})
+                          "not sent again: that earlier Read's result still holds. Use it.",
+                          display={"unchanged": True, "saved": p.stat().st_size})   # bytes not sent again (harness/usage.py)
         text = _decode(p.read_bytes(), p, ctx)
         ctx.agent.read_files[str(p)] = mtime
         if hasattr(ctx.agent, "shown_reads"):

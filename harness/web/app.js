@@ -5183,7 +5183,60 @@ const BAgent = (function () {
     voice: `<rect x="7.5" y="3" width="5" height="9" rx="2.5"/><path d="M5 9.5a5 5 0 0 0 10 0M10 14.5V17"/>`,
     fails: `<path d="M10 3.5 17 16H3z"/><path d="M10 8.5v3.2M10 13.8v.1"/>`,
     out: `<path d="M8 4H5.5c-.6 0-1 .4-1 1v10c0 .6.4 1 1 1H8M12 6.5 15.5 10 12 13.5M15.5 10H8"/>`,
+    usage: `<path d="M3.5 16.5h13M6 13.5V9M10 13.5V5M14 13.5v-6"/>`,
+    theme: `<circle cx="10" cy="10" r="6.5"/><path d="M10 3.5a6.5 6.5 0 0 0 0 13z" fill="currentColor"/>`,
   };
+  // Usage: lifetime totals, the model server's (every client) and the agent's (from its chats), GET /api/usage
+  async function usageDialog() {
+    dialog(`<div class="set-head"><h3>Usage</h3><span style="flex:1"></span><button class="ib" data-close aria-label="Close"><svg viewBox="0 0 16 16"><path d="m4 4 8 8M12 4l-8 8"/></svg></button></div><p class="dim">Counting…</p>`);
+    $("#ag-dlg").classList.add("wide", "us-dlg");
+    $("#ag-dlg").addEventListener("close", () => $("#ag-dlg").classList.remove("wide", "us-dlg"), { once: true });
+    let d; try { d = await api("/agent/api/usage"); } catch (x) { toast(x.message); return; }
+    const sv = d.server, ag = d.agent;
+    const n = v => { v = +v || 0; const a = Math.abs(v); return a >= 1e9 ? (v / 1e9).toFixed(a >= 1e10 ? 1 : 2) + "B" : a >= 1e6 ? (v / 1e6).toFixed(a >= 1e7 ? 1 : 2) + "M" : a >= 1e4 ? (v / 1e3).toFixed(1) + "K" : Math.round(v).toLocaleString(); };
+    const by = v => { v = +v || 0; return v >= 1e9 ? (v / 1e9).toFixed(2) + " GB" : v >= 1e6 ? (v / 1e6).toFixed(1) + " MB" : v >= 1e3 ? (v / 1e3).toFixed(1) + " KB" : v + " B"; };
+    const dur = s => { s = Math.round(+s || 0); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60); return h >= 24 ? `${Math.floor(h / 24)}d ${h % 24}h` : h ? `${h}h ${m}m` : m ? `${m}m ${s % 60}s` : `${s}s`; };
+    const pc = (a, b) => b ? `${Math.round(a / b * 100)}%` : "–";
+    const day = t => t ? new Date(t * 1000).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" }) : "–";
+    const fresh = sv.prompt - sv.reused, preS = sv.prompt_ms / 1000, genS = sv.decode_ms / 1000;
+    const preRate = preS ? fresh / preS : 0, genRate = genS ? sv.written / genS : 0;
+    const tile = (v, l, sub = "") => `<div class="us-tile"><b>${v}</b><span>${l}</span>${sub ? `<small>${sub}</small>` : ""}</div>`;
+    const row = (l, v, sub = "") => `<div class="us-row"><span>${l}</span><b>${v}</b>${sub ? `<small>${sub}</small>` : ""}</div>`;
+    const tools = Object.entries(ag.by_tool || {}), top = tools[0]?.[1] || 1;
+    $("#ag-dlg-body").innerHTML = `<div class="set-head"><h3>Usage</h3><span class="dim us-since">since ${day(Math.min(sv.since || Infinity, ag.first || Infinity))}</span><span style="flex:1"></span><button class="ib" data-close aria-label="Close"><svg viewBox="0 0 16 16"><path d="m4 4 8 8M12 4l-8 8"/></svg></button></div>
+      <div class="us-tiles">${tile(n(sv.prompt), "tokens in", `${n(fresh)} read fresh`)}${tile(n(sv.written), "tokens out")}${tile(pc(sv.reused, sv.prompt), "from the cache", `${n(sv.reused)} tokens not read again`)}${tile(n(sv.requests), "requests")}</div>
+      <h4>The model server <small class="dim">every app and chat that used it</small></h4>
+      <div class="us-grid">
+        ${row("Reading prompts", dur(preS), preRate ? `${n(preRate)} tok/s` : "")}
+        ${row("Writing replies", dur(genS), genRate ? `${genRate.toFixed(1)} tok/s` : "")}
+        ${row("Time the cache saved", preRate ? dur(sv.reused / preRate) : "–", "at its reading speed")}
+        ${row("Tokens per request", n(sv.requests ? sv.prompt / sv.requests : 0), `${n(sv.requests ? sv.written / sv.requests : 0)} out`)}
+      </div>
+      <table class="us-models"><thead><tr><th>Model</th><th>Requests</th><th>In</th><th>Cached</th><th>Out</th><th>Speed</th></tr></thead><tbody>
+        ${sv.models.map(m => `<tr><td>${esc(m.model)}</td><td>${n(m.requests)}</td><td>${n(m.prompt)}</td><td>${pc(m.reused, m.prompt)}</td><td>${n(m.written)}</td><td>${m.decode_ms ? (m.written / (m.decode_ms / 1000)).toFixed(1) + " tok/s" : "–"}</td></tr>`).join("")}
+      </tbody></table>
+      <h4>The agent <small class="dim">from its chats</small></h4>
+      <div class="us-grid">
+        ${row("Chats", n(ag.chats), ag.daydreams ? `${n(ag.daydreams)} daydreams` : "")}
+        ${row("Messages you sent", n(ag.messages), ag.images ? `${n(ag.images)} images` : "")}
+        ${row("Replies", n(ag.replies), `${n(ag.words)} words`)}
+        ${row("Thinking", dur(ag.think_s))}
+        ${row("Days used", n(ag.active_days), `last ${day(ag.last)}`)}
+        ${row("Tokens in / out", `${n(ag.in)} / ${n(ag.out)}`, `${pc(ag.cached, ag.in)} from the cache`)}
+        ${row("Tool calls", n(ag.tools), `${pc(ag.tool_errors, ag.tools)} failed`)}
+        ${row("Commands run", n(ag.commands), ag.background ? `${n(ag.background)} in the background` : "")}
+        ${row("Files read", n(ag.read_files), by(ag.read_bytes))}
+        ${row("Repeat reads skipped", n(ag.unchanged_reads), `${by(ag.saved_bytes)} not sent again`)}
+        ${row("Files written", n(ag.writes), by(ag.written_bytes))}
+        ${row("Edits", n(ag.edits))}
+        ${row("Web fetches and searches", n(ag.web))}
+        ${row("Browser actions", n(ag.browser))}
+        ${row("Subagents", n(ag.subagents))}
+        ${row("Longest chat", `${n(ag.longest)} steps`)}
+      </div>
+      <h4>Tools <small class="dim">calls by tool</small></h4>
+      <div class="us-tools">${tools.map(([t, c]) => `<div class="us-bar"><span>${esc(t)}</span><i style="--w:${(c / top * 100).toFixed(1)}%"></i><b>${n(c)}</b></div>`).join("")}</div>`;
+  }
   function drawMe() {
     const n = meName();
     $("#ag-me-name").textContent = n || "You";
@@ -5198,8 +5251,10 @@ const BAgent = (function () {
     const row = (k, ic, t, extra = "") => `<button role="menuitem" data-me="${k}"><svg viewBox="0 0 20 20">${ME_IC[ic]}</svg>${t}${extra}</button>`;
     const n = meName();
     m.innerHTML = `<div class="me-head" data-me="name" role="menuitem" tabindex="0" title="Change your name"><span class="me-av">${esc((n || "You").charAt(0).toUpperCase())}</span><span class="me-t"><b>${esc(n || "Add your name")}</b><small>On this device</small></span><svg class="me-edit" viewBox="0 0 16 16"><path d="M10.5 3 13 5.5 6 12.5H3.5V10z"/></svg></div>
-      <hr>` + row("set", "set", "Settings") + row("memory", "memory", "Memory") + row("routines", "routines", "Routines") + row("voice", "voice", "Voice")
+      <hr>` + row("usage", "usage", "Usage") + row("set", "set", "Settings") + row("memory", "memory", "Memory") + row("routines", "routines", "Routines") + row("voice", "voice", "Voice")
       + row("fails", "fails", "Failures", FAILS.fresh ? `<b class="dd-n">${FAILS.fresh}</b>` : "")
+      + (window.BTForkTheme ? `<hr><div class="me-theme"><svg viewBox="0 0 20 20">${ME_IC.theme}</svg><span>Theme</span><span class="seg">${[["dark", "Dark"], ["light", "Light"], ["system", "System"]].map(([k, t]) =>
+          `<button data-me="theme" data-pick="${k}" aria-pressed="${BTForkTheme.pick() === k}">${t}</button>`).join("")}</span></div>` : "")
       + (key() ? `<hr>` + row("out", "out", "Sign out on this device") : "");
   }
   $("#ag-settings").onclick = e => { e.stopPropagation(); meMenu(); };
@@ -5216,8 +5271,15 @@ const BAgent = (function () {
       inp.onblur = () => { if (!$("#ag-me-menu").hidden) done(true); };
       return;
     }
+    if (k === "theme") {                            // the theme (fork-early.js), kept per browser: the menu stays open
+      try { localStorage.setItem("basalt.theme", it.dataset.pick); } catch (_) {}
+      BTForkTheme.apply();
+      it.parentElement.querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", x === it));
+      return;
+    }
     meMenu(false);
-    if (k === "set") settingsDialog();
+    if (k === "usage") usageDialog();
+    else if (k === "set") settingsDialog();
     else if (k === "out") { try { sessionStorage.removeItem("basalt.key"); localStorage.removeItem("basalt.agent.key"); } catch (_) {} location.reload(); }
     else settingsDialog(k);
   });
