@@ -548,14 +548,9 @@ class Agent:
             elif past and tool.name == "Bash":
                 ctx.unwalled = True                 # allowed once: this command runs without the walls
             return True, ""
-        note = (ans.get("message") or "").strip()
-        if note:                            # a denial with a note: the model hears it and carries on
-            return False, f"the user denied this: {note}"
-        root = self                         # a plain denial stops the turn, as Stop does: the user takes over
-        while root.parent:
-            root = root.parent
-        root.stop()
-        return False, "the user denied this and stopped the turn"
+        note = (ans.get("message") or "").strip()   # a denial: the model hears it and carries on (Stop is what stops)
+        return False, ("the user denied this" + (f": {note}" if note else "") + ". Don't try to do the same thing another "
+                       "way; carry on without it, or ask the user how they'd like to go on.")
 
     # ---- the conversation for the model ----
     def messages(self) -> list[dict]:
