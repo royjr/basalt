@@ -92,6 +92,11 @@ def addresses_now(port: int) -> list[str]:
     return out + [f"http://{x}:{port}/agent" for x in ips]
 
 
+# a page shown walled off (_view) has no origin of its own, so its own links, pictures, styles and scripts come in marked
+# "cross-site": they are let through, for these files only. Nothing here can be read by another page (no CORS), each
+# page still runs sandboxed, and a session's id is random: another site can't name one to frame or load it
+VIEW_RE = re.compile(r"^/api/sessions/[^/]+/view/")
+
 class App:
     def __init__(self, basalt_url: str, port: int):
         self.port = port
@@ -188,7 +193,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._error(403, "this service answers this machine only; open it at /agent on the Basalt server")
         # a read asked by another site's page (an <img>, an EventSource, a link): its browser says so, and it gets nothing
         # (the browser would hide most answers from that page anyway; the live browser's frame, an image, it wouldn't)
-        if (self.headers.get("Sec-Fetch-Site") or "").lower() in ("cross-site", "same-site"):
+        if (self.headers.get("Sec-Fetch-Site") or "").lower() in ("cross-site", "same-site") and not VIEW_RE.match(path):
             return self._error(403, "another site may not do this")
         if path == "/api/voice/ws":            # live voice's socket (harness/voice_ws.py); from this page's own site only
             origin = self.headers.get("Origin") or ""
