@@ -2219,3 +2219,7 @@
 .ag .lb-pop.held [data-lb=hold] { background: var(--accent); color: #fff; border-color: transparent; }
 .ag .lb-note { padding: 6px 12px 8px; font-size: 12px; color: var(--fg-3); }
 .ag .lb-pop.held .lb-note { color: var(--accent); }
+/* Background: a nav row under Daydreams, its dot centred where the other rows have an icon */
+.ag .nav-row.bg-btn { display: flex; width: 100%; }
+.ag .nav-row.bg-btn[hidden] { display: none; }
+.ag .nav-row.bg-btn .bg-ico { width: 20px; height: 20px; display: inline-flex; align-items: center; justify-content: center; flex: none; }
