@@ -1927,8 +1927,14 @@ const BAgent = (function () {
   log.addEventListener("pointerdown", e => { if (e.target === log && e.offsetX > log.clientWidth) { dragging = true; touched(); } });
   addEventListener("pointerup", () => { dragging = false; });
   log.addEventListener("keydown", e => { if (["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " "].includes(e.key)) touched(); });
+  // over an embedded frame (a YouTube player) the wheel goes to the frame and never reaches the chat, yet the chat still
+  // scrolls: any scroll while the pointer is there is the user's, or the chat would pull itself back down against them
+  let overFrame = false;
+  log.addEventListener("pointerover", e => { if (e.target.tagName === "IFRAME") overFrame = true; });
+  log.addEventListener("pointerout", e => { if (e.target.tagName === "IFRAME") { overFrame = false; touched(); } });
   log.addEventListener("scroll", trimPad, { passive: true });
   log.addEventListener("scroll", () => {
+    if (overFrame) touched();
     const gap = log.scrollHeight - log.scrollTop - log.clientHeight, atEnd = gap < 80;
     // up only when the page stayed the same height: content shrinking at the end pulls the scroll up by itself
     const up = log.scrollTop < lastTop - 1 && log.scrollHeight >= lastHeight;
