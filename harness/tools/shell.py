@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import concurrent.futures
 import os
+import re
 import secrets
 import signal
 import subprocess
@@ -257,7 +258,8 @@ over cat, grep, find and sed. Nothing is
 interactive: no stdin, so pass -y and similar flags and never open an editor or pager. Slow independent commands
 (builds, tests, downloads) can be several Bash calls in one reply; they run at the same time. Quote paths with spaces. In a sandbox,
 /tmp is scratch: it lasts between commands, but what sits there a week untouched is cleared, so keep anything worth
-keeping under /sandbox. Commands run within this chat's
+keeping under /sandbox. A port already in use belongs to another chat or to the user: pick another port. If a
+command's result says nothing was kept running, nothing it started is still running. Commands run within this chat's
 access: outside the folders it may write, files are read-only ("Read-only file system"). When one truly has to write
 there, set outside: true and the user is asked; don't look for ways around it."""
     schema = schema({"command": {"type": "string"},
@@ -337,6 +339,12 @@ there, set outside: true and the user is asked; don't look for ways around it.""
         rc = item["p"].wait()
         cd = procs.finish(item, quiet=True)
         text = self._text(item)
+        if getattr(ctx.agent, "sandbox", None) and re.search(r"kill(ing)? pid 1 failed|kill: \(1\)", text):
+            text += ("\n[pid 1 here is this command's sandbox, whose command line holds your command, so pkill -f matched "
+                     "it. Each command runs in its own sandbox and sees only its own processes. Something you started "
+                     "that kept running was kept as a background task: KillShell <its id> stops it. If no command said "
+                     "it kept something running, nothing of yours is running, and what answers on that port belongs to "
+                     "another chat or to the user.]")
         if rc:
             text += f"\n[{_exit_text(rc)}]"
         if cd:
