@@ -2205,30 +2205,3 @@
 .ag #ag-dreams.fresh::after { content: ""; flex: none; width: 7px; height: 7px; margin-left: auto; margin-right: 3px; border-radius: 50%; background: var(--accent); }
 .ag #ag-dreams.fresh #ag-dreams-n { display: none; }
 .ag #ag-dreams.fresh .dd-lab { flex: 1 1 auto; }
-/* Activity: sections of rows, each with a state dot, its title and what it's doing, and its buttons at the right */
-.ag .act-dlg .act-body section + section { margin-top: 6px; }
-.ag .act-dlg h4 { margin: 18px 0 6px; font-size: 13px; font-weight: 600; color: var(--fg-2); text-transform: none; }
-.ag .act-dlg h4 small { font-weight: 500; color: var(--fg-3); margin-left: 4px; }
-.ag .act-row { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 10px; cursor: pointer; }
-.ag .act-row:hover { background: var(--surface-2, rgba(255,255,255,.05)); }
-.ag .act-row + .act-row { margin-top: 2px; }
-.ag .act-t { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-.ag .act-t b { font-weight: 550; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.ag .act-t span { font-size: 12.5px; color: var(--fg-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.ag .act-t code { font-size: 11.5px; }
-.ag .act-acts { display: flex; gap: 6px; flex: none; opacity: .0; transition: opacity .12s; }
-.ag .act-row:hover .act-acts, .ag .act-row:focus-within .act-acts { opacity: 1; }
-@media (hover: none) { .ag .act-acts { opacity: 1; } }
-.ag .act-acts .btn { padding: 4px 10px; font-size: 12.5px; }
-.ag .act-dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--fg-3); opacity: .55; }
-.ag .act-dot.busy { background: var(--accent); opacity: 1; animation: si-breathe 1.4s ease-in-out infinite; }
-.ag .act-dot.run { background: var(--ok, #4cc38a); opacity: 1; }
-.ag .act-dot.wait, .ag .act-dot.new { background: var(--accent); opacity: 1; }
-.ag .act-dot.next { background: none; border: 1.5px solid var(--fg-3); box-sizing: border-box; }
-.ag .act-none { margin: 4px 12px 8px; font-size: 13px; color: var(--fg-3); }
-@media (prefers-reduced-motion: reduce) { .ag .act-dot.busy { animation: none; } }
-/* its row in the sidebar: the breathing dot while something works, the orange dot when something waits on you */
-.ag #ag-act .act-lab { flex: 1 1 auto; }
-.ag #ag-act:is(.live, .fresh)::after { content: ""; flex: none; width: 7px; height: 7px; margin-right: 3px; border-radius: 50%; background: var(--accent); }
-.ag #ag-act.live::after { animation: si-breathe 1.4s ease-in-out infinite; }
-@media (prefers-reduced-motion: reduce) { .ag #ag-act.live::after { animation: none; } }

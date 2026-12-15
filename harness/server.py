@@ -315,9 +315,6 @@ class Handler(BaseHTTPRequestHandler):
             return self._stream_session(a, int(q.get("after", -1)), float(q.get("since") or 0))
         if path == "/api/stream":
             return self._stream_list()
-        if path == "/api/activity":               # everything going on, for the activity view (harness/activity.py)
-            from harness import activity
-            return self._json(200, activity.api(app))
         if path == "/api/procs":
             return self._json(200, {"procs": running_procs(app.manager)})
         if path == "/api/fs":

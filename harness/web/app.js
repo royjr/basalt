@@ -13,7 +13,7 @@ const BAgent = (function () {
     <div class="side-nav">
       <button class="nav-row new" id="ag-new" title="New session (a folder, or a sandbox)"><svg viewBox="0 0 20 20"><path d="M10 4.5v11M4.5 10h11"/></svg>New chat</button>
       <label class="nav-row side-find"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="9" cy="9" r="5"/><path d="m13 13 3.5 3.5"/></svg><input id="ag-filter" type="search" placeholder="Search" aria-label="Find a session (Ctrl K)" title="Ctrl K"></label>
-      <button class="nav-row" id="ag-arts" title="Everything the agent made, in every chat"><svg viewBox="0 0 20 20"><rect x="3" y="3" width="6" height="6" rx="1.5"/><rect x="11" y="3" width="6" height="6" rx="1.5"/><rect x="3" y="11" width="6" height="6" rx="1.5"/><rect x="11" y="11" width="6" height="6" rx="1.5"/></svg>Artifacts</button><button class="nav-row" id="ag-act" title="Everything going on: what works now, what waits on you, what's coming up"><svg viewBox="0 0 20 20"><path d="M2.5 10h3l2-5.5 4 11 2-5.5h4"/></svg><span class="act-lab">Activity</span></button><button class="nav-row" id="ag-dreams" title="What it made while you were away"><span class="dd-ico"><svg viewBox="0 0 20 20"><path d="M6 15.5h8.2a3.3 3.3 0 0 0 .4-6.6A4.6 4.6 0 0 0 5.8 8.3 3.6 3.6 0 0 0 6 15.5z"/><path d="M14.8 2.5v2.4M13.6 3.7H16"/></svg><span class="dd-ic"><i></i><i></i><i></i></span></span><span class="dd-lab"><span class="dd-name">Daydreams</span><small class="dd-doing"></small></span><b class="dd-n" id="ag-dreams-n" hidden></b></button></div>
+      <button class="nav-row" id="ag-arts" title="Everything the agent made, in every chat"><svg viewBox="0 0 20 20"><rect x="3" y="3" width="6" height="6" rx="1.5"/><rect x="11" y="3" width="6" height="6" rx="1.5"/><rect x="3" y="11" width="6" height="6" rx="1.5"/><rect x="11" y="11" width="6" height="6" rx="1.5"/></svg>Artifacts</button><button class="nav-row" id="ag-dreams" title="What it made while you were away"><span class="dd-ico"><svg viewBox="0 0 20 20"><path d="M6 15.5h8.2a3.3 3.3 0 0 0 .4-6.6A4.6 4.6 0 0 0 5.8 8.3 3.6 3.6 0 0 0 6 15.5z"/><path d="M14.8 2.5v2.4M13.6 3.7H16"/></svg><span class="dd-ic"><i></i><i></i><i></i></span></span><span class="dd-lab"><span class="dd-name">Daydreams</span><small class="dd-doing"></small></span><b class="dd-n" id="ag-dreams-n" hidden></b></button></div>
     <button class="dream-row" id="ag-dream" hidden></button>
     <nav class="sessions" id="ag-sessions" aria-label="Sessions"></nav>
     <div class="side-foot"><button class="btn ghost wide bg-btn" id="ag-bg" hidden aria-haspopup="dialog" title="Tasks still running in the background, in every session"><span class="bg-dot"></span>Background <b id="ag-bg-n"></b></button><div class="me-wrap"><button class="nav-row me" id="ag-settings" aria-haspopup="menu" aria-expanded="false" title="You, and settings"><span class="me-t"><b id="ag-me-name"></b></span><b class="dd-n" id="ag-set-n" hidden title="New failures: see Settings > Failures"></b><svg class="me-chev" viewBox="0 0 16 16"><path d="m4.5 6.5 3.5 3.5 3.5-3.5"/></svg></button><div class="menu-list me-menu" id="ag-me-menu" role="menu" hidden></div></div><span class="conn" id="ag-conn" hidden></span></div>
@@ -5377,57 +5377,6 @@ const BAgent = (function () {
     });
   }
   $("#ag-arts").onclick = () => artifactsDialog();
-  /* ---------- Activity: everything going on, in one place (GET /api/activity, harness/activity.py). It keeps itself
-     up to date while open; each row opens where it lives, and what runs can be stopped from here ---------- */
-  const actAgo = t => { const s = Math.max(0, Date.now() / 1000 - t); return s < 60 ? "just now" : s < 3600 ? `${Math.round(s / 60)} min ago` : s < 86400 ? `${Math.round(s / 3600)} h ago` : `${Math.round(s / 86400)} d ago`; };
-  const actIn = t => { const s = Math.max(0, t - Date.now() / 1000); return s < 60 ? "in a moment" : s < 3600 ? `in ${Math.round(s / 60)} min` : s < 86400 ? `in ${Math.round(s / 3600)} h` : new Date(t * 1000).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" }); };
-  const actStep = st => !st ? "Working" : st.name ? `${TOOL_LABEL[st.name] || st.name} ${summary(st.name, st.input || {})}`.trim() : st.text[0].toUpperCase() + st.text.slice(1);
-  let ACT = null;
-  function drawActNav() {
-    const n = $("#ag-act"); if (!n || !ACT) return;
-    const live = ACT.working.length + ACT.procs.length + (ACT.daydream.now.running ? 1 : 0);
-    n.classList.toggle("live", !!live && !ACT.waiting.length);
-    n.classList.toggle("fresh", !!ACT.waiting.length);
-    n.title = ACT.waiting.length ? `${ACT.waiting.length} waiting on you` : live ? `${live} going on now` : "Everything going on: what works now, what waits on you, what's coming up";
-  }
-  async function loadAct() { try { ACT = await api("/agent/api/activity"); } catch (_) { return; } drawActNav(); if ($("#ag-dlg").classList.contains("act-dlg") && $("#ag-dlg").open) fillAct(); }
-  function fillAct() {
-    const A = ACT, body = $("#ag-dlg-body .act-body"); if (!body) return;
-    const row = (kind, title, sub, acts, data) => `<div class="act-row" ${data}><span class="act-dot ${kind}"></span><div class="act-t"><b>${esc(title)}</b><span>${sub}</span></div><span class="act-acts">${acts}</span></div>`;
-    const open = id => `<button class="btn ghost" data-act-open="${esc(id)}">Open</button>`;
-    const sec = (h, rows, empty) => `<section><h4>${h}${rows.length ? ` <small>${rows.length}</small>` : ""}</h4>${rows.length ? rows.join("") : `<p class="act-none">${empty}</p>`}</section>`;
-    const now = [
-      ...A.working.map(w => row("busy", w.title, `${esc(actStep(w.step))}${w.daydream ? " · daydream" : ""}`, `${open(w.id)}<button class="btn ghost" data-act-stop="${esc(w.id)}">Stop</button>`, `data-go="${esc(w.id)}"`)),
-      ...(A.daydream.now.running && !A.working.some(w => w.id === A.daydream.now.id) ? [row("busy", "Daydreaming", "Making something while you're away", `<button class="btn ghost" data-act-dd>See</button>`, "")] : []),
-      ...A.procs.map((p, i) => row(p.kind === "agent" ? "busy" : "run", p.kind === "agent" ? `Subagent: ${p.command}` : p.description || p.command,
-        `${p.kind === "agent" ? esc(actStep(p.step)) : `<code>${esc(p.command)}</code>`} · in ${esc(p.title)} · started ${esc(actAgo(p.started).replace(" ago", ""))} ago`,
-        `${open(p.kind === "agent" ? p.session : p.root)}<button class="btn ghost" data-act-kill="${i}">Stop</button>`, `data-go="${esc(p.kind === "agent" ? p.session : p.root)}"`))];
-    const wait = A.waiting.map(w => row("wait", w.title, "Waiting for your answer", open(w.id), `data-go="${esc(w.id)}"`));
-    const next = A.upcoming.map(r => row("next", r.name, `${esc(actIn(r.next))} · ${esc(r.when)}`, `<button class="btn ghost" data-act-run="${esc(r.id)}">Run now</button>`, ""));
-    const done = [
-      ...A.daydream.fresh.map(p => ({ t: p.at, h: row("new", p.title, `A daydream piece · ${esc(actAgo(p.at))}`, `<button class="btn ghost" data-act-dd>See</button>`, "") })),
-      ...A.ran.map(r => ({ t: r.at, h: row("done", r.name, `Routine ran · ${esc(actAgo(r.at))}`, r.session ? open(r.session) : "", r.session ? `data-go="${esc(r.session)}"` : "") })),
-      ...A.recent.filter(c => !A.ran.some(r => r.session === c.id)).map(c => ({ t: c.at, h: row(c.unseen ? "new" : "done", c.title, `${c.unseen ? "New for you · " : ""}${esc(actAgo(c.at))}`, open(c.id), `data-go="${esc(c.id)}"`) }))
-    ].sort((a, b) => b.t - a.t).slice(0, 8).map(x => x.h);
-    body.innerHTML = (wait.length ? sec("Waiting on you", wait, "") : "") + sec("Working now", now, "Nothing is running.") + sec("Coming up", next, "No routines scheduled.") + sec("Today", done, "Nothing finished in the last day.");
-  }
-  async function activityDialog() {
-    dialog(`<div class="set-head"><h3>Activity</h3><span style="flex:1"></span><button class="ib" data-close aria-label="Close"><svg viewBox="0 0 16 16"><path d="m4 4 8 8M12 4l-8 8"/></svg></button></div><div class="act-body"><p class="dim">Looking…</p></div>`);
-    const d = $("#ag-dlg"); d.classList.add("wide", "act-dlg");
-    const tick = setInterval(() => { if (!document.hidden) loadAct(); }, 3000);
-    d.addEventListener("close", () => { clearInterval(tick); d.classList.remove("wide", "act-dlg"); }, { once: true });
-    await loadAct(); fillAct();
-    $("#ag-dlg-body").onclick = async e => {
-      const b = e.target.closest("button, [data-go]"); if (!b) return;
-      if (b.dataset.actOpen || (b.dataset.go && !b.closest("button") && b.matches(".act-row"))) { d.close(); return open(b.dataset.actOpen || b.dataset.go, true); }
-      if (b.dataset.actStop) { b.disabled = true; try { await api(`/agent/api/sessions/${b.dataset.actStop}/stop`, {}); } catch (x) { toast(x.message); } return loadAct(); }
-      if (b.dataset.actKill != null) { const p = ACT.procs[+b.dataset.actKill]; b.disabled = true; try { await api("/agent/api/procs/kill", { session: p.session, id: p.id, kind: p.kind }); } catch (x) { toast(x.message); } loadProcs(); return loadAct(); }
-      if (b.dataset.actRun) { b.disabled = true; try { await api("/agent/api/routines/run", { id: b.dataset.actRun }); toast("Started"); } catch (x) { toast(x.message); } return loadAct(); }
-      if (b.dataset.actDd !== undefined) { d.close(); return dreamsDialog(); }
-    };
-  }
-  $("#ag-act").onclick = () => activityDialog();
-  loadAct(); setInterval(() => { if (!document.hidden) loadAct(); }, 15000);
   $("#ag-dreams").onclick = async e => {
     if (DD.now?.running && DD.now.id) return open(DD.now.id, true);     // peek in on it while it works
     const fresh = DD.pieces.filter(p => !p.seen);
