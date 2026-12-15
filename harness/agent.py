@@ -573,7 +573,7 @@ class Agent:
             if tool.kind == "edit":
                 hit = next((p for p in permissions._paths(tool.name, inp) if p and guard.INSTRUCTIONS.search(str(p))), "")
             elif tool.name == "Bash" and guard.INSTRUCTIONS.search(inp.get("command") or "") \
-                    and re.search(r">|\btee\b|\bsed\s+(?:-\w*\s+)*-i|\b(?:cp|mv|rm|ln|install|rsync|truncate|dd|python3?|perl|node)\b", inp.get("command") or ""):
+                    and re.search(r">|\btee\b|\bsed\s+(?:-\w*\s+)*-i|\b(?:cp|mv|rm|ln|install|rsync|truncate|dd|python3?|perl|node|tar|unzip|7z|patch|ed|cpio|git|gzip|bzip2|xz|zstd|chmod)\b", inp.get("command") or ""):
                 hit = guard.INSTRUCTIONS.search(inp.get("command") or "").group()
             if hit:
                 ans = self.ask_user(ctx, {"type": "permission", "tool": tool.name, "input": inp, "summary": tool.summary(inp),

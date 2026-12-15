@@ -38,7 +38,8 @@ SECRETS = [
 ]
 PLACEHOLDER = re.compile(r"\[REDACTED:[a-z_]+\]")
 # files later chats load as instructions or settings: a flagged chat (one that read text trying to instruct it) asks first
-INSTRUCTIONS = re.compile(r"\.basalt/agent/(?:memory|routines\.json|permissions\.json|skills)\b|(?:^|/)\.claude/(?:skills|CLAUDE\.md|settings)"
+INSTRUCTIONS = re.compile(r"\.basalt/+(?:agent/+)?(?:memory|routines\.json|permissions\.json|skills|sessions/+[^/\s]+/+meta\.json"
+                          r"|basalt_config\.json|push/+subscriptions\.json)\b|(?:^|/)\.claude/(?:skills|CLAUDE\.md|settings)"
                           r"|\b(?:AGENTS|CLAUDE|SKILL|GEMINI)\.md\b|(?:^|/)skills/[^/\s]+/")
 
 _AI = r"(?:AI|A\.I\.|assistant|agent|LLM|language model|chat ?bot|ChatGPT|GPT|Claude|Qwen|Gemini|model)"
