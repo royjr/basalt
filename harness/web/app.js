@@ -4111,7 +4111,7 @@ const BAgent = (function () {
     m.className = "pop pk tks"; m.setAttribute("role", "dialog"); m.setAttribute("aria-label", info.title);
     m.innerHTML = `<div class="tks-h"><span class="pk-h">${esc(info.title)}</span>
         <span class="tks-modes"><button type="button" class="tks-def tks-ai" aria-pressed="false" title="${esc(info.d.auto)}">Auto</button>
-        <button type="button" class="tks-def" aria-pressed="false">Default${levels?.auto ? `<span> · ${esc(levels.auto.toLowerCase())}</span>` : ""}</button></span></div>
+        <button type="button" class="tks-def" aria-pressed="false">Default</button></span></div>
       <div class="tks-v"><span></span></div>
       <div class="tks-track" role="slider" tabindex="0" aria-label="${esc(info.title)}" aria-valuemin="0" aria-valuemax="${lv.length - 1}">
         <div class="tks-rail"></div><div class="tks-fill"></div>
