@@ -1113,8 +1113,10 @@ class Agent:
             err = res.content if isinstance(res.content, str) else " ".join(b.get("text", "") for b in res.content if isinstance(b, dict))
             if name in open_:
                 return                                          # the same tool failing again: one failure, its steps above
-            if name == "WebFetch" and re.match(r"HTTP 4(0[1-4]|10|29) from ", err):
+            if name == "WebFetch" and re.match(r"(Error: )?HTTP 4(0[1-4]|10|29) from ", err):
                 return                                          # the site's own answer (no such page, no bots): not ours
+            if re.search(r"is outside the sandbox; work under |on this chat's access step, other chats are hidden", err):
+                return                                          # a limit the user set, its way round said: not a fault
             open_[name] = [failures.failed(self.session, "tool", err, tool=name, args=call.get("input") or {}, what=what), 0]
 
     def _end_failures(self, why: str):
