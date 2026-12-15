@@ -35,3 +35,13 @@
     Object.defineProperty(window, "sessionStorage", { value: store({}, function () {}), configurable: true });
   } catch (_) {}
 })();
+
+/* A link to another site opens in a tab of its own: in this frame most refuse to load (YouTube and the like send
+   "don't frame me", so the frame showed ERR_BLOCKED_BY_RESPONSE). Links to the page's own files stay in the frame. */
+document.addEventListener("click", function (e) {
+  var a = e.target && e.target.closest ? e.target.closest("a[href]") : null;
+  if (!a || e.defaultPrevented || (a.target && a.target !== "_self")) return;
+  var u; try { u = new URL(a.href, location.href); } catch (_) { return; }
+  if (!/^https?:$/.test(u.protocol) || u.origin === location.origin) return;
+  a.target = "_blank"; a.rel = "noopener noreferrer";
+}, true);
