@@ -2409,7 +2409,7 @@ const BAgent = (function () {
           const fr = body.querySelector("iframe");
           fr.name = "__basalt_store=" + pageStore.get(path);   // what the page saved before (web/pagestore.js reads it)
           fr._store = pageStore.key(path);
-          if (key()) fr.srcdoc = await pageStore.inline(text);
+          if (key() || window.BDemo?.on) fr.srcdoc = await pageStore.inline(text);   // demo mode: its files live in the page
           else fr.src = viewUrl(path);
         }
         else body.innerHTML = `<pre class="fv-code">${esc(text.length > 400000 ? text.slice(0, 400000) + "\n…" : text)}</pre>`;
@@ -4630,9 +4630,10 @@ const BAgent = (function () {
     try { Object.assign(DD, await api("/agent/api/daydream")); } catch (_) { return; }
     drawDream();
   }
-  const ddFile = (id, p) => `/agent/api/sessions/${encodeURIComponent(id)}/file?path=${encodeURIComponent(p)}`;
-  const ddView = (id, p) => `/agent/api/sessions/${encodeURIComponent(id)}/view${p.split("/").map(encodeURIComponent).join("/")}`;
-  const ddKind = p => /\.(html?|svg)$/i.test(p) ? "page" : /\.(wav|mp3|ogg|flac|m4a|opus)$/i.test(p) ? "sound" : /\.(png|jpe?g|gif|webp)$/i.test(p) ? "picture" : "file";
+  const made = p => /^(data|blob):/.test(p || "");    // demo mode's pieces (web/demo.js): drawn and made in the page
+  const ddFile = (id, p) => made(p) ? p : `/agent/api/sessions/${encodeURIComponent(id)}/file?path=${encodeURIComponent(p)}`;
+  const ddView = (id, p) => made(p) ? p : `/agent/api/sessions/${encodeURIComponent(id)}/view${p.split("/").map(encodeURIComponent).join("/")}`;
+  const ddKind = p => /^data:image\//.test(p) ? "picture" : /^blob:/.test(p) ? "page" : /\.(html?|svg)$/i.test(p) ? "page" : /\.(wav|mp3|ogg|flac|m4a|opus)$/i.test(p) ? "sound" : /\.(png|jpe?g|gif|webp)$/i.test(p) ? "picture" : "file";
   const ddAgo = t => { const m = Math.round((Date.now() / 1000 - t) / 60); return m < 60 ? `${m || 1} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} d ago`; };
   const ddHeading = p => {                        // the shelf's heading, from when its newest piece was made
     if (!p) return "While you were away, I made…";
@@ -4792,7 +4793,8 @@ const BAgent = (function () {
       <div class="set-tabs" role="tablist">${tabs}</div><div class="set-body">${setTab === "memory" ? memoryHtml(data) : setTab === "rules" ? rulesHtml(data) : setTab === "routines" ? routinesHtml(data.routines) : setTab === "notify" ? notifyHtml(data) : setTab === "browser" ? browserHtml(data) : setTab === "dream" ? dreamHtml(data) : setTab === "voice" ? voiceHtml() : setTab === "chat" ? chatHtml() : setTab === "fails" ? failsHtml(data.failures) : phoneHtml()}</div>`);
     if (setTab === "fails") failsSeen(data.failures);
     if (setTab === "voice") voiceWire();
-    if (setTab === "chat") $("#ag-steps").onchange = e => { localStorage.setItem("ag-steps", e.target.value); fold(); };
+    if (setTab === "chat") { $("#ag-steps").onchange = e => { localStorage.setItem("ag-steps", e.target.value); fold(); };
+      $("#ag-demo").onchange = e => window.BDemo?.set(e.target.checked); }
     // Browser: the extension's state followed live while the tab is open, so it shows Connected the moment it checks in
     clearInterval(settingsDialog.watch);
     if (setTab === "browser" && data.use === "extension") {
@@ -4967,7 +4969,9 @@ const BAgent = (function () {
   function chatHtml() {
     const v = localStorage.getItem("ag-steps") || "";
     return `<section class="vs-sec"><h4>Steps</h4><div class="vs-row"><div class="vs-l"><b>While it works</b><span class="dim">Its steps one per line to watch, or folded into one summary line you can open</span></div>
-      <div class="vs-c"><select id="ag-steps"><option value=""${v ? "" : " selected"}>Shown</option><option value="folded"${v === "folded" ? " selected" : ""}>Folded</option></select></div></div></section>`;
+      <div class="vs-c"><select id="ag-steps"><option value=""${v ? "" : " selected"}>Shown</option><option value="folded"${v === "folded" ? " selected" : ""}>Folded</option></select></div></div></section>
+      <section class="vs-sec"><h4>Demo mode</h4><div class="vs-row"><div class="vs-l"><b>Show made-up chats</b><span class="dim">For screenshots to share: every chat, piece, memory and routine on this page is fake, and your name, folders and addresses are hidden. Nothing real is changed. On this device only</span></div>
+      <div class="vs-c"><label class="vs-sw"><input type="checkbox" id="ag-demo"${window.BDemo?.on ? " checked" : ""}><span></span></label></div></div></section>`;
   }
   function voiceHtml() {
     const row = (label, hint, ctl) => `<div class="vs-row"><div class="vs-l"><b>${label}</b>${hint ? `<span class="dim">${hint}</span>` : ""}</div><div class="vs-c">${ctl}</div></div>`;
