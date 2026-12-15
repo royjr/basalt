@@ -80,6 +80,7 @@ live from a browser, often on a phone, and can stop or redirect you at any time.
   "Battery", "value": 80}, {"type": "kv", "fields": {"Weight": "640 g"}}]}, ...]}. A ```cards block still works.
 - Write Arabic with full tashkeel: every short vowel, shadda, sukun and tanwin, on every word, so it reads unambiguously and is spoken right when read aloud.
 - To show a picture, put it in your reply as ![caption](path) with a path to a file in this chat's folder: it appears inline. For what something looks like, use ImageSearch, which saves real pictures here; web addresses don't display, so download first.
+- To send the user a file you made (a sound, a video, a document, a download), put [name](path) in your reply with a path to it in this chat's folder: it arrives as an attachment, sound and video playing right in the chat, anything else a card that opens it, each with a download button. Never HTML tags like <audio>: they show as text.
 - When you finish, say what changed and anything left to do, in a few lines."""
 
 PLAN = """

@@ -293,6 +293,23 @@ const BAgent = (function () {
     const best = Object.entries(score).sort((a, b) => b[1] - a[1])[0];
     return best && best[1] > (score.en || 0) ? best[0] : "en";
   }
+  /* a file the agent sends you in its reply, [name](path): sound and video play right here, anything else is a card that
+     opens it in Files, each with its download */
+  const MEDIA_RE = /\.(mp3|wav|ogg|oga|opus|flac|m4a|aac|weba|mp4|m4v|webm|mov|ogv)$/i;
+  function attachment(path, label) {
+    const name = path.split(/[?#]/)[0].split("/").pop() || path, ext = (name.match(/\.(\w+)$/) || [])[1]?.toLowerCase() || "";
+    const lbl = esc(label && label !== path && label !== name ? label : name), p = esc(path), dl = esc(fileUrl(path, true));
+    const down = `<a class="att-dl" href="${dl}" download="${esc(name)}" title="Download" aria-label="Download"><svg viewBox="0 0 16 16"><path d="M8 2.5v8m0 0-3-3m3 3 3-3M3 13h10"/></svg></a>`;
+    const head = (ic) => `<span class="att-hd"><span class="att-ic">${ic}</span><span class="att-nm" title="${esc(name)}">${lbl}</span><span class="att-ext">${esc(ext)}</span>${down}</span>`;
+    const note = `<svg viewBox="0 0 16 16"><path d="M6 12.5V3.5l7-1.5v9"/><circle cx="4.5" cy="12.5" r="1.8"/><circle cx="11.5" cy="11" r="1.8"/></svg>`;
+    const film = `<svg viewBox="0 0 16 16"><rect x="2" y="3.5" width="12" height="9" rx="1.5"/><path d="m7 6.3 3 1.7-3 1.7z"/></svg>`;
+    const doc = `<svg viewBox="0 0 16 16"><path d="M4 1.8h5l3 3v9.4H4z"/><path d="M9 1.8v3h3"/></svg>`;
+    if (/^(mp3|wav|ogg|oga|opus|flac|m4a|aac|weba)$/.test(ext))
+      return `<span class="att aud" data-path="${p}">${head(note)}<audio controls preload="metadata" src="${esc(fileUrl(path))}"></audio></span>`;
+    if (/^(mp4|m4v|webm|mov|ogv)$/.test(ext))
+      return `<span class="att vid" data-path="${p}">${head(film)}<video controls playsinline preload="metadata" src="${esc(fileUrl(path))}#t=0.1"></video></span>`;
+    return `<span class="att doc" data-path="${p}" role="button" tabindex="0" title="Open in Files">${head(doc)}</span>`;
+  }
   function mdRender(text) {
     text = unsaid(text).replace(MOOD_RE, "");
     if (!md && typeof marked !== "undefined") {
@@ -300,7 +317,8 @@ const BAgent = (function () {
       const ext = { renderer: { html(t) { return esc(t.text || t.raw || ""); },
         // only ~~two tildes~~ strike through: one is "about" ("~$500 ... ~$600"), which GFM would cross out between them
         del(t) { const inner = this.parser.parseInline(t.tokens); return /^~~/.test(t.raw || "") ? `<del>${inner}</del>` : `~${inner}~`; },
-        link(t) { const href = esc(t.href || ""); const safe = /^(https?:|mailto:|#|\/)/i.test(t.href || "");
+        link(t) { const href = esc(t.href || ""); const safe = /^(https?:|mailto:|#|\/(agent|api|models|console)\b)/i.test(t.href || "");
+          if (!safe && t.href && !/^([a-z][\w+.-]*:|\/\/)/i.test(t.href)) return attachment(t.href.trim(), t.text);   // a file of this chat: sent to you
           return safe ? `<a href="${href}" target="_blank" rel="noopener noreferrer">${this.parser.parseInline(t.tokens)}</a>` : this.parser.parseInline(t.tokens); },
         // a picture from the chat's own files shows inline (a tap opens it in Files); one on the web is only a link, so
         // the page never loads anything from another site
@@ -308,6 +326,7 @@ const BAgent = (function () {
           const h = (t.href || "").trim(), alt = esc(t.text || "");
           if (!h || /^(data:|javascript:)/i.test(h)) return alt;
           if (/^(https?:)?\/\//i.test(h)) return `<a href="${esc(h)}" target="_blank" rel="noopener noreferrer">[picture: ${alt || esc(h)}]</a>`;
+          if (MEDIA_RE.test(h) || !/\.(png|jpe?g|gif|webp|avif|bmp|svg)$/i.test(h.split(/[?#]/)[0])) return attachment(h, t.text);
           return `<span class="rimg"><img src="${esc(fileUrl(h))}" alt="${alt}" loading="lazy" data-img="${esc(h)}"><a class="rimg-dl" href="${esc(fileUrl(h, true))}" download title="Download" aria-label="Download"><svg viewBox="0 0 16 16"><path d="M8 2.5v8m0 0-3-3m3 3 3-3M3 13h10"/></svg></a>${alt ? `<span class="cap">${alt}</span>` : ""}</span>`;
         } } };
       md.use(ext); md._fork = ext;
@@ -2583,6 +2602,14 @@ const BAgent = (function () {
     document.body.append(ov);
   }
   $("#ag-log").addEventListener("click", ev => { const im = ev.target.closest(".rimg img"); if (im) fullImg(im.src); });
+  $("#ag-log").addEventListener("click", ev => {          // a file sent in a reply: opens in Files (its download link downloads)
+    const c = ev.target.closest(".att.doc"); if (c && !ev.target.closest(".att-dl")) showFile(c.dataset.path);
+  });
+  $("#ag-log").addEventListener("keydown", ev => { const c = ev.target.closest?.(".att.doc"); if (c && (ev.key === "Enter" || ev.key === " ")) { ev.preventDefault(); showFile(c.dataset.path); } });
+  $("#ag-log").addEventListener("error", ev => {          // sound or video that isn't there: said so, not a dead player
+    const m = ev.target; if (!(m instanceof HTMLMediaElement) || !m.closest(".att")) return;
+    m.closest(".att").classList.add("miss"); m.replaceWith(Object.assign(document.createElement("span"), { className: "att-miss", textContent: "File not found" }));
+  }, true);
   $("#ag-log").addEventListener("click", ev => {      // a screenshot the agent got, or a card's picture: full screen
     const im = ev.target.closest(".tool .img img, .card .ci img, .u-cimg img, figure.u-img img"); if (!im) return;
     ev.stopPropagation();

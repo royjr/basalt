@@ -637,9 +637,18 @@ class Handler(BaseHTTPRequestHandler):
         # from the document itself instead (the viewer is the browser's, not this origin's)
         csp = ("default-src 'none'; object-src 'self'" if ctype == "application/pdf" else
                "sandbox; default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'")
-        self._send(200, f.read_bytes(), ctype, {
-            "Content-Security-Policy": csp,
-            "Content-Disposition": f"{'attachment' if download else 'inline'}; filename*=UTF-8''{name}"})
+        extra = {"Content-Security-Policy": csp, "Accept-Ranges": "bytes",
+                 "Content-Disposition": f"{'attachment' if download else 'inline'}; filename*=UTF-8''{name}"}
+        data, size = f.read_bytes(), f.stat().st_size
+        m = re.fullmatch(r"bytes=(\d*)-(\d*)", (self.headers.get("Range") or "").strip())
+        if m and (m[1] or m[2]) and not download:    # a part of it: a player seeking, or Safari, which plays only this way
+            lo, hi = (int(m[1]), int(m[2]) if m[2] else size - 1) if m[1] else (max(0, size - int(m[2])), size - 1)
+            hi = min(hi, size - 1)
+            if lo > hi:
+                return self._send(416, b"", ctype, {"Content-Range": f"bytes */{size}"})
+            extra["Content-Range"] = f"bytes {lo}-{hi}/{size}"
+            return self._send(206, data[lo:hi + 1], ctype, extra)
+        self._send(200, data, ctype, extra)
 
     def _view(self, a, path: str):
         """A file of the session served as itself, for the Files viewer's frame: a page with its styles, scripts and
@@ -745,7 +754,12 @@ class NotFound(Exception):
     pass
 
 
-SAFE_TYPES = {"application/pdf", "image/png", "image/jpeg", "image/gif", "image/webp", "image/avif", "image/bmp"}
+SAFE_TYPES = {"application/pdf", "image/png", "image/jpeg", "image/gif", "image/webp", "image/avif", "image/bmp",
+              # sound and video: played by the page's own players, never run
+              "audio/mpeg", "audio/wav", "audio/x-wav", "audio/ogg", "audio/opus", "audio/flac", "audio/x-flac", "audio/mp4",
+              "audio/aac", "audio/webm", "video/mp4", "video/webm", "video/quicktime", "video/ogg"}
+for _ext, _t in ((".opus", "audio/opus"), (".m4a", "audio/mp4"), (".flac", "audio/flac"), (".weba", "audio/webm")):
+    mimetypes.add_type(_t, _ext)
 EDITS = ("Write", "Edit", "MultiEdit")
 
 
