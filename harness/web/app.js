@@ -4435,12 +4435,11 @@ const BAgent = (function () {
   async function dreamsDialog() {
     try { Object.assign(DD, await api("/agent/api/daydream?all=1")); } catch (x) { return toast(x.message); }
     drawDream();
-    const st = DD.settings, run = DD.now?.running;
-    const status = run ? `<span class="dd-ic"><i></i><i></i><i></i></span> Daydreaming now: ${esc(DD.now.doing || "making something for you")}`
-      : st.on ? `On: after you've been away ${st.idle_minutes} min, up to ${st.per_day} a day` : "Off: it only makes something when you ask";
+    const run = DD.now?.running;
     const all = DD.all || [];
     dialog(`<div class="set-head"><h3>Daydreams</h3><button class="ib" data-close aria-label="Close"><svg viewBox="0 0 16 16"><path d="m4 4 8 8M12 4l-8 8"/></svg></button></div>
-      <div class="dd-bar"><span class="dim">${status}</span><span style="flex:1"></span>
+      <div id="ag-dd-status">${ddStatusHtml(DD)}</div>
+      <div class="dd-bar"><span style="flex:1"></span>
         ${run ? `<button class="btn sm" data-dd-stop>Stop</button>` : `<button class="btn sm" data-dd-now>Dream now</button>`}
         <button class="btn sm" data-dd-set>Settings</button></div>
       ${all.length ? `<div class="dd-cards">${all.map(p => ddCard(p, !p.shelf)).join("")}</div>`
@@ -4656,21 +4655,50 @@ const BAgent = (function () {
   }
   // ---------- settings: voice (Kokoro speaks, Whisper hears, both on this machine; the choices kept on this device) ----------
   // ---------- settings: how the chat shows the agent's work (kept on this device) ----------
+  /* when the next daydream starts, in words: [headline, the line under it] (harness/daydream.py Daydreamer.plan) */
+  function ddNext(d) {
+    const n = d.next || {}, st = d.settings || {}, away = `${st.idle_minutes} min`;
+    const t = n.in == null ? "" : n.in < 90 ? "under a minute" : n.in < 5400 ? `${Math.round(n.in / 60)} min` : `${Math.round(n.in / 3600)} h`;
+    return ({
+      dreaming: ["Daydreaming now", d.now?.doing || "Making something for you"],
+      paused: ["Paused", `It carries on once you've been away ${away}${t && n.in > 60 ? `: about ${t} from now` : ""}`],
+      off: ["Off", "It only makes something when you press Dream now"],
+      done: ["Done for today", `${st.per_day} made today. The next one can start tomorrow`],
+      busy: ["Waiting for a quiet moment", `A chat is working. It starts ${away} after things go quiet`],
+      waiting: [`Next daydream in ${t}`, `Once you've been away ${away}`],
+      nothing_new: ["Waiting for something new", "It starts after your next message somewhere, so it has fresh ideas"],
+      model_busy: ["Waiting for the model", "Something else is using it right now"],
+      soon: ["Starting any moment", "You've been away long enough"],
+    })[n.state] || ["", ""];
+  }
+  function ddStatusHtml(d) {
+    const [head, sub] = ddNext(d), n = d.next || {}, run = n.state === "dreaming";
+    return `<div class="dd-status${run ? " on" : ""}"><span class="dd-ic">${run ? "<i></i><i></i><i></i>" : `<svg viewBox="0 0 20 20"><path d="M6 15.5h8.2a3.3 3.3 0 0 0 .4-6.6A4.6 4.6 0 0 0 5.8 8.3 3.6 3.6 0 0 0 6 15.5z"/></svg>`}</span>
+      <span class="dd-st"><b>${esc(head)}</b><span class="dim">${esc(sub)}</span></span>
+      ${n.per_day ? `<span class="dd-left" title="Daydreams it can still start today"><b>${n.left} of ${n.per_day}</b><span class="dim">left today</span></span>` : ""}</div>`;
+  }
   function dreamHtml(d) {
     const st = d.settings, row = (label, hint, ctl) => `<div class="vs-row"><div class="vs-l"><b>${label}</b>${hint ? `<span class="dim">${hint}</span>` : ""}</div><div class="vs-c">${ctl}</div></div>`;
-    const num = (k, lo, hi) => `<input type="number" class="dd-num" data-dd-set="${k}" min="${lo}" max="${hi}" value="${st[k]}">`;
-    return `<p class="dim set-intro">While you're away, the agent makes something small of its own, sparked by your recent chats: a game, a tool, a chart, a sound. It shows it to you on the start page when you're back. It works in an offline sandbox of its own, can't touch your files or accounts, and steps aside the moment you send a message.</p>
-      <section class="vs-sec"><h4>Daydream</h4>
-      ${row("Daydream while I'm away", "Off: it never runs by itself", `<label class="vs-sw"><input type="checkbox" id="ag-dd-on"${st.on ? " checked" : ""}><span></span></label>`)}
-      ${row("After I've been away", "Minutes with nothing happening in your chats", num("idle_minutes", 5, 600) + ` <span class="dim">min</span>`)}
-      ${row("At most", "Things a day", num("per_day", 1, 12) + ` <span class="dim">a day</span>`)}
-      ${row("Make one now", DD.now?.running ? "It's daydreaming now" : "Starts one now, whether you're here or not", `<button type="button" class="btn sm" id="ag-dd-now"${DD.now?.running ? " disabled" : ""}>Dream now</button>`)}
+    const pick = (k, opts, unit) => `<select data-dd-set="${k}">${[...new Set([...opts, st[k]])].sort((a, b) => a - b).map(v =>
+      `<option value="${v}"${v === st[k] ? " selected" : ""}>${unit(v)}</option>`).join("")}</select>`;
+    return `<p class="dim set-intro">While you're away, the agent makes something small of its own from your recent chats: a game, a tool, a chart, a sound. It waits on the start page for when you're back. It works offline in a sandbox of its own and steps aside the moment you send a message.</p>
+      <div id="ag-dd-status">${ddStatusHtml(d)}</div>
+      <section class="vs-sec">
+      ${row("Daydream while I'm away", st.on ? "On: it starts by itself when you've been away" : "Off: only when you press Dream now", `<label class="vs-sw"><input type="checkbox" id="ag-dd-on"${st.on ? " checked" : ""}><span></span></label>`)}
+      ${row("Start after I've been away", "With nothing happening in your chats", pick("idle_minutes", [10, 15, 20, 30, 45, 60, 90, 120, 180], v => v < 60 ? `${v} min` : `${v / 60} h`))}
+      ${row("Daydreams a day", "Counted from midnight", pick("per_day", [1, 2, 3, 4, 6, 8, 12], v => `${v}`))}
+      ${row("Make one now", "Whether you're here or not", `<button type="button" class="btn sm" id="ag-dd-now"${d.next?.state === "dreaming" ? " disabled" : ""}>Dream now</button>`)}
       </section>`;
   }
   $("#ag-dlg").addEventListener("change", async e => {
     const k = e.target.dataset?.ddSet; if (!k) return;
-    try { Object.assign(DD, await api("/agent/api/daydream", { act: "settings", [k]: +e.target.value })); } catch (x) { toast(x.message); }
+    try { Object.assign(DD, await api("/agent/api/daydream", { act: "settings", [k]: +e.target.value })); $("#ag-dd-status").innerHTML = ddStatusHtml(DD); }
+    catch (x) { toast(x.message); }
   });
+  setInterval(async () => {                      // the status, kept current while the Daydream tab or the gallery is open
+    const box = $("#ag-dd-status"); if (!box || !$("#ag-dlg").open || document.hidden) return;
+    try { Object.assign(DD, await api("/agent/api/daydream")); box.innerHTML = ddStatusHtml(DD); drawDream(); } catch (_) {}
+  }, 15000);
   function chatHtml() {
     const v = localStorage.getItem("ag-steps") || "";
     return `<section class="vs-sec"><h4>Steps</h4><div class="vs-row"><div class="vs-l"><b>While it works</b><span class="dim">Its steps one per line to watch, or folded into one summary line you can open</span></div>

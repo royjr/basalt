@@ -185,7 +185,7 @@ class Daydreamer:
             return "off"
         if self.quiet_for(now) < st["idle_minutes"] * 60:
             return "not idle"
-        if len([r for r in d["runs"] if now - r["at"] < 86400]) >= st["per_day"]:
+        if left_today(d, now) <= 0:
             return "enough for today"
         last = max((r["at"] for r in d["runs"]), default=0)
         said = max((e["t"] for s in self.app.store.sessions.values() if not s.meta.get("daydream")
@@ -195,6 +195,32 @@ class Daydreamer:
         if not self.model_free():
             return "model busy"
         return ""
+
+    def plan(self, d: dict, now: float | None = None) -> dict:
+        """When the next daydream starts, for the page: state (dreaming, paused, off, done, busy, waiting, nothing_new,
+        model_busy, soon), seconds until then where it can tell, and how many are left today."""
+        now = now or time.time()
+        st, a = d["settings"], self._agent()
+        out = {"left": max(0, left_today(d, now)), "per_day": st["per_day"], "in": None}
+        idle_left = max(0.0, st["idle_minutes"] * 60 - self.quiet_for(now))
+        if a and a.busy:
+            return {**out, "state": "dreaming"}
+        if not st["on"]:
+            return {**out, "state": "off"}
+        if self.sid:
+            return {**out, "state": "paused", "in": idle_left}
+        if out["left"] <= 0:
+            return {**out, "state": "done", "in": _midnight(now) + 86400 - now}
+        if self.quiet_for(now) == 0:
+            return {**out, "state": "busy"}
+        why = self.due(d, now)
+        if why == "not idle":
+            return {**out, "state": "waiting", "in": idle_left}
+        if why == "nothing new since the last one":
+            return {**out, "state": "nothing_new"}
+        if why == "model busy":
+            return {**out, "state": "model_busy"}
+        return {**out, "state": "soon", "in": 30}
 
     def tick(self, now: float | None = None):
         now = now or time.time()
@@ -345,6 +371,18 @@ class Daydreamer:
         change(f)
 
 
+def _midnight(now: float) -> float:
+    """The start of today, on this machine's clock."""
+    t = time.localtime(now)
+    return time.mktime((t.tm_year, t.tm_mon, t.tm_mday, 0, 0, 0, 0, 0, -1))
+
+
+def left_today(d: dict, now: float | None = None) -> int:
+    """Daydreams it may still start today (since midnight here): a paused one carrying on counts once."""
+    now = now or time.time()
+    return d["settings"]["per_day"] - len([r for r in d["runs"] if r["at"] >= _midnight(now)])
+
+
 def _inside(root: Path, p) -> Path | None:
     """A /sandbox path the piece names, as a file on this machine inside its sandbox; None if it isn't one."""
     if not isinstance(p, str) or not p.strip():
@@ -430,4 +468,4 @@ def api(dd: Daydreamer, body: dict | None = None, every: bool = False) -> dict:
     if every:
         on = {p["id"] for p in shown(d)}
         out["all"] = [{**p, "shelf": p["id"] in on} for p in d["pieces"][::-1]]
-    return {**out, "settings": d["settings"], "pieces": shown(d)[::-1], "now": dd.status()}
+    return {**out, "settings": d["settings"], "pieces": shown(d)[::-1], "now": dd.status(), "next": dd.plan(d)}
