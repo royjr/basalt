@@ -268,7 +268,9 @@ chrome.runtime.onMessage.addListener((m, _, reply) => {
   // the key, from this extension's own script on the agent's page (onMessage hears only this extension; a page can't send)
   if (m && typeof m.key === "string" && /^[\w-]{32,100}$/.test(m.key) && _.id === chrome.runtime.id && _.tab
       && /^(https:\/\/[^/]+\.ts\.net(:\d+)?|http:\/\/(127\.0\.0\.1|localhost)(:\d+)?)\/agent/.test(_.url || "")) {
-    if (m.key !== KEY) { KEY = m.key; chrome.storage.local.set({ key: KEY }).catch(() => {}); }
+    if (m.key !== KEY)                    // kept only if the agent takes it: another page at a look-alike address can't
+      fetch(AGENT + "/ping", { headers: { "X-Basalt-Ext": m.key } })   // swap in a key that would cut this one off
+        .then(r => { if (r.ok) { KEY = m.key; chrome.storage.local.set({ key: KEY }).catch(() => {}); loop(); } }, () => {});
     loop(); reply(true);
   }
 });

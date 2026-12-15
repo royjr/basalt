@@ -5111,7 +5111,7 @@ const BAgent = (function () {
     const x = d.extension || {};
     const extState = x.connected ? `<p class="br-st ok">The extension is connected${x.version ? ` (version ${esc(x.version)})` : ""}.</p>`
       : x.stale ? `<div class="br-st warn"><p><b>The extension needs a reload:</b> in Chrome, open <code>chrome://extensions</code> and click the reload arrow on <b>Basalt Agent</b>, then open this page in that Chrome once.</p>
-          <p class="dim">It now pairs with the agent through this page, so no other extension can pose as it.</p></div>`
+          <p class="dim">It now pairs with the agent, so an extension that can't see this page can't pose as it.</p></div>`
       : `<div class="br-st warn"><p><b>Add the extension, once, on this computer:</b></p><ol>
           <li>In Chrome, open <code>chrome://extensions</code> and turn on <b>Developer mode</b> (top right).</li>
           <li>Click <b>Load unpacked</b> and pick the folder <code>${esc(d.ext_dir || "~/basalt/harness/chrome-extension")}</code>.</li>

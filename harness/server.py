@@ -241,6 +241,9 @@ class Handler(BaseHTTPRequestHandler):
                 return self._error(403, "only a Chrome extension, on this machine")
             if hmac.compare_digest(key.encode(), ext_key().encode()):
                 return self._json(200, {"paired": True})
+            no = DENIED.get(ok.group(1))
+            if no and no[0] == key and time.time() - no[1] < 600:   # the user said no to this one: not asked again for a while
+                return self._json(200, {"paired": False})
             fresh = not PAIRING or PAIRING.get("id") != ok.group(1) or time.time() - PAIRING.get("at", 0) > 600
             PAIRING.update(id=ok.group(1), key=key, at=time.time())
             if fresh:
@@ -563,6 +566,8 @@ class Handler(BaseHTTPRequestHandler):
             if body.get("allow"):
                 set_ext_key(PAIRING["key"])
                 print(f"extension {PAIRING['id']} paired by the user", flush=True)
+            else:
+                DENIED[PAIRING["id"]] = (PAIRING["key"], time.time())
             PAIRING.clear()
             return self._json(200, {"ok": True})
         if method == "POST" and path == "/api/browser":
@@ -750,7 +755,7 @@ class Handler(BaseHTTPRequestHandler):
     # ---- the files a session made ----
     def _file(self, a, path: str, download: bool):
         f = session_file(a, path)
-        if f is None or not f.is_file():
+        if f is None or not f.is_file() or hidden_part(a, f):     # .git, .env and the like stay out of view, as in _view
             return self._error(404, "no such file in this session")
         if f.stat().st_size > 50_000_000:
             return self._error(413, "too large to show here")
@@ -1171,6 +1176,7 @@ def clean_title(t: str) -> str:
     return re.sub(r"^(title|session)\s*:\s*", "", t, flags=re.I).strip(" \"'`*#.:")
 
 
+DENIED: dict = {}                  # extension id -> (the key it asked with, when the user said no)
 PAIRING: dict = {}                 # the extension asking to pair: its id (from its Origin), the key it chose, when it last asked
 
 
