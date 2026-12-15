@@ -893,6 +893,7 @@ const BAgent = (function () {
     if (live.on && S.id && id !== S.id) live.stop();    // live voice belongs to the chat it was started in: leaving it ends it
     setTimeout(viewingTick, 400);                       // this chat is on screen now: no pushes for it
     if (S.stream) S.stream.stop();
+    S.stream = null;
     Object.assign(S, { id, meta: {}, events: [], last: -1, since: 0, busy: false, live: {} });
     loadSubs();
     S.els = new Map(); S.cards = new Map(); S.draft = new Map(); S.reacts = {};
@@ -930,13 +931,22 @@ const BAgent = (function () {
     stick = true;
     setTimeout(focusInput, 60);
     S.tries = { id, t0: performance.now(), lines: [] };
-    const tr = S.tries, waitNote = n => { if (S.id !== id || S.since) return;
+    const tr = S.tries, waitNote = n => { if (S.id !== id || S.tries !== tr) return;
       $("#ag-loading").classList.add("slow");
       $("#ag-load-note").hidden = false;
       if (n) S.stream?.kick();
     };
     setTimeout(() => waitNote(false), 5000); setTimeout(() => waitNote(true), 8000); setTimeout(() => waitNote(true), 16000);
-    S.stream = stream(() => `/agent/api/sessions/${id}/stream?after=${S.last}${S.since ? `&since=${S.since}` : ""}`, onEvent,
+    // the log first by a plain request, whole, and then the stream from its end: a phone (Safari, over the tailnet) could
+    // hold the last part of a stream's first big message for many seconds, where a plain answer comes at once
+    const go = () => { if (S.id !== id || S.stream) return; tr.lines.push(`stream from ${S.last} at ${Math.round(performance.now() - tr.t0)}ms`); S.stream = listen(); };
+    api(`/agent/api/sessions/${encodeURIComponent(id)}`).then(j => {
+      if (S.id !== id || S.last >= 0 || !j || !Array.isArray(j.events)) return;
+      tr.lines.push(`log loaded at ${Math.round(performance.now() - tr.t0)}ms`);
+      onEvent({ kind: "hello", events: j.events, meta: j.meta || {}, now: 0, changed: [], busy: !!j.busy, live: { draft: [], outputs: {} } });
+    }, e => tr.lines.push(`log request failed (${e.message})`)).finally(go);
+    setTimeout(go, 4000);                                // a plain request slow too: the stream brings it all instead
+    const listen = () => stream(() => `/agent/api/sessions/${id}/stream?after=${S.last}${S.since ? `&since=${S.since}` : ""}`, onEvent,
       ok => { connShow(ok); if (!ok) snapChat(id); },
       () => { if (S.id !== id) return; toast("That session no longer exists"); sessions = sessions.filter(x => x.id !== id); open(null, false); history.replaceState(null, "", "/agent"); },
       w => tr.lines.push(w));
