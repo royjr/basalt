@@ -2057,4 +2057,4 @@
 .ag .think-switch .tic { width: 16px; height: 16px; flex: none; fill: none; stroke: var(--fg-3); stroke-width: 1.3; stroke-linecap: round; stroke-linejoin: round; }
 .ag .think-switch .tn { font: 600 12.5px/1 var(--font-mono); color: var(--fg); flex: none; }
 .ag .think-switch .ts { font: 400 12.5px/1.35 var(--font-sans, inherit); color: var(--fg-3); }
-.ag .think-switch .ts b { font-weight: 600; color: var(--fg-2); }
+.ag .think-switch .ts b { font-weight: inherit; color: inherit; }
