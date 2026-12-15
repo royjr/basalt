@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import base64
 import difflib
+import hashlib
 import fnmatch
 import os
 import re
@@ -15,6 +16,10 @@ import subprocess
 import unicodedata
 from pathlib import Path
 
+from xml.etree import ElementTree as ET
+
+from harness import store
+from harness.tools import office
 from harness.tools.base import Context, Result, Tool, ToolError, diff, schema
 
 SKIP_DIRS = {".git", "node_modules", "__pycache__", ".venv", "venv", ".mypy_cache", ".pytest_cache", ".ruff_cache",
@@ -72,7 +77,10 @@ class Read(Tool):
     name = "Read"
     description = """Read a file or list a folder. Text comes back with line numbers (number, tab, line): copy text for
 Edit without them. A page is at most 2000 lines or 50 KB; continue with offset when it says so. Images (png, jpg, gif,
-webp) come back as the image; a PDF as its text. A folder lists its entries, folders first. Call Read several times in
+webp) come back as the image; a PDF as its text. Spreadsheets (xlsx, xls, ods) come back as every sheet, one row a
+line with cells split by tabs under the column letters; documents (docx, doc, odt, rtf) and slides (pptx, ppt) as
+their text; a long one opens as an overview (each sheet's first rows) and its whole text is saved as a plain file to
+Grep or read parts of. A folder lists its entries, folders first. Call Read several times in
 one reply to read several files at once. Read a file before you Edit or Write it."""
     schema = schema({"file_path": {"type": "string", "description": "The file or folder, absolute or relative to the working folder"},
                      "offset": {"type": "integer", "description": "The first line to read, from 1"},
@@ -104,6 +112,25 @@ one reply to read several files at once. Read a file before you Edit or Write it
                           display={"image": ctx.shown(p)})
         if suffix == ".pdf":
             return self._pdf(ctx, p, offset, limit)
+        if suffix in office.KINDS:
+            try:
+                rows = office.lines(p)
+            except (office.OfficeError, OSError, ET.ParseError, subprocess.TimeoutExpired) as e:
+                raise ToolError(f"cannot read {ctx.shown(p)}: {e}")
+            if len(rows) <= OVERVIEW_OVER:
+                return _paged(rows, offset, limit, {"office": ctx.shown(p)}, "lines")
+            copy = _text_copy(ctx, p, rows)
+            note = (f"[The whole text is saved as {ctx.shown(copy)}, line for line as numbered here: Grep it for what you "
+                    f"need, Read it with offset/limit, or use sed -n, awk, head or tail on it in Bash, rather than paging "
+                    f"through it all. For sums or filters, script over that file or the original."
+                    + (" There, a sheet's row is its row number, a tab, then its cells: column A is field 2 for awk -F'\\t'."
+                       if any(l.startswith("## Sheet ") for l in rows[:50]) else "") + "]")
+            if inp.get("offset") or inp.get("limit"):
+                r = _paged(rows, offset, limit, {"office": ctx.shown(p)}, "lines")
+                r.content += "\n" + note
+                return r
+            return Result(_overview(rows) + f"\n\n[{len(rows)} lines in all; this is an overview.] " + note,
+                          display={"office": ctx.shown(p), "overview": True})
         text = _decode(p.read_bytes(), p, ctx)
         ctx.agent.read_files[str(p)] = p.stat().st_mtime
         lines = text.splitlines()
@@ -133,11 +160,59 @@ one reply to read several files at once. Read a file before you Edit or Write it
         r = subprocess.run([tool, "-layout", str(p), "-"], capture_output=True, text=True, timeout=60)
         if r.returncode:
             raise ToolError(r.stderr.strip() or "pdftotext failed")
-        lines = r.stdout.splitlines()
-        part = lines[offset - 1:offset - 1 + limit]
-        more = f"\n\n[lines {offset}-{offset + len(part) - 1} of {len(lines)}; continue with offset {offset + len(part)}]" \
-            if offset - 1 + limit < len(lines) else ""
-        return Result("\n".join(f"{n:>6}\t{l}" for n, l in enumerate(part, offset)) + more, display={"pdf": ctx.shown(p)})
+        return _paged(r.stdout.splitlines(), offset, limit, {"pdf": ctx.shown(p)}, "lines")
+
+
+OVERVIEW_OVER = 400        # an office file longer than this opens as an overview
+
+
+def _text_copy(ctx: Context, p: Path, rows: list[str]) -> Path:
+    """The office file as plain text, where the chat's commands can grep it too: the sandbox, or the chat's own
+    folder (writable whatever its project), under .basalt-output. Kept while the file is unchanged."""
+    base = (ctx.sandbox.root if ctx.sandbox else
+            store.HOME / "sandboxes" / (ctx.session.meta.get("parent") or ctx.session.id)) / ".basalt-output"
+    base.mkdir(parents=True, exist_ok=True)
+    tag = hashlib.sha1(f"{p}:{p.stat().st_mtime_ns}".encode()).hexdigest()[:8]
+    f = base / f"{p.stem[:80]}.{tag}.txt"
+    if not f.exists():
+        f.write_text("\n".join(rows) + "\n")
+    return f
+
+
+def _overview(rows: list[str]) -> str:
+    """The start of each sheet (its column letters and first rows) or slide; for a document, its first lines."""
+    keep = set(range(min(3, len(rows))))
+    starts = [i for i, l in enumerate(rows) if l.startswith(("## Sheet ", "## Slide "))]
+    if starts:
+        per = 8 if len(starts) <= 15 else 4
+        for i in starts:
+            keep.update(range(i, min(i + per, len(rows))))
+    else:
+        keep.update(range(min(150, len(rows))))
+    out, last = [], -1
+    for i in sorted(keep):
+        if i != last + 1:
+            out.append("   …")
+        line = rows[i] if len(rows[i]) <= LONG_LINE else rows[i][:LONG_LINE] + " … [line cut]"
+        out.append(f"{i + 1:>6}\t{line}")
+        last = i
+    return "\n".join(out)
+
+
+def _paged(lines: list[str], offset: int, limit: int, display: dict, unit: str) -> Result:
+    """Numbered lines from offset, at most limit of them and about MAX_BYTES, saying how to go on."""
+    if offset > max(1, len(lines)):
+        raise ToolError(f"offset {offset} is past the end: there are {len(lines)} {unit}")
+    out, size, i = [], 0, offset - 1
+    while i < len(lines) and len(out) < limit:
+        line = lines[i] if len(lines[i]) <= LONG_LINE else lines[i][:LONG_LINE] + " … [line cut]"
+        if size + len(line) > MAX_BYTES and out:
+            break
+        out.append(f"{i + 1:>6}\t{line}")
+        size += len(line) + 8
+        i += 1
+    more = f"\n\n[{unit} {offset}-{i} of {len(lines)}; continue with offset {i + 1}]" if i < len(lines) else ""
+    return Result("\n".join(out) + more, display=display)
 
 
 def _fold(s: str) -> str:
