@@ -5143,6 +5143,29 @@ const BAgent = (function () {
     document.querySelector('.set-tab[data-tab="fails"] .dd-n')?.remove();   // the new ones stay marked in the list
   }
   setTimeout(failsPoll, 1500); setInterval(failsPoll, 60000);
+  /* a Chrome extension asking to connect (harness/server.py, PAIRING): allowed or not here, on whichever device is open */
+  let pairShown = "";
+  async function pairPoll() {
+    let p = null;
+    try { p = (await api("/agent/api/extpair")).pairing; } catch (_) { return; }
+    let el = document.getElementById("ag-pair");
+    if (!p) { el?.remove(); pairShown = ""; return; }
+    if (el && pairShown === p.id) return;
+    el?.remove(); pairShown = p.id;
+    (document.querySelector(".ag") || document.body).insertAdjacentHTML("beforeend", `<div class="ag-pair" id="ag-pair" role="alertdialog" aria-labelledby="ag-pair-t">
+      <p id="ag-pair-t"><b>A Chrome extension wants to connect</b></p>
+      <p class="dim">Allow it only if you just added or reloaded Basalt Agent in Chrome on this computer. It's the one whose ID in <code>chrome://extensions</code> is <code>${esc(p.id)}</code>.</p>
+      <div class="ag-pair-b"><button type="button" class="pri" data-a="1">Allow</button><button type="button" data-a="0">Deny</button></div></div>`);
+    el = document.getElementById("ag-pair");
+    el.addEventListener("click", async e => {
+      const b = e.target.closest("button[data-a]"); if (!b) return;
+      el.querySelectorAll("button").forEach(x => x.disabled = true);
+      try { await api("/agent/api/extpair", { id: p.id, allow: b.dataset.a === "1" }); } catch (_) {}
+      el.remove();
+    });
+  }
+  setTimeout(pairPoll, 1200); setInterval(() => { if (!document.hidden) pairPoll(); }, 6000);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) pairPoll(); });
   function failsHtml(fs) {
     fs = fs || []; FAILS.list = fs;
     const was = failAt(), fixed = fs.filter(f => f.fixed).length, open = fs.filter(f => f.fixed === false).length;

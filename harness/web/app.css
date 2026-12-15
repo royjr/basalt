@@ -2240,3 +2240,14 @@
 .ag .lb-back { position: fixed; inset: 0; z-index: 59; background: rgba(0,0,0,.85); }
 .ag .lb-pop.big { left: 24px; right: 24px; top: 24px; bottom: 24px; width: auto; display: flex; flex-direction: column; }
 .ag .lb-pop.big .lb-screen { flex: 1; min-height: 0; aspect-ratio: auto !important; background: #000; }
+
+/* a Chrome extension asking to connect: over everything, on whichever device has the page open */
+.ag-pair { position: fixed; z-index: 1000; left: 50%; top: calc(var(--head, 60px) + 12px); transform: translateX(-50%);
+  width: min(440px, calc(100vw - 24px)); background: var(--raised); border: 1px solid var(--accent-line); border-radius: 10px;
+  padding: 14px 16px; box-shadow: 0 12px 32px rgba(0, 0, 0, .45); color: var(--fg); font-size: 14px; line-height: 1.45; }
+.ag-pair p { margin: 0 0 8px; }
+.ag-pair code { font-family: var(--font-mono); font-size: 12px; word-break: break-all; }
+.ag-pair-b { display: flex; gap: 8px; margin-top: 4px; }
+.ag-pair-b button { font: inherit; padding: 6px 14px; border-radius: 6px; border: 1px solid var(--line); background: none; color: var(--fg); cursor: pointer; }
+.ag-pair-b button.pri { background: var(--accent); border-color: var(--accent); color: #111; font-weight: 600; }
+.ag-pair .dim { color: var(--fg-2); }

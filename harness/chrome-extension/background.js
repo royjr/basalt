@@ -195,6 +195,26 @@ async function answer(j) {
   } catch (_) {}
 }
 
+// Not paired (or the agent forgot this key): ask it, with a key of our own making; the user allows it on the agent's page,
+// on any device. Until then nothing runs. The agent knows this extension by the Origin Chrome puts on the request.
+async function askToPair() {
+  let { pending } = await chrome.storage.local.get("pending").catch(() => ({}));
+  if (!pending) {
+    const b = crypto.getRandomValues(new Uint8Array(32));
+    pending = btoa(String.fromCharCode(...b)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+    await chrome.storage.local.set({ pending }).catch(() => {});
+  }
+  try {
+    const r = await fetch(AGENT + "/pair", { method: "POST", headers: { "Content-Type": "application/json", "X-Basalt-Ext": "pair" },
+                                             body: JSON.stringify({ key: pending }) });
+    if (r.ok && (await r.json()).paired) {
+      KEY = pending;
+      await chrome.storage.local.set({ key: KEY }).catch(() => {});
+      await chrome.storage.local.remove("pending").catch(() => {});
+    }
+  } catch (_) {}
+}
+
 async function loop() {
   if (polling) return;
   polling = true;
@@ -202,10 +222,11 @@ async function loop() {
     while (true) {
       chrome.runtime.getPlatformInfo(() => {});      // an extension call: keeps this worker from sleeping mid-poll
       await keyReady;
-      if (!KEY) { await new Promise(res => setTimeout(res, 5000)); continue; }   // not paired yet: the agent's page pairs it
+      if (!KEY) { await askToPair(); await new Promise(res => setTimeout(res, 5000)); continue; }
       let r;
       try { r = await fetch(`${AGENT}/poll?v=${VERSION}`, { headers: hdr() }); }
       catch (_) { await new Promise(res => setTimeout(res, 1000)); continue; }   // the agent is restarting, or off
+      if (r.status === 403) { await askToPair(); await new Promise(res => setTimeout(res, 5000)); continue; }   // unpaired
       if (!r.ok) { await new Promise(res => setTimeout(res, 1000)); continue; }
       lastOk = Date.now();
       const { jobs = [] } = await r.json();

@@ -233,6 +233,25 @@ class Handler(BaseHTTPRequestHandler):
         origin = self.headers.get("Origin") or ""
         from harness import browser
         sent = self.headers.get("X-Basalt-Ext") or ""
+        if path == "/api/ext/pair" and body is not None:   # not paired: it asks, and the user allows it from any device
+            ok = re.fullmatch(r"chrome-extension://([a-p]{32})", origin)    # Chrome sets this; no other extension can claim it
+            key = str(body.get("key") or "")
+            if (self.client_address[0] not in ("127.0.0.1", "::1") or self.headers.get("X-Forwarded-For") or not ok
+                    or sent != "pair" or not re.fullmatch(r"[\w-]{32,100}", key)):
+                return self._error(403, "only a Chrome extension, on this machine")
+            if hmac.compare_digest(key.encode(), ext_key().encode()):
+                return self._json(200, {"paired": True})
+            fresh = not PAIRING or PAIRING.get("id") != ok.group(1) or time.time() - PAIRING.get("at", 0) > 600
+            PAIRING.update(id=ok.group(1), key=key, at=time.time())
+            if fresh:
+                print(f"extension {ok.group(1)} asks to pair", flush=True)
+                try:
+                    from harness import push
+                    push.notify("Basalt+ Agent", "A Chrome extension wants to connect to the agent. Open the agent to allow it.",
+                                "/agent", tag="extpair")
+                except Exception:
+                    pass
+            return self._json(200, {"paired": False})
         if sent == "1":                           # the extension from before pairing: it's told to reload (Settings > Browser)
             browser.Ext.stale = time.time()
         if (self.client_address[0] not in ("127.0.0.1", "::1") or self.headers.get("X-Forwarded-For")
@@ -306,6 +325,9 @@ class Handler(BaseHTTPRequestHandler):
                 return self._error(403, "only the agent's own page")
             print("extension key given to the agent's page", flush=True)
             return self._json(200, {"key": ext_key()})
+        if path == "/api/extpair":               # an extension waiting to be allowed (the page shows it, on any device)
+            live = PAIRING and time.time() - PAIRING["at"] < 120
+            return self._json(200, {"pairing": {"id": PAIRING["id"]} if live else None})
         if path == "/api/profile":
             return self._profile()
         app = self.app
@@ -535,6 +557,14 @@ class Handler(BaseHTTPRequestHandler):
         if method == "POST" and path == "/api/permissions/remove":
             permissions.remove_rule(body["rule"], body.get("project"), body.get("kind") or "allow")
             return self._json(200, permissions._load())
+        if method == "POST" and path == "/api/extpair":   # the user's answer
+            if not PAIRING or str(body.get("id") or "") != PAIRING["id"]:
+                raise ValueError("that request is gone: the extension asks again within a few seconds")
+            if body.get("allow"):
+                set_ext_key(PAIRING["key"])
+                print(f"extension {PAIRING['id']} paired by the user", flush=True)
+            PAIRING.clear()
+            return self._json(200, {"ok": True})
         if method == "POST" and path == "/api/browser":
             from harness import browser
             try:
@@ -1141,6 +1171,15 @@ def clean_title(t: str) -> str:
     return re.sub(r"^(title|session)\s*:\s*", "", t, flags=re.I).strip(" \"'`*#.:")
 
 
+PAIRING: dict = {}                 # the extension asking to pair: its id (from its Origin), the key it chose, when it last asked
+
+
+def set_ext_key(k: str):
+    fd = os.open(HOME / "ext_key", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w") as w:
+        w.write(k)
+
+
 def ext_key() -> str:
     """The secret the Basalt Agent extension sends on every call (X-Basalt-Ext): it gets it from the agent's page, so another
     extension, or a page, can't pose as it. Kept across restarts; delete the file to unpair."""
@@ -1152,9 +1191,7 @@ def ext_key() -> str:
     except OSError:
         pass
     k = secrets.token_urlsafe(32)
-    fd = os.open(f, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    with os.fdopen(fd, "w") as w:
-        w.write(k)
+    set_ext_key(k)
     return k
 
 
