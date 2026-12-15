@@ -2041,7 +2041,7 @@
 
 .ag .dd-dlg .dd-stage { flex: none; border-radius: 10px; overflow: hidden; background: #0B0E11; border: 1px solid var(--line); }
 .ag .dd-dlg .dd-stage.page iframe { display: block; width: 100%; height: min(62vh, 560px); border: 0; background: #fff; }
-.ag .dd-dlg .dd-stage img { display: block; max-width: 100%; max-height: min(40vh, 340px); margin: 0 auto; }
+.ag .dd-dlg .dd-stage img { display: block; width: 100%; height: auto; }
 .ag .dd-dlg .dd-stage.sound { padding: 12px; } .ag .dd-dlg .dd-stage audio { width: 100%; margin-top: 8px; }
 .ag .dd-dlg .dd-stage.file { padding: 24px; text-align: center; }
 .ag .dd-note p { margin: 0; }
