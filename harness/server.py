@@ -480,8 +480,9 @@ class Handler(BaseHTTPRequestHandler):
             from harness import daydream
             return self._json(200, daydream.api(app.daydream, body))
         if method == "POST" and path == "/api/clientlog":   # a page that waited long for a chat: how its tries went
-            lines = [str(x)[:200] for x in (body.get("lines") or [])[:30]]
-            print(f"slow chat load ({str(body.get('ua') or '')[:80]}): " + " | ".join(lines), flush=True)
+            plain = lambda x, n: re.sub(r"[\x00-\x1f\x7f-\x9f]", " ", str(x))[:n]   # no forged lines or terminal escapes
+            lines = [plain(x, 200) for x in (body.get("lines") or [])[:30]]
+            print(f"slow chat load ({plain(body.get('ua') or '', 80)}): " + " | ".join(lines), flush=True)
             return self._json(200, {"ok": True})
         if method == "POST" and path == "/api/profile":
             return self._profile(body)

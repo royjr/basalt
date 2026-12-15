@@ -115,15 +115,27 @@ def route(h, path: str) -> bool:
             h.end_headers()
             h.wfile.write(body)
             return True
-    api = path.startswith("/agent/api/")
+    target = h.path[len("/agent"):] or "/"
+    if target.startswith("//") or "//" in target.split("?")[0]:   # "/agent///api/…": the agent reads that as /api/…, which
+        h._json(400, {"error": {"message": "bad path"}})          # the check below, on the raw text, wouldn't have seen
+        return True
+    api = target.startswith("/api/")
     if api and not _allowed(h):
         return True
-    target = h.path[len("/agent"):] or "/"
     if api and (h.headers.get("Upgrade") or "").lower() == "websocket":
         return _socket(h, target)
     body = None
     if h.command == "POST":
-        n = int(h.headers.get("Content-Length") or 0)
+        if "chunked" in (h.headers.get("Transfer-Encoding") or "").lower():
+            h._json(411, {"error": {"message": "send a Content-Length"}})
+            return True
+        try:
+            n = int(h.headers.get("Content-Length") or 0)
+        except ValueError:
+            n = -1
+        if n < 0:
+            h._json(400, {"error": {"message": "bad Content-Length"}})
+            return True
         if n > 40_000_000:
             h._json(413, {"error": {"message": "too large"}})
             return True

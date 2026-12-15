@@ -559,6 +559,15 @@ class Agent:
                 and not permissions.rule_verdict(tool, inp, self.cwd if not self.sandbox else "(sandbox)")[0]:
             return True, ""                     # a read-only subagent reads the public web as it searches it: no prompt
         step, folders = self.access
+        if tool.name == "Memory" and inp.get("action") in ("save", "delete") \
+                and (step != "everything" or self.top.session.meta.get("guarded")):
+            # a note is read by every later chat as the user's own word: one written by a walled chat, or by a chat that has
+            # read text trying to instruct it, is shown to the user first
+            why = ("it changes a note every later chat reads, from a chat " +
+                   ("that has read text written as instructions to an AI" if self.top.session.meta.get("guarded") else f"on the {step} step"))
+            ans = self.ask_user(ctx, {"type": "permission", "tool": tool.name, "input": inp, "summary": tool.summary(inp),
+                                      "rule": "", "call_id": ctx.call_id, "why": why, "grant": None})
+            return (bool(ans and ans.get("allow")), "" if ans and ans.get("allow") else "the user didn't allow it")
         verdict, why = permissions.decide(self.mode, tool, inp, self.cwd if not self.sandbox else "(sandbox)",
                                           sandboxed=bool(self.sandbox), scratch=self._scratch(), step=step,
                                           writable=self.writable(), own=[str(self.session.dir / "output")])
@@ -1018,6 +1027,9 @@ class Agent:
                     else:
                         res.content = [{"type": "text", "text": f"[{note}]"}] + list(res.content)
                     res.display["guard"] = seen
+                    if seen.get("injection"):
+                        if not self.top.session.meta.get("guarded"):
+                            self.top.session.set(guarded=True)   # kept with the chat: from now on this chat's memory changes are shown to the user first
             except Exception:
                 pass
             self.session.emit("tool_done", {"id": call["id"]})

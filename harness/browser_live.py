@@ -98,6 +98,8 @@ def act(store, sid: str, body: dict) -> dict:
             if not url.startswith(("http://", "https://")):
                 return {"ok": False, "error": "only http and https pages"}
             b.open(url)
+            from harness.tools.browser import _origin       # the user opened it themselves: the agent may stay on it
+            b.__dict__.setdefault("ok_local", set()).add(_origin(url))
         else:
             return {"ok": False, "error": "unknown act"}
     except (br.BrowserError, KeyError, TypeError, ValueError) as e:

@@ -47,6 +47,12 @@ suits most routines."""
             return Result(f"Deleted the routine \"{r['name']}\".", display={"routine": r["id"]})
         if not inp.get("prompt") or not inp.get("repeat"):
             raise ToolError("a routine needs prompt and repeat")
+        top = ctx.agent.top.session.meta
+        if top.get("routine"):
+            raise ToolError("a routine's own chat can't set up routines (one could start another without end); tell the "
+                            "user what you'd schedule, and they can add it")
+        # one asked for by a walled chat, or by one that has read text trying to instruct it: saved off, the user turns it on
+        held = ctx.agent.access[0] != "everything" or bool(top.get("guarded"))
         folder = inp.get("where") == "folder"
         if folder and ctx.sandbox:
             raise ToolError("this chat is a sandbox: it has no folder for the routine; use where: sandbox")
@@ -54,8 +60,9 @@ suits most routines."""
             r = routines.upsert({"name": inp.get("name"), "prompt": inp.get("prompt"), "repeat": inp.get("repeat"),
                                  "minutes": inp.get("minutes"), "time": inp.get("time") or "09:00", "day": inp.get("day"),
                                  "date": inp.get("date"), "sandbox": not folder, "cwd": ctx.agent.cwd if folder else "",
-                                 "mode": inp.get("mode") or "auto", "enabled": True, "chat": me})
+                                 "mode": inp.get("mode") or "auto", "enabled": not held, "proposed": held, "chat": me})
         except ValueError as e:
             raise ToolError(str(e)) from None
         return Result(f"Set up the routine \"{r['name']}\" (id {r['id']}; {routines.describe(r).lower()}, {'in ' + r['cwd'] if not r['sandbox'] else 'in a sandbox'}, "
-                      f"{r['mode']} mode). It is on. The card in the chat can turn it off or delete it.", display={"routine": r["id"]})
+                      f"{r['mode']} mode). " + ("It is saved switched off: the user turns it on from its card in the chat (tell them so)."
+                      if held else "It is on. The card in the chat can turn it off or delete it."), display={"routine": r["id"]})

@@ -77,6 +77,10 @@ def check(r: dict) -> dict:
         if not out["cwd"] or not p.is_dir():
             raise ValueError(f"no folder {out['cwd'] or '(none given)'}: give a folder, or run it in a sandbox")
         out["cwd"] = str(p.resolve())
+        from harness import access                   # it runs with that folder writable: the same folders a chat may have
+        bad = access.folder_problem(out["cwd"])
+        if bad:
+            raise ValueError(f"{bad}; a routine runs with its folder writable")
     return out
 
 

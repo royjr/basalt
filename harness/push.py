@@ -74,11 +74,19 @@ def devices() -> list[dict]:
             for s in _subs()]
 
 
+# where browsers' push services are (Chrome/Edge/Android, Firefox, Safari/iOS, Windows): notifications go there only
+PUSH_HOSTS = ("fcm.googleapis.com", "android.googleapis.com", "push.services.mozilla.com", "push.apple.com",
+              "notify.windows.com")
+
+
 def subscribe(sub: dict, name: str) -> str:
     ep = str(sub.get("endpoint") or "")
     keys = sub.get("keys") or {}
     if not ep.startswith("https://") or not keys.get("p256dh") or not keys.get("auth"):
         raise ValueError("not a push subscription")
+    host = (urllib.parse.urlsplit(ep).hostname or "").lower()
+    if not any(host == d or host.endswith("." + d) for d in PUSH_HOSTS):   # a browser's own push service, nowhere else
+        raise ValueError(f"{host} is not a browser push service")
     sid = hashlib.sha256(ep.encode()).hexdigest()[:10]
     with _lock:
         subs = [s for s in _subs() if s["id"] != sid]

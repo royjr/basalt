@@ -547,5 +547,21 @@ class OutputGuard(unittest.TestCase):
         self.assertFalse(guard.writes_placeholder({"old_string": "k=[REDACTED:aws_key]", "new_string": "k=[REDACTED:aws_key] # x"}))
 
 
+    def test_round_three(self):
+        from harness import routines, push
+        with self.assertRaises(ValueError):
+            routines.check({"name": "x", "prompt": "p", "repeat": "daily", "time": "09:00", "sandbox": False, "cwd": "~/.basalt/agent"})
+        with self.assertRaises(ValueError):
+            push.subscribe({"endpoint": "https://evil.example/x", "keys": {"p256dh": "a", "auth": "b"}}, "x")
+
+    def test_proxy_refuses_doubled_slashes(self):
+        from serve.fork import agent_proxy
+        sent = {}
+        h = types.SimpleNamespace(path="/agent///api/sessions", command="GET", headers={}, client_address=("100.64.0.9", 1),
+                                  _json=lambda code, obj: sent.setdefault("code", code))
+        self.assertTrue(agent_proxy.route(h, "/agent///api/sessions"))
+        self.assertEqual(sent.get("code"), 400)
+
+
 if __name__ == "__main__":
     unittest.main()
