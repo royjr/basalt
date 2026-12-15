@@ -203,7 +203,7 @@ def unsaid(text: str) -> str:
 
 
 def system(cwd: str, *, mode: str, sandbox: bool, model: str, access: str = "", kind: str = "main", context: int = 0, style: str = "",
-           voice: bool = False, live: bool = False) -> str:
+           voice: bool = False, live: bool = False, device: str = "") -> str:
     parts = [BASE]
     if voice and kind == "main" and not live:
         parts.append(VOICE)
@@ -221,6 +221,9 @@ def system(cwd: str, *, mode: str, sandbox: bool, model: str, access: str = "", 
            f"- Model: {model}"]
     if access:
         env.append(access)
+    from harness.device import line as where
+    if where(device):
+        env.append(where(device))
     ip = tailnet_ip()
     if ip:
         env.append(f"- Tailnet address: {ip}. The user reaches this machine over Tailscale, often from a phone, so for a "

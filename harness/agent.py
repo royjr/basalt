@@ -674,7 +674,7 @@ class Agent:
             self.maybe_compact(model)
             reply = self.m.model.stream(
                 model=model,
-                system=prompts.system(self.cwd if not self.sandbox else "/sandbox", mode=self.mode, sandbox=bool(self.sandbox), access=self.access_line(), style=self.session.meta.get("style") or "",
+                system=prompts.system(self.cwd if not self.sandbox else "/sandbox", mode=self.mode, sandbox=bool(self.sandbox), access=self.access_line(), style=self.session.meta.get("style") or "", device=self.top.session.meta.get("device") or "",
                                       model=model, kind=self.kind, context=self.m.context_length(model), voice=bool(self.session.meta.get("voice")),
                                       live=self.live_turn()),
                 messages=self.messages(),
@@ -988,7 +988,7 @@ class Agent:
                                                                     tools=tools, extra=self._extra())
         from concurrent.futures import ThreadPoolExecutor
         pool = ThreadPoolExecutor(1)                  # one at a time: the server counts them one by one anyway
-        system = prompts.system(self.cwd if not self.sandbox else "/sandbox", mode=self.mode, sandbox=bool(self.sandbox), access=self.access_line(), style=self.session.meta.get("style") or "",
+        system = prompts.system(self.cwd if not self.sandbox else "/sandbox", mode=self.mode, sandbox=bool(self.sandbox), access=self.access_line(), style=self.session.meta.get("style") or "", device=self.top.session.meta.get("device") or "",
                                 model=model, kind=self.kind, context=self.m.context_length(model))
         i_sk, i_in = system.find("\n# Skills\n"), system.find("\n# Project instructions from ")
         cut = [x for x in (i_sk, i_in) if x >= 0]
@@ -1093,7 +1093,7 @@ class Agent:
                 "they would type it, under 12 words, in plain words: no quotes, labels, code, markup or data. If the "
                 "conversation is over or nothing natural "
                 "follows, reply with exactly NONE.]"}]})
-            system = prompts.system(self.cwd if not self.sandbox else "/sandbox", mode=self.mode, sandbox=bool(self.sandbox), access=self.access_line(), style=self.session.meta.get("style") or "",
+            system = prompts.system(self.cwd if not self.sandbox else "/sandbox", mode=self.mode, sandbox=bool(self.sandbox), access=self.access_line(), style=self.session.meta.get("style") or "", device=self.top.session.meta.get("device") or "",
                                     model=self._model(), kind=self.kind, context=self.m.context_length(self._model()))
             reply = self.m.model.stream(model=self._model(), system=system, messages=msgs,
                                         tools=[t.declaration() for t in self.tools()], max_tokens=60,

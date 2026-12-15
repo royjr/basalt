@@ -43,17 +43,23 @@ def _has_key(h) -> bool:
     return bool(router is not None and router.shared.api_key)
 
 
+def _client(h) -> str:
+    """The device asking. A proxy on this machine (Tailscale Serve, nginx) makes every request look local: it is who that
+    proxy passes on. Serve names the tailnet device; Funnel (the public internet) is marked as such, or names a public
+    address. "" for Funnel."""
+    ip = h.client_address[0]
+    if ip in LOCAL:
+        if h.headers.get("Tailscale-Funnel-Request"):
+            return ""
+        if fwd := (h.headers.get("X-Forwarded-For") or "").split(",")[0].strip():
+            return fwd
+    return ip
+
+
 def _allowed(h) -> bool:
     if _has_key(h):
         return h._authorized()             # answers 401 itself
-    ip = h.client_address[0]
-    if ip in LOCAL:
-        # a proxy on this machine (Tailscale Serve, nginx) makes every request look local: judged by who it passes on.
-        # Serve names the tailnet device; Funnel (the public internet) is marked as such, or names a public address
-        if h.headers.get("Tailscale-Funnel-Request"):
-            ip = ""
-        elif fwd := (h.headers.get("X-Forwarded-For") or "").split(",")[0].strip():
-            ip = fwd
+    ip = _client(h)
     if ip and (ip in LOCAL or _tailnet(ip)):
         return True
     h._json(403, {"error": {"message": "the agent is open to this machine and your tailnet only (or start Basalt "
@@ -124,7 +130,7 @@ def route(h, path: str) -> bool:
         body = h.rfile.read(n) if n else b""
     headers = {k: h.headers[k] for k in PASS if h.headers.get(k)}
     headers["Host"] = h.headers.get("Host", "")             # the agent compares Origin with the Host the browser used
-    headers["X-Forwarded-For"] = h.client_address[0]
+    headers["X-Forwarded-For"] = _client(h) or h.client_address[0]   # the device, for the agent to know where the user is
     try:
         conn = http.client.HTTPConnection(*AGENT, timeout=None if target.endswith("/stream") or "/stream?" in target else 120)
         conn.request(h.command, target, body=body, headers=headers)
@@ -171,7 +177,7 @@ def _socket(h, target: str) -> bool:
         return True
     up.settimeout(None)
     lines = [f"GET {target} HTTP/1.1", f"Host: {h.headers.get('Host', '')}", "Upgrade: websocket", "Connection: Upgrade",
-             f"X-Forwarded-For: {h.client_address[0]}"]
+             f"X-Forwarded-For: {_client(h) or h.client_address[0]}"]
     for k in ("Origin", "Sec-WebSocket-Key", "Sec-WebSocket-Version", "Sec-WebSocket-Protocol"):   # no extensions: none spoken
         if h.headers.get(k):
             lines.append(f"{k}: {h.headers[k]}")
