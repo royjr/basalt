@@ -5381,7 +5381,7 @@ const BAgent = (function () {
   /* ---------- the agent's browser, live (harness/browser_live.py): a floating panel with its page refreshed a few
      times a second; "Take over" hands the page to the user (clicks, typing, scrolling go to it) and the agent's
      browser steps wait until "Hand back" ---------- */
-  var LB = { sid: null, el: null, timer: 0, url: null, held: false };   // var: open() may run before this line
+  var LB = { sid: null, el: null, timer: 0, url: null, held: false, busy: false, again: false };   // var: open() may run before this line
   async function lbCheck() {                         // is a browser open in this chat? (cheap: no screenshot)
     const b = $("#ag-lb-btn"); if (!S.id) { b.hidden = true; return; }
     try { const r = await api(`/agent/api/sessions/${S.id}/browser`); b.hidden = !r.open; b.classList.toggle("on", !!LB.el);
@@ -5404,9 +5404,12 @@ const BAgent = (function () {
   }
   async function lbFrame(now) {
     clearTimeout(LB.timer); const m = LB.el; if (!m) return;
+    if (LB.busy) { LB.again = true; return; }          // one request at a time: the next goes the moment this one lands
     if (!now && document.hidden) { LB.timer = setTimeout(lbFrame, 1000); return; }
+    LB.busy = true;
     try {
-      const r = await fetch(`/agent/api/sessions/${LB.sid}/browser/frame`, { headers: key() ? { Authorization: "Bearer " + key() } : {} });
+      const w = Math.round((m.querySelector(".lb-screen").clientWidth || 560) * Math.min(devicePixelRatio || 1, 2));
+      const r = await fetch(`/agent/api/sessions/${LB.sid}/browser/frame?w=${w}`, { headers: key() ? { Authorization: "Bearer " + key() } : {} });
       if (r.status === 404) { lbClose(); lbCheck(); return; }
       if (r.ok) {
         const u = URL.createObjectURL(await r.blob()), img = m.querySelector(".lb-screen img");
@@ -5419,7 +5422,9 @@ const BAgent = (function () {
         const held = r.headers.get("X-Held") === "1"; if (held !== LB.held) lbHeld(held);
       }
     } catch (_) {}
-    if (LB.el) LB.timer = setTimeout(lbFrame, LB.held ? 350 : 700);
+    LB.busy = false;
+    if (LB.again) { LB.again = false; return lbFrame(true); }
+    if (LB.el) LB.timer = setTimeout(lbFrame, 30);      // back to back: about as fast as the page can be captured
   }
   function lbOpen() {
     if (LB.el) return lbClose();
