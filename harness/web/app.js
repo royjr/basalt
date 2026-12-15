@@ -1174,7 +1174,7 @@ const BAgent = (function () {
   // before the next paint (a microtask, not a frame): a new step never shows unfolded for a moment
   function regroup() { if (!foldQ) { foldQ = 1; queueMicrotask(() => { foldQ = 0; fold(); markAgents(); foldWatch?.takeRecords(); }); } }
   // an agent it started is never folded away with the reads and searches: its card is the way into that agent's chat
-  const isStep = el => el.matches(".think, .tool, .procc") && !el.classList.contains("stepsum") && !el.classList.contains("perm");
+  const isStep = el => el.matches(".think, .tool, .procc, .think-switch") && !el.classList.contains("stepsum") && !el.classList.contains("perm");
   function stepRuns() {
     const runs = []; let run = [];
     const end = () => { if (run.length) runs.push(run); run = []; };
@@ -1188,11 +1188,12 @@ const BAgent = (function () {
     return runs;
   }
   function stepWords(run) {
-    const n = {}, files = { edit: new Set(), read: new Set() }, order = []; let thought = 0;
+    const n = {}, files = { edit: new Set(), read: new Set() }, order = []; let thought = 0; const lvls = [];
     const add = (k, v = 1) => { if (!(k in n)) { order.push(k); n[k] = 0; } n[k] += v; };
     for (const el of run) {
       if (el.classList.contains("think")) { add("think"); thought += +el.dataset.secs || 0; continue; }
       if (el.classList.contains("procc")) continue;
+      if (el.classList.contains("think-switch")) { if (el.dataset.lv && el.dataset.lv !== lvls.at(-1)) lvls.push(el.dataset.lv); add("level", 0); continue; }
       const name = el.dataset.name || "", what = el.querySelector(".ts")?.textContent || "";
       if (/^(Edit|Write|MultiEdit|NotebookEdit|ApplyPatch)$/.test(name)) { files.edit.add(what); add("edit", 0); }
       else if (name === "Read") { files.read.add(what); add("read", 0); }
@@ -1219,6 +1220,7 @@ const BAgent = (function () {
     }
     const pl = (k, one, many) => k === 1 ? one : many.replace("#", k);
     return order.map(k => ({
+      level: "thinking " + lvls.map(v => v === "none" ? "off" : THINK_WORD[v] || v).join(" → "),
       think: "thought",   /* its time is in the line's total, at the end */ bg: pl(n.bg, "started a background task", "started # background tasks"),
       edit: pl(files.edit.size, "edited 1 file", "edited # files"), read: pl(files.read.size, "read 1 file", "read # files"),
       bash: pl(n.bash, "ran a command", "ran # commands"), search: pl(n.search, "searched files", "searched files # times"), list: pl(n.list, "listed files", "listed files # times"),
