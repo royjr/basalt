@@ -2050,3 +2050,7 @@
 .ag .dd-all { margin-left: auto; border: 0; background: none; padding: 0; color: var(--fg-3); font: inherit; font-size: 13px; cursor: pointer; }
 .ag .dd-all:hover { color: var(--accent); }
 .ag .tks-modes { display: flex; gap: 6px; }
+.ag .think-switch { display: flex; align-items: center; gap: 7px; margin: 6px 0; font-size: 12.5px; color: var(--fg-3); }
+.ag .think-switch svg { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.4; }
+.ag .think-switch b { font-weight: 600; color: var(--fg-2); }
+.ag .think-switch.lv-max b { color: var(--accent); }

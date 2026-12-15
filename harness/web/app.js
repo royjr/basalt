@@ -990,6 +990,7 @@ const BAgent = (function () {
     if (!S.busy && busy && S.metaId === S.id && live.on) live.turnStarted();   // a new reply, however it was asked: it's spoken
     S.metaId = S.id;
     S.busy = busy;
+    if ((was.auto_effort || "") !== (S.meta.auto_effort || "")) $("#ag-effort")._paint?.();
     if (document.activeElement !== $("#ag-title")) $("#ag-title").value = S.meta.title || "New session";
     document.title = S.meta.title || "Session";
     // the folder, under the title; not for a sandbox (the place button below says so) or a subagent (its chat's place)
@@ -1619,7 +1620,17 @@ const BAgent = (function () {
     TodoWrite: "Tasks", SessionSearch: "Past chats", SessionRead: "Past chat", RenameSession: "Rename", ApplyPatch: "Edit", MultiEdit: "Edit",
     Bash: "Run", Glob: "List files", Grep: "Search files", WebFetch: "Open page", WebSearch: "Web search", Cd: "Change folder",
     Worktree: "Branch copy", Browser: "Browser", Agent: "Agent", Skill: "Skill", Wait: "Wait", OpenFile: "Open" };
+  /* Thinking on Auto (harness/tools/thinking.py): the level it switched to, a line of its own in the chat, not a step */
+  const THINK_WORD = { none: "no", low: "low", medium: "medium", high: "high", max: "max" };
+  function thinkSwitch(b) {
+    const lv = b.input?.level, c = document.createElement("div");
+    c.className = "think-switch" + (lv ? ` lv-${lv}` : ""); c.dataset.id = b.id || "";
+    c.innerHTML = `<svg viewBox="0 0 16 16"><path d="M6 12.5h4M6.5 14.5h3M8 1.8a4.4 4.4 0 0 0-2.6 8c.4.3.6.8.6 1.2v.5h4V11c0-.4.2-.9.6-1.2A4.4 4.4 0 0 0 8 1.8z"/></svg>
+      <span>${lv ? `Switched to <b>${esc(THINK_WORD[lv] || lv)}</b> thinking` : "Changing how hard it thinks…"}</span>`;
+    return c;
+  }
   function toolCard(b) {
+    if (b.name === "Thinking") return thinkSwitch(b);
     if (b.name === "Task") b = { ...b, name: "Agent" };    // its name before it was renamed, in older sessions
     const c = document.createElement("div");
     c.className = "tool"; c.dataset.id = b.id; c.dataset.name = b.name;
@@ -1834,7 +1845,7 @@ const BAgent = (function () {
     let el;
     if (b.type === "thinking") { el = thinkEl(b.thinking || "", true); el.hidden = !(b.thinking || "").trim(); }
     else if (b.type === "text") { el = frag(`<div class="msg md"></div>`); el._text = b.text || ""; el._shown = 0; }
-    else if (b.type === "tool_use") { el = toolCard({ id: b.id, name: b.name, input: {} }); el.querySelector(".ts").textContent = "…"; S.cards.delete(b.id); el._json = b.partial_input || ""; el._grp = "draft"; if (b.id) { toolBegan.set(b.id, toolBegan.get(b.id) || Date.now()); setStatus(el, "run"); } }
+    else if (b.type === "tool_use") { el = toolCard({ id: b.id, name: b.name, input: {} }); if (b.name === "Thinking") { el._grp = "draft"; } else { el.querySelector(".ts").textContent = "…"; S.cards.delete(b.id); el._json = b.partial_input || ""; el._grp = "draft"; if (b.id) { toolBegan.set(b.id, toolBegan.get(b.id) || Date.now()); setStatus(el, "run"); } } }
     else return;
     S.draft.set(i, { el, b: { ...b } });
     if (b.type === "text") setPhase("writing"); else if (b.type === "tool_use") setPhase("calling a tool");
@@ -1850,6 +1861,7 @@ const BAgent = (function () {
     if (type === "thinking") { const tb = x.el.querySelector(".tb"); if (tb.lastChild) tb.lastChild.appendData(text); else tb.textContent = text; thinkLatest(x.el); if (x.el.hidden && tb.textContent.trim()) { x.el.hidden = false; setPhase("thinking"); } if (x.el.open && !tb._q) { tb._q = 1; requestAnimationFrame(() => { tb._q = 0; tb.scrollTop = tb.scrollHeight; }); } }
     else if (type === "text") { x.el._text += text; paint(i); }
     else if (type === "input") {
+      if (x.el.classList.contains("think-switch")) return;
       x.el._json += text;
       const m = x.el._json.match(/"(?:command|file_path|pattern|url|query|description|path)"\s*:\s*"((?:[^"\\]|\\.)*)/);
       const ts = x.el.querySelector(".ts");
@@ -4027,6 +4039,7 @@ const BAgent = (function () {
       ponytail: "Writes the least code that works", both: "Terse replies and the least code" } },
   };
   const nativeValue = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value");
+  const lvLabel = v => { let l; try { l = levels?.levels?.find(x => x.value === v)?.label; } catch (_) {} return l || v[0].toUpperCase() + v.slice(1); };
   function picker(sel) {
     const box = sel.closest(".pick"), info = PICK_INFO[sel.id];
     const shown = document.createElement("span");
@@ -4034,7 +4047,11 @@ const BAgent = (function () {
     box.tabIndex = 0; box.setAttribute("role", "button"); box.setAttribute("aria-haspopup", "listbox");
     box.setAttribute("aria-label", info.title);
     sel.tabIndex = -1; sel.setAttribute("aria-hidden", "true");
-    const paint = () => { shown.textContent = sel.selectedOptions[0]?.text || ""; };
+    const paint = () => {
+      const lv = sel.id === "ag-effort" && sel.value === "auto" && S.id && S.meta?.auto_effort;   // Auto: the level it's on now
+      shown.textContent = (sel.selectedOptions[0]?.text || "") + (lv ? ` · ${lvLabel(lv)}` : "");
+    };
+    sel._paint = paint;
     Object.defineProperty(sel, "value", { get() { return nativeValue.get.call(this); }, set(v) { nativeValue.set.call(this, v); paint(); } });
     paint();
     const choose = v => { if (v !== sel.value) { sel.value = v; sel.dispatchEvent(new Event("change", { bubbles: true })); } };
