@@ -4110,11 +4110,12 @@ const BAgent = (function () {
     root.append(m);
     const tr = m.querySelector(".tks-track"), def = m.querySelector(".tks-def:not(.tks-ai)"), autoB = m.querySelector(".tks-ai");
     let at = lv.findIndex(o => o.value === sel.value), isDef = at < 0, isAuto = sel.value === "auto";
+    const autoNow = () => isAuto && S.id ? lv.findIndex(o => o.value === S.meta?.auto_effort) : -1;   // the level Auto picked for this message
     const draw = () => {
-      const i = isDef ? Math.max(0, autoAt()) : at, x = i / Math.max(1, lv.length - 1);
+      const i = autoNow() >= 0 ? autoNow() : isDef ? Math.max(0, autoAt()) : at, x = i / Math.max(1, lv.length - 1);
       m.style.setProperty("--v", x); m.classList.toggle("is-def", isDef);
       def.setAttribute("aria-pressed", String(isDef && !isAuto)); autoB.setAttribute("aria-pressed", String(isAuto));
-      m.querySelector(".tks-v span").textContent = isAuto ? info.d.auto : info.d[lv[i].value] || "";   // the level the handle is on, Default's too
+      m.querySelector(".tks-v span").textContent = isAuto ? (autoNow() >= 0 ? `It chose ${lv[i].text.toLowerCase()} for this message` : info.d.auto) : info.d[lv[i].value] || "";   // the level the handle is on, Default's too
       m.querySelectorAll(".tks-labels button").forEach((b, k) => b.classList.toggle("on", !isDef && k === i));
       m.querySelectorAll(".tks-tick").forEach((t, k) => t.classList.toggle("past", k <= i));
       const a = m.querySelector(".tks-auto"), ai = autoAt(); a.hidden = ai < 0; a.style.setProperty("--x", ai / Math.max(1, lv.length - 1));
