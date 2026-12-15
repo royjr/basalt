@@ -251,6 +251,7 @@ class Daydreamer:
         if a and a.busy:
             if now - self.started > load()["settings"]["max_minutes"] * 60 and not a.cancel.is_set():
                 self._pause_reason = "time"
+                a.session.set(paused_for="time")      # the line its chat shows says why (agent._stopped)
                 a.stop()                       # out of time: shown as it is, or let go (_turn_ended)
             return
         d = load()
@@ -302,6 +303,7 @@ class Daydreamer:
         a = self._agent()
         if a and a.busy and not a.cancel.is_set():
             self._pause_reason = "user"
+            a.session.set(paused_for="user")
             a.stop()
 
     def stop(self):

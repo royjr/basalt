@@ -376,7 +376,10 @@ class Agent:
 
     def _stopped(self) -> str:
         if self.top.session.meta.get("daydream"):
-            return "paused: the user came back (or time ran out), so you stepped aside; you'll carry on later"
+            why = self.top.session.meta.get("paused_for")
+            return ("paused: your time for this run ran out, so you stopped here" if why == "time" else
+                    "paused: the user sent a message, so you stepped aside; you'll carry on when they're away again" if why == "user" else
+                    "paused: you stepped aside; you'll carry on later")
         return "stopped by the user"
 
     def _park(self):

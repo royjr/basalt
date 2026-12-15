@@ -1236,7 +1236,7 @@ const BAgent = (function () {
     }
     const pl = (k, one, many) => k === 1 ? one : many.replace("#", k);
     return order.map(k => ({
-      "ev:restart": "restarted", "ev:sub": pl(n["ev:sub"], "a subagent finished", "# subagents finished"), "ev:bg": pl(n["ev:bg"], "a task finished", "# tasks finished"),
+      "ev:restart": "restarted", "ev:pause": "paused", "ev:sub": pl(n["ev:sub"], "a subagent finished", "# subagents finished"), "ev:bg": pl(n["ev:bg"], "a task finished", "# tasks finished"),
       level: "thinking " + lvls.map(v => v === "none" ? "off" : THINK_WORD[v] || v).join(" → "),
       think: "thought",   /* its time is in the line's total, at the end */ bg: pl(n.bg, "started a background task", "started # background tasks"),
       edit: pl(files.edit.size, "edited 1 file", "edited # files"), read: pl(files.read.size, "read 1 file", "read # files"),
@@ -1464,6 +1464,10 @@ const BAgent = (function () {
         if (m) return frag(`<div class="note-line modenote" title="${esc(e.text)}">Mode changed to ${esc(MODES[m] || m)}</div>`);
         if (e.access) return frag(`<div class="note-line modenote" title="${esc(e.text)}">Access changed to ${esc({ sandbox: "Sandbox", read: "Read", folders: "Folders", everything: "Everything" }[e.access] || e.access)}${e.access === "folders" && e.folders ? `: ${esc(e.folders)}` : ""}</div>`);
         const rs = e.restart || (/^the agent service restarted during this turn/.test(e.text || "") ? "resumed" : /^the agent service restarted; the turn under way was stopped/.test(e.text || "") ? "stopped" : "");
+        if (/^paused: /.test(e.text || "")) {          // a daydream stepping aside (agent._stopped)
+          const t = /time for this run ran out/.test(e.text) ? "its time for this run ran out" : /user sent a message/.test(e.text) ? "you sent a message, so it stepped aside" : "it stepped aside for now";
+          return frag(evCard("pause", EV_IC.pause, "Paused", t, "It carries on the next time you're away"));
+        }
         if (rs) return frag(evCard("restart", EV_IC.restart, "Restarted", rs === "resumed" ? "the agent restarted and carried on" : "the agent restarted, so this reply stopped",
                                    "The agent service restarted (an update or a crash)"));
         if (e.background === "reaction" || e.background === "nudge" || e.background === "proc") return null;   // the chip / the command's own step says it; nudges are for the model
@@ -1656,6 +1660,7 @@ const BAgent = (function () {
     restart: `<path d="M13 8a5 5 0 1 1-1.5-3.6M13 2.5v3h-3"/>`,
     sub: `<circle cx="8" cy="5.5" r="2.5"/><path d="M3.5 13.5a4.5 4.5 0 0 1 9 0"/>`,
     bg: `<path d="m3.5 8.5 3 3 6-7"/>`,
+    pause: `<path d="M6 4v8M10 4v8"/>`,
   };
   const evCard = (ev, ic, label, text, title) => `<div class="think-switch ev-card" data-ev="${ev}" title="${esc(title || "")}"><svg class="tic" viewBox="0 0 16 16">${ic}</svg>
     <span class="tn">${esc(label)}</span><span class="ts">${esc(text)}</span></div>`;
