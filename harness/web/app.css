@@ -2223,3 +2223,5 @@
 .ag .nav-row.bg-btn { display: flex; width: 100%; }
 .ag .nav-row.bg-btn[hidden] { display: none; }
 .ag .nav-row.bg-btn .bg-ico { width: 20px; height: 20px; display: inline-flex; align-items: center; justify-content: center; flex: none; }
+.ag .bg-pill { gap: 6px; }
+.ag .bg-pill svg { width: 15px; height: 15px; stroke-width: 1.4; }
