@@ -287,6 +287,17 @@ class Daydream(unittest.TestCase):
         self.assertNotIn("a test", got)
         self.assertNotIn("Daydream", got)
         self.assertIn("loved it", daydream.taste({"pieces": [{"title": "Drum pad", "reaction": "❤️"}]}))
+        self.assertIn("no reaction yet", daydream.taste({"pieces": [{"title": "Drum pad"}]}))      # it knows what it made
+        # the whole history, not just the latest: a year-old chat can come up; a chat already used is left out
+        old = [self.chat(f"Old {i}", [f"topic {i}"], 86400 * (30 + i)) for i in range(40)]
+        st = types.SimpleNamespace(sessions={s.id: s for s in [mine, *old]})
+        import random
+        seen = set()
+        for k in range(30):
+            seen |= {s.id for s in old if f"[{s.id}]" in daydream.digest(st, used={mine.id}, rng=random.Random(k))}
+        self.assertGreater(len(seen), 30)
+        self.assertNotIn(mine.id, daydream.digest(st, used={mine.id}))
+        self.assertEqual(daydream.digest(st).count("\n["), 11)                                  # 12 chats
 
     def test_the_piece_it_leaves(self):
         from harness import daydream

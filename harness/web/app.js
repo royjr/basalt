@@ -4419,7 +4419,7 @@ const BAgent = (function () {
   function drawDream() {
     const row = $("#ag-dream"), fresh = DD.pieces.filter(p => !p.seen);
     if (DD.now?.running) {
-      row.hidden = false; row.className = "dream-row on"; row.title = "It's making something while you're away";
+      row.hidden = false; row.className = "dream-row on"; row.title = "It's making something while you're away. Click to peek in";
       row.innerHTML = `<span class="dd-ic"><i></i><i></i><i></i></span><span class="dd-t">Daydreaming<small>${esc(DD.now.doing || "Making something for you")}</small></span><span class="btn sm" data-dd-stop role="button" title="Stop it; it won't carry on">Stop</span>`;
     } else if (fresh.length) {
       row.hidden = false; row.className = "dream-row new"; row.title = "See what it made";
@@ -4514,7 +4514,7 @@ const BAgent = (function () {
       try { Object.assign(DD, await api("/agent/api/daydream", { act: "stop" })); drawDream(); } catch (x) { toast(x.message); }
       return;
     }
-    if (DD.now?.running) return;
+    if (DD.now?.running) return DD.now.id && open(DD.now.id, true);     // peek in on it while it works
     const fresh = DD.pieces.filter(p => !p.seen);
     if (fresh.length === 1) return dreamPiece(fresh[0].id);
     if (S.id) open(null);
@@ -4674,6 +4674,7 @@ const BAgent = (function () {
     const [head, sub] = ddNext(d), n = d.next || {}, run = n.state === "dreaming";
     return `<div class="dd-status${run ? " on" : ""}"><span class="dd-ic">${run ? "<i></i><i></i><i></i>" : `<svg viewBox="0 0 20 20"><path d="M6 15.5h8.2a3.3 3.3 0 0 0 .4-6.6A4.6 4.6 0 0 0 5.8 8.3 3.6 3.6 0 0 0 6 15.5z"/></svg>`}</span>
       <span class="dd-st"><b>${esc(head)}</b><span class="dim">${esc(sub)}</span></span>
+      ${(run || n.state === "paused") && d.now?.id ? `<a class="btn sm" href="/agent/${esc(d.now.id)}" data-dd-peek="${esc(d.now.id)}" title="Its own chat: every step, live">Peek in</a>` : ""}
       ${n.per_day ? `<span class="dd-left" title="Daydreams it can still start today"><b>${n.left} of ${n.per_day}</b><span class="dim">left today</span></span>` : ""}</div>`;
   }
   function dreamHtml(d) {
@@ -4689,6 +4690,10 @@ const BAgent = (function () {
       ${row("Make one now", "Whether you're here or not", `<button type="button" class="btn sm" id="ag-dd-now"${d.next?.state === "dreaming" ? " disabled" : ""}>Dream now</button>`)}
       </section>`;
   }
+  $("#ag-dlg").addEventListener("click", e => {
+    const a = e.target.closest("[data-dd-peek]"); if (!a) return;
+    e.preventDefault(); e.stopPropagation(); $("#ag-dlg").close(); open(a.dataset.ddPeek, true);
+  }, true);
   $("#ag-dlg").addEventListener("change", async e => {
     const k = e.target.dataset?.ddSet; if (!k) return;
     try { Object.assign(DD, await api("/agent/api/daydream", { act: "settings", [k]: +e.target.value })); $("#ag-dd-status").innerHTML = ddStatusHtml(DD); }

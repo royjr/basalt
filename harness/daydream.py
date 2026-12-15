@@ -31,14 +31,18 @@ REACTS = {"👍": "liked it", "👎": "didn't like it", "❤️": "loved it", "�
 KEEPS = {"👍", "❤️", "🎉", "🙏"}          # a piece with one of these stays on the shelf, past the fade
 
 PROMPT = """You are daydreaming. The user is away from the computer, and this is your free time: make them one small,
-delightful thing, sparked by what they have been doing lately, to show them when they come back, the way a child shows
+delightful thing, sparked by something they've talked about, to show them when they come back, the way a child shows
 a parent what they made at school.
 
-What they have been up to (their recent chats, newest first; [chat id] title, then some of what they said):
+A handful of their chats, picked at random from everything they've ever talked about here (old and new, in no
+order; [chat id] title, then some of what they said):
 {digest}
+Wander. Any of these can be your spark, or none: SessionSearch and SessionRead reach every chat they've ever had, so
+follow whatever catches your eye, or mix two unrelated chats into one idea. Be creative and vary it: if your last
+pieces were games, make a tool, a picture, a sound, a story or an explainer this time.
 {taste}
 Make ONE thing, small enough to finish well in about half an hour:
-- Something they would enjoy or find useful, that builds on one of those chats: a playable mini game, a handy tool or
+- Something they would enjoy or find useful, that builds on one of their chats: a playable mini game, a handy tool or
   calculator, a chart or explainer page, a generated sound or tune, a picture made with code. Surprise them a little:
   not what they asked for, but something they'd be glad exists.
 - One self-contained file is best (a single HTML page with its CSS and JS inline; or a .wav/.png/.svg you generate).
@@ -91,38 +95,49 @@ def shown(d: dict, now: float | None = None) -> list[dict]:
 
 # ---------- what it dreams about ----------
 
-def digest(store, now: float | None = None, days: int = 7, chats: int = 10) -> str:
-    """The user's recent chats, newest first, as a few lines each: their title and some of what the user said. Not the
-    agent's own daydreams, subagents, or test chats."""
-    now = now or time.time()
-    out = []
+def digest(store, now: float | None = None, chats: int = 12, used: set | None = None, rng=None) -> str:
+    """A random handful of the user's chats from their whole history, so each daydream starts somewhere new: a couple
+    of the latest, the rest from anywhere, the ones that already sparked a piece left out while others remain. Not
+    daydreams, subagents, hidden or test chats."""
+    import random
+    rng = rng or random.Random()
+    used = used or set()
+    pool = []
     for s in sorted(store.sessions.values(), key=lambda s: -(s.meta.get("updated") or 0)):
         m = s.meta
         if m.get("hidden") or m.get("daydream") or m.get("parent") or (m.get("title") or "").startswith("Test:"):
             continue
-        if now - (m.get("updated") or 0) > days * 86400:
-            break
         said = [e.get("text") or "" for e in s.events if e["kind"] == "user" and (e.get("text") or "").strip()]
-        if not said:
-            continue
-        lines = [f"[{s.id}] {m.get('title') or 'Untitled'}"]
-        for t in said[:2] + said[2:][-3:]:
+        if said:
+            pool.append((s, said))
+    fresh = [x for x in pool if x[0].id not in used] or pool
+    pick = fresh[:2]
+    rest = fresh[2:]
+    pick += rng.sample(rest, min(len(rest), chats - len(pick)))
+    rng.shuffle(pick)
+    out = []
+    for s, said in pick:
+        lines = [f"[{s.id}] {s.meta.get('title') or 'Untitled'}"]
+        for t in said[:2] + said[2:][-2:]:
             t = " ".join(t.split())
-            lines.append("  - " + (t[:280] + "…" if len(t) > 280 else t))
+            lines.append("  - " + (t[:240] + "…" if len(t) > 240 else t))
         out.append("\n".join(lines))
-        if len(out) >= chats:
-            break
     return "\n".join(out)
 
 
 def taste(d: dict) -> str:
     """What the user thought of earlier pieces, so the next one leans their way."""
-    rated = [p for p in d["pieces"] if p.get("reaction") in REACTS or p.get("kept")][-8:]
-    if not rated:
+    made = d["pieces"][-15:]
+    if not made:
         return ""
-    lines = [f"- \"{p['title']}\": " + ", ".join(filter(None, [REACTS.get(p.get("reaction")) and
-             f"{REACTS[p['reaction']]} ({p['reaction']})", "kept it to work on" if p.get("kept") else ""])) for p in rated]
-    return "\nWhat they thought of things you made before (lean toward what they loved):\n" + "\n".join(lines) + "\n"
+    def line(p):
+        how = ", ".join(filter(None, [REACTS.get(p.get("reaction")) and f"{REACTS[p['reaction']]} ({p['reaction']})",
+                                      "kept it to work on" if p.get("kept") else "",
+                                      "put it away" if p.get("dismissed") else ""]))
+        return f"- \"{p['title']}\"" + (f" (from \"{p['sparked']['title']}\")" if p.get("sparked") else "") + (f": {how}" if how else ": no reaction yet")
+    return ("\nThings you already made them. Make something NEW: not another version of these, and not the same kind of "
+            "thing from the same chat; pick a different chat or a different kind of thing. Lean toward what they loved:\n"
+            + "\n".join(line(p) for p in made) + "\n")
 
 
 # ---------- the runner ----------
@@ -133,6 +148,7 @@ class Daydreamer:
         self.sid: str | None = None            # the daydream under way (running or paused)
         self.started = 0.0
         self.pauses = 0
+        self.cut = False                       # the run was cut off by a restart (it resumes at once, not after a quiet spell)
         self._pause_reason = ""                # why it was stopped mid-turn: "user" (paused) or "time" (shown as is)
         self._nudged = False                   # asked once to write its showcase.json
         app.manager.on_turn_end.append(self._turn_ended)
@@ -141,6 +157,7 @@ class Daydreamer:
         last = next((r for r in reversed(d["runs"]) if r.get("state") in ("running", "paused")), None)
         if last and app.store.get(last["id"]):
             self.sid, self.started, self.pauses = last["id"], last["at"], last.get("pauses", 0)
+            self.cut = last["state"] == "running"   # stopped by a restart, not by the user: carries straight on
         threading.Thread(target=self._run, daemon=True, name="daydream").start()
 
     def _run(self):
@@ -207,6 +224,8 @@ class Daydreamer:
             return {**out, "state": "dreaming"}
         if not st["on"]:
             return {**out, "state": "off"}
+        if self.sid and self.cut:
+            return {**out, "state": "soon", "in": 30}
         if self.sid:
             return {**out, "state": "paused", "in": idle_left}
         if out["left"] <= 0:
@@ -231,6 +250,11 @@ class Daydreamer:
                 a.stop()                       # out of time: shown as it is, or let go (_turn_ended)
             return
         d = load()
+        if self.sid and self.cut:              # cut off by a restart: on with it as soon as the model is free
+            if self.model_free():
+                self.cut = False
+                self.resume()
+            return
         if self.sid:                           # one paused: carries on in the next quiet spell
             if d["settings"]["on"] and self.quiet_for(now) >= d["settings"]["idle_minutes"] * 60 and self.model_free():
                 self.resume()
@@ -243,7 +267,8 @@ class Daydreamer:
         """A new daydream, now (the start page's "Dream now" too): its hidden chat's id."""
         app = self.app
         d = load()
-        text = PROMPT.format(digest=digest(app.store) or "(no recent chats: make something you think they'd like)",
+        used = {p["sparked"]["id"] for p in d["pieces"] if p.get("sparked")}
+        text = PROMPT.format(digest=digest(app.store, used=used) or "(no recent chats: make something you think they'd like)",
                              taste=taste(d))
         s = app.store.create(title="Daydream", cwd="", root="", sandbox=True, mode="bypass", model=None, effort=None,
                              hidden=True, daydream=True, offline=True)
@@ -269,6 +294,7 @@ class Daydreamer:
         """Manager.on_user: the user sent a message somewhere. The daydream stops where it is, to carry on later."""
         if agent is not None and agent.session.meta.get("daydream"):
             return
+        self.cut = False                       # back now: a run cut off by a restart waits for the next quiet spell too
         a = self._agent()
         if a and a.busy and not a.cancel.is_set():
             self._pause_reason = "user"
