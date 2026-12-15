@@ -4666,7 +4666,7 @@ const BAgent = (function () {
   async function routineCard(c, id) {     // the Schedule tool's card: the proposal and a button to turn it on
     const el = document.createElement("div"); el.className = "rt-card"; c._rtCard = el; c.after(el);   // beside the step, not in it: steps fold away
     const draw = r => {
-      if (!r) { el.innerHTML = `<span class="dim">This routine was deleted.</span>`; return; }
+      if (!r) { el.classList.add("off"); el.innerHTML = `<span class="dim">This routine was deleted.</span>`; return; }
       el.innerHTML = `<svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="6"/><path d="M8 4.5V8l2.4 1.6"/></svg><span class="rt-t"><b>${esc(r.name)}</b> ${esc(r.when)}</span>`
         + (r.enabled ? `<button type="button" class="btn sm rt-tog">Turn off</button>` : `<button type="button" class="btn sm primary rt-tog">Turn on</button>`)
         + `<button type="button" class="btn sm rt-del">Delete</button><button type="button" class="btn sm rt-set">Routines</button>`;
