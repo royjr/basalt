@@ -2109,3 +2109,5 @@
 .ag .dd-dlg .dd-shot-link img { transition: opacity .15s; }
 .ag .dd-dlg .dd-shot-link:hover img { opacity: .88; }
 .ag .dd-acts { align-items: center; }
+.ag .side-foot > .btn.wide { justify-content: flex-start; padding-left: 14px; }
+.ag .side-foot > .btn.wide > .dd-n, .ag .side-foot > .btn.wide > #ag-bg-n { margin-left: auto; }
