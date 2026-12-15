@@ -1977,3 +1977,6 @@
 .ag .msg .att audio { width: 100%; height: 40px; display: block; }
 .ag .msg .att video { width: 100%; max-height: 60vh; display: block; border-radius: 8px; background: #000; }
 .ag .msg .att-miss { color: var(--fg-3); font-size: 13px; }
+/* a pick-one question's choices have no tick box, so its own-words row has none either */
+.ag .ask .opts:not([data-multi="1"]) .own-ck { display: none; }
+.ag .ask .opts:not([data-multi="1"]) .own .note { padding-left: 12px; }
