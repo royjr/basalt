@@ -4553,9 +4553,8 @@ const BAgent = (function () {
         <span class="react-slot dd-react">${reactBtn(p.reaction, "data-dd-react")}</span>
         <span class="dim dd-when">${esc(ddAgo(p.at))}${p.unfinished ? " · ran out of time" : ""}</span>
         <span style="flex:1"></span>
-        <a class="btn sm ghost" href="/agent/${esc(p.id)}" data-dd-chat="${esc(p.id)}" title="The daydream's own chat: every step it took">How it was made</a>
-        <button class="btn sm" data-dd-dismiss title="Take it off the shelf">Put away</button>
-        <button class="btn sm primary" data-dd-keep title="Open it as a chat and keep working on it together">Keep going</button></div>`);
+        <button class="btn sm ghost" data-dd-dismiss title="Take it off the start page (it stays here in Daydreams)">Hide</button>
+        <button class="btn sm" data-dd-keep title="Its chat: every step it took. Added to your chats, to keep working on it together">Chat</button></div>`);
     $("#ag-dlg").classList.add("wide", "dd-dlg");
     $("#ag-dlg").addEventListener("close", () => $("#ag-dlg").classList.remove("wide", "dd-dlg"), { once: true });
     $("#ag-dlg-body").onclick = dreamClick;
