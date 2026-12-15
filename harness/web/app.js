@@ -4427,7 +4427,8 @@ const BAgent = (function () {
     } else row.hidden = true;
     const sh = $("#ag-shelf");
     sh.hidden = !DD.pieces.length;
-    sh.innerHTML = DD.pieces.length ? `<h2>While you were away, I made…</h2><div class="dd-cards">${DD.pieces.map(p => ddCard(p)).join("")}</div>` : "";
+    const more = DD.pieces.length > 3;                 // the newest three; the rest in the Daydreams gallery
+    sh.innerHTML = DD.pieces.length ? `<h2>While you were away, I made…${more ? `<button class="dd-all" data-dd-all>See all</button>` : ""}</h2><div class="dd-cards">${DD.pieces.slice(0, 3).map(p => ddCard(p)).join("")}</div>` : "";
     const n = $("#ag-dreams-n"); n.hidden = !fresh.length && !DD.now?.running;
     n.textContent = fresh.length || ""; n.classList.toggle("on", !!DD.now?.running && !fresh.length);
   }
@@ -4509,7 +4510,7 @@ const BAgent = (function () {
       drawDream();
     } catch (x) { toast(x.message); }
   }
-  $("#ag-shelf").addEventListener("click", e => { const c = e.target.closest("[data-dd]"); if (c) dreamPiece(c.dataset.dd); });
+  $("#ag-shelf").addEventListener("click", e => { if (e.target.closest("[data-dd-all]")) return dreamsDialog(); const c = e.target.closest("[data-dd]"); if (c) dreamPiece(c.dataset.dd); });
   $("#ag-dream").addEventListener("click", async e => {
     if (e.target.closest("[data-dd-stop]")) {
       try { Object.assign(DD, await api("/agent/api/daydream", { act: "stop" })); drawDream(); } catch (x) { toast(x.message); }
