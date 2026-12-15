@@ -5073,7 +5073,7 @@ const BAgent = (function () {
   }
   setTimeout(failsPoll, 1500); setInterval(failsPoll, 60000);
   function failsHtml(fs) {
-    fs = fs || [];
+    fs = fs || []; FAILS.list = fs;
     const was = failAt(), fixed = fs.filter(f => f.fixed).length, open = fs.filter(f => f.fixed === false).length;
     const when = t => { const d = new Date(t * 1000); return d.toDateString() === new Date().toDateString() ? d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : d.toLocaleDateString([], { month: "short", day: "numeric" }) + " " + d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }); };
     const card = f => {
@@ -5091,10 +5091,25 @@ const BAgent = (function () {
         </div></details>`;
     };
     return `<p class="dim set-intro">Every time a tool failed or a turn crashed, with what the agent did next and whether that fixed it. It's for fixing the harness by hand; the agent never sees this list.</p>
-      ${fs.length ? `<div class="fl-top"><span>${fs.length} logged · ${fixed} fixed · ${open} not fixed</span><button type="button" class="btn sm" data-fl-clear>Clear all</button></div>
+      ${fs.length ? `<div class="fl-top"><span>${fs.length} logged · ${fixed} fixed · ${open} not fixed</span><span class="fl-acts"><button type="button" class="btn sm" data-fl-copy>Copy all</button><button type="button" class="btn sm" data-fl-clear>Clear all</button></span></div>
         <div class="fl-list">${fs.map(card).join("")}</div>` : `<p class="dd-empty dim">Nothing has failed yet.</p>`}`;
   }
+  // the whole failure log as plain text, to paste somewhere for fixing the harness
+  function failsText(fs) {
+    const st = f => f.fixed ? "fixed" : f.fixed === false ? "not fixed" : f.kind === "turn" ? "crashed" : "open";
+    return `Basalt+ failure log: ${fs.length} logged\n\n` + fs.map((f, i) => [
+      `#${i + 1} ${f.kind === "turn" ? "Turn" : f.tool} (${st(f)}) ${new Date(f.at * 1000).toLocaleString()}`,
+      f.what ? `What: ${f.what}` : "",
+      `Error: ${String(f.error || "").replace(/^Error: /, "").trim()}`,
+      f.args && Object.keys(f.args).length ? `Arguments: ${JSON.stringify(f.args)}` : "",
+      f.then?.length ? "Then:\n" + f.then.map((t, j) => `  ${j + 1}. ${t}`).join("\n") : "",
+      f.how ? `Outcome: ${f.how}` : "",
+      `Chat: ${f.title || ""} (${f.chat}) · ${f.agent || ""} · ${f.model || ""}`,
+    ].filter(Boolean).join("\n")).join("\n\n");
+  }
   async function settingsClick(e) {
+    const flcp = e.target.closest("[data-fl-copy]");
+    if (flcp) { await copy(failsText(FAILS.list || [])); copied(flcp, "Copied"); return; }
     const flc = e.target.closest("[data-fl-chat]");
     if (flc) { e.preventDefault(); $("#ag-dlg").close(); return open(flc.dataset.flChat, true); }
     if (e.target.closest("[data-fl-clear]")) {

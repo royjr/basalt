@@ -2188,3 +2188,4 @@
 .ag .dd-ico > .dd-ic { width: auto; align-items: center; }
 .ag #ag-settings > .dd-n:not([hidden]) { margin-left: auto; }   /* the badge and the arrow together, at the right */
 .ag #ag-settings > .dd-n:not([hidden]) + .me-chev { margin-left: 8px; }
+.ag .fl-acts { display: flex; gap: 6px; }
