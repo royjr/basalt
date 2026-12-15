@@ -49,6 +49,7 @@ const BAgent = (function () {
       </section>
       <div class="log" id="ag-log" tabindex="-1" aria-live="polite"></div>
       <div class="loading" id="ag-loading" hidden role="status" aria-label="Loading the chat"></div>
+      <div class="load-note" id="ag-load-note" hidden>Still connecting… <button type="button" class="link" id="ag-load-retry">Try again</button></div>
       <button class="jump" id="ag-jump" hidden aria-label="Jump to the latest" title="Jump to the latest"><svg viewBox="0 0 16 16"><path d="M8 3v10m0 0-4-4m4 4 4-4"/></svg></button>
       <div class="dock">
         <div class="todos" id="ag-todos" hidden></div>
@@ -167,22 +168,28 @@ const BAgent = (function () {
 
   /* A server-sent event stream over fetch (so the key can go in a header), reconnecting by itself: `url()` is asked
      again for each attempt, so a session stream resumes after the last event it has. */
-  function stream(url, onEvent, onState, onGone) {
-    let stopped = false, ctrl = null, tries = 0;
+  function stream(url, onEvent, onState, onGone, note) {
+    let stopped = false, ctrl = null, tries = 0, t0 = 0, why = "";
+    const say = w => note && note(`${w} after ${Math.round(performance.now() - t0)}ms`);
     async function run() {
       while (!stopped) {
         ctrl = new AbortController();
         // a phone just woken can hold a dead connection: nothing within a few seconds (or, once going, no ping for 40
         // seconds; the server sends one every 15) and the stream starts again on a new one
-        const c = ctrl; let quiet = setTimeout(() => c.abort(), 6000);
+        const c = ctrl; let quiet = setTimeout(() => { why = "nothing in 6s"; c.abort(); }, 6000);
+        t0 = performance.now(); why = "";
         const heard = () => { clearTimeout(quiet); quiet = setTimeout(() => c.abort(), 40000); };
         try {
           const r = await fetch(url(), { headers: hdrs(false), signal: ctrl.signal, cache: "no-store" });
           if (r.status === 401) { askKey(); return; }
-          if (r.status === 403) { const j = await r.json().catch(() => ({})); toast((j.error && j.error.message) || "Not allowed"); return; }
+          if (r.status === 403) {        // refused: said once, then tried again now and then (it may be passing)
+            const j = await r.json().catch(() => ({})); say("HTTP 403");
+            if (!tries) toast((j.error && j.error.message) || "Not allowed");
+            tries = Math.max(tries, 10); throw new Error("HTTP 403");
+          }
           if (r.status === 404) { const j = await r.json().catch(() => ({})); onState && onState(true); onGone && onGone((j.error && j.error.message) || "Not found"); return; }
           if (!r.ok || !r.body) throw new Error(`HTTP ${r.status}`);
-          tries = 0;
+          tries = 0; say("connected");
           onState && onState(true);
           const rd = r.body.getReader(), dec = new TextDecoder();
           let buf = "";
@@ -200,11 +207,12 @@ const BAgent = (function () {
           }
         } catch (e) {
           if (stopped) return;
+          say(why || (e && e.name === "AbortError" ? "restarted" : `failed (${(e && e.message) || e})`));
         } finally { clearTimeout(quiet); }
         if (stopped) return;
         onState && onState(false);
         tries++;
-        await new Promise(r => setTimeout(r, Math.min(4000, 300 * tries)));
+        await new Promise(r => setTimeout(r, tries >= 10 ? 10000 : Math.min(4000, 300 * tries)));
       }
     }
     run();
@@ -889,6 +897,7 @@ const BAgent = (function () {
     loadSubs();
     S.els = new Map(); S.cards = new Map(); S.draft = new Map(); S.reacts = {};
     $("#ag-log").innerHTML = "";
+    $("#ag-loading").classList.remove("slow"); $("#ag-load-note").hidden = true;
     $("#ag-loading").hidden = !id;              // till its log comes (a big chat takes a moment): a spinner, after a beat
     $("#ag-log").classList.remove("arrive"); $("#ag-log").classList.toggle("waiting", !!id); S.arrive = !!id;   // held back until its log comes
     if (id) setTimeout(() => { if (S.id === id && S.arrive) { S.arrive = false; $("#ag-log").classList.remove("waiting"); } }, 2500);   // never hidden for long
@@ -920,9 +929,17 @@ const BAgent = (function () {
     }
     stick = true;
     setTimeout(focusInput, 60);
+    S.tries = { id, t0: performance.now(), lines: [] };
+    const tr = S.tries, waitNote = n => { if (S.id !== id || S.since) return;
+      $("#ag-loading").classList.add("slow");
+      $("#ag-load-note").hidden = false;
+      if (n) S.stream?.kick();
+    };
+    setTimeout(() => waitNote(false), 5000); setTimeout(() => waitNote(true), 8000); setTimeout(() => waitNote(true), 16000);
     S.stream = stream(() => `/agent/api/sessions/${id}/stream?after=${S.last}${S.since ? `&since=${S.since}` : ""}`, onEvent,
       ok => { connShow(ok); if (!ok) snapChat(id); },
-      () => { if (S.id !== id) return; toast("That session no longer exists"); sessions = sessions.filter(x => x.id !== id); open(null, false); history.replaceState(null, "", "/agent"); });
+      () => { if (S.id !== id) return; toast("That session no longer exists"); sessions = sessions.filter(x => x.id !== id); open(null, false); history.replaceState(null, "", "/agent"); },
+      w => tr.lines.push(w));
   }
   function routeFromPath() {
     const m = location.pathname.match(/^\/agent\/([\w-]+)\/?$/), old0 = new URLSearchParams(location.search).get("s");
@@ -949,6 +966,11 @@ const BAgent = (function () {
         clearDraft();
         drawQueued(ev.live.queued || { count: 0 });
         if (!S.arrive) $("#ag-loading").hidden = true;   // a first load keeps it till the chat rises in (below)
+        $("#ag-load-note").hidden = true; $("#ag-loading").classList.remove("slow");
+        if (S.tries && S.tries.id === S.id) {              // a load that took long: how its tries went, to the agent's log
+          const took = performance.now() - S.tries.t0, lines = S.tries.lines; S.tries = null;
+          if (took > 4000) api("/agent/api/clientlog", { ua: navigator.userAgent, lines: [`chat shown after ${Math.round(took)}ms`, ...lines] }).catch(() => {});
+        }
         if (S.arrive) {                                  // the chat's first load: it rises in rather than just appearing,
           S.arrive = false; const lg = $("#ag-log"), at = S.id;    // once its charts and diagrams are drawn (not popping in after)
           const rise = () => {
@@ -5613,6 +5635,7 @@ Messages sent while it works join at its next step. Reloading the page, or openi
     }
   });
   // wide: the sidebar shown or hidden (Ctrl B too); narrow: it slides in over the chat
+  $("#ag-load-retry").onclick = () => { S.tries?.lines.push("Try again tapped"); S.stream?.kick(); };
   $("#ag-menu").onclick = () => { if (wide()) { sideToggle(); return; } root.classList.add("side-open"); $("#ag-scrim").hidden = false; };
   $("#ag-scrim").onclick = () => { root.classList.remove("side-open"); $("#ag-scrim").hidden = true; };
   document.addEventListener("keydown", e => {

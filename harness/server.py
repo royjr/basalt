@@ -459,6 +459,10 @@ class Handler(BaseHTTPRequestHandler):
         if method == "POST" and path == "/api/daydream":
             from harness import daydream
             return self._json(200, daydream.api(app.daydream, body))
+        if method == "POST" and path == "/api/clientlog":   # a page that waited long for a chat: how its tries went
+            lines = [str(x)[:200] for x in (body.get("lines") or [])[:30]]
+            print(f"slow chat load ({str(body.get('ua') or '')[:80]}): " + " | ".join(lines), flush=True)
+            return self._json(200, {"ok": True})
         if method == "POST" and path == "/api/profile":
             return self._profile(body)
         if method == "POST" and path == "/api/failures/clear":
