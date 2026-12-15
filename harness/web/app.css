@@ -2022,7 +2022,7 @@
 .ag .dd-card { position: relative; display: flex; flex-direction: column; gap: 3px; padding: 0 0 10px; text-align: left; border-radius: 12px;
   border: 1px solid var(--line); background: var(--surface); overflow: hidden; cursor: pointer; transition: border-color .15s, transform .15s; }
 .ag .dd-card:hover { border-color: var(--accent-line); transform: translateY(-1px); }
-.ag .dd-card b { padding: 0 10px; font-size: 13.5px; font-weight: 550; color: var(--fg); }
+.ag .dd-card b { padding: 0 10px; font-size: 13.5px; font-weight: 550; color: var(--fg); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ag .dd-card .dim { padding: 0 10px; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ag .dd-card.fresh::after { content: ""; position: absolute; top: 8px; right: 8px; width: 8px; height: 8px; border-radius: 50%;
   background: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
