@@ -1003,9 +1003,6 @@
 .ag .goal-bar .gt { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--fg); }
 .ag .goal-bar .gt b { color: var(--accent); font-weight: 600; margin-right: 4px; }
 .ag .goal-bar .gs { flex: none; font: 12px var(--font-mono); color: var(--fg-3); }
-.ag .goal-bar.met { border-color: color-mix(in srgb, var(--ok) 50%, transparent); background: color-mix(in srgb, var(--ok) 10%, transparent); }
-.ag .goal-bar.met > svg, .ag .goal-bar.met .gt b { color: var(--ok); stroke: var(--ok); }
-.ag .goal-bar.waiting .gs { color: var(--warn); }
 .ag .goal-bar .ib { width: 26px; height: 26px; }
 
 /* routines: the Settings list, the form, and the Schedule tool's card */
@@ -2265,10 +2262,10 @@
 .ag .dock > .goal-bar .gt b { color: var(--fg); font-weight: 600; margin-right: 6px; }
 .ag .dock > .goal-bar .gs { font-size: 12px; color: var(--fg-3); }
 .ag .dock > .goal-bar .btn.sm { padding: 2px 9px; font-size: 12px; min-height: 24px; }
-.ag .dock > .goal-bar.met, .ag .dock > .goal-bar.met .gt b { background: var(--surface); border-color: var(--line); color: var(--fg); }
-.ag .dock > .goal-bar.met > svg { stroke: var(--ok); }
-.ag .dock > .goal-bar.met .gs { color: var(--ok); }
-.ag .dock > .goal-bar.waiting .gs { color: var(--warn); }
+.ag .dock > .goal-bar.met { background: var(--surface); border-color: var(--line); color: var(--fg-2); }
+.ag .dock > .goal-bar.met .gt b { color: var(--fg); }
+.ag .dock > .goal-bar.met > svg { stroke: var(--fg-2); }       /* no colors for how it stands: the word says it */
+.ag .dock > .goal-bar.met .gs, .ag .dock > .goal-bar.waiting .gs { color: var(--fg-3); }
 .ag .dock > .todos:not([hidden]) ~ .goal-bar:not([hidden]),
 .ag .dock > .queued:not([hidden]) ~ .goal-bar:not([hidden]) { border-radius: 0; }
 .ag .goal-bar:not([hidden]) ~ .composer .c-box { border-top-color: var(--line); }
