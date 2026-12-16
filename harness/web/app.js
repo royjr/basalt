@@ -5590,7 +5590,7 @@ const BAgent = (function () {
     LB.busy = true;
     try {
       const w = Math.round((m.querySelector(".lb-screen").clientWidth || 560) * Math.min(devicePixelRatio || 1, 2));
-      const r = await fetch(`/agent/api/sessions/${LB.sid}/browser/frame?w=${w}`, { headers: key() ? { Authorization: "Bearer " + key() } : {} });
+      const r = await fetch(`/agent/api/sessions/${LB.sid}/browser/frame?w=${w}&seen=${LB.seen || 0}`, { headers: key() ? { Authorization: "Bearer " + key() } : {} });
       if (r.status === 404) { lbClose(); lbCheck(); return; }
       if (r.ok) {
         const u = URL.createObjectURL(await r.blob()), img = m.querySelector(".lb-screen img");
@@ -5601,6 +5601,7 @@ const BAgent = (function () {
         m.querySelector(".lb-url").textContent = d(r.headers.get("X-Url")).replace(/^https?:\/\//, "") || "about:blank";
         m.querySelector(".lb-url").title = d(r.headers.get("X-Title"));
         const held = r.headers.get("X-Held") === "1"; if (held !== LB.held) lbHeld(held);
+        LB.seen = +r.headers.get("X-Frame") || 0;     // the server holds the next request until a newer frame
       }
     } catch (_) {}
     LB.busy = false;
@@ -5609,7 +5610,7 @@ const BAgent = (function () {
   }
   function lbOpen() {
     if (LB.el) return lbClose();
-    LB.sid = S.id;
+    LB.sid = S.id; LB.seen = 0;
     const m = LB.el = document.createElement("div");
     m.className = "lb-pop"; m.setAttribute("role", "dialog"); m.setAttribute("aria-label", "The agent's browser");
     m.innerHTML = `<div class="lb-bar"><button class="ib" data-lb="back" title="Back" aria-label="Back"><svg viewBox="0 0 16 16"><path d="M10 3.5 5.5 8l4.5 4.5"/></svg></button>

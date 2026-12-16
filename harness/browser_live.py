@@ -10,6 +10,7 @@ While the user holds it the agent's Browser steps wait for them (tools/browser.p
 on the page at once. The chat's own browser, else the one a subagent of the chat has open."""
 from __future__ import annotations
 
+import threading
 import time
 
 WAIT = 15 * 60          # longest a Browser step waits for the user to hand the page back
@@ -40,24 +41,66 @@ def _meta(b) -> dict:
     return m
 
 
-def frame(store, sid: str, width: int = 0):
-    """(jpeg bytes, headers) or (None, why). width: the panel's, in device pixels: the page is scaled down to it."""
+def _shoot(b, width: int):
+    """One capture: (jpeg bytes, headers). Raises BrowserError."""
+    import base64
+    m = _meta(b)
+    p = {"format": "jpeg", "quality": 55}
+    scale = max(0.2, width / m["w"]) if width and width < m["w"] else 1
+    if scale < 1 or getattr(b, "shown", False):
+        p["clip"] = {"x": 0, "y": 0, "width": m["w"], "height": m["h"], "scale": scale}
+    if getattr(b, "shown", False):
+        p["captureBeyondViewport"] = True       # drawn for the shot, whatever the window shows
+    r = b.call("Page.captureScreenshot", p, 15)
+    return base64.b64decode(r["data"]), {"X-Url": _h(m["url"]), "X-Title": _h(m["title"])}
+
+
+def _capture_loop(b, live):
+    """Frames back to back while someone watches (asked within the last 4 s), each kept as the newest."""
     from harness import browser as br
+    while time.time() - live["want"] < 4 and b.alive():
+        try:
+            jpg, hdr = _shoot(b, live["w"])
+            with live["cv"]:
+                live["jpg"], live["hdr"], live["n"], live["err"] = jpg, hdr, live["n"] + 1, None
+                live["cv"].notify_all()
+        except br.BrowserError as e:
+            with live["cv"]:
+                live["err"] = str(e)
+                live["cv"].notify_all()
+            time.sleep(0.5)
+    with live["cv"]:
+        live["thread"] = None
+
+
+def frame(store, sid: str, width: int = 0, seen: int = 0):
+    """(jpeg bytes, headers) or (None, why). width: the panel's, in device pixels: the page is scaled down to it.
+    A tab in your Chrome sits in the background of your window, where Chrome draws a page only every several seconds:
+    a capture waited that long and the panel sat on its spinner. So frames are taken in the background while the panel
+    watches, and it gets the newest at once (waiting up to a second for one newer than the last it had, `seen`)."""
     _, b = find(store, sid)
     if b is None:
         return None, "no browser open"
-    try:
-        m = _meta(b)
-        p = {"format": "jpeg", "quality": 55}
-        if width and width < m["w"]:
-            p["clip"] = {"x": 0, "y": 0, "width": m["w"], "height": m["h"], "scale": max(0.2, width / m["w"])}
-        r = b.call("Page.captureScreenshot", p, 10)
-    except br.BrowserError as e:
-        return None, str(e)
-    import base64
+    live = getattr(b, "_live", None)
+    if live is None:
+        live = b._live = {"cv": threading.Condition(), "jpg": None, "hdr": {}, "n": 0, "err": None, "thread": None,
+                          "want": 0.0, "w": width}
+    with live["cv"]:
+        live["want"], live["w"] = time.time(), width or live["w"]
+        if live["thread"] is None:
+            live["thread"] = threading.Thread(target=_capture_loop, args=(b, live), daemon=True, name="browser-frames")
+            live["thread"].start()
+        end = time.time() + (20 if live["jpg"] is None else 1)
+        while (live["jpg"] is None or live["n"] <= seen) and time.time() < end and live["thread"] is not None:
+            if live["jpg"] is None and live["err"]:
+                break
+            live["cv"].wait(max(0.05, end - time.time()))
+        jpg, hdr, n, err = live["jpg"], dict(live["hdr"]), live["n"], live["err"]
+    if jpg is None:
+        return None, err or "no frame yet"
     if getattr(b, "held", False):
         b.used = time.time()            # watched and in use: not closed as idle
-    return base64.b64decode(r["data"]), {"X-Url": _h(m["url"]), "X-Title": _h(m["title"]), "X-Held": "1" if getattr(b, "held", False) else "0"}
+    return jpg, {**hdr, "X-Held": "1" if getattr(b, "held", False) else "0", "X-Frame": str(n)}
 
 
 def _h(s: str) -> str:

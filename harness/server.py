@@ -389,8 +389,10 @@ class Handler(BaseHTTPRequestHandler):
         if m:                                     # the agent's browser as it is now (harness/browser_live.py)
             from harness import browser_live
             self._session(m.group(1))
-            img, extra = browser_live.frame(app.store, m.group(1), int(q.get("w") or 0))
-            return self._send(200, img, "image/jpeg", extra) if img else self._json(404, {"error": extra})
+            img, extra = browser_live.frame(app.store, m.group(1), int(q.get("w") or 0), int(q.get("seen") or 0))
+            if img:
+                return self._send(200, img, "image/jpeg", extra)
+            return self._json(404 if extra == "no browser open" else 503, {"error": extra})   # 503: open, no frame yet
         m = re.fullmatch(r"/api/sessions/([\w-]+)/view(/.+)", path)
         if m:                                     # a page in Files, at an address: its relative links find the files beside it
             return self._view(self._session(m.group(1)), urllib.parse.unquote(m.group(2)))
