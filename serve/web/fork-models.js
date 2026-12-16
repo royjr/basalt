@@ -279,10 +279,8 @@ const FMModels = (function () {
     el.innerHTML = `<p class="dim">Listing ${esc(repo)}…</p>`;
     try {
       const { files } = await api(`api/fork/hub/files?repo=${encodeURIComponent(repo)}`);
-      const m = data.machine;
       el.innerHTML = `<div class="fm-files-head">${ib("back", "Back", 'id="hub-back"')}<b><span class="fm-by">${esc(repo.split("/")[0])}</span><span class="fm-sl">/</span>${esc(repo.split("/")[1] || "")}</b>
-        <a class="dim fm-small" href="https://huggingface.co/${esc(repo)}" target="_blank" rel="noopener">on Hugging Face ↗</a><span class="fm-grow"></span>
-        <span class="dim fm-small">${esc(m.gpu || "no GPU found")} ${gb(m.gpu_bytes)} · ${gb(m.ram_bytes)} RAM · ${gb(data.free)} free</span></div>
+        <a class="dim fm-small" href="https://huggingface.co/${esc(repo)}" target="_blank" rel="noopener">on Hugging Face ↗</a></div>
         ${files.length ? `<div class="fm-files">${files.map(f => {
           const act = f.download ? `<span class="fm-state">${f.download === "running" ? "downloading…" : esc(f.download)}</span>`
             : f.local === "here" ? `<span class="fm-ib fm-got" title="Downloaded" aria-label="Downloaded"><svg viewBox="0 0 20 20">${FIT_MARK.fits}</svg></span>`
