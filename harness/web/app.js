@@ -4891,17 +4891,43 @@ const BAgent = (function () {
   setInterval(() => { if (!document.hidden) loadDream(); }, 20000);
   document.addEventListener("visibilitychange", () => { if (!document.hidden) loadDream(); });
 
+  // the Settings tabs: key, name, what it is in a line, icon
+  const SET_TABS = [
+    ["memory", "Memory", "What it remembers about you, across chats", `<path d="M10 3.5c-2.6 0-4.5 1.8-4.5 4.2 0 1.6.8 2.7 1.8 3.5.5.4.7.9.7 1.5v.8h4v-.8c0-.6.2-1.1.7-1.5 1-.8 1.8-1.9 1.8-3.5 0-2.4-1.9-4.2-4.5-4.2zM8.2 16.5h3.6"/>`],
+    ["routines", "Routines", "Chats that start by themselves, on a schedule", `<circle cx="10" cy="10" r="6.5"/><path d="M10 6.5V10l2.5 1.5"/>`],
+    ["dream", "Daydream", "Small things it makes while you're away", `<path d="M6 15.5h8.2a3.3 3.3 0 0 0 .4-6.6A4.6 4.6 0 0 0 5.8 8.3 3.6 3.6 0 0 0 6 15.5z"/>`],
+    ["voice", "Voice", "How it speaks and listens, all on this machine", `<rect x="7.5" y="3" width="5" height="9" rx="2.5"/><path d="M5 9.5a5 5 0 0 0 10 0M10 14.5V17"/>`],
+    ["browser", "Browser", "The browser the agent uses for the web", `<circle cx="10" cy="10" r="6.5"/><path d="M3.5 10h13M10 3.5c-2 2-2.8 4.2-2.8 6.5s.8 4.5 2.8 6.5c2-2 2.8-4.2 2.8-6.5S12 5.5 10 3.5z"/>`],
+    ["notify", "Notifications", "A ping when a chat finishes or needs you", `<path d="M5.5 13.5V9a4.5 4.5 0 0 1 9 0v4.5l1.2 1.5H4.3zM8.5 16.5a1.6 1.6 0 0 0 3 0"/>`],
+    ["chat", "Chat", "How chats show the agent's work", `<path d="M4 5.5A1.5 1.5 0 0 1 5.5 4h9A1.5 1.5 0 0 1 16 5.5v6a1.5 1.5 0 0 1-1.5 1.5H9l-3.5 3v-3h0A1.5 1.5 0 0 1 4 11.5z"/>`],
+    ["phone", "Phone", "Open the agent on your other devices", `<rect x="6" y="2.5" width="8" height="15" rx="2"/><path d="M9 14.5h2"/>`],
+    ["updates", "Updates", "New versions of Basalt+ on GitHub", `<path d="M15.5 10a5.5 5.5 0 1 1-1.6-3.9M15.5 4v3.5H12"/><path d="M10 7.5V11l2 1.2"/>`],
+    ["fails", "Failures", "Tool errors and crashed turns, for fixing the harness", `<path d="M10 3.5 17 16H3z"/><path d="M10 8.5v3.2M10 13.8v.1"/>`],
+  ];
   async function settingsDialog(tab) {
     if (tab) setTab = tab;
     let data;
     try { data = setTab === "memory" ? await api("/agent/api/memory") : setTab === "rules" ? await api("/agent/api/permissions")
       : setTab === "routines" ? await api("/agent/api/routines") : setTab === "notify" ? await pushState()
       : setTab === "browser" ? await api("/agent/api/browser") : setTab === "dream" ? await api("/agent/api/daydream")
-      : setTab === "fails" ? await api("/agent/api/failures") : null; } catch (x) { return toast(x.message); }
-    const tabs = [["memory", "Memory"], ["routines", "Routines"], ["notify", "Notifications"], ["browser", "Browser"], ["dream", "Daydream"], ["voice", "Voice"], ["chat", "Chat"], ["phone", "Phone"], ["fails", "Failures"]].map(([k, t]) =>
-      `<button class="set-tab${k === setTab ? " on" : ""}" data-tab="${k}" role="tab" aria-selected="${k === setTab}">${t}${k === "fails" && FAILS.fresh ? `<b class="dd-n fail-dot" title="${FAILS.fresh} new"></b>` : ""}</button>`).join("");
-    dialog(`<div class="set-head"><h3>Settings</h3><button class="ib" data-close aria-label="Close"><svg viewBox="0 0 16 16"><path d="m4 4 8 8M12 4l-8 8"/></svg></button></div>
-      <div class="set-tabs" role="tablist">${tabs}</div><div class="set-body">${setTab === "memory" ? memoryHtml(data) : setTab === "rules" ? rulesHtml(data) : setTab === "routines" ? routinesHtml(data.routines) : setTab === "notify" ? notifyHtml(data) : setTab === "browser" ? browserHtml(data) : setTab === "dream" ? dreamHtml(data) : setTab === "voice" ? voiceHtml() : setTab === "chat" ? chatHtml() : setTab === "fails" ? failsHtml(data.failures) : phoneHtml()}</div>`);
+      : setTab === "fails" ? await api("/agent/api/failures") : setTab === "updates" ? await api("/agent/api/updates") : null; } catch (x) { return toast(x.message); }
+    if (setTab === "updates") Object.assign(UPD, data);
+    const T = SET_TABS.find(t => t[0] === setTab) || SET_TABS[0];
+    const tabs = SET_TABS.map(([k, t, , ic]) =>
+      `<button class="set-tab${k === setTab ? " on" : ""}" data-tab="${k}" role="tab" aria-selected="${k === setTab}"><svg viewBox="0 0 20 20" aria-hidden="true">${ic}</svg><span>${t}</span>${k === "fails" && FAILS.fresh ? `<b class="dd-n fail-dot" title="${FAILS.fresh} new"></b>` : ""}${k === "updates" && UPD.behind ? `<b class="dd-n up-dot" title="${UPD.behind} new"></b>` : ""}</button>`).join("");
+    dialog(`<div class="set-shell"><nav class="set-nav"><h3>Settings</h3><div class="set-tabs" role="tablist" aria-orientation="vertical">${tabs}</div></nav>
+      <section class="set-main"><header class="set-top"><div><h4>${T[1]}</h4><p>${T[2]}</p></div><button class="ib" data-close aria-label="Close"><svg viewBox="0 0 16 16"><path d="m4 4 8 8M12 4l-8 8"/></svg></button></header>
+      <div class="set-body">${setTab === "memory" ? memoryHtml(data) : setTab === "rules" ? rulesHtml(data) : setTab === "routines" ? routinesHtml(data.routines) : setTab === "notify" ? notifyHtml(data) : setTab === "browser" ? browserHtml(data) : setTab === "dream" ? dreamHtml(data) : setTab === "voice" ? voiceHtml() : setTab === "chat" ? chatHtml() : setTab === "fails" ? failsHtml(data.failures) : setTab === "updates" ? updatesHtml(data) : phoneHtml()}</div></section></div>`);
+    if (setTab === "updates") {
+      Object.assign(UPD, data); markUpd();
+      const b = $("#ag-up-check"); if (b) b.onclick = async () => {
+        b.disabled = true; b.textContent = "Checking…";
+        try { Object.assign(UPD, await api("/agent/api/updates", {})); markUpd(); } catch (x) { toast(x.message); }
+        if (setTab === "updates" && $("#ag-dlg").open) settingsDialog();
+      };
+    }
+    document.querySelectorAll("#ag-dlg [data-copy]").forEach(b => b.onclick = e => { e.stopPropagation(); copy(b.dataset.copy).then(() => {
+      b.classList.add("done"); const t = b.title; b.title = "Copied"; setTimeout(() => { b.classList.remove("done"); b.title = t; }, 1400); }); });
     if (setTab === "fails") failsSeen(data.failures);
     if (setTab === "voice") voiceWire();
     if (setTab === "chat") { $("#ag-steps").onchange = e => { localStorage.setItem("ag-steps", e.target.value); fold(); };
@@ -4918,11 +4944,9 @@ const BAgent = (function () {
     if (setTab === "phone" && $("#ag-qr")) {
       const link = (info.addresses || [])[0];
       $("#ag-qr").innerHTML = typeof QR !== "undefined" ? QR.svg(link) : "";
-      document.querySelectorAll(".pair-link [data-copy]").forEach(b => b.onclick = () => copy(b.dataset.copy).then(() => {
-        b.classList.add("done"); b.title = "Copied"; setTimeout(() => { b.classList.remove("done"); b.title = "Copy"; }, 1400); }));
     }
-    $("#ag-dlg").classList.add("wide");
-    $("#ag-dlg").addEventListener("close", () => { $("#ag-dlg").classList.remove("wide"); memEdit = null; rtEdit = null; }, { once: true });
+    $("#ag-dlg").classList.add("wide", "set-dlg");
+    $("#ag-dlg").addEventListener("close", () => { $("#ag-dlg").classList.remove("wide", "set-dlg"); memEdit = null; rtEdit = null; }, { once: true });
     $("#ag-dlg-body").onclick = settingsClick;
   }
   function memNote(n, project) {
@@ -4939,9 +4963,8 @@ const BAgent = (function () {
   }
   function memoryHtml(d) {
     const group = (title, sub, ns, project) => `<section class="mem-group"><h4>${esc(title)} <span class="dim">${esc(sub)}</span></h4>
-      ${ns.map(n => memNote(n, project)).join("") || `<p class="dim">Nothing saved yet.</p>`}</section>`;
-    return `<p class="dim set-intro">Notes the agent keeps across chats. It saves them itself when you correct it or say how you like things; you can change or delete any of them here.</p>
-      ${memEdit === "new" ? memForm({}, null) : `<div><button class="btn sm" data-new>Add a note</button></div>`}
+      ${ns.map(n => memNote(n, project)).join("") || `<p class="set-note">Nothing yet. It saves notes itself when you correct it or say how you like things.</p>`}</section>`;
+    return `${memEdit === "new" ? memForm({}, null) : `<button class="btn sm set-add" data-new>Add a note</button>`}
       ${group("About you", "loaded in every chat", d.global, null)}
       ${d.projects.map(p => group(base(p.folder), `${p.folder} · loaded in chats there`, p.notes, p.folder)).join("")}`;
   }
@@ -4972,9 +4995,8 @@ const BAgent = (function () {
       <div class="rt-main"><b>${esc(r.name)}</b><span>${esc(r.when)} · ${r.sandbox ? "sandbox" : esc(base(r.cwd))} · ${esc(MODES[r.mode] || r.mode)}</span>
       <span class="dim">${r.proposed ? "Proposed by the agent: turn it on to run it" : r.enabled && r.next ? `Next ${esc(rtWhen(r.next))}` : r.enabled ? "" : "Off"}${r.last_run ? ` · last ran ${esc(rtWhen(r.last_run))}` : ""}${r.last_session ? ` · <a href="/agent/${esc(r.last_session)}" data-rt-open="${esc(r.last_session)}">open its chat</a>` : ""}</span></div>
       <div class="rt-acts"><button class="btn sm" data-rt-run="${esc(r.id)}">Run now</button><button class="ib" data-rt-edit="${esc(r.id)}" aria-label="Edit" title="Edit"><svg viewBox="0 0 16 16"><path d="M3 12.5h3l7-7-3-3-7 7zM9 4.5l3 3"/></svg></button></div></div>`;
-    return `<p class="dim set-intro">A routine starts a new chat with its prompt on a schedule, on this machine's clock, while Basalt+ runs. Ask the agent to "check X every morning", or add one here.</p>
-      ${rtEdit === "new" ? routineForm({ repeat: "daily", time: "09:00", sandbox: true, mode: "auto", enabled: true }) : `<div><button class="btn sm" data-rt-new>Add a routine</button></div>`}
-      <div class="rt-list">${rs.map(row).join("") || `<p class="dim">No routines yet.</p>`}</div>`;
+    return `${rtEdit === "new" ? routineForm({ repeat: "daily", time: "09:00", sandbox: true, mode: "auto", enabled: true }) : `<button class="btn sm set-add" data-rt-new>Add a routine</button>`}
+      <div class="rt-list">${rs.map(row).join("") || `<p class="set-note">None yet. Add one here, or ask the agent to "check X every morning".</p>`}</div>`;
   }
   function routineForm(r) {
     const opt = (v, t, cur) => `<option value="${v}"${v === cur ? " selected" : ""}>${t}</option>`;
@@ -5055,13 +5077,12 @@ const BAgent = (function () {
     const st = d.settings, row = (label, hint, ctl) => `<div class="vs-row"><div class="vs-l"><b>${label}</b>${hint ? `<span class="dim">${hint}</span>` : ""}</div><div class="vs-c">${ctl}</div></div>`;
     const pick = (k, opts, unit) => `<select data-dd-set="${k}">${[...new Set([...opts, st[k]])].sort((a, b) => a - b).map(v =>
       `<option value="${v}"${v === st[k] ? " selected" : ""}>${unit(v)}</option>`).join("")}</select>`;
-    return `<p class="dim set-intro">While you're away, the agent makes something small of its own from your recent chats: a game, a tool, a chart, a sound. It waits on the start page for when you're back. It works offline in a sandbox of its own and steps aside the moment you send a message.</p>
-      <div id="ag-dd-status">${ddStatusHtml(d)}</div>
+    return `<div id="ag-dd-status">${ddStatusHtml(d)}</div>
       <section class="vs-sec">
-      ${row("Daydream while I'm away", st.on ? "On: it starts by itself when you've been away" : "Off: only when you press Dream now", `<label class="vs-sw"><input type="checkbox" id="ag-dd-on"${st.on ? " checked" : ""}><span></span></label>`)}
-      ${row("Start after I've been away", "With nothing happening in your chats, and as long again between daydreams", pick("idle_minutes", [10, 15, 20, 30, 45, 60, 90, 120, 180], v => v < 60 ? `${v} min` : `${v / 60} h`))}
-      ${row("Daydreams a day", "Counted from midnight", pick("per_day", [1, 2, 3, 4, 6, 8, 12, 16, 20, 24, 32, 40, 48], v => `${v}`))}
-      ${row("Make one now", "Whether you're here or not", `<button type="button" class="btn sm" id="ag-dd-now"${d.next?.state === "dreaming" ? " disabled" : ""}>Dream now</button>`)}
+      ${row("Daydream while I'm away", "A game, tool or chart from your recent chats, made offline in its own sandbox", `<label class="vs-sw"><input type="checkbox" id="ag-dd-on"${st.on ? " checked" : ""}><span></span></label>`)}
+      ${row("Start after I've been away", "", pick("idle_minutes", [10, 15, 20, 30, 45, 60, 90, 120, 180], v => v < 60 ? `${v} min` : `${v / 60} h`))}
+      ${row("Daydreams a day", "", pick("per_day", [1, 2, 3, 4, 6, 8, 12, 16, 20, 24, 32, 40, 48], v => `${v}`))}
+      ${row("Make one now", "", `<button type="button" class="btn sm" id="ag-dd-now"${d.next?.state === "dreaming" ? " disabled" : ""}>Dream now</button>`)}
       </section>`;
   }
   $("#ag-dlg").addEventListener("click", e => {
@@ -5079,9 +5100,9 @@ const BAgent = (function () {
   }, 15000);
   function chatHtml() {
     const v = localStorage.getItem("ag-steps") || "";
-    return `<section class="vs-sec"><h4>Steps</h4><div class="vs-row"><div class="vs-l"><b>While it works</b><span class="dim">Its steps one per line to watch, or folded into one summary line you can open</span></div>
+    return `<section class="vs-sec"><h4>Steps</h4><div class="vs-row"><div class="vs-l"><b>While it works</b><span class="dim">One line per step, or folded into a summary</span></div>
       <div class="vs-c"><select id="ag-steps"><option value=""${v ? "" : " selected"}>Shown</option><option value="folded"${v === "folded" ? " selected" : ""}>Folded</option></select></div></div></section>
-      <section class="vs-sec"><h4>Demo mode</h4><div class="vs-row"><div class="vs-l"><b>Show made-up chats</b><span class="dim">For screenshots to share: every chat, piece, memory and routine on this page is fake, and your name, folders and addresses are hidden. Nothing real is changed. On this device only</span></div>
+      <section class="vs-sec"><h4>Demo mode</h4><div class="vs-row"><div class="vs-l"><b>Show made-up chats</b><span class="dim">Fake chats and hidden names, for screenshots. This device only</span></div>
       <div class="vs-c"><label class="vs-sw"><input type="checkbox" id="ag-demo"${window.BDemo?.on ? " checked" : ""}><span></span></label></div></div></section>`;
   }
   function voiceHtml() {
@@ -5091,10 +5112,10 @@ const BAgent = (function () {
     const voices = Object.entries(KOKORO_GROUPS).map(([g, vs]) => `<optgroup label="${g}">${Object.entries(vs).map(([k, t]) =>
       `<option value="${k}"${tts.voiceName() === k ? " selected" : ""}>${esc(t)}</option>`).join("")}</optgroup>`).join("");
     return `<section class="vs-sec"><h4>Voice</h4>
-        ${row("Voice source", "For read-aloud, spoken replies and live voice", `<select id="ag-engine"><option value="">Chatterbox: feeling, 23 languages</option><option value="kokoro">Kokoro: English, 28 voices</option></select><button type="button" class="vs-try" id="ag-voice-test" title="Try it" aria-label="Try it">${play}</button>`)}
+        ${row("Voice source", "", `<select id="ag-engine"><option value="">Chatterbox: feeling, 23 languages</option><option value="kokoro">Kokoro: English, 28 voices</option></select><button type="button" class="vs-try" id="ag-voice-test" title="Try it" aria-label="Try it">${play}</button>`)}
         <div id="ag-cbox-rows"${live.engine() === "kokoro" ? " hidden" : ""}>
         ${row("Voice", "", `<select id="ag-cvoice">${CVOICES.map(([k, t]) => `<option value="${k}"${cvoice.name() === k ? " selected" : ""}>${esc(t)}</option>`).join("")}</select>`)}
-        ${row("Expressiveness", "How much feeling its voice shows, as the agent sets the mood", `<select id="ag-express"><option value="off">Off: even</option><option value="">Normal</option><option value="strong">Strong</option></select>`)}
+        ${row("Expressiveness", "", `<select id="ag-express"><option value="off">Off: even</option><option value="">Normal</option><option value="strong">Strong</option></select>`)}
         </div>
         <div id="ag-kokoro-rows"${live.engine() === "kokoro" ? "" : " hidden"}>
         ${row("Voice", "", `<select id="ag-voice">${voices}</select>`)}
@@ -5103,9 +5124,9 @@ const BAgent = (function () {
       </section>
       <section class="vs-sec"><h4>Replies</h4>
         ${voice.R || navigator.mediaDevices ? row("Hands-free", "The mic sends your message when you pause", sw("ag-hands", voice.hands())) : ""}
-        ${row("Languages I speak", "What it listens for: each phrase is heard as one of these", `<select id="ag-langs">${STT_LANGS.map(([k, t]) =>
+        ${row("Languages I speak", "", `<select id="ag-langs">${STT_LANGS.map(([k, t]) =>
           `<option value="${k}"${sttLangs() === k ? " selected" : ""}>${t}</option>`).join("")}</select>`)}
-        ${navigator.mediaDevices ? `<div class="vs-row vs-col"><div class="vs-l"><b>Mic sensitivity</b><span class="dim">Auto follows your room: a steady fan or hum raises the line, so only your voice crosses it. Test it to see what sets it off.</span></div>
+        ${navigator.mediaDevices ? `<div class="vs-row vs-col"><div class="vs-l"><b>Mic sensitivity</b><span class="dim">Auto adjusts to your room's background noise</span></div>
           <div class="ms-ctl"><div class="sfx-sets" role="radiogroup"><button type="button" class="sfx-set${micSens() === "auto" ? " on" : ""}" data-ms="auto">Auto</button><button type="button" class="sfx-set${micSens() !== "auto" ? " on" : ""}" data-ms="manual">Manual</button></div>
             <input type="range" id="ag-ms" min="0" max="100" step="5" value="${micSens() === "auto" ? 50 : micSens()}"${micSens() === "auto" ? " hidden" : ""} aria-label="Sensitivity"><span class="dim ms-ends"${micSens() === "auto" ? " hidden" : ""}>less · more</span>
             <button type="button" class="btn ms-test" id="ag-ms-test">Test</button></div>
@@ -5116,12 +5137,12 @@ const BAgent = (function () {
       </section>
       <section class="vs-sec"><h4>Sounds</h4>
         ${row("Sound effects", "", `<select id="ag-sfx"><option value="">In live voice</option><option value="always">Always</option><option value="off">Off</option></select>`)}
-        <div class="vs-row vs-col"><div class="vs-l"><b>Sound set</b><span class="dim">Tap a sound below to hear it in this set.</span></div>
+        <div class="vs-row vs-col"><div class="vs-l"><b>Sound set</b><span class="dim">Tap a sound to hear it</span></div>
           <div class="sfx-sets" role="radiogroup">${Object.entries(sfx.sets).map(([k, v]) =>
             `<button type="button" class="sfx-set${sfx.set() === v ? " on" : ""}" data-sfx-set="${k}" role="radio" aria-checked="${sfx.set() === v}">${v.name}</button>`).join("")}</div>
           <div class="sfx-list">${Object.entries(sfx.labels).map(([k, t]) =>
             `<button type="button" class="sfx-try" data-sfx-try="${k}" title="Play">${play}${t}</button>`).join("")}</div></div>
-        <div class="vs-row vs-col"><div class="vs-l"><b>Thinking sound</b><span class="dim">While the agent works. Tap to hear it; again to stop.</span></div>
+        <div class="vs-row vs-col"><div class="vs-l"><b>Thinking sound</b><span class="dim">While the agent works</span></div>
           <div class="sfx-sets" id="ag-hum-sets" role="radiogroup">${Object.entries(hum.styles).sort(([a], [b]) => (b === "off") - (a === "off")).map(([k, v]) =>
             `<button type="button" class="sfx-set${hum.style() === k ? " on" : ""}" data-hum="${k}" role="radio" aria-checked="${hum.style() === k}">${k === "off" ? "" : play}${v.name}</button>`).join("")}</div></div>
       </section>
@@ -5249,8 +5270,8 @@ const BAgent = (function () {
     else state = `<div class="nt-row"><span class="nt-dot ${on ? "on" : ""}"></span><span>${on ? "On for this device" : "Off for this device"}</span>
       ${on ? `<button class="btn sm" data-nt="test">Send a test</button><button class="btn sm" data-nt="off">Turn off</button>` : `<button class="btn sm primary" data-nt="on">Turn on</button>`}</div>`;
     const devs = (d.devices || []).map(x => `<div class="nt-dev"><span><b>${esc(x.name || "Device")}</b> <span class="dim">· ${esc(x.host)} · added ${esc(new Date(x.added * 1000).toLocaleDateString())}</span></span><button class="ib" data-nt-rm="${esc(x.id)}" title="Remove" aria-label="Remove">${I.x}</button></div>`).join("");
-    return `<p class="dim set-intro">A notification when a chat finishes, asks you something, or a routine runs, even with the page closed. None for the chat you have on screen. They go through your phone maker's push service, encrypted so it can't read them.</p>
-      ${state}${devs ? `<h4 class="nt-h">Devices</h4><div class="nt-devs">${devs}</div>` : ""}`;
+    return `${state}${devs ? `<h4 class="nt-h">Devices</h4><div class="nt-devs">${devs}</div>` : ""}
+      <p class="set-note">Works with the page closed, never for the chat on screen. Sent end-to-end encrypted through your device maker's push service.</p>`;
   }
   async function pushClick(b) {
     const reg = await worker;
@@ -5274,25 +5295,32 @@ const BAgent = (function () {
     settingsDialog();
   }
   /* the Browser tool (harness/browser.py): a fresh headless one, or tabs in your own Chrome */
+  const BR_IC = {
+    fresh: `<rect x="3" y="4" width="14" height="12" rx="2"/><path d="M3 7.5h14M5.5 5.8h.01M7.5 5.8h.01"/>`,
+    extension: `<path d="M8 3.5h2.5v2a1.5 1.5 0 0 0 3 0v-2H16v4.5h-2a1.5 1.5 0 0 0 0 3h2v4.5H4V11h2a1.5 1.5 0 0 0 0-3H4V3.5z"/>`,
+    chrome: `<circle cx="10" cy="10" r="6.5"/><circle cx="10" cy="10" r="2.5"/><path d="M10 7.5h6M7.8 11.3 4.8 6.2M12.2 11.3l-3 5.2"/>`,
+    off: `<circle cx="10" cy="10" r="6.5"/><path d="M5.4 5.4l9.2 9.2"/>`,
+  };
   function browserHtml(d) {
     const opt = (v, t, sub) => `<label class="br-opt"><input type="radio" name="br-prof" value="${v}"${d.use === v ? " checked" : ""}>
-      <span><b>${t}</b><span class="dim">${sub}</span></span></label>`, c = d.chrome;
-    const x = d.extension || {};
-    const extState = x.connected ? `<p class="br-st ok">The extension is connected${x.version ? ` (version ${esc(x.version)})` : ""}.</p>`
-      : x.stale ? `<div class="br-st warn"><p><b>The extension needs a reload:</b> in Chrome, open <code>chrome://extensions</code> and click the reload arrow on <b>Basalt Agent</b>, then open this page in that Chrome once.</p>
-          <p class="dim">It now pairs with the agent, so an extension that can't see this page can't pose as it.</p></div>`
-      : `<div class="br-st warn"><p><b>Add the extension, once, on this computer:</b></p><ol>
-          <li>In Chrome, open <code>chrome://extensions</code> and turn on <b>Developer mode</b> (top right).</li>
-          <li>Click <b>Load unpacked</b> and pick the folder <code>${esc(d.ext_dir || "~/basalt/harness/chrome-extension")}</code>.</li>
-          <li>Open this page (the agent) in that Chrome once: that pairs them.</li></ol>
-          <p class="dim">It connects by itself and stays connected through restarts. Chrome shows a bar on the agent's tab while it works there; it never asks you to allow it.</p></div>`;
-    const state = d.use === "extension" ? extState : d.use !== "chrome" ? "" : !c.running ? `<p class="br-st warn">Chrome isn't open on this machine. Open it, then come back.</p>`
-      : !c.debugging ? `<div class="br-st warn"><p><b>One step in Chrome:</b> open <code>chrome://inspect/#remote-debugging</code> and turn on remote debugging for this browser.</p>
-          <p class="dim">Chrome then asks you to allow the agent the first time it connects (on this computer's screen); after that it asks again only when Chrome or the agent restarts.</p></div>`
-      : `<p class="br-st ok">Chrome is letting the agent in.</p>`;
-    return `<p class="dim set-intro">The browser the agent drives. In your Chrome it works in tabs of its own, in the background of your window, signed in to your
-      sites as you, and closes them when it's done; your other tabs are never touched. Signed in, it acts as you, so in Ask first it asks before each step.</p>
-      <div class="br-opts">${opt("fresh", "Fresh browser", "Hidden, signed in nowhere")}${opt("extension", "Your Chrome", "Through the Basalt Agent extension, signed in as you")}${d.use === "chrome" ? opt("chrome", "Your Chrome (remote debugging)", "The old way: Chrome asks to allow each connection") : ""}${opt("off", "Off", "The agent doesn't browse; it still searches and fetches pages")}</div>${state}`;
+      <span class="br-ic"><svg viewBox="0 0 20 20">${BR_IC[v]}</svg></span><span><b>${t}</b><span class="dim">${sub}</span></span></label>`;
+    const c = d.chrome || {}, x = d.extension || {}, dir = d.ext_dir || "~/basalt/harness/chrome-extension";
+    const pill = (kind, t) => `<span class="set-pill ${kind}"><i></i>${t}</span>`;
+    const status = d.use === "extension" ? (x.connected ? pill("ok", `Extension connected${x.version ? ` · v${esc(x.version)}` : ""}`)
+        : x.stale ? pill("warn", "The extension needs a reload: step 4 below") : pill("warn", "Extension not added yet: follow the steps below"))
+      : d.use === "chrome" ? (!c.running ? pill("warn", "Chrome isn't open on this machine")
+        : !c.debugging ? pill("warn", "Turn on remote debugging in chrome://inspect/#remote-debugging") : pill("ok", "Connected to Chrome"))
+      : d.use === "fresh" ? pill("ok", "Ready") : "";
+    const guide = `<section class="set-card"><h5>Add the extension to Chrome</h5><ol class="set-steps">
+        <li><b>Open Chrome's extensions page</b><span>Paste this in the address bar. Pages can't open it for you.</span>${copyLine("chrome://extensions")}</li>
+        <li><b>Turn on Developer mode</b><span>The switch at the top right of that page.</span></li>
+        <li><b>Click Load unpacked and pick this folder</b><span>On another computer, copy the folder there first.</span>${copyLine(dir)}</li>
+        <li><b>Open the agent in that Chrome</b><span>It pairs by itself: allow the prompt that shows up on this page. After an update, click the reload arrow on Basalt Agent in the extensions page.</span></li>
+      </ol></section>`;
+    return `<div class="br-opts">${opt("fresh", "Fresh browser", "Hidden, signed in nowhere")}${opt("extension", "Your Chrome", "Its own tabs, signed in as you")}${d.use === "chrome" ? opt("chrome", "Remote debugging", "The old way: Chrome asks each time") : ""}${opt("off", "Off", "Search and fetch only")}</div>
+      ${status}
+      ${d.use === "extension" && !x.connected ? guide : `<details class="set-more"><summary>How to add the Chrome extension</summary>${guide}</details>`}
+      ${d.use === "extension" ? `<p class="set-note">It works in tabs of its own in the background and closes them when done; your other tabs are never touched. Signed in, it acts as you, so in Ask mode it asks before each step.</p>` : ""}`;
   }
   /* Failures: every tool error and crashed turn the harness logged (harness/failures.py), for fixing the harness by hand.
      The Settings button shows how many came since this device last looked. */
@@ -5303,15 +5331,37 @@ const BAgent = (function () {
       const fs = (await api("/agent/api/failures?limit=200")).failures || [];
       FAILS.fresh = fs.filter(f => f.at * 1000 > failAt()).length;
     } catch (_) { return; }
-    const n = $("#ag-set-n"); if (!n) return;
-    n.hidden = !FAILS.fresh; n.title = `${FAILS.fresh} new failure${FAILS.fresh === 1 ? "" : "s"}: see Settings > Failures`;
+    markUpd();
   }
   function failsSeen(fs) {
     if (fs?.length) localStorage.setItem("ag-fails-seen", String(Math.ceil(fs[0].at * 1000)));
-    FAILS.fresh = 0; const n = $("#ag-set-n"); if (n) n.hidden = true;
+    FAILS.fresh = 0; markUpd();
     document.querySelector('.set-tab[data-tab="fails"] .dd-n')?.remove();   // the new ones stay marked in the list
   }
   setTimeout(failsPoll, 1500); setInterval(failsPoll, 60000);
+  /* Updates: the fork on GitHub ahead of this copy (harness/updates.py); the agent fetches every few hours by itself */
+  const UPD = { behind: 0 };
+  async function updPoll() { try { Object.assign(UPD, await api("/agent/api/updates")); } catch (_) { return; } markUpd(); }
+  function markUpd() {             // the dot on the menu button: new failures, or updates waiting
+    const n = $("#ag-set-n"); if (!n) return;
+    n.hidden = !FAILS.fresh && !UPD.behind;
+    n.classList.toggle("up-dot", !FAILS.fresh && !!UPD.behind);
+    n.title = [FAILS.fresh ? `${FAILS.fresh} new failure${FAILS.fresh === 1 ? "" : "s"}` : "", UPD.behind ? `${UPD.behind} update${UPD.behind === 1 ? "" : "s"} on GitHub` : ""].filter(Boolean).join(" · ");
+  }
+  setTimeout(updPoll, 2500); setInterval(() => { if (!document.hidden) updPoll(); }, 30 * 60000);
+  function updatesHtml(d) {
+    if (!d.ok) return `<p class="set-note">${esc(d.error || "Couldn't look for updates")}.</p>`;
+    const ago = t => { if (!t) return "never"; const m = Math.round((Date.now() / 1000 - t) / 60); return m < 1 ? "just now" : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} d ago`; };
+    const day = t => new Date(t * 1000).toLocaleDateString([], { month: "short", day: "numeric" });
+    const repo = (d.repo || "").replace(/^https:\/\//, "");
+    const head = d.behind ? [`${d.behind} update${d.behind === 1 ? "" : "s"} available`, "up"] : d.unknown ? ["Not checked yet", ""] : ["You're up to date", "ok"];
+    return `<div class="set-card up-card"><span class="up-ic ${head[1]}"><svg viewBox="0 0 20 20">${d.behind ? `<path d="M10 4v9M6 9.5l4 4 4-4M5 16h10"/>` : `<path d="m5.5 10.5 3 3 6-7"/>`}</svg></span>
+        <div class="up-t"><b>${head[0]}</b><span class="set-note"><a href="${esc(d.repo)}" target="_blank" rel="noopener noreferrer">${esc(repo)}</a> · ${esc(d.branch)} · checked ${ago(d.checked)}${d.fetch_error ? ` · <span class="up-err">${esc(d.fetch_error)}</span>` : ""}</span></div>
+        <button type="button" class="btn sm" id="ag-up-check">Check now</button></div>
+      ${d.behind ? `<section class="set-card"><h5>Update</h5><p class="set-note up-how">Run this on the machine Basalt+ runs on. It pulls the new commits, rebuilds, runs the tests and restarts, and rolls back if anything fails.</p>${copyLine("basalt sync")}<div style="height:12px"></div></section>
+      <section class="set-card"><h5>What's new</h5><div class="up-list">${d.commits.map(c => `<div><span>${esc(c.subject)}</span><i>${day(c.at)}</i></div>`).join("")}</div>${d.behind > d.commits.length ? `<p class="set-note">…and ${d.behind - d.commits.length} more</p>` : ""}</section>` : ""}
+      ${d.ahead ? `<p class="set-note">This copy has ${d.ahead} commit${d.ahead === 1 ? "" : "s"} that aren't on GitHub yet.</p>` : ""}`;
+  }
   /* a Chrome extension asking to connect (harness/server.py, PAIRING): allowed or not here, on whichever device is open */
   let pairShown = "";
   async function pairPoll() {
@@ -5353,8 +5403,7 @@ const BAgent = (function () {
           <div class="fl-foot"><a href="/agent/${esc(f.chat)}" data-fl-chat="${esc(f.chat)}">${esc(f.title || "Open the chat")}</a><span>${esc(f.agent)} · ${esc(f.model || "")}</span></div>
         </div></details>`;
     };
-    return `<p class="dim set-intro">Every time a tool failed or a turn crashed, with what the agent did next and whether that fixed it. It's for fixing the harness by hand; the agent never sees this list.</p>
-      ${fs.length ? `<div class="fl-top"><span>${fs.length} logged · ${fixed} fixed · ${open} not fixed</span><span class="fl-acts"><button type="button" class="btn sm" data-fl-copy>Copy all</button><button type="button" class="btn sm" data-fl-clear>Clear all</button></span></div>
+    return `${fs.length ? `<div class="fl-top"><span>${fs.length} logged · ${fixed} fixed · ${open} not fixed</span><span class="fl-acts"><button type="button" class="btn sm" data-fl-copy>Copy all</button><button type="button" class="btn sm" data-fl-clear>Clear all</button></span></div>
         <div class="fl-list">${fs.map(card).join("")}</div>` : `<p class="dd-empty dim">Nothing has failed yet.</p>`}`;
   }
   // the whole failure log as plain text, to paste somewhere for fixing the harness
@@ -5571,7 +5620,7 @@ const BAgent = (function () {
     const row = (k, ic, t, extra = "") => `<button role="menuitem" data-me="${k}"><svg viewBox="0 0 20 20">${ME_IC[ic]}</svg>${t}${extra}</button>`;
     m.innerHTML = row("usage", "usage", "Usage") + row("voice", "voice", "Voice") + row("memory", "memory", "Memory") + row("routines", "routines", "Routines")
       + (FAILS.fresh ? row("fails", "fails", "Failures", `<b class="dd-n fail-dot" title="${FAILS.fresh} new"></b>`) : "")   // only when new: all of them are in Settings > Failures
-      + `<hr><div class="me-last">` + row("set", "set", "Settings")
+      + `<hr><div class="me-last">` + row("set", "set", "Settings", UPD.behind ? `<b class="dd-n up-dot" title="${UPD.behind} update${UPD.behind === 1 ? "" : "s"} on GitHub"></b>` : "")
       + (window.BTForkTheme ? `<button class="me-theme-b" data-me="theme" aria-label="Theme">${themeIcon()}</button>` : "") + `</div>`
       + (key() ? `<hr>` + row("out", "out", "Sign out on this device") : "");
   }
@@ -5589,7 +5638,7 @@ const BAgent = (function () {
     }
     meMenu(false);
     if (k === "usage") usageDialog();
-    else if (k === "set") settingsDialog();
+    else if (k === "set") settingsDialog(UPD.behind ? "updates" : undefined);
     else if (k === "out") { try { sessionStorage.removeItem("basalt.key"); localStorage.removeItem("basalt.agent.key"); } catch (_) {} location.reload(); }
     else settingsDialog(k);
   });
@@ -5967,10 +6016,14 @@ Messages sent while it works join at its next step. Reloading the page, or openi
     }
     return out.join("\n");
   }
+  const COPY_IC = `<svg viewBox="0 0 16 16"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 3.5v-.5c0-.8-.7-1.5-1.5-1.5H4c-.8 0-1.5.7-1.5 1.5v5c0 .8.7 1.5 1.5 1.5h.5"/></svg>`;
+  const copyLine = v => `<div class="set-code"><code>${esc(v)}</code><button type="button" class="ib" data-copy="${esc(v)}" title="Copy" aria-label="Copy ${esc(v)}">${COPY_IC}</button></div>`;
   function phoneHtml() {
     const links = info.addresses || [];
-    return `<p class="dim set-intro">Scan with your phone, or open the link on any device in your tailnet.${info.key_required ? " It asks for the Basalt API key." : ""}</p>
-      ${links[0] ? `<div class="qr" id="ag-qr"></div>` : ""}${links.map(l => `<div class="pair-link"><span>${esc(l)}</span><button class="ib" data-copy="${esc(l)}" title="Copy" aria-label="Copy ${esc(l)}"><svg viewBox="0 0 16 16"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 3.5v-.5c0-.8-.7-1.5-1.5-1.5H4c-.8 0-1.5.7-1.5 1.5v5c0 .8.7 1.5 1.5 1.5h.5"/></svg></button></div>`).join("") || `<p class="dim">This machine has no Tailscale address.</p>`}`;
+    if (!links.length) return `<p class="set-note">This machine has no Tailscale address, so other devices can't reach it.</p>`;
+    return `<div class="set-card ph-card">${`<div class="qr" id="ag-qr"></div>`}<div class="ph-t"><b>Scan with your phone's camera</b>
+        <span class="set-note">Or open a link below on any device in your tailnet${info.key_required ? ". It asks for the Basalt API key" : ""}.</span>
+        ${links.map(copyLine).join("")}</div></div>`;
   }
 
   // ---------- the sidebar ----------
