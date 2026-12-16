@@ -2192,7 +2192,6 @@
 .ag .us-since { font-size: 13px; margin-left: 10px; }
 .ag .us-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-top: 6px; }
 .ag .dlg.wide.us-dlg { width: min(1040px, calc(100vw - 24px)); }
-.ag .us-models td.us-price small { display: block; font-size: 11px; color: var(--fg-3); }
 .ag .us-scroll { overflow-x: auto; flex: none; }
 .ag .us-models td { white-space: nowrap; }
 .ag .us-tile { display: flex; flex-direction: column; gap: 2px; padding: 14px; border-radius: 10px; background: var(--surface); border: 1px solid var(--line); }
