@@ -68,6 +68,7 @@ const FMModels = (function () {
     x: '<path d="m6 6 8 8m0-8-8 8"/>',
     play: '<path d="M7 5.5v9l7-4.5z"/>',
     back: '<path d="m12 5-5 5 5 5"/>',
+    link: '<path d="M11 4h5v5M16 4l-7 7M14 11.5V15a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h3.5"/>',
     star: '<path d="m10 3 2.1 4.4 4.8.6-3.5 3.3.9 4.7L10 13.7 5.7 16l.9-4.7L3.1 8l4.8-.6z"/>',
   };
   const ib = (icon, label, attrs, cls = "") => `<button class="fm-ib ${cls}" ${attrs} title="${label}" aria-label="${label}"><svg viewBox="0 0 20 20">${BTN_ICON[icon]}</svg></button>`;
@@ -140,8 +141,8 @@ const FMModels = (function () {
   function modelDialog(file) {
     const m = data.models.find(x => x.file === file); if (!m) return;
     const s = m.summary || {}, id = modelId(m), by = m.origin ? m.origin.repo.split("/")[0] : m.file.includes("/") ? m.file.split("/")[0] : "";
-    dialog(`<div class="fm-dlg-head"><div class="fm-title"><h3>${by ? `<span class="fm-by">${esc(by)}</span><span class="fm-sl">/</span>` : ""}${esc(title(m))}</h3><span class="dim fm-small">${m.origin ? `<a class="fm-hf" href="https://huggingface.co/${esc(m.origin.repo)}" target="_blank" rel="noopener">huggingface.co/${esc(m.origin.repo)} ↗</a> · ` : ""}${esc(m.file)} · ${gb(m.bytes)} · ${esc(fitText(m.fit))}</span></div>
-        <span class="fm-grow"></span>${ib("info", "About this model: its file's header", `data-header="${esc(m.file)}"`)}<button class="btn q sm" data-close>Close</button></div>
+    dialog(`<div class="fm-dlg-head"><div class="fm-title"><h3>${by ? `<span class="fm-by">${esc(by)}</span><span class="fm-sl">/</span>` : ""}${esc(title(m))}</h3><span class="dim fm-small">${esc(m.file)} · ${gb(m.bytes)} · ${esc(fitText(m.fit))}</span></div>
+        <span class="fm-grow"></span>${m.origin ? `<a class="fm-ib" href="https://huggingface.co/${esc(m.origin.repo)}" target="_blank" rel="noopener" title="${esc(m.origin.repo)} on Hugging Face" aria-label="${esc(m.origin.repo)} on Hugging Face"><svg viewBox="0 0 20 20">${BTN_ICON.link}</svg></a>` : ""}${ib("info", "About this model: its file's header", `data-header="${esc(m.file)}"`)}<button class="btn q sm" data-close>Close</button></div>
       ${s.note ? `<p class="dim fm-small">${esc(s.note)}</p>` : ""}
       <h4>Settings</h4>${settingsForm(m)}`);
   }
