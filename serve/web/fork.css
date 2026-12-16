@@ -252,7 +252,7 @@ html.fork-in-view .top .nav a[aria-current]:not([data-fork-view]):hover { color:
 .fm-hf { color: var(--accent, #e8833a); text-decoration: none; } .fm-hf:hover { text-decoration: underline; }
 .btn .fm-spin.inline { width: 11px; height: 11px; margin-right: 6px; vertical-align: -1px; }
 /* the Hugging Face list: author/name, then columns that line up row to row */
-.fm-repo.fm-row { display: grid; grid-template-columns: minmax(0, 1fr) 48px 72px 60px 84px; gap: 16px; align-items: center;
+.fm-repo.fm-row { display: grid; grid-template-columns: minmax(0, 1fr) 48px 56px 44px 84px; gap: 16px; align-items: center;
   font-size: var(--fs-body); color: var(--fg-2); font-variant-numeric: tabular-nums; }
 .fm-rname { min-width: 0; display: flex; align-items: center; }
 .fm-rn { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

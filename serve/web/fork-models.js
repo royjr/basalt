@@ -266,8 +266,8 @@ const FMModels = (function () {
       el.innerHTML = repos.length ? `<div class="fm-repos">${repos.map(r => `<button class="fm-repo fm-row" data-repo="${esc(r.id)}">
         <span class="fm-rname"><span class="fm-rn"><span class="fm-by">${esc(r.id.split("/")[0])}</span><span class="fm-sl">/</span><b>${esc(r.id.split("/")[1])}</b></span>${haveTag(r.id)}</span>
         <span class="fm-c" title="Parameters">${r.params ? params(r.params) : ""}</span>
-        <span class="fm-c fm-ci" title="${num(r.downloads)} downloads">${ICON.down}<span>${short(r.downloads)}</span></span>
-        <span class="fm-c fm-ci" title="${num(r.likes)} likes">${ICON.heart}<span>${short(r.likes)}</span></span>
+        <span class="fm-c" title="${num(r.downloads)} downloads">${short(r.downloads)}</span>
+        <span class="fm-c" title="${num(r.likes)} likes">${short(r.likes)}</span>
         <span class="fm-c dim" title="${hubSort === "created" ? "Created" : "Updated"}">${esc(ago(hubSort === "created" ? r.created : r.updated))}</span></button>`).join("")}</div>`
         : `<p class="dim">Nothing found.</p>`;
     } catch (e) { if (turn === el._turn) { el.classList.remove("fm-loading"); el.innerHTML = `<p class="fm-err">${esc(e.message)}</p>`; } }
