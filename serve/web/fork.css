@@ -266,3 +266,5 @@ html.fork-in-view .top .nav a[aria-current]:not([data-fork-view]):hover { color:
 .fm-have svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
 /* a count with its icon: the icon at the column's left, the number at its right, so icons line up row to row */
 .fm-row .fm-c.fm-ci { justify-content: space-between; }
+.fm-ib.fm-got { color: var(--ok); border-color: rgba(163, 184, 75, .35); cursor: default; }
+.fm-ib.fm-got svg { stroke-width: 2.2; }

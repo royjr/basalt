@@ -285,7 +285,7 @@ const FMModels = (function () {
         <span class="dim fm-small">${esc(m.gpu || "no GPU found")} ${gb(m.gpu_bytes)} · ${gb(m.ram_bytes)} RAM · ${gb(data.free)} free</span></div>
         ${files.length ? `<div class="fm-files">${files.map(f => {
           const act = f.download ? `<span class="fm-state">${f.download === "running" ? "downloading…" : esc(f.download)}</span>`
-            : f.local === "here" ? `<span class="fm-state ok">on this machine</span>`
+            : f.local === "here" ? `<span class="fm-ib fm-got" title="Downloaded" aria-label="Downloaded"><svg viewBox="0 0 20 20">${FIT_MARK.fits}</svg></span>`
             : ib("down", f.local === "update" ? "Update" : "Download", `data-get="${esc(f.path)}" data-size="${f.size}" data-fit="${f.fit}"`, "hot");
           return `<div class="fm-file"><b>${esc(f.path)}</b><span class="fm-grow"></span>${speedChip(f.speed)}<span class="fm-size">${gb(f.size)}</span>
             ${fitMark(f.fit)}${act}</div>`;
