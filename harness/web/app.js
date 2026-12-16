@@ -1568,6 +1568,12 @@ const BAgent = (function () {
         if (m) return frag(`<div class="note-line modenote" title="${esc(e.text)}">Mode changed to ${esc(MODES[m] || m)}</div>`);
         if (e.access) return frag(`<div class="note-line modenote" title="${esc(e.text)}">Access changed to ${esc({ sandbox: "Sandbox", read: "Read", folders: "Folders", everything: "Everything" }[e.access] || e.access)}${e.access === "folders" && e.folders ? `: ${esc(e.folders)}` : ""}</div>`);
         const rs = e.restart || (/^the agent service restarted during this turn/.test(e.text || "") ? "resumed" : /^the agent service restarted; the turn under way was stopped/.test(e.text || "") ? "stopped" : "");
+        // a /goal's check after a turn: a card, the full instructions the model got on hover (older chats: read from the text)
+        const gc = e.goal_check != null ? [e.goal_check, e.goal] : (() => {
+          const m = /^goal check (\d+)(?: of \d+)?\. The goal: ([^\n]*)/.exec(e.text || "") || /^The user set a goal while you were working: ([^\n]*)/.exec(e.text || "");
+          return m ? (m.length === 3 ? [+m[1], m[2]] : [0, m[1]]) : null;
+        })();
+        if (gc) return frag(evCard("goal", EV_IC.goal, gc[0] ? `Goal check ${gc[0]}` : "Goal set", gc[1] || "", e.text));
         if (/^paused: /.test(e.text || "")) {          // a daydream stepping aside (agent._stopped)
           const t = /time for this run ran out/.test(e.text) ? "its time for this run ran out" : /user sent a message/.test(e.text) ? "you sent a message, so it stepped aside" : "it stepped aside for now";
           return frag(evCard("pause", EV_IC.pause, "Paused", t, "It carries on the next time you're away"));
@@ -1762,6 +1768,7 @@ const BAgent = (function () {
   /* a thing that happened among the steps (a restart, a subagent finishing): a card like the steps', joined into their
      stack and folded with them (stepWords: data-ev) */
   const EV_IC = {
+    goal: `<circle cx="8" cy="8" r="6"/><circle cx="8" cy="8" r="3"/><circle cx="8" cy="8" r=".6" fill="currentColor"/>`,
     restart: `<path d="M13 8a5 5 0 1 1-1.5-3.6M13 2.5v3h-3"/>`,
     sub: `<circle cx="8" cy="5.5" r="2.5"/><path d="M3.5 13.5a4.5 4.5 0 0 1 9 0"/>`,
     bg: `<path d="m3.5 8.5 3 3 6-7"/>`,

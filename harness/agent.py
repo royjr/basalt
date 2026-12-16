@@ -931,7 +931,15 @@ class Agent:
         if self.kind != "main" or not g or g.get("status") != "active":
             return False
         said = "\n".join(b.get("text", "") for b in reply.content if b.get("type") == "text")
-        if g.get("round") and self.GOAL_MET.search(said):
+        # GOAL MET said anywhere in this round counts: a background command finishing after it wakes the model for one
+        # more short reply ("that was the test exiting") that doesn't repeat it, and that last reply alone isn't the verdict
+        this_round = [said]
+        for e in reversed(self.session.events):
+            if e["kind"] == "user" or (e["kind"] == "note" and re.match(r"goal check \d|The user set a goal", e.get("text") or "")):
+                break
+            if e["kind"] == "assistant":
+                this_round.append("\n".join(b.get("text", "") for b in e.get("content") or [] if b.get("type") == "text"))
+        if g.get("round") and any(self.GOAL_MET.search(t) for t in this_round):
             self.session.set(goal={**g, "status": "met", "done": time.time()})
             return False
         if g.get("round") and self.GOAL_ASK.search(said):
@@ -940,12 +948,12 @@ class Agent:
         n = int(g.get("round") or 0) + 1
         self.session.set(goal={**{k: v for k, v in g.items() if k != "fresh"}, "round": n})
         if g.get("fresh"):                  # set while this turn was under way: news to the model, not yet a check
-            self.session.add("note", to_model=True, text=(
+            self.session.add("note", to_model=True, goal_check=0, goal=g["text"], text=(
                 f"The user set a goal while you were working: {g['text']}\n"
                 "Work on this until it is fully done and checked. After each turn you'll be asked whether it is met; "
                 "keep going until it is."))
             return True
-        self.session.add("note", to_model=True, text=(
+        self.session.add("note", to_model=True, goal_check=n, goal=g["text"], text=(
             f"goal check {n}. The goal: {g['text']}\n"
             "Is it fully met? Check it for real (run the tests, the build or the program, read the result) rather than "
             "assume. If it is met and checked, end your reply with a last line GOAL MET and what shows it. If you cannot "
