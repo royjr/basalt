@@ -45,3 +45,36 @@ document.addEventListener("click", function (e) {
   if (!/^https?:$/.test(u.protocol) || u.origin === location.origin) return;
   a.target = "_blank"; a.rel = "noopener noreferrer";
 }, true);
+
+/* The page's errors and warnings, for the Files panel's console button: console.error/warn, uncaught errors, rejected
+   promises and files that failed to load, each sent to the panel as it happens (the panel can't read the frame's
+   console). A fresh start says so, so a reload starts the list again. Nothing changes for the page itself. */
+(function () {
+  if (window.parent === window) return;            // opened in a tab of its own: the browser's console is there
+  var sent = 0;
+  function text(a) {
+    if (a instanceof Error) return a.stack || String(a);
+    if (a && typeof a === "object") { try { return JSON.stringify(a); } catch (_) { return String(a); } }
+    return String(a);
+  }
+  function post(level, args) {
+    if (level !== "reset" && sent++ > 300) return;  // a page in a loop: the first 300 are enough
+    var t = "";
+    try { t = [].map.call(args || [], text).join(" ").slice(0, 3000); } catch (_) {}
+    try { window.parent.postMessage({ basaltConsole: { level: level, text: t } }, "*"); } catch (_) {}
+  }
+  post("reset");
+  ["error", "warn"].forEach(function (l) {
+    var own = console[l];
+    console[l] = function () { post(l, arguments); return own.apply(console, arguments); };
+  });
+  window.addEventListener("error", function (e) {
+    var el = e.target;
+    if (el && el !== window && (el.src || el.href)) post("error", ["Failed to load " + (el.src || el.href)]);
+    else post("error", [(e.message || "Error") + (e.filename ? " (" + e.filename.split("/").pop() + ":" + e.lineno + ")" : "")]);
+  }, true);
+  window.addEventListener("unhandledrejection", function (e) {
+    var r = e.reason;
+    post("error", ["Unhandled promise rejection: " + (r && (r.stack || r.message) || text(r))]);
+  });
+})();

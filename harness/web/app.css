@@ -2309,3 +2309,22 @@
 
 /* the start page: no Sandbox / folder cards; the access chip under the message box chooses */
 .ag #ag-starts { display: none !important; }
+/* the Files panel's console button: a web page's errors and warnings, counted; the list under the page */
+.ag .fp-head .fv-con { position: relative; }
+.ag .fp-head .fv-con.warn { color: var(--warn); }
+.ag .fp-head .fv-con.err { color: var(--err); }
+.ag .fp-head .fv-con i { position: absolute; top: 2px; right: 0; min-width: 15px; height: 15px; padding: 0 4px; box-sizing: border-box;
+  border-radius: 8px; background: currentColor; font: 600 9.5px/15px var(--font-sans); font-style: normal; text-align: center; }
+.ag .fp-head .fv-con i { color: var(--bg); background: var(--warn); }
+.ag .fp-head .fv-con.err i { background: var(--err); }
+.ag .fpane.has-con { display: flex; flex-direction: column; }
+.ag .fpane.has-con > .fv-html { flex: 1; min-height: 0; height: auto; }
+.ag .fv-conlist { flex: none; max-height: 40%; overflow: auto; margin-top: 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+.ag .fv-conhead { position: sticky; top: 0; display: flex; align-items: center; gap: 8px; padding: 6px 10px; background: var(--surface); border-bottom: 1px solid var(--line-soft); font-size: 12.5px; }
+.ag .fv-conhead .grow { flex: 1; }
+.ag .fv-cl { display: flex; gap: 10px; padding: 6px 10px; border-bottom: 1px solid var(--line-soft); font-size: 12px; }
+.ag .fv-cl:last-child { border-bottom: 0; }
+.ag .fv-cl > span { flex: none; width: 58px; font-weight: 600; }
+.ag .fv-cl.error > span { color: var(--err); }
+.ag .fv-cl.warn > span { color: var(--warn); }
+.ag .fv-cl pre { margin: 0; white-space: pre-wrap; word-break: break-word; font: 11.5px/1.45 var(--font-mono); color: var(--fg-2); }

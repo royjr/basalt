@@ -2411,6 +2411,7 @@ const BAgent = (function () {
     $("#ag-fp-head").innerHTML = `<button class="ib" data-f="back" title="All files" aria-label="All files"><svg viewBox="0 0 16 16"><path d="M10 3 5 8l5 5"/></svg></button>
       <b class="vn" title="${esc(path)}">${esc(name)}</b><span class="grow"></span>
       ${html && !key() ? `<a class="ib" href="${esc(viewUrl(path))}" target="_blank" rel="noopener noreferrer" title="Open in a new tab" aria-label="Open in a new tab"><svg viewBox="0 0 16 16"><path d="M9 2.5h4.5V7M13.5 2.5 7.5 8.5M12 9.5v3.2c0 .5-.4.8-.8.8H3.3c-.5 0-.8-.3-.8-.8V4.8c0-.4.3-.8.8-.8h3.2"/></svg></a>` : ""}
+      ${html && !F.raw ? conButton(path) : ""}
       ${html ? `<button class="ib" data-f="reload" title="Reload the page" aria-label="Reload the page"><svg viewBox="0 0 16 16"><path d="M13 8a5 5 0 1 1-1.5-3.6M13 2.5v3h-3"/></svg></button>` : ""}
       ${md || html ? `<button class="ib" data-f="raw" aria-pressed="${F.raw}" title="${F.raw ? "Show the preview" : "Show the source"}" aria-label="${F.raw ? "Show the preview" : "Show the source"}">${F.raw
         ? `<svg viewBox="0 0 16 16"><path d="M1.5 8S4 3.5 8 3.5 14.5 8 14.5 8 12 12.5 8 12.5 1.5 8 1.5 8z"/><circle cx="8" cy="8" r="2"/></svg>`
@@ -2443,13 +2444,14 @@ const BAgent = (function () {
           body.innerHTML = `<iframe class="fv-html" sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox allow-forms allow-modals" referrerpolicy="no-referrer" title="${esc(name)}"></iframe>`;
           const fr = body.querySelector("iframe");
           fr.name = "__basalt_store=" + pageStore.get(path);   // what the page saved before (web/pagestore.js reads it)
-          fr._store = pageStore.key(path);
+          fr._store = pageStore.key(path); fr._path = path; F.cons[path] = [];
           if (key() || window.BDemo?.on) fr.srcdoc = await pageStore.inline(text);   // demo mode: its files live in the page
           else fr.src = viewUrl(path);
         }
         else body.innerHTML = `<pre class="fv-code">${esc(text.length > 400000 ? text.slice(0, 400000) + "\n…" : text)}</pre>`;
       }
       if (quiet) body.scrollTop = top; else body.scrollTop = 0;
+      if (html) drawCon();
     } catch (x) { body.innerHTML = `<p class="dim fp-msg">${esc(x.message)}</p>`; body._text = undefined; }
   }
   /* a page's own storage in the Files panel: its frame has no origin (so no localStorage of its own), and web/pagestore.js
@@ -2465,6 +2467,37 @@ const BAgent = (function () {
       return m ? text.slice(0, m.index + m[0].length) + tag + text.slice(m.index + m[0].length) : tag + text;
     },
   };
+  /* a page's errors and warnings (web/pagestore.js sends them): counted on the head's console button, listed under it */
+  F.cons = {};
+  const CON_ICON = `<svg viewBox="0 0 16 16"><path d="M8 1.8 14.6 13.5H1.4Z"/><path d="M8 6.2v3.4M8 11.6v.1"/></svg>`;
+  function conButton(path) {
+    const log = F.cons[path] || [], err = log.filter(x => x.level === "error").length, warn = log.length - err;
+    const what = !log.length ? "No errors or warnings" : [err && `${err} error${err > 1 ? "s" : ""}`, warn && `${warn} warning${warn > 1 ? "s" : ""}`].filter(Boolean).join(", ");
+    return `<button class="ib fv-con${err ? " err" : warn ? " warn" : ""}" data-f="console" aria-pressed="${!!F.conOpen}" title="Console: ${what}" aria-label="Console: ${what}">${CON_ICON}${log.length ? `<i>${log.length > 99 ? "99+" : log.length}</i>` : ""}</button>`;
+  }
+  function drawCon() {
+    if (!F.view) return;
+    const path = F.view.path, b = $("#ag-fp-head .fv-con");
+    if (b) b.outerHTML = conButton(path);
+    const body = pane(path);
+    let box = body.querySelector(":scope > .fv-conlist");
+    if (!F.conOpen || !body.querySelector("iframe.fv-html")) { box?.remove(); body.classList.remove("has-con"); return; }
+    if (!box) { box = document.createElement("div"); box.className = "fv-conlist"; body.append(box); }
+    body.classList.add("has-con");
+    const log = F.cons[path] || [];
+    box.innerHTML = `<div class="fv-conhead"><b>Console</b><span class="dim">${log.length ? `${log.length} message${log.length > 1 ? "s" : ""}` : "No errors or warnings"}</span><span class="grow"></span>${log.length ? `<button class="btn q sm" data-f="consend" title="Put these messages in the message box, to send with your note">Send to chat</button><button class="btn q sm" data-f="conclear">Clear</button>` : ""}</div>
+      ${log.map(x => `<div class="fv-cl ${x.level}"><span>${x.level === "error" ? "Error" : "Warning"}</span><pre>${esc(x.text)}</pre></div>`).join("")}`;
+    box.scrollTop = box.scrollHeight;
+  }
+  addEventListener("message", e => {
+    const c = e.data && typeof e.data === "object" && e.data.basaltConsole;
+    if (!c || typeof c !== "object") return;
+    const fr = [...document.querySelectorAll("iframe.fv-html")].find(f => f.contentWindow === e.source);
+    if (!fr || !fr._path) return;
+    if (c.level === "reset") F.cons[fr._path] = [];
+    else if (c.level === "error" || c.level === "warn") (F.cons[fr._path] ||= []).push({ level: c.level, text: String(c.text || "").slice(0, 3000) });
+    if (F.view && F.view.path === fr._path) drawCon();
+  });
   addEventListener("message", e => {
     const d = e.data; if (!d || typeof d !== "object" || !d.basaltStore || typeof d.basaltStore !== "object") return;
     const fr = [...document.querySelectorAll("iframe.fv-html")].find(f => f.contentWindow === e.source);
@@ -2553,6 +2586,16 @@ const BAgent = (function () {
       case "close": $("#ag-files-btn").click(); break;
       case "back": F.view = null; drawFiles(); break;
       case "reload": if (F.view) openFile(F.view.path); break;
+      case "console": F.conOpen = !F.conOpen; drawCon(); break;
+      case "conclear": if (F.view) { F.cons[F.view.path] = []; drawCon(); } break;
+      case "consend": if (F.view) {          // into the message box, not sent: the user adds what they want done
+        const log = F.cons[F.view.path] || [];
+        const body = log.map(x => `${x.level === "error" ? "Error" : "Warning"}: ${x.text}`).join("\n").slice(0, 12000).replace(/```/g, "ˋˋˋ");
+        const fence = "```";
+        const msg = `The page ${F.view.path} shows ${log.length === 1 ? "this console message" : `these ${log.length} console messages`}:\n\n${fence}\n${body}\n${fence}\n\n`;
+        input.value = input.value.trim() ? input.value.replace(/\s*$/, "\n\n") + msg : msg;
+        grow(); input.focus(); input.setSelectionRange(input.value.length, input.value.length);
+      } break;
       case "zip": save(`/agent/api/sessions/${encodeURIComponent(S.id)}/files.zip`, `${(S.meta.title || "files").replace(/[^\w.-]+/g, "-").slice(0, 60)}.zip`); break;
       case "dl": save(fileUrl(F.view.path, true), F.view.path.split("/").pop()); break;
       case "copy": if (F.view.text != null) copy(F.view.text).then(() => copied(b)); break;
