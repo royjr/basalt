@@ -127,7 +127,7 @@ const FMModels = (function () {
   function card(m, by, s, id, st, up) {
       return `<article class="fm-card" data-file="${esc(m.file)}" data-details="${esc(m.file)}" tabindex="0" title="Info and settings">
         <div class="fm-head"><div class="fm-card-top"><span class="fm-dot ${st === "loaded" ? "ok" : st === "loading" ? "warn" : ""}" title="${esc(st || "not running")}"></span>
-          <div class="fm-title"><b>${esc(title(m))}</b><span class="dim fm-small">${by ? `<span class="fm-by" title="${esc(m.origin ? m.origin.repo + " on Hugging Face" : "its folder")}">by ${esc(by)}</span> · ` : ""}${esc(by && id.startsWith(by + "/") ? id.slice(by.length + 1) : id)}</span></div></div>
+          <div class="fm-title"><b>${by ? `<span class="fm-by" title="${esc(m.origin ? m.origin.repo + " on Hugging Face" : "its folder")}">${esc(by)}</span><span class="fm-sl">/</span>` : ""}${esc(title(m))}</b><span class="dim fm-small">${esc(by && id.startsWith(by + "/") ? id.slice(by.length + 1) : id)}</span></div></div>
           <span class="fm-grow"></span>
           <div class="fm-acts">${ib("star", m.default ? "The default model" : "Make this the default model", `data-default="${esc(m.file)}" aria-pressed="${!!m.default}"`, m.default ? "on" : "")}${up ? ib("down", "Update: a newer upload of this file is on Hugging Face", `data-update="${esc(m.file)}"`, "hot") : ""}</div></div>
 
@@ -140,7 +140,7 @@ const FMModels = (function () {
   function modelDialog(file) {
     const m = data.models.find(x => x.file === file); if (!m) return;
     const s = m.summary || {}, id = modelId(m), by = m.origin ? m.origin.repo.split("/")[0] : m.file.includes("/") ? m.file.split("/")[0] : "";
-    dialog(`<div class="fm-dlg-head"><div class="fm-title"><h3>${esc(title(m))}</h3><span class="dim fm-small">${by ? `<span class="fm-by">by ${esc(by)}</span> · ` : ""}${esc(m.file)} · ${gb(m.bytes)} · ${esc(fitText(m.fit))}</span></div>
+    dialog(`<div class="fm-dlg-head"><div class="fm-title"><h3>${by ? `<span class="fm-by">${esc(by)}</span><span class="fm-sl">/</span>` : ""}${esc(title(m))}</h3><span class="dim fm-small">${esc(m.file)} · ${gb(m.bytes)} · ${esc(fitText(m.fit))}</span></div>
         <span class="fm-grow"></span>${ib("info", "About this model: its file's header", `data-header="${esc(m.file)}"`)}<button class="btn q sm" data-close>Close</button></div>
       ${s.note ? `<p class="dim fm-small">${esc(s.note)}</p>` : ""}
       <h4>Settings</h4>${settingsForm(m)}`);
