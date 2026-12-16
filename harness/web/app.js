@@ -30,7 +30,7 @@ const BAgent = (function () {
         </div>
         <span class="grow"></span>
         <div class="hbg">
-          <button class="hb lb-btn" id="ag-lb-btn" hidden title="Watch the agent's browser live, or take it over" aria-label="Live browser"><svg viewBox="0 0 16 16"><rect x="1.8" y="2.8" width="12.4" height="10.4" rx="1.8"/><path d="M1.8 5.8h12.4"/><circle cx="4" cy="4.3" r=".4"/><circle cx="5.6" cy="4.3" r=".4"/></svg><span>Browser</span></button>
+          <button class="hb lb-btn" id="ag-lb-btn" hidden title="Watch the agent's browser live, or take it over" aria-label="Live browser"><svg viewBox="0 0 16 16"><rect x="1.8" y="2.8" width="12.4" height="10.4" rx="1.8"/><path d="M1.8 5.8h12.4"/><circle cx="4" cy="4.3" r=".4"/><circle cx="5.6" cy="4.3" r=".4"/></svg></button>
           <button class="hb bg-pill" id="ag-bg-here" hidden aria-haspopup="dialog" title="This session's tasks still running in the background"><svg viewBox="0 0 20 20"><path d="M10 3.2 17 7l-7 3.8L3 7z"/><path d="m3 10.4 7 3.8 7-3.8"/><path d="m3 13.6 7 3.8 7-3.8"/></svg><b></b></button>
           <button class="hb cons-btn" id="ag-cons" hidden title="This page's warnings and errors" aria-label="Page warnings and errors" aria-haspopup="dialog"><svg viewBox="0 0 16 16"><path d="M8 2.2 14.3 13H1.7z M8 6.4v3.2 M8 11.3v.1"/></svg><b id="ag-cons-n"></b></button>
           <button class="hb files-btn" id="ag-agents-btn" hidden title="The agents this session started" aria-label="Agents" aria-haspopup="menu"><svg viewBox="0 0 16 16"><circle cx="8" cy="5" r="2.3"/><path d="M3.6 13.5c.5-2.4 2.3-3.8 4.4-3.8s3.9 1.4 4.4 3.8"/><circle cx="3.2" cy="6.6" r="1.5"/><circle cx="12.8" cy="6.6" r="1.5"/></svg><b id="ag-agents-n"></b></button>
