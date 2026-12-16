@@ -5478,6 +5478,7 @@ const BAgent = (function () {
     const by = v => { v = +v || 0; return v >= 1e9 ? (v / 1e9).toFixed(2) + " GB" : v >= 1e6 ? (v / 1e6).toFixed(1) + " MB" : v >= 1e3 ? (v / 1e3).toFixed(1) + " KB" : v + " B"; };
     const dur = s => { s = Math.round(+s || 0); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60); return h >= 24 ? `${Math.floor(h / 24)}d ${h % 24}h` : h ? `${h}h ${m}m` : m ? `${m}m ${s % 60}s` : `${s}s`; };
     const pc = (a, b) => b ? `${Math.round(a / b * 100)}%` : "–";
+    const pr = v => "$" + +(+v || 0).toPrecision(3);
     const usd = v => v >= 1000 ? "$" + Math.round(v).toLocaleString() : v > 0 && v < 0.01 ? "<$0.01" : "$" + v.toFixed(2);
     const day = t => t ? new Date(t * 1000).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" }) : "–";
     const fresh = sv.prompt - sv.reused, preS = sv.prompt_ms / 1000, genS = sv.decode_ms / 1000;
@@ -5494,8 +5495,8 @@ const BAgent = (function () {
         ${row("Time the cache saved", preRate ? dur(sv.reused / preRate) : "–", "at its reading speed")}
         ${row("Tokens per request", n(sv.requests ? sv.prompt / sv.requests : 0), `${n(sv.requests ? sv.written / sv.requests : 0)} out`)}
       </div>
-      <div class="us-scroll"><table class="us-models"><thead><tr><th>Model</th><th>Requests</th><th>In</th><th>Cached</th><th>Out</th><th>Speed</th>${sv.cost != null ? "<th>Cost</th>" : ""}</tr></thead><tbody>
-        ${sv.models.map(m => `<tr><td>${esc(m.model)}</td><td>${n(m.requests)}</td><td>${n(m.prompt)}</td><td>${pc(m.reused, m.prompt)}</td><td>${n(m.written)}</td><td>${m.decode_ms ? (m.written / (m.decode_ms / 1000)).toFixed(1) + " tok/s" : "–"}</td>${sv.cost != null ? `<td title="${m.price ? esc(`${m.price_from === "console" ? "The console's prices" : "OpenRouter: " + m.price_from}\n$${+(m.price.cost_input_per_million || 0).toFixed(4)} in · $${+(m.price.cost_output_per_million || 0).toFixed(4)} out${m.price.cost_cache_hit_per_million != null ? ` · $${+m.price.cost_cache_hit_per_million.toFixed(4)} cached` : ""} per 1M`) : "No price"}">${m.cost != null ? usd(m.cost) : "–"}</td>` : ""}</tr>`).join("")}
+      <div class="us-scroll"><table class="us-models"><thead><tr><th>Model</th><th>Requests</th><th>In</th><th>Cached</th><th>Out</th><th>Speed</th>${sv.cost != null ? `<th title="US dollars per million tokens: input / output / cached input">Price per 1M</th><th>Cost</th>` : ""}</tr></thead><tbody>
+        ${sv.models.map(m => `<tr><td>${esc(m.model)}</td><td>${n(m.requests)}</td><td>${n(m.prompt)}</td><td>${pc(m.reused, m.prompt)}</td><td>${n(m.written)}</td><td>${m.decode_ms ? (m.written / (m.decode_ms / 1000)).toFixed(1) + " tok/s" : "–"}</td>${sv.cost != null ? `<td class="us-price">${m.price ? `${pr(m.price.cost_input_per_million)} / ${pr(m.price.cost_output_per_million)} / ${pr(m.price.cost_cache_hit_per_million ?? m.price.cost_input_per_million)}<small>${m.price_from === "console" ? "your prices" : "OpenRouter"}</small>` : "–"}</td>` : ""}${sv.cost != null ? `<td title="${m.price ? esc(`${m.price_from === "console" ? "The console's prices" : "OpenRouter: " + m.price_from}\n$${+(m.price.cost_input_per_million || 0).toFixed(4)} in · $${+(m.price.cost_output_per_million || 0).toFixed(4)} out${m.price.cost_cache_hit_per_million != null ? ` · $${+m.price.cost_cache_hit_per_million.toFixed(4)} cached` : ""} per 1M`) : "No price"}">${m.cost != null ? usd(m.cost) : "–"}</td>` : ""}</tr>`).join("")}
       </tbody></table></div>
       <h4>The agent <small class="dim">from its chats</small></h4>
       <div class="us-grid">
