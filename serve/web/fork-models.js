@@ -56,6 +56,8 @@ const FMModels = (function () {
   function dialog(html) { $("#dlg-body").innerHTML = html; $("#dlg").showModal(); }
   function banner(html, kind = "") { const b = $("#banner"); b.className = `fm-banner ${kind}`; b.innerHTML = html; b.hidden = !html; }
 
+  // the agent page's demo mode (harness/web/demo.js), for screenshots: the home folder's name hidden here too
+  const demo = (() => { try { return localStorage.getItem("ag-demo") === "1"; } catch (_) { return false; } })();
   let data = null, loaded = {}, updates = {}, open = new Set(), shown = new Set(), timer = null, running = false, host = null, first = true;
 
   /* icon buttons: the card's and the lists' actions, each named by its tooltip (and for screen readers) */
@@ -334,6 +336,7 @@ const FMModels = (function () {
     clearTimeout(timer);
     try {
       data = await api("api/fork/models");
+      if (demo) for (const k of ["folder", "config"]) if (data[k]) data[k] = data[k].replace(/^\/(home|Users)\/[^/]+/, "/$1/alex");
       try {
         const r = await fetch("v1/models", { headers: hdrs() });
         if (r.ok) {
