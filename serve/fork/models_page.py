@@ -317,10 +317,13 @@ def _started() -> float:
         return 0.0
 
 
+_router = None                  # the server's router, handed over by the hook in serve/handler.py
+
+
 def _served(h) -> dict[str, str | None]:
     """The model files the server has checked (it picks up new ones while it runs): file -> None when it serves it,
     else why it refused it."""
-    r = getattr(h, "fork_router", None)
+    r = _router
     try:
         return {sl.file: (None if sl.state == "ready" else sl.error) for sl in r.registry.slots if sl.state != "starting"} \
             if r is not None and r.registry else {}
@@ -492,7 +495,10 @@ def _send(h, code: int, body: bytes, ctype: str):
     h.wfile.write(body)
 
 
-def route(h, path: str) -> bool:
+def route(h, path: str, router=None) -> bool:
+    global _router
+    if router is not None and hasattr(router, "registry"):
+        _router = router
     if path == "/agent" or path.startswith("/agent/"):          # the agent, passed through (agent_proxy.py)
         from serve.fork import agent_proxy
         return agent_proxy.route(h, path)

@@ -93,3 +93,26 @@ def _default_first(out: list[tuple[str, dict]]) -> list[tuple[str, dict]]:
     if marked:
         out.insert(0, out.pop(marked))
     return out
+
+
+def _answer_old_names() -> None:
+    """A model moved into its maker's folder (Shockem/X) still answers to the name it had before (X): chats and
+    clients saved with the old name keep working. Added to upstream's ServiceCore.served_names from here, so
+    serve/service_core.py stays as upstream has it."""
+    from serve.service_core import ServiceCore
+    up = ServiceCore.served_names
+    if getattr(up, "_fork", False):
+        return
+
+    def served_names(self) -> list[str]:
+        names = up(self)
+        if "/" in self.model and len(names) > 1 and names[-1].endswith(".basalt") \
+                and names[-1].removesuffix(".basalt") not in names:
+            names.append(names[-1].removesuffix(".basalt"))
+        return names
+
+    served_names._fork = True
+    ServiceCore.served_names = served_names
+
+
+_answer_old_names()

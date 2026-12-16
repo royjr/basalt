@@ -42,3 +42,25 @@ class ModelWatch(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Hooks(unittest.TestCase):
+    """The router reaches the Models page through upstream's handler hook; old names come from fork code."""
+
+    def test_router_handed_over_and_served_files_read(self):
+        from serve.fork import models_page
+        slots = [types.SimpleNamespace(file="a.basalt", state="ready", error=None),
+                 types.SimpleNamespace(file="b.basalt", state="failed", error="bad"),
+                 types.SimpleNamespace(file="c.basalt", state="starting", error=None)]
+        router = types.SimpleNamespace(registry=types.SimpleNamespace(slots=slots))
+        h = types.SimpleNamespace(command="GET", headers={}, path="/v1/models")
+        self.assertFalse(models_page.route(h, "/v1/models", router))
+        self.assertEqual(models_page._served(h), {"a.basalt": None, "b.basalt": "bad"})
+
+    def test_old_name_answered(self):
+        import serve.fork.model_folders  # noqa: F401  (adds the old names)
+        from serve.service_core import ServiceCore
+        s = types.SimpleNamespace(model="Maker/X", engine=types.SimpleNamespace(model_path="/m/Maker/X.basalt"))
+        self.assertEqual(ServiceCore.served_names(s), ["Maker/X", "X.basalt", "X"])
+        s = types.SimpleNamespace(model="X", engine=types.SimpleNamespace(model_path="/m/X.basalt"))
+        self.assertEqual(ServiceCore.served_names(s), ["X", "X.basalt"])
