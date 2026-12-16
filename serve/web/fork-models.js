@@ -141,10 +141,8 @@ const FMModels = (function () {
     const m = data.models.find(x => x.file === file); if (!m) return;
     const s = m.summary || {}, id = modelId(m), by = m.origin ? m.origin.repo.split("/")[0] : m.file.includes("/") ? m.file.split("/")[0] : "";
     dialog(`<div class="fm-dlg-head"><div class="fm-title"><h3>${esc(title(m))}</h3><span class="dim fm-small">${by ? `<span class="fm-by">by ${esc(by)}</span> · ` : ""}${esc(m.file)} · ${gb(m.bytes)} · ${esc(fitText(m.fit))}</span></div>
-        <span class="fm-grow"></span><button class="btn q sm" data-close>Close</button></div>
+        <span class="fm-grow"></span>${ib("info", "About this model: its file's header", `data-header="${esc(m.file)}"`)}<button class="btn q sm" data-close>Close</button></div>
       ${s.note ? `<p class="dim fm-small">${esc(s.note)}</p>` : ""}
-      <h4>About</h4><dl class="fm-facts">${factsOf(s).map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join("")}</dl>
-      <p class="fm-small"><button class="fm-link" data-header="${esc(m.file)}">The whole header…</button></p>
       <h4>Settings</h4>${settingsForm(m)}`);
   }
   /* community speeds (serve/fork/community.py): the median of the runs people submitted to basaltllm.com */
@@ -334,7 +332,8 @@ const FMModels = (function () {
     else if (d.header) {
       const h = await api(`api/fork/header?file=${encodeURIComponent(d.header)}`);
       dialog(`<div class="fm-dlg-head">${ib("back", "Back", `data-back="${esc(d.header)}"`)}<h3>${esc(d.header)}</h3></div>
-        <p class="dim fm-small">Everything the file's header says; long tables are cut to their size.</p>
+        ${(() => { const m = data.models.find(x => x.file === d.header); return m ? `<h4>About</h4><dl class="fm-facts">${factsOf(m.summary || {}).map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join("")}</dl>` : ""; })()}
+        <p class="dim fm-small">Below, everything the file's header says; long tables are cut to their size.</p>
         <h4>Sections</h4><dl class="fm-facts">${Object.entries(h.summary.sections).map(([k, v]) => `<dt>${esc(k)}</dt><dd>${sz(v)}</dd>`).join("")}</dl>
         <h4>Tensor types</h4><dl class="fm-facts">${Object.entries(h.summary.quant.tensor_types || {}).map(([k, v]) => `<dt>${esc(k)}</dt><dd>${sz(v)}</dd>`).join("") || "<dd class='dim'>not listed</dd>"}</dl>
         <h4>Header</h4><pre class="fm-pre">${esc(JSON.stringify(h.header, null, 2))}</pre>`);
