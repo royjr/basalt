@@ -2468,7 +2468,7 @@ const BAgent = (function () {
     },
   };
   /* a page's errors and warnings (web/pagestore.js sends them): counted on the head's console button, listed under it */
-  F.cons = {};
+  F.cons = {}; F.conShut = new Set();     // pages whose list was closed by hand: not opened again till they reload
   const CON_ICON = `<svg viewBox="0 0 16 16"><path d="M8 1.8 14.6 13.5H1.4Z"/><path d="M8 6.2v3.4M8 11.6v.1"/></svg>`;
   function conButton(path) {
     const log = F.cons[path] || [], err = log.filter(x => x.level === "error").length, warn = log.length - err;
@@ -2485,7 +2485,7 @@ const BAgent = (function () {
     if (!box) { box = document.createElement("div"); box.className = "fv-conlist"; body.append(box); }
     body.classList.add("has-con");
     const log = F.cons[path] || [];
-    box.innerHTML = `<div class="fv-conhead"><b>Console</b><span class="dim">${log.length ? `${log.length} message${log.length > 1 ? "s" : ""}` : "No errors or warnings"}</span><span class="grow"></span>${log.length ? `<button class="btn q sm" data-f="consend" title="Put these messages in the message box, to send with your note">Send to chat</button><button class="btn q sm" data-f="conclear">Clear</button>` : ""}</div>
+    box.innerHTML = `<div class="fv-conhead"><b>Console</b><span class="dim">${log.length ? `${log.length} message${log.length > 1 ? "s" : ""}` : "No errors or warnings"}</span><span class="grow"></span>${log.length ? `<button class="btn q sm" data-f="consend" title="Send these messages to the agent, to fix">Send to chat</button><button class="btn q sm" data-f="conclear">Clear</button>` : ""}</div>
       ${log.map(x => `<div class="fv-cl ${x.level}"><span>${x.level === "error" ? "Error" : "Warning"}</span><pre>${esc(x.text)}</pre></div>`).join("")}`;
     box.scrollTop = box.scrollHeight;
   }
@@ -2494,8 +2494,12 @@ const BAgent = (function () {
     if (!c || typeof c !== "object") return;
     const fr = [...document.querySelectorAll("iframe.fv-html")].find(f => f.contentWindow === e.source);
     if (!fr || !fr._path) return;
-    if (c.level === "reset") F.cons[fr._path] = [];
-    else if (c.level === "error" || c.level === "warn") (F.cons[fr._path] ||= []).push({ level: c.level, text: String(c.text || "").slice(0, 3000) });
+    if (c.level === "reset") { F.cons[fr._path] = []; F.conShut.delete(fr._path); }
+    else if (c.level === "error" || c.level === "warn") {
+      (F.cons[fr._path] ||= []).push({ level: c.level, text: String(c.text || "").slice(0, 3000) });
+      // an error opens the list by itself, unless it was closed since this page loaded (warnings only count)
+      if (c.level === "error" && !F.conOpen && !F.conShut.has(fr._path)) F.conOpen = true;
+    }
     if (F.view && F.view.path === fr._path) drawCon();
   });
   addEventListener("message", e => {
@@ -2586,15 +2590,16 @@ const BAgent = (function () {
       case "close": $("#ag-files-btn").click(); break;
       case "back": F.view = null; drawFiles(); break;
       case "reload": if (F.view) openFile(F.view.path); break;
-      case "console": F.conOpen = !F.conOpen; drawCon(); break;
+      case "console": F.conOpen = !F.conOpen; if (F.view) F.conShut[F.conOpen ? "delete" : "add"](F.view.path); drawCon(); break;
       case "conclear": if (F.view) { F.cons[F.view.path] = []; drawCon(); } break;
-      case "consend": if (F.view) {          // into the message box, not sent: the user adds what they want done
+      case "consend": if (F.view && S.id) {   // sent at once as a message of its own: the message box keeps what is typed in it
         const log = F.cons[F.view.path] || [];
+        if (!log.length) break;
         const body = log.map(x => `${x.level === "error" ? "Error" : "Warning"}: ${x.text}`).join("\n").slice(0, 12000).replace(/```/g, "ˋˋˋ");
         const fence = "```";
-        const msg = `The page ${F.view.path} shows ${log.length === 1 ? "this console message" : `these ${log.length} console messages`}:\n\n${fence}\n${body}\n${fence}\n\n`;
-        input.value = input.value.trim() ? input.value.replace(/\s*$/, "\n\n") + msg : msg;
-        grow(); input.focus(); input.setSelectionRange(input.value.length, input.value.length);
+        const text = `The page ${F.view.path} shows ${log.length === 1 ? "this console message" : `these ${log.length} console messages`}:\n\n${fence}\n${body}\n${fence}\n\nPlease fix ${log.length === 1 ? "it" : "them"}.`;
+        sfx.play("send"); stick = true;
+        api(`/agent/api/sessions/${S.id}/message`, { text }).then(() => toast("Sent to the chat"), x => toast(x.message));
       } break;
       case "zip": save(`/agent/api/sessions/${encodeURIComponent(S.id)}/files.zip`, `${(S.meta.title || "files").replace(/[^\w.-]+/g, "-").slice(0, 60)}.zip`); break;
       case "dl": save(fileUrl(F.view.path, true), F.view.path.split("/").pop()); break;
