@@ -217,7 +217,7 @@ html.fork-in-view .top .nav a[aria-current]:not([data-fork-view]):hover { color:
 }
 /* the card's facts line: under the title (past the dot), one compact row */
 .fm-badges.fm-meta { padding-left: 20px; gap: 5px; }
-.fm-badges.fm-meta .fm-size { margin-right: 3px; }
+.fm-badges.fm-meta .fm-size { margin-left: 4px; }
 .fm-badges.fm-meta .fm-fit { padding: 3px 7px; }
 .fm-badges.fm-meta .fm-badge { font-size: 10.5px; padding: 3px 6px; }
 @media (max-width: 640px) { .fm-badges.fm-meta { padding-left: 17px; } }
