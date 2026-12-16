@@ -924,8 +924,9 @@ class Agent:
         return []
 
     def goal_check(self, reply) -> bool:
-        """At the end of a turn with a /goal on: done if the reply says GOAL MET, paused if NEED USER, stopped after the
-        goal's rounds; else the model is asked to check the goal and carry on. True when the turn goes on."""
+        """At the end of a turn with a /goal on: done if the reply says GOAL MET, paused if NEED USER; else
+        the model is asked to check the goal and carry on, with no limit on rounds: it runs until the model says it is met
+        or the user stops it. True when the turn goes on."""
         g = self.session.meta.get("goal")
         if self.kind != "main" or not g or g.get("status") != "active":
             return False
@@ -937,14 +938,15 @@ class Agent:
             self.session.set(goal={**g, "status": "waiting"})
             return False
         n = int(g.get("round") or 0) + 1
-        if n > int(g.get("max") or 10):
-            self.session.set(goal={**g, "status": "capped"})
-            self.session.add("note", text=f"the goal ran {n - 1} rounds without being met; it stopped to let you look",
-                             to_model=False)
-            return False
-        self.session.set(goal={**g, "round": n})
+        self.session.set(goal={**{k: v for k, v in g.items() if k != "fresh"}, "round": n})
+        if g.get("fresh"):                  # set while this turn was under way: news to the model, not yet a check
+            self.session.add("note", to_model=True, text=(
+                f"The user set a goal while you were working: {g['text']}\n"
+                "Work on this until it is fully done and checked. After each turn you'll be asked whether it is met; "
+                "keep going until it is."))
+            return True
         self.session.add("note", to_model=True, text=(
-            f"goal check {n} of {g.get('max') or 10}. The goal: {g['text']}\n"
+            f"goal check {n}. The goal: {g['text']}\n"
             "Is it fully met? Check it for real (run the tests, the build or the program, read the result) rather than "
             "assume. If it is met and checked, end your reply with a last line GOAL MET and what shows it. If you cannot "
             "go on without the user (a decision, access, something only they know), end with NEED USER and your "

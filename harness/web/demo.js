@@ -152,7 +152,7 @@ $("rs").onclick=()=>{clearInterval(tick);tick=null;left=full=1500;round=1;$("go"
     return sid;
   });
   chat(22, { title: "Pick an e-bike under $2,000", state: "tools",
-    meta: { goal: { status: "active", round: 2, max: 5, text: "Recommend one e-bike under $2,000 for a hilly 12 km commute, with reasons" },
+    meta: { goal: { status: "active", round: 2, text: "Recommend one e-bike under $2,000 for a hilly 12 km commute, with reasons" },
             todos: [{ content: "Research range, motors and reviews in parallel", status: "completed" }, { content: "Compare the finalists on price and fit", status: "in_progress" },
                     { content: "Check local stock and test-ride options", status: "pending" }, { content: "Write the recommendation", status: "pending" }] },
     events: script(T0 - 420, [

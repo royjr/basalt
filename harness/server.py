@@ -41,7 +41,6 @@ from harness.agent import Manager
 from harness.model import Model, ModelError
 from harness.store import HOME, Store
 
-GOAL_ROUNDS = 10                      # turns a /goal may run on its own before it stops to ask
 WEB = Path(__file__).resolve().parent / "web"
 BASALT_WEB = Path(__file__).resolve().parent.parent / "serve" / "web"
 SHARED = {"/fonts/geist-latin-wght.woff2": "fonts/geist-latin-wght.woff2",
@@ -733,9 +732,13 @@ class Handler(BaseHTTPRequestHandler):
             text = str(body.get("text") or "").strip()
             if not text:
                 raise ValueError("a goal needs its text: /goal make the tests pass")
-            a.session.set(goal={"text": text, "status": "active", "round": 0, "max": GOAL_ROUNDS, "t": time.time()})
+            busy = a.busy
+            a.session.set(goal={"text": text, "status": "active", "round": 0, "t": time.time(),
+                                "fresh": busy})
             if not a.session.meta.get("title"):
                 a.session.set(title=_title(text))
+            if busy:      # not queued as a message as well (it showed twice): the turn under way takes it up as it ends
+                return self._json(200, {"meta": a.session.meta})
             a.send(f"Goal: {text}\n\nWork on this until it is fully done and checked. After each turn you'll be asked whether "
                    "it is met; keep going until it is.")
             return self._json(200, {"meta": a.session.meta})

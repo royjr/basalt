@@ -1067,11 +1067,11 @@ const BAgent = (function () {
     const show = g && (g.status === "active" || g.status === "waiting" || ((g.status === "met" || g.status === "capped") && Date.now() / 1000 - (g.done || g.t || 0) < 3600 && !S.meta.parent));
     bar.hidden = !show;
     if (!show) return;
-    const word = { active: g.round ? `round ${g.round} of ${g.max}` : "starting", waiting: "waiting for you", met: "met", capped: `stopped after ${g.max} rounds`, stopped: "stopped" }[g.status] || g.status;
+    const word = { active: g.round ? `round ${g.round}` : "starting", waiting: "waiting for you", met: "met", capped: `stopped after ${g.max} rounds`, stopped: "stopped" }[g.status] || g.status;
     bar.className = `goal-bar ${g.status}`;
     bar.innerHTML = `<svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="6"/><circle cx="8" cy="8" r="3"/><circle cx="8" cy="8" r=".6" fill="currentColor"/></svg>`
       + `<span class="gt" title="${esc(g.text)}"><b>Goal</b> ${esc(g.text)}</span><span class="gs">${esc(word)}</span>`
-      + (g.status === "active" || g.status === "waiting" ? `<button type="button" class="btn sm" id="ag-goal-stop">Stop goal</button>` : `<button type="button" class="ib" id="ag-goal-x" aria-label="Hide"><svg viewBox="0 0 16 16"><path d="m4.5 4.5 7 7M11.5 4.5l-7 7"/></svg></button>`);
+      + (g.status === "active" || g.status === "waiting" ? `<button type="button" class="ib" id="ag-goal-stop" aria-label="Stop goal" title="Stop goal"><svg viewBox="0 0 16 16"><path d="m4.5 4.5 7 7M11.5 4.5l-7 7"/></svg></button>` : `<button type="button" class="ib" id="ag-goal-x" aria-label="Hide"><svg viewBox="0 0 16 16"><path d="m4.5 4.5 7 7M11.5 4.5l-7 7"/></svg></button>`);
     const stop = $("#ag-goal-stop"), x = $("#ag-goal-x");
     if (stop) stop.onclick = () => api(`/agent/api/sessions/${S.id}/goal`, { stop: true }).catch(e => toast(e.message));
     if (x) x.onclick = () => { bar.hidden = true; };
