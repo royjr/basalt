@@ -16,6 +16,11 @@ INSIDE = "/sandbox"
 OLD = "/work"          # its name before: older sessions' history and scripts use it, so it still works
 
 
+def root_of(sid: str) -> Path:
+    """A chat's sandbox workspace on this machine (there or not)."""
+    return (HOME / "sandboxes" / sid).resolve()
+
+
 def available() -> bool:
     return shutil.which("bwrap") is not None
 

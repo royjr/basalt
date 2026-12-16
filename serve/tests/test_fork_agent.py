@@ -414,8 +414,9 @@ class Todos(unittest.TestCase):
         self.assertEqual(st(), "ccci")
         tw.run(ctx, {"advance": True})
         self.assertEqual(st(), "cccc")
-        with self.assertRaises(ToolError):
-            tw.run(ctx, {"done": [9]})
+        r = tw.run(ctx, {"done": [9]})                          # a step past the list: skipped and said, no failure
+        self.assertIn("skipped done 9", r.content)
+        self.assertEqual(st(), "cccc")
 
 
 class BrowserChoice(unittest.TestCase):

@@ -35,6 +35,30 @@ REPLY_TOKENS = 64000                  # one reply's length limit (the server low
 
 FILE_EDITS = {"Edit", "MultiEdit", "Write"}    # one way of changing a file, for the failure log: any of them working fixes it
 
+
+def _has_images(msgs) -> bool:
+    return any(isinstance(m.get("content"), list) and any(_is_img(b) for b in m["content"]) for m in msgs)
+
+
+def _is_img(b) -> bool:
+    return b.get("type") == "image" or (b.get("type") == "tool_result" and isinstance(b.get("content"), list)
+                                         and any(x.get("type") == "image" for x in b["content"]))
+
+
+def _no_images(msgs) -> list:
+    """The messages with each picture put as a line saying one was there, for a model that can't take them."""
+    def strip(blocks):
+        out = []
+        for b in blocks:
+            if b.get("type") == "image":
+                out.append({"type": "text", "text": "[an image: this model can't see it]"})
+            elif b.get("type") == "tool_result" and isinstance(b.get("content"), list):
+                out.append({**b, "content": strip(b["content"])})
+            else:
+                out.append(b)
+        return out
+    return [{**m, "content": strip(m["content"])} if isinstance(m.get("content"), list) else m for m in msgs]
+
 class Repeats:
     """Identical tool calls in a row in one turn, and reads of one file in a row whatever their ranges: a local model
     stuck in a loop gets told so (at the 3rd identical call, firmly at the 5th and from the 8th; at the 4th, 6th and 8th+
@@ -782,16 +806,31 @@ class Agent:
             self._park()
             self._state("thinking", model=model)
             self.maybe_compact(model)
-            reply = self.m.model.stream(
+            msgs = self.messages()
+            call = lambda ms: self.m.model.stream(
                 model=model,
                 system=self._system(model),
-                messages=self.messages(),
+                messages=ms,
                 tools=[] if last else [t.declaration() for t in self.tools()],
                 max_tokens=int(self.session.meta.get("max_tokens") or REPLY_TOKENS),
                 session=self.session.id,
                 on_event=lambda kind, d: self.session.emit(kind, d),
                 cancelled=lambda: self.cancel.is_set() or self.steering.is_set(),
                 extra=self._extra())
+            try:
+                reply = call(msgs)
+            except ModelError as e:
+                # a model loaded without image input: the pictures are left out (each said to be there, unseen)
+                # rather than the turn failing
+                if "without image input" not in str(e) or not _has_images(msgs):
+                    raise
+                if not getattr(self, "_told_no_vision", False):
+                    self._told_no_vision = True
+                    self.session.add("note", to_model=True, text=f"{model} can't see images (it was loaded without "
+                                     "vision), so the pictures in this chat are left out: say so if the user asked about one, "
+                                     "and that a model with vision can read them.")
+                    msgs = self.messages()
+                reply = call(_no_images(msgs))
             self._park()                        # shutting down: this reply is written again after the restart
             self.session.emit("draft_clear", {})
             steered = reply.stop_reason == "cancelled" and not self.cancel.is_set() and self.steering.is_set()

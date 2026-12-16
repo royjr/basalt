@@ -162,8 +162,11 @@ when the user asked for exactly that."""
         steps = inp.get("steps")
         if not isinstance(steps, list) or not steps:
             raise ToolError('steps needs a list of actions, like [{"action": "open", "url": "..."}, {"action": "screenshot"}]')
-        if len(steps) > self.MAX_STEPS:
-            raise ToolError(f"at most {self.MAX_STEPS} steps in one call")
+        extra = ""
+        if len(steps) > self.MAX_STEPS:              # the first MAX run; the rest are named, to send in a next call
+            extra = (f"\n\n(Only the first {self.MAX_STEPS} of your {len(steps)} steps ran: {self.MAX_STEPS} is the most in "
+                     f"one call. Send the other {len(steps) - self.MAX_STEPS} in a next call.)")
+            steps = steps[:self.MAX_STEPS]
         lines, images, last, disp = [], [], None, {}
         for i, st in enumerate(steps, 1):
             label = f"{i}. {self.summary(st) if isinstance(st, dict) else '?'}"
@@ -192,7 +195,7 @@ when the user asked for exactly that."""
             else:
                 lines.append(f"{label}: done")
             last = r
-        head = "\n".join(lines) + f"\n\nAfter step {len(steps)}:\n"
+        head = "\n".join(lines) + extra + f"\n\nAfter step {len(steps)}:\n"
         if isinstance(last.content, list):
             content = images + [{"type": "text", "text": head}] + list(last.content)
         else:
@@ -332,7 +335,16 @@ when the user asked for exactly that."""
                               display={"browser": o["url"], "title": o["title"]})
             o = _guard(b, ctx, b.outline())
         except br.BrowserError as e:
-            raise ToolError(str(e))
+            msg = str(e)
+            if msg.startswith("no element [") and b is not None:
+                # the page changed since its numbers were read: its numbers now come with the error, no snapshot needed
+                try:
+                    o = _guard(b, ctx, b.outline())
+                    msg = (f"no element [{inp.get('ref')}] on the page now (it changed, so its numbers did too). The page now, "
+                           f"{o['title'] or o['url']} ({o['url']}), with its current numbers:\n" + cut("\n".join(o["actions"]) or "(none)", 8000))
+                except Exception:
+                    pass
+            raise ToolError(msg)
         finally:
             if b is not None and getattr(b, "acting", 0):
                 b.acting -= 1

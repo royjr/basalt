@@ -72,13 +72,16 @@ The user watches the list tick as you work: one step at a time as each finishes,
             n = len(todos)
             mark = {"completed": "x", "cancelled": "-", "in_progress": ">"}
             steps = "; ".join(f"{k}. [{mark.get(t.get('status'), ' ')}] {(t.get('content') or '')[:60]}" for k, t in enumerate(todos, 1))
+            skipped = []
             for i in inp.get("done") or []:          # a number from an older list: the list as it is now, to count from
-                if not (isinstance(i, int) and 1 <= i <= n):
-                    raise ToolError(f"done: no step {i}. The list has {n} step{'s' * (n != 1)} now: {steps}")
+                if not (isinstance(i, int) and 1 <= i <= n):   # a number past the list: skipped, the rest still done
+                    skipped.append(f"done {i}")
+                    continue
                 todos[i - 1]["status"] = "completed"
             for i in inp.get("cancel") or []:
                 if not (isinstance(i, int) and 1 <= i <= n):
-                    raise ToolError(f"cancel: no step {i}. The list has {n} step{'s' * (n != 1)} now: {steps}")
+                    skipped.append(f"cancel {i}")
+                    continue
                 if todos[i - 1].get("status") != "completed":
                     todos[i - 1]["status"] = "cancelled"
             if inp.get("advance"):
@@ -99,15 +102,19 @@ The user watches the list tick as you work: one step at a time as each finishes,
                     t.get("status") in ("completed", "cancelled") for t in todos)):   # "start the step after the last": done
                 i = inp["start"]
                 if not (isinstance(i, int) and 1 <= i <= n):
-                    raise ToolError(f"start: no step {i}. The list has {n} step{'s' * (n != 1)} now: {steps}")
-                for t in todos:
+                    skipped.append(f"start {i}")
+                    i = None
+                for t in (todos if i else []):
                     if t.get("status") == "in_progress":
                         t["status"] = "pending"
-                todos[i - 1]["status"] = "in_progress"
+                if i:
+                    todos[i - 1]["status"] = "in_progress"
         ctx.session.set(todos=todos)
         open_ = [t for t in todos if t.get("status") not in ("completed", "cancelled")]
         now = next((t["content"] for t in todos if t.get("status") == "in_progress"), "")
         msg = "the list is updated" + (f"; {len(open_)} open" + (f", now: {now}" if now else "") if open_ else "; all done")
+        if todos and locals().get("skipped"):
+            msg += f" (skipped {', '.join(skipped)}: the list has {len(todos)} steps: {steps})"
         if dropped:
             msg += ("\nThe list it replaced had steps still open, now gone from the user's view: " + "; ".join(dropped) +
                     ". If they were done, tell the user; if they still matter, add them back.")
@@ -200,7 +207,7 @@ and plain text come back as they are. For docs, issues, APIs. Redirects are foll
         return inp.get("url", "")
 
     def run(self, ctx: Context, inp: dict) -> Result:
-        url = inp["url"].strip()
+        url = re.sub(r"\s*[\r\n]+\s*", "", inp["url"].strip()).replace(" ", "%20")   # a line break or space in a long address
         if not re.match(r"https?://", url):
             raise ToolError("an http or https URL")
         if re.match(r"https?://[^/]*@", url):

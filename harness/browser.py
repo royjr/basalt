@@ -618,9 +618,26 @@ class Browser:
 
     # ---- what the tool does ----
     def open(self, url: str):
+        try:
+            before = self.js("location.href", 3) or ""
+        except BrowserError:
+            before = ""
         r = self.call("Page.navigate", {"url": url}, 45)
-        if r.get("errorText"):
-            raise BrowserError(f"could not open {url}: {r['errorText']}")
+        err = r.get("errorText")
+        if err == "net::ERR_ABORTED":
+            # Chrome says this when the site's own script or redirect took the load over (common on shops): the page
+            # it went to is often there and fine. It counts as opened when a page did load.
+            self.settle()
+            try:
+                now = self.js("location.href", 5) or ""
+            except BrowserError:
+                now = ""
+            if now.startswith(("http://", "https://")) and now != before:
+                return
+        if err:
+            raise BrowserError(f"could not open {url}: {err}"
+                               + (" (the site stopped the load: it may need a moment, or turn away automated browsers)"
+                                  if err == "net::ERR_ABORTED" else ""))
         self.settle()
 
     def outline(self) -> dict:

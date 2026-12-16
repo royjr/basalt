@@ -39,6 +39,12 @@ class Context:
         if self.sandbox:
             return self.sandbox.host_path(p, self.cwd)
         q = Path(os.path.expanduser(p))
+        if (p == "/sandbox" or p.startswith("/sandbox/")) and not Path("/sandbox").exists() and self.session is not None:
+            # a chat that was a sandbox once, its access since widened: /sandbox still means its old workspace
+            from harness.sandbox import INSIDE, root_of
+            home = root_of(self.session.id)
+            if home.is_dir():
+                return (home / os.path.relpath(p, INSIDE)).resolve()
         return (q if q.is_absolute() else Path(self.cwd) / q).resolve()
 
     def shown(self, p: Path) -> str:
