@@ -5557,7 +5557,7 @@ const BAgent = (function () {
     m.hidden = !open; b.setAttribute("aria-expanded", open);
     if (!open) return;
     const row = (k, ic, t, extra = "") => `<button role="menuitem" data-me="${k}"><svg viewBox="0 0 20 20">${ME_IC[ic]}</svg>${t}${extra}</button>`;
-    m.innerHTML = row("usage", "usage", "Usage") + row("set", "set", "Settings") + row("voice", "voice", "Voice") + row("memory", "memory", "Memory") + row("routines", "routines", "Routines")
+    m.innerHTML = row("usage", "usage", "Usage") + row("voice", "voice", "Voice") + row("memory", "memory", "Memory") + row("routines", "routines", "Routines") + row("set", "set", "Settings")
       + (FAILS.fresh ? `<hr>` + row("fails", "fails", "Failures", `<b class="dd-n fail-dot" title="${FAILS.fresh} new"></b>`) : "")   // only when new: all of them are in Settings > Failures
       + (window.BTForkTheme ? `<hr><div class="me-theme"><svg viewBox="0 0 20 20" aria-hidden="true">${ME_IC.theme}</svg><span class="seg" role="group" aria-label="Theme">${[["dark", "Dark"], ["light", "Light"], ["system", "System"]].map(([k, t]) =>
           `<button data-me="theme" data-pick="${k}" aria-pressed="${BTForkTheme.pick() === k}">${t}</button>`).join("")}</span></div>` : "")
