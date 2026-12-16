@@ -221,6 +221,9 @@ const FMModels = (function () {
       else if (v !== "" && type === "float") v = parseFloat(v);
       settings[k] = Number.isNaN(v) ? "" : v;
     }
+    const btn = form.querySelector("button:not([type=button])"), was = btn?.innerHTML;
+    if (btn) { btn.disabled = true; btn.innerHTML = `<span class="fm-spin inline"></span>Saving`; }   // the fit check takes a few seconds
+    form.querySelector(".fm-err")?.remove();
     try {
       const r = await api("api/fork/settings", { file, settings });
       $("#dlg").close();
@@ -231,7 +234,7 @@ const FMModels = (function () {
     } catch (e) {                               // shown in the popup, where the settings are
       let p = form.querySelector(".fm-err"); if (!p) { p = document.createElement("p"); p.className = "fm-err"; form.append(p); }
       p.textContent = `Not saved: ${e.message}`;
-    }
+    } finally { if (btn) { btn.disabled = false; btn.innerHTML = was; } }
   }
 
   /* ---- Hugging Face ---- */

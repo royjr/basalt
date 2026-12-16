@@ -250,3 +250,4 @@ html.fork-in-view .top .nav a[aria-current]:not([data-fork-view]):hover { color:
 .fm-set-in input, .fm-set-in select { width: 100%; }
 @media (max-width: 640px) { .fm-set label.fm-set-row { grid-template-columns: 1fr; gap: 8px; } }
 .fm-hf { color: var(--accent, #e8833a); text-decoration: none; } .fm-hf:hover { text-decoration: underline; }
+.btn .fm-spin.inline { width: 11px; height: 11px; margin-right: 6px; vertical-align: -1px; }
