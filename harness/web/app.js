@@ -1179,17 +1179,17 @@ const BAgent = (function () {
     for (const x of rows) if (x.prompt_ms > 0 && newOf(x) >= MIN_READ && x.started && x.started !== ppSeen) {
       ppSeen = x.started; try { localStorage.setItem("ag-prefill", String(Math.round(newOf(x) / (x.prompt_ms / 1000)))); } catch (_) {}
     }
-    const last = +localStorage.getItem("ag-prefill") || 0, rateTxt = n => `Prefill ${num(Math.round(n))} tok/s`;
-    let pp = w?.querySelector(".wpp"), text = "";
+    const last = +localStorage.getItem("ag-prefill") || 0, rateTxt = n => `${kfmt(Math.round(n))} tok/s`;   // the bar already says Reading
+    let pp = w?.querySelector(".wpp"), text = "", pct = null;
     if (reading && r && r.prompt_tokens) {
       const base = r.reused || 0, done = Math.max(0, (r.prefill_done || 0) - base), total = Math.max(1, r.prompt_tokens - base);
       const secs = Date.now() / 1000 + ppSkew - (r.started || 0), rate = done > 0 && secs > 0.05 ? done / secs : 0;
-      if (total >= MIN_READ && r.prefill_done == null) text = `${kfmt(total)} tokens${last ? ` · ${rateTxt(last)} last read` : ""}`;   // no progress reported yet
-      else if (total >= MIN_READ) text = `${kfmt(done)} / ${kfmt(total)} · ${Math.min(100, Math.round(100 * done / total))}%${rate ? ` · ${rateTxt(rate)}` : last ? ` · ${rateTxt(last)} last read` : ""}`;
-      else if (last) text = `${rateTxt(last)} · last read`;
+      if (total >= MIN_READ && r.prefill_done == null) text = `${kfmt(total)} tokens`;   // no progress reported yet
+      else if (total >= MIN_READ) { text = `${kfmt(done)} of ${kfmt(total)}${rate ? ` · ${rateTxt(rate)}` : ""}`; pct = Math.min(100, 100 * done / total); }
     }
     const read = d && d.prompt_ms > 0 && newOf(d) >= MIN_READ ? { n: newOf(d), rate: newOf(d) / (d.prompt_ms / 1000) } : null;
-    if (reading && !text) text = read ? `${rateTxt(read.rate)} · read ${kfmt(read.n)}` : last ? `${rateTxt(last)} · last read` : "";
+    if (reading && !text) text = read ? `${kfmt(read.n)} · ${rateTxt(read.rate)}` : "";
+    if (w) { if (pct == null) w.style.removeProperty("--pp"); else w.style.setProperty("--pp", pct.toFixed(1) + "%"); w.classList.toggle("pp", pct != null); }
     if (text) { if (!pp) { pp = document.createElement("span"); pp.className = "wpp"; w.append(pp); } if (pp.textContent !== text) pp.textContent = text; }
     else pp?.remove();
     const live = [...document.querySelectorAll("#ag-log .think.live")].pop();
