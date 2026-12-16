@@ -1216,7 +1216,7 @@ const BAgent = (function () {
     if (!S.busy) $("#ag-log").querySelectorAll(".tool .st.run").forEach(st => setStatus(st.closest(".tool"), "stop"));  // cut off
     $("#ag-stop").hidden = !S.busy;
     $("#ag-todos").classList.toggle("live", !!S.busy);   // the task line moves while the agent works
-    if (!S.busy) { stopDone(); pvSync(false); }
+    if (!S.busy) { stopDone(); setTimeout(() => lbCheck(), 600); }   // closed as the turn ends, unless kept open
     hum?.sync();
     sendState();
     let w = $("#ag-log .working");
@@ -1906,7 +1906,7 @@ const BAgent = (function () {
     decorate(body);
     if (name === "Agent" && (d.session || c.dataset.session)) { agentLink(c, d.session || c.dataset.session); if (d.background) setTimeout(loadProcs, 300); }
     if (name === "Schedule" && d.routine && !c._rtCard) routineCard(c, d.routine);
-    if (name === "Browser" && S.busy && !PV.el) lbCheck();
+    if (name === "Browser" && !PV.el) lbCheck();
     // a Browser screenshot also shows under its card, in the chat (a click opens it full size); an image it read shows
     // only in the opened card
     c.querySelector(":scope > .shot")?.remove();
@@ -5570,10 +5570,10 @@ const BAgent = (function () {
     try { const r = await api(`/agent/api/sessions/${S.id}/browser`); b.hidden = !r.open; b.classList.toggle("on", !!LB.el);
       if (!r.open && LB.el) lbClose(); pvSync(r.open); pvPlace(); } catch (_) { b.hidden = true; pvSync(false); }
   }
-  /* while the agent works in its browser, a small live picture of it at the foot of the chat; a tap opens the viewer */
+  /* while the chat has a browser open, a small live picture of it under the Browser button; a tap opens the viewer */
   var PV = { el: null, sid: null, seen: 0, url: null, timer: 0, busy: false };
   function pvSync(open) {
-    const want = !!(S.id && S.busy && open && !LB.el);
+    const want = !!(S.id && open && !LB.el);          // whenever the Browser button shows, the viewer itself not open
     if (!want) {
       if (PV.el) { clearTimeout(PV.timer); PV.el.remove(); PV.el = null; if (PV.url) URL.revokeObjectURL(PV.url); PV.url = null; }
       return;
@@ -5631,7 +5631,7 @@ const BAgent = (function () {
     } else if (!on && LB.back) { LB.back.remove(); LB.back = null; removeEventListener("keydown", LB.esc); }
     lbFrame(true);                                    // the next frame at the new size
   }
-  function lbClose() { if (LB.back) lbBig(false); clearTimeout(LB.timer); if (LB.held) lbAct("release"); LB.el?.remove(); LB.el = null; LB.held = false; $("#ag-lb-btn").classList.remove("on"); }
+  function lbClose() { if (LB.back) lbBig(false); clearTimeout(LB.timer); if (LB.held) lbAct("release"); const was = !!LB.el; LB.el?.remove(); LB.el = null; LB.held = false; $("#ag-lb-btn").classList.remove("on"); if (was) setTimeout(() => lbCheck(), 200); }   // the small preview back
   let lbQ = Promise.resolve();                       // one at a time, in order: a click, then the letters typed after it
   function lbAct(act, extra = {}) { return (lbQ = lbQ.then(() => lbSend(act, extra))); }
   async function lbSend(act, extra) {
