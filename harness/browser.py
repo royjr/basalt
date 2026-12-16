@@ -417,16 +417,118 @@ class Browser:
         page = next((p for p in pages if p.get("type") == "page"), None)
         if page is None:
             raise BrowserError("Chrome started without a page")
-        self.ws = _WS(page["webSocketDebuggerUrl"])
+        self.ws, self.page_id = _WS(page["webSocketDebuggerUrl"]), page["id"]
         self.lock = threading.Lock()
         self.n = 0
         self.used = time.time()
         self.call("Page.enable")
+        self._page_setup()
+
+    def _page_setup(self):
         try:
             self.call("Page.setDownloadBehavior", {"behavior": "deny"})    # nothing saved to this machine from a page
         except BrowserError:
             pass
         self.call("Emulation.setDeviceMetricsOverride", {"width": 1280, "height": 900, "deviceScaleFactor": 1, "mobile": False})
+
+    # ---- its own tabs: a list of handles, one of them in use (the one every call goes to) ----
+    def _handle(self):
+        return (self.target, self.session) if self.mine else (self.ws, self.page_id)
+
+    def _use(self, h):
+        if self.mine:
+            self.target, self.session = h
+        else:
+            self.ws, self.page_id = h
+
+    def _make(self):
+        """A new blank tab, in use from now on."""
+        if self.mine:
+            self.target = self.call("Target.createTarget", {"url": "about:blank", "background": True})["targetId"]
+            self.session = self.call("Target.attachToTarget", {"targetId": self.target, "flatten": True})["sessionId"]
+            self.call("Page.enable")
+            for m, p in (("Page.setDownloadBehavior", {"behavior": "deny"}), ("Emulation.setFocusEmulationEnabled", {"enabled": True})):
+                try:
+                    self.call(m, p)
+                except BrowserError:
+                    pass
+            return
+        req = urllib.request.Request(f"http://127.0.0.1:{self.port}/json/new?about:blank", method="PUT")
+        page = json.loads(urllib.request.urlopen(req, timeout=10).read())
+        self.ws, self.page_id = _WS(page["webSocketDebuggerUrl"]), page["id"]
+        self.call("Page.enable")
+        self._page_setup()
+
+    def _drop(self, h):
+        if self.mine:
+            try:
+                self.call("Target.closeTarget", {"targetId": h[0]}, 10)
+            except BrowserError:
+                pass
+            return
+        try:
+            h[0].close()
+        except Exception:
+            pass
+        try:
+            urllib.request.urlopen(f"http://127.0.0.1:{self.port}/json/close/{h[1]}", timeout=5).read()
+        except Exception:
+            pass
+
+    def _tabs(self) -> list[dict]:
+        """Its tabs, the one in use among them (a tab a click opened, followed into, is added here)."""
+        if not hasattr(self, "tab_list"):
+            self.tab_list = []
+        h = self._handle()
+        if not any(t["h"] == h for t in self.tab_list):
+            self.tab_list.append({"h": h, "url": "", "title": ""})
+        return self.tab_list
+
+    def cur_tab(self) -> int:
+        h = self._handle()
+        return next(i for i, t in enumerate(self._tabs()) if t["h"] == h)
+
+    def _note_tab(self):
+        """The tab in use's address and title, kept for the list while another is in use."""
+        try:
+            url, title = self.js("[location.href, document.title]", 5) or ["", ""]
+            t = self._tabs()[self.cur_tab()]
+            t["url"], t["title"] = url, title
+        except (BrowserError, StopIteration):
+            pass
+
+    def tab_info(self) -> list[dict]:
+        self._note_tab()
+        cur = self.cur_tab()
+        return [{"n": i + 1, "title": t["title"], "url": t["url"], "current": i == cur} for i, t in enumerate(self._tabs())]
+
+    def new_tab(self, url: str):
+        self._note_tab()
+        self._make()
+        self._tabs()
+        self._live_meta = None
+        self.open(url)
+
+    def switch_tab(self, n: int):
+        ts = self._tabs()
+        if not 1 <= n <= len(ts):
+            raise BrowserError(f"no tab {n}: there are {len(ts)}")
+        self._note_tab()
+        self._use(ts[n - 1]["h"])
+        self._live_meta = None
+
+    def close_tab(self, n: int):
+        ts = self._tabs()
+        if not 1 <= n <= len(ts):
+            raise BrowserError(f"no tab {n}: there are {len(ts)}")
+        if len(ts) == 1:
+            raise BrowserError("that's its only tab: close the browser instead")
+        cur = self.cur_tab()
+        h = ts[n - 1]["h"]
+        if n - 1 == cur:                                    # the one in use: the next one (or the one before) instead
+            self.switch_tab(n + 1 if n < len(ts) else n - 1)
+        ts.remove(ts[n - 1])
+        self._drop(h)
 
     def _attach(self):
         """A tab of its own in your Chrome, in the background of your window, driven through the shared connection."""
@@ -667,6 +769,9 @@ class Browser:
         return base64.b64decode(r["data"])
 
     def close(self):
+        if self.mine and len(self._tabs()) > 1:   # its other tabs first, then the one in use as before
+            for t in [t for t in self.tab_list if t["h"] != self._handle()]:
+                self._drop(t["h"])
         if self.mine:                                       # only its own tab; the connection stays for the others
             if self.target and _Chrome.ws is self.ws and self.ws is not None:
                 try:
@@ -715,6 +820,34 @@ class ExtBrowser(Browser):
             except BrowserError:
                 pass
 
+    def _handle(self):
+        return self.tab
+
+    def _setup(self):
+        for m, p in (("Page.enable", {}), ("Page.setDownloadBehavior", {"behavior": "deny"}),
+                     ("Emulation.setFocusEmulationEnabled", {"enabled": True})):
+            try:
+                self.call(m, p)
+            except BrowserError:
+                pass
+
+    def _use(self, h):
+        self.tab = h
+        try:
+            Ext.ask("show", {"tab": h}, 10)               # in front in its window: drawn, and fast (1.18 on)
+        except BrowserError:
+            pass
+
+    def _make(self):
+        self.tab = Ext.ask("open", {"near": self.tab}, 40)["tab"]
+        self._setup()
+
+    def _drop(self, h):
+        try:
+            Ext.ask("close", {"tab": h}, 10)
+        except BrowserError:
+            pass
+
     def call(self, method: str, params: dict | None = None, timeout: float = 30) -> dict:
         return Ext.ask("cdp", {"tab": self.tab, "method": method, "params": params or {}}, timeout + 5 if timeout >= 1 else timeout)
 
@@ -738,7 +871,9 @@ class ExtBrowser(Browser):
             except BrowserError:
                 return
             if r.get("tab"):
+                self._tabs()                      # the tab it leaves, on the list before the new one joins it
                 self.tab, self.opened = r["tab"], True
+                self._tabs()
                 for m, p in (("Page.enable", {}), ("Page.setDownloadBehavior", {"behavior": "deny"}),
                              ("Emulation.setFocusEmulationEnabled", {"enabled": True})):
                     try:
@@ -777,10 +912,8 @@ class ExtBrowser(Browser):
         return Ext.state()["connected"]
 
     def close(self):
-        try:
-            Ext.ask("close", {"tab": self.tab}, 10)
-        except BrowserError:
-            pass
+        for h in [t["h"] for t in self._tabs()]:
+            self._drop(h)
 
 
 def kind_of(b) -> str:

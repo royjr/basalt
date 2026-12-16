@@ -5568,7 +5568,21 @@ const BAgent = (function () {
   async function lbCheck() {                         // is a browser open in this chat? (cheap: no screenshot)
     const b = $("#ag-lb-btn"); if (!S.id) { b.hidden = true; return; }
     try { const r = await api(`/agent/api/sessions/${S.id}/browser`); b.hidden = !r.open; b.classList.toggle("on", !!LB.el);
-      if (!r.open && LB.el) lbClose(); pvSync(r.open); pvPlace(); } catch (_) { b.hidden = true; pvSync(false); }
+      if (!r.open && LB.el) lbClose(); pvSync(r.open); pvPlace(); lbTabs(r.tabs); } catch (_) { b.hidden = true; pvSync(false); }
+  }
+  /* the agent's tabs, when it has more than one: a strip under the viewer's bar, the one it's in marked; tapped while
+     you have control, the browser goes to that tab */
+  function lbTabs(tabs) {
+    const m = LB.el; if (!m) return;
+    let st = m.querySelector(".lb-tabs");
+    if (!tabs || tabs.length < 2) { st?.remove(); return; }
+    if (!st) { st = frag(`<div class="lb-tabs" role="tablist"></div>`); m.querySelector(".lb-bar").after(st);
+      st.onclick = e => { const b = e.target.closest("[data-tab]"); if (!b || b.classList.contains("on")) return;
+        if (!LB.held) return toast("Take over to switch tabs");
+        lbAct("tab", { n: +b.dataset.tab }).then(() => { lbCheck(); lbFrame(true); }); }; }
+    const host = u => { try { return new URL(u).hostname.replace(/^www\./, ""); } catch (_) { return u || "New tab"; } };
+    const html = tabs.map((t, i) => `<button type="button" role="tab" class="lb-tab${t.current ? " on" : ""}" aria-selected="${t.current}" data-tab="${i + 1}" title="${esc(t.title || t.url)}"><span>${esc(t.title || host(t.url))}</span></button>`).join("");
+    if (st._html !== html) { st.innerHTML = st._html = html; }
   }
   /* while the chat has a browser open, a small live picture of it under the Browser button; a tap opens the viewer */
   var PV = { el: null, sid: null, seen: 0, url: null, timer: 0, busy: false };
@@ -5792,7 +5806,7 @@ const BAgent = (function () {
       <div class="lb-screen" tabindex="0"><img alt="The agent's browser"><span class="lb-spin">${LOGO_SPIN}</span></div><div class="lb-note">Watching the agent's browser</div>`;
     m.append(frag(`<span class="lb-size" title="Drag to resize" aria-hidden="true"></span>`));
     root.append(m); $("#ag-lb-btn").classList.add("on");
-    lbMove(m); lbSize(m); lbPlace();
+    lbMove(m); lbSize(m); lbPlace(); lbCheck();   // its tabs at once
     const scr = m.querySelector(".lb-screen"), img = scr.querySelector("img");
     m.querySelector(".lb-bar").onclick = e => {
       const b = e.target.closest("[data-lb]")?.dataset.lb;

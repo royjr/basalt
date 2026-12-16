@@ -2238,6 +2238,13 @@
 .ag .lb-pop:hover .lb-size::before, .ag .lb-pop.sizing .lb-size::before { opacity: 1; }
 .ag .lb-pop.big .lb-size { display: none; }
 .ag .lb-pop.big { width: auto !important; }
+.ag .lb-tabs { display: flex; gap: 4px; padding: 6px 10px; overflow-x: auto; scrollbar-width: none; border-bottom: 1px solid var(--line-soft, var(--line)); }
+.ag .lb-tabs::-webkit-scrollbar { display: none; }
+.ag .lb-tab { flex: 0 1 180px; min-width: 70px; height: 26px; padding: 0 10px; border-radius: 7px; border: 1px solid transparent; background: none;
+  color: var(--fg-3); font-size: 12px; text-align: left; cursor: pointer; }
+.ag .lb-tab span { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ag .lb-tab:hover { background: var(--surface-2, rgba(255,255,255,.05)); color: var(--fg-2); }
+.ag .lb-tab.on { background: var(--bg, rgba(0,0,0,.25)); border-color: var(--line); color: var(--fg); cursor: default; }
 .ag .lb-tools { display: inline-flex; gap: 2px; flex: none; padding-left: 6px; margin-left: 2px; border-left: 1px solid var(--line-soft, var(--line)); }
 .ag .lb-screen { position: relative; aspect-ratio: 1280 / 900; background: #fff; outline: none; }
 .ag .lb-screen img { display: block; width: 100%; height: 100%; object-fit: contain; user-select: none; -webkit-user-drag: none; }

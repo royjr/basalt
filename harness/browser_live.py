@@ -29,7 +29,17 @@ def find(store, sid: str):
 def status(store, sid: str) -> dict:
     """Cheap: whether this chat has a browser open (no screenshot), and who holds it."""
     _, b = find(store, sid)
-    return {"open": b is not None, "held": bool(b is not None and getattr(b, "held", False))}
+    out = {"open": b is not None, "held": bool(b is not None and getattr(b, "held", False))}
+    ts = getattr(b, "tab_list", None) if b is not None else None
+    if ts and len(ts) > 1:                  # its tabs, for the viewer's strip: the one in use from the live page
+        try:
+            cur = b.cur_tab()
+            m = _meta(b)
+            out["tabs"] = [{"title": (m["title"] if i == cur else t["title"]) or "", "url": (m["url"] if i == cur else t["url"]) or "",
+                            "current": i == cur} for i, t in enumerate(ts)]
+        except Exception:
+            pass
+    return out
 
 
 def _meta(b) -> dict:
@@ -126,6 +136,10 @@ def act(store, sid: str, body: dict) -> dict:
         elif a == "release":
             b.held = False
             b.was_held = True
+        elif a == "tab":                       # the user, in control, goes to another of the agent's tabs
+            if not getattr(b, "held", False):
+                return {"ok": False, "error": "Take over first"}
+            b.switch_tab(int(body.get("n") or 0))
         elif a == "click":
             m = _meta(b)
             x, y = float(body["x"]) * m["w"], float(body["y"]) * m["h"]

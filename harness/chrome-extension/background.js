@@ -57,7 +57,13 @@ async function job(j) {
     // step of the agent took seconds), while the tab a window shows runs at full speed, even under other windows.
     // Opened without taking focus, the size the agent's pages are laid out at.
     let t, why = "";
-    try {
+    if (a.near != null) {                 // another tab of the agent's, in the window its first one has, shown in front
+      try {
+        const n = await chrome.tabs.get(a.near);
+        t = await chrome.tabs.create({ url: "about:blank", windowId: n.windowId, active: true });
+      } catch (_) { t = null; }
+    }
+    if (!t) try {
       const w = await chrome.windows.create({ url: "about:blank", focused: false, width: 1280, height: 900, state: "normal" });
       t = w.tabs[0];
     } catch (e) { why = String(e && e.message || e); t = await chrome.tabs.create({ url: "about:blank", active: false }); }
@@ -81,13 +87,14 @@ async function job(j) {
     const fresh = [...kids].filter(([k, p]) => p === a.tab && (born.get(k) || 0) >= (+a.since || 0)).map(([k]) => k);
     const nt = fresh.at(-1);
     if (nt == null) return {};
-    tabs.delete(a.tab); tabs.add(nt); kids.delete(nt);
-    kids.set(a.tab, nt);                  // the tab it left stays open, and closes with the new one, as do its others
-    for (const [k, p] of kids) if (p === a.tab) kids.set(k, nt);
+    tabs.add(nt); kids.delete(nt);        // a tab of the agent's own now; the one it left stays its tab too (1.18 on)
     save();
-    try { await chrome.debugger.detach({ tabId: a.tab }); } catch (_) {}
-    await chrome.debugger.attach({ tabId: nt }, "1.3");
+    try { await chrome.debugger.attach({ tabId: nt }, "1.3"); } catch (e) { if (!/already attached/i.test(String(e && e.message))) throw e; }
     return { tab: nt };
+  }
+  if (j.cmd === "show") {                // one of its tabs in front in its window: the one the agent works in
+    await chrome.tabs.update(a.tab, { active: true });
+    return {};
   }
   if (j.cmd === "shot") {                // the window's last drawn frame: a capture through the page waits for a new
     const t = await chrome.tabs.get(a.tab);   // one, which a window behind others may not draw for a long while

@@ -8,7 +8,8 @@ import time
 
 from harness.tools.base import Context, Result, Tool, ToolError, cut, schema
 
-ACTIONS = ("open", "lens", "snapshot", "find", "click", "hover", "type", "key", "select", "scroll", "back", "wait", "js", "screenshot", "close")
+ACTIONS = ("open", "lens", "snapshot", "find", "click", "hover", "type", "key", "select", "scroll", "back", "wait", "js",
+           "screenshot", "my_tabs", "switch_tab", "close_tab", "close")
 CHROME = ("tabs", "read", "history", "bookmarks", "downloads")   # the user's own Chrome, through the extension only
 
 
@@ -18,14 +19,17 @@ class Browser(Tool):
     description = """
 A real web browser that keeps its page between calls: a fast headless Chrome with a fresh profile and no logins. For a
 site that needs the user's account (their mail, orders, a page only they can see), open it with as_me: true: a tab of
-your own in the user's Chrome, signed in as them, when they connected it in Settings. That one is much slower (seconds
-a step: their Chrome runs it in the background), so search and read the public web without it; open without as_me to
-go back to the fast one. The first result says which you have. Use it when
+your own in the user's Chrome, signed in as them, when they connected it in Settings: search and read the public web
+without it; open without as_me to go back to the fast one. The first result says which you have. Use it when
 WebFetch isn't enough: pages built by JavaScript, content behind clicks or forms, or to check a web app you are working
 on (http://localhost:PORT). For a plain page or document, WebFetch is quicker.
 
 Actions:
-- open {url, as_me?}: go to a page; returns its outline. as_me: in the user's own Chrome (see above).
+- open {url, as_me?, new_tab?}: go to a page; returns its outline. as_me: in the user's own Chrome (see above).
+  new_tab: in a new tab of your own, keeping the page you're on in its tab (to compare pages, or come back to one).
+- my_tabs: your own tabs, numbered, and which one you're in. switch_tab {tab}: go on in that tab; close_tab {tab}: close
+  one (not the last). Every step acts in the tab you're in. A link that opens a new tab puts you in it; the tab you left
+  stays on the list. Say how many tabs you have from my_tabs, never from memory.
 - lens {path}: search by image: the picture at path (an upload, a screenshot, a file of the chat) goes to Google Lens in
   the user's Chrome, signed in as them, and you get Lens's results page (what it is, matching pages, similar images).
   For "what is this", "where is this from", "find this product". The picture goes to Google only: never put a user's
@@ -53,7 +57,8 @@ Actions:
   each: use it whenever you know the next few steps (open, then type, then click; or several keys). A ref in a later step
   must be a number you already saw, since numbers can change when the page does.
 Only when the browser is the user's Chrome through the Basalt Agent extension (the first result says "the user's Chrome"):
-- tabs: the user's own open tabs (number, title, address).
+- tabs: the user's own open tabs (number, title, address): theirs, not yours (yours: my_tabs). You can list and read
+  them, never click, type or go elsewhere in them.
 - read {tab?}: the text, links and any selected text of one of the user's own tabs (a number from tabs; default: the
   tab they are looking at), read only. Use it for "this page", "the page I have open".
 - history {text?, days?}: pages the user visited that match (default: the last 30 days).
@@ -89,7 +94,8 @@ when the user asked for exactly that."""
         "days": {"type": "integer", "description": "history: how far back, in days"},
         "filename": {"type": "string", "description": "downloads: a name for the file, inside Downloads"},
         "limit": {"type": "integer", "description": "tabs, history, bookmarks, downloads: at most this many (25)"},
-        "tab": {"type": "integer", "description": "read: the tab's number from tabs"},
+        "tab": {"type": "integer", "description": "read: the user's tab's number from tabs; switch_tab, close_tab: your tab's number from my_tabs"},
+        "new_tab": {"type": "boolean", "description": "open: in a new tab of your own, keeping the current one"},
     }, ["action"])
 
     def _chrome(self, a: str, inp: dict) -> Result:
@@ -231,7 +237,7 @@ when the user asked for exactly that."""
             b.acting = getattr(b, "acting", 0) + 1   # the live view holds its captures meanwhile (harness/browser_live.py)
             a_note = ""
             if getattr(b, "held", False):         # the user took the page over: looking is fine, acting waits for them
-                if a in ("screenshot", "snapshot", "find"):
+                if a in ("screenshot", "snapshot", "find", "my_tabs"):
                     a_note = "(The user has control of the browser now (they took it over): you can look, not act.)\n\n"
                 else:
                     return Result("The user has taken over the browser and has control of it now: nothing was done. "
@@ -257,10 +263,23 @@ when the user asked for exactly that."""
                     url = ("http://" if url.startswith(("localhost", "127.")) else "https://") + url
                 if not url.startswith(("http://", "https://")):
                     raise ToolError("only http and https pages")
-                b.open(url)
+                if inp.get("new_tab") and not fresh and b.js("location.href", 5) not in ("about:blank", "", None):
+                    b.new_tab(url)
+                else:
+                    b.open(url)
                 b.__dict__.setdefault("ok_local", set()).add(_origin(url))   # past the permission check: this one may stay
             elif a == "lens":
                 _lens(b, ctx, inp)
+            elif a == "my_tabs":
+                ts = b.tab_info()
+                return Result(f"Your tabs ({len(ts)}):\n" + "\n".join(
+                    f"{t['n']}. {t['title'] or '(no title)'}  {t['url']}" + ("  ← you're in this one" if t["current"] else "")
+                    for t in ts), display={"tabs": len(ts)})
+            elif a in ("switch_tab", "close_tab"):
+                n = inp.get("tab")
+                if not isinstance(n, int):
+                    raise ToolError(f"{a} needs tab: a number from my_tabs")
+                (b.switch_tab if a == "switch_tab" else b.close_tab)(n)
             elif a == "click" and not isinstance(inp.get("ref"), int) and isinstance(inp.get("x"), (int, float)) \
                     and isinstance(inp.get("y"), (int, float)):
                 k = b.view_scale()
@@ -320,7 +339,7 @@ when the user asked for exactly that."""
                 f"\n\n({where}; scrolled {o['scroll']}px of {o['height']}px)\n\nActions:\n" + ("\n".join(o["actions"]) or "(none)"))
         if getattr(b, "opened", False):
             b.opened = False
-            text = "(That opened a new tab: you are in it now. The tab you left stays open and closes with this one.)\n\n" + text
+            text = "(That opened a new tab: you are in it now. The tab you left stays open: my_tabs lists them, switch_tab goes back.)\n\n" + text
         if fresh:
             text = ("(Browser: a tab of your own in the user's Chrome, signed in to their sites as them.)\n\n"
                     if b.mine else "(Browser: the fast headless one, a fresh profile signed in nowhere. A site that needs the "
