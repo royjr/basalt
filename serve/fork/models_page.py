@@ -525,9 +525,6 @@ def route(h, path: str, router=None) -> bool:
                 return h._json(200, {"models": installed(), "downloads": downloads(_served(h)), "machine": m,
                                      "free": shutil.disk_usage(mdir if mdir.exists() else mdir.parent).free,
                                      "folder": str(mdir), "config": str(config_path()), "official": OFFICIAL}) or True
-            if path == "/api/fork/totals":             # every model's totals added up (serve/fork/totals_all.py)
-                from serve.fork.totals_all import all_totals
-                return h._json(200, all_totals(config_path())) or True
             if path == "/api/fork/header":
                 f = models_dir() / q.get("file", "")
                 n = q.get("file", "/")
