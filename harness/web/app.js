@@ -5464,7 +5464,7 @@ const BAgent = (function () {
     const k = it.dataset.me;
     if (k === "name") {
       const h = it, cur = meName();
-      h.innerHTML = `<input class="me-input" maxlength="40" placeholder="Your name" value="${esc(cur)}" aria-label="Your name">`;
+      h.innerHTML = `<input class="me-input" name="name" autocomplete="name" maxlength="40" placeholder="Your name" value="${esc(cur)}" aria-label="Your name">`;
       const inp = h.querySelector("input"); inp.focus(); inp.select();
       const done = save => { if (save && inp.value.trim() !== meName()) meSave(inp.value.trim()); meMenu(true); };
       inp.onkeydown = ev => { if (ev.key === "Enter") { ev.preventDefault(); done(true); } else if (ev.key === "Escape") { ev.preventDefault(); ev.stopPropagation(); done(false); } };

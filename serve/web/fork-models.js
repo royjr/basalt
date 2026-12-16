@@ -20,7 +20,7 @@ const FMModels = (function () {
     <div class="fm-tabs" id="hub-tabs">
       <button data-tab="official" aria-pressed="true">Official</button>
       <button data-tab="all">All Basalt models</button>
-      <form id="hub-search"><input type="search" placeholder="Search, or OWNER/REPO" aria-label="Search Hugging Face"></form>
+      <form id="hub-search"><input type="search" name="q" placeholder="Search, or OWNER/REPO" aria-label="Search Hugging Face"></form>
       <span class="fm-grow"></span>
       <label class="fm-sort"><span class="dim fm-small">Sort</span><select id="hub-sort" aria-label="Sort">
         <option value="trending">Trending</option><option value="likes">Most likes</option>
