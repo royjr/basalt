@@ -4004,7 +4004,7 @@ const BAgent = (function () {
   });
   async function send() {
     const typed = input.value, held = quotes;
-    const text = withQuotes(typed);
+    let text = withQuotes(typed);
     // every way of sending (Enter, the button, dictation) wakes the page's sound on this tap, then plays "Sent"
     tts.stop(); hum.stopPreview(); voice.prime(); sfx.unlock();
     if (!text.trim() && !atts.length) return;
@@ -4014,7 +4014,15 @@ const BAgent = (function () {
     askNotify();                                 // the first send asks once whether it may notify
     if (!S.id) {                                 // the start page: the session starts with this message
       const goal = text.match(/^\/goal\s+([\s\S]+)/), research = text.match(/^\/research\s+([\s\S]+)/);
-      if (text.startsWith("/") && !goal && !research) { toast("Commands work in a session: send a message first"); return; }
+      if (text.startsWith("/") && !goal && !research) {   // a command on the start page: those that need no chat yet work
+        const [cmd, ...rest] = text.trim().split(/\s+/), arg = rest.join(" ");
+        if (cmd === "/plan") {                   // the new chat starts in plan mode; with words after it, they start it
+          $("#ag-mode").value = "plan"; $("#ag-mode-pick").dataset.v = "plan"; S.meta.mode = "plan";
+          if (!arg) { input.value = ""; grow(); toast("Plan mode: your first message starts the chat in it"); return; }
+          text = arg;
+        } else if (["/help", "/new", "/clear"].includes(cmd)) { input.value = ""; grow(); await command(cmd); return; }
+        else { toast(`${cmd} works in a chat that has started: send a message first`); return; }
+      }
       const { images, files } = outgoing(atts), heldAtts = atts;
       const w = accessOf(where);
       input.value = ""; atts = []; drawAtts(); grow();
