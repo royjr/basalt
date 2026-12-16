@@ -124,6 +124,81 @@ def _check_engine_value(k: str, v):
         raise ValueError(f"{k}: a whole number from {ENGINE_COUNTS[k]}, not {v!r}")
 
 
+LAST_FIT: dict[str, dict] = {}         # the last save's plan, by file: the page says what it means
+
+# the settings that change what a model needs in memory: the ones its plan is asked with
+PLAN_FLAGS = ("max-context", "kv", "max-running", "spec", "ple-io", "kv-pool", "vram-reserve-mib", "ram-reserve-mib")
+
+
+def _engine_used_mib() -> int:
+    """GPU memory the running engines hold (the server's own): a start that replaces them gets it back."""
+    try:
+        out = subprocess.run(["nvidia-smi", "--query-compute-apps=used_memory", "--format=csv,noheader,nounits"],
+                             capture_output=True, text=True, timeout=10).stdout
+        return sum(int(x) for x in out.split() if x.strip().isdigit())
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return 0
+
+
+def _plan(words: list[str], file: Path, reclaim: int) -> dict | None:
+    """The engine's memory plan (`basalt --gpu-plan`, a dry run that loads nothing) for this model with these words."""
+    cmd = [str(ROOT / "bin" / "basalt"), "--model", str(file), *words, "--gpu-plan"] + \
+          (["--plan-reclaim-mib", f"0:{reclaim}"] if reclaim else [])
+    try:
+        run = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
+        return json.loads(run.stdout.strip().splitlines()[-1]).get("memory")
+    except (OSError, subprocess.SubprocessError, ValueError, IndexError, AttributeError):
+        return None
+
+
+def fit_check(cfg: dict, file: Path) -> dict | None:
+    """Whether the model's settings fit this machine, by the engine's own memory plan: {"verdict": "fits" | "ram" | "no",
+    "why", "largest"}: for a context that doesn't fit, about the largest that does. None when the engine can't say
+    (a model it has no plan for, no engine here)."""
+    from serve.config import engine_groups, engine_words
+    from serve.engine.vision import flag_refused
+    merged = {**_inherited(cfg, file), **{k: v for k, v in (_entry_for(cfg, file) or {}).items()
+                                           if k not in ("model", "default", "alias")}}
+    words: list[str] = []
+    for k, v in merged.items():
+        name = str(k).strip().lower().replace("_", "-").removeprefix("--")
+        if name not in PLAN_FLAGS:
+            continue
+        try:
+            words += engine_words(k, v)
+        except ValueError:
+            continue
+    # a shared setting this model has no such flag for is left out, as the server does
+    groups = engine_groups(words)
+    from concurrent.futures import ThreadPoolExecutor
+    with ThreadPoolExecutor(8) as ex:
+        refused = list(ex.map(lambda g: flag_refused(str(ROOT / "bin" / "basalt"), str(file), g), groups))
+    words = [w for g, r in zip(groups, refused) if not r for w in g]
+    reclaim = _engine_used_mib()
+    plan = _plan(words, file, reclaim)
+    if not plan or plan.get("verdict") not in ("fits", "ram", "no"):
+        return None
+    out = {"verdict": plan["verdict"], "why": plan.get("why") or "", "context": plan.get("context")}
+    if plan["verdict"] == "no" and plan.get("context"):
+        # the context that fits: the room left by the KV each token takes, then checked with the engine
+        card = (plan.get("cards") or [{}])[0]
+        per = ((card.get("kv") or {}).get("per_token")) or 0
+        short = card.get("used", 0) + card.get("reserve", 0) - card.get("free", 0)
+        if per and short > 0:
+            try_ctx = int(plan["context"] - short / per)
+            for _ in range(4):
+                try_ctx = try_ctx // 1024 * 1024
+                if try_ctx < 4096:
+                    break
+                w = [x for g in engine_groups(words) if g[0] != "--max-context" for x in g] + ["--max-context", str(try_ctx)]
+                p2 = _plan(w, file, reclaim)
+                if p2 and p2.get("verdict") in ("fits", "ram"):
+                    out["largest"] = try_ctx
+                    break
+                try_ctx = int(try_ctx * 0.95)
+    return out
+
+
 def save_settings(name: str, settings: dict) -> dict:
     """Give the model `name` (a file in the models folder) these settings in an entry of its own; an empty value drops a
     setting, and an entry left with only its file is removed (when a folder entry covers it). Checked as the server would
@@ -184,6 +259,20 @@ def _save_settings(name: str, settings: dict) -> dict:
         tmp.unlink(missing_ok=True)
         lines = [l for l in err.getvalue().splitlines() if "error:" in l]
         raise ValueError(lines[-1].split("error:", 1)[1].strip() if lines else str(e)) from None
+    # a change to what the model needs in memory: the engine's plan says first whether it fits (loading nothing)
+    LAST_FIT.pop(name, None)
+    if any(k in PLAN_FLAGS for k in settings):
+        fit = fit_check(cfg, file)
+        if fit and fit["verdict"] == "no" and "card" in fit["why"]:      # the GPU is short: it would fail to load
+            tmp.unlink(missing_ok=True)
+            ctx = fit.get("context")
+            more = f" About {fit['largest']:,} tokens of context fit." if fit.get("largest") else ""
+            short = re.search(r"(\d+) MiB short", fit["why"])
+            why = f"it is {int(short.group(1)) * 1048576 / 1e9:.1f} GB short, even with part of the model in RAM" if short \
+                else fit["why"].split(": ", 1)[-1].split(" (--")[0]
+            raise ValueError(f"that doesn't fit on your GPU{f' at a context of {ctx:,}' if ctx else ''}: {why}.{more}")
+        if fit:
+            LAST_FIT[name] = fit
     shutil.copy2(path, path.with_name(path.stem + ".before-models-page.json"))
     os.replace(tmp, path)
     return {k: v for k, v in entry.items() if k not in ("model", "default")}
@@ -472,7 +561,7 @@ def route(h, path: str) -> bool:
                 return h._json(200 if rc == 0 else 400, {"ok": rc == 0, "message": out}) or True
             if path == "/api/fork/settings":
                 saved = save_settings(str(req.get("file", "")), req.get("settings") or {})
-                return h._json(200, {"ok": True, "settings": saved}) or True
+                return h._json(200, {"ok": True, "settings": saved, "fit": LAST_FIT.get(str(req.get("file", "")))}) or True
             if path == "/api/fork/restart":
                 env = dict(os.environ, BASALT_CONFIG=str(config_path()))
                 # under systemd, stopping the service kills everything in it, this restart too, before it starts the

@@ -205,9 +205,11 @@ const FMModels = (function () {
       settings[k] = Number.isNaN(v) ? "" : v;
     }
     try {
-      await api("api/fork/settings", { file, settings });
+      const r = await api("api/fork/settings", { file, settings });
       open.delete(file);
-      banner(`Saved the settings of <b>${esc(file)}</b>. They apply after a restart. <button class="btn sm" id="restart">Restart now</button>`, "ok");
+      const f = r?.fit, note = !f ? "" : f.verdict === "fits" ? " It fits on your GPU." : f.verdict === "ram"
+        ? " It fits, with part of it in RAM: slower than all on the GPU." : ` Check: ${esc(f.why)}.`;
+      banner(`Saved the settings of <b>${esc(file)}</b>.${note} They apply after a restart. <button class="btn sm" id="restart">Restart now</button>`, f && f.verdict !== "fits" ? "warn" : "ok");
       await refresh();
     } catch (e) { banner(`Not saved: ${esc(e.message)}`, "err"); }
   }
