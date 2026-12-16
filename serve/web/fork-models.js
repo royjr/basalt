@@ -140,7 +140,7 @@ const FMModels = (function () {
   function modelDialog(file) {
     const m = data.models.find(x => x.file === file); if (!m) return;
     const s = m.summary || {}, id = modelId(m), by = m.origin ? m.origin.repo.split("/")[0] : m.file.includes("/") ? m.file.split("/")[0] : "";
-    dialog(`<div class="fm-dlg-head"><div class="fm-title"><h3>${by ? `<span class="fm-by">${esc(by)}</span><span class="fm-sl">/</span>` : ""}${esc(title(m))}</h3><span class="dim fm-small">${esc(m.file)} · ${gb(m.bytes)} · ${esc(fitText(m.fit))}</span></div>
+    dialog(`<div class="fm-dlg-head"><div class="fm-title"><h3>${by ? `<span class="fm-by">${esc(by)}</span><span class="fm-sl">/</span>` : ""}${esc(title(m))}</h3><span class="dim fm-small">${m.origin ? `<a class="fm-hf" href="https://huggingface.co/${esc(m.origin.repo)}" target="_blank" rel="noopener">huggingface.co/${esc(m.origin.repo)} ↗</a> · ` : ""}${esc(m.file)} · ${gb(m.bytes)} · ${esc(fitText(m.fit))}</span></div>
         <span class="fm-grow"></span>${ib("info", "About this model: its file's header", `data-header="${esc(m.file)}"`)}<button class="btn q sm" data-close>Close</button></div>
       ${s.note ? `<p class="dim fm-small">${esc(s.note)}</p>` : ""}
       <h4>Settings</h4>${settingsForm(m)}`);
