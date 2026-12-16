@@ -5581,7 +5581,7 @@ const BAgent = (function () {
     if (PV.el && PV.sid === S.id) return;
     pvSync(false);
     PV.sid = S.id; PV.seen = 0;
-    const el = PV.el = frag(`<button type="button" class="bpv" title="The agent's browser: tap to watch or take over" aria-label="The agent's browser, live"><img alt=""><span class="bpv-url"></span></button>`);
+    const el = PV.el = frag(`<button type="button" class="bpv" title="The agent's browser: tap to watch or take over" aria-label="The agent's browser, live"><img alt=""></button>`);
     el.onclick = e => { if (el._dragged) { el._dragged = false; e.preventDefault(); return; } pvSync(false); lbOpen(); };
     pvDrag(el);
     root.append(el); pvPlace();
@@ -5600,7 +5600,6 @@ const BAgent = (function () {
         const u = URL.createObjectURL(await r.blob()), img = el.querySelector("img");
         img.onload = () => { if (PV.url) URL.revokeObjectURL(PV.url); PV.url = u; el.classList.add("ready"); };
         img.src = u;
-        try { el.querySelector(".bpv-url").textContent = decodeURIComponent(r.headers.get("X-Url") || "").replace(/^https?:\/\/(www\.)?/, ""); } catch (_) {}
         PV.seen = +r.headers.get("X-Frame") || 0;
         wait = 400;                                       // a small picture: a few a second is plenty
       }
@@ -5655,9 +5654,82 @@ const BAgent = (function () {
   }
   addEventListener("resize", pvPlace);
   setInterval(pvPlace, 1000);                         // the header can change under it (a menu, the title's length)
+  /* the viewer moved by its bar (not its buttons), out of the chat's way, and kept there on this device: its distance from
+     the window's right and bottom edges, held inside the window; expanded, it fills the window as before */
+  function lbPlace() {
+    const m = LB.el; if (!m) return;
+    let at = null; try { at = JSON.parse(localStorage.getItem("ag-lb-at") || "null"); } catch (_) {}
+    if (m.classList.contains("big") || !at) { m.style.left = m.style.top = m.style.right = m.style.bottom = ""; return; }
+    m.style.left = m.style.top = "";
+    m.style.right = `${Math.max(4, Math.min(innerWidth - m.offsetWidth - 4, at.right))}px`;
+    m.style.bottom = `${Math.max(4, Math.min(innerHeight - m.offsetHeight - 4, at.bottom))}px`;
+  }
+  addEventListener("resize", lbPlace);
+  function lbMove(m) {
+    const bar = m.querySelector(".lb-bar"); let st = null;
+    bar.addEventListener("pointerdown", e => {
+      if (e.button || e.target.closest("button") || m.classList.contains("big")) return;
+      const r = m.getBoundingClientRect(); st = { x: e.clientX, y: e.clientY, l: r.left, t: r.top, on: false };
+    });
+    const move = e => {
+      if (!st || LB.el !== m) return;
+      const dx = e.clientX - st.x, dy = e.clientY - st.y;
+      if (!st.on && Math.hypot(dx, dy) < 5) return;
+      if (!st.on) { st.on = true; m.classList.add("moving"); }
+      const l = Math.max(4, Math.min(innerWidth - m.offsetWidth - 4, st.l + dx)), t = Math.max(4, Math.min(innerHeight - m.offsetHeight - 4, st.t + dy));
+      m.style.right = m.style.bottom = "auto"; m.style.left = `${l}px`; m.style.top = `${t}px`;
+      e.preventDefault();
+    };
+    const end = () => {
+      if (!st) return;
+      if (st.on) {
+        m.classList.remove("moving");
+        const r = m.getBoundingClientRect();
+        localStorage.setItem("ag-lb-at", JSON.stringify({ right: Math.round(innerWidth - r.right), bottom: Math.round(innerHeight - r.bottom) }));
+        lbPlace();
+      }
+      st = null;
+    };
+    addEventListener("pointermove", move); addEventListener("pointerup", end); addEventListener("pointercancel", end);
+    m._unmove = () => { removeEventListener("pointermove", move); removeEventListener("pointerup", end); removeEventListener("pointercancel", end); };
+  }
+  /* resized from its top-left corner (it's held by its right and bottom edges): the width changes and the height
+     follows the page's own shape; kept on this device */
+  function lbSize(m) {
+    const h = m.querySelector(".lb-size"); let st = null;
+    const w0 = +localStorage.getItem("ag-lb-w") || 0;
+    if (w0) m.style.width = `${Math.min(w0, innerWidth - 16)}px`;
+    h.addEventListener("pointerdown", e => {
+      if (e.button || m.classList.contains("big")) return;
+      e.preventDefault(); e.stopPropagation();
+      const r = m.getBoundingClientRect();
+      // pinned where it is now, by its right and bottom edges, so the corner follows the pointer
+      m.style.left = m.style.top = "";
+      m.style.right = `${Math.round(innerWidth - r.right)}px`; m.style.bottom = `${Math.round(innerHeight - r.bottom)}px`;
+      st = { x: e.clientX, w: r.width, right: innerWidth - r.right, bottom: innerHeight - r.bottom };
+      m.classList.add("sizing");
+    });
+    const move = e => {
+      if (!st || LB.el !== m) return;
+      const w = Math.max(300, Math.min(innerWidth - st.right - 8, st.w + (st.x - e.clientX)));
+      m.style.width = `${Math.round(w)}px`;
+      if (m.getBoundingClientRect().top < 8) m.style.width = `${Math.round(w - (8 - m.getBoundingClientRect().top) * 1.4)}px`;   // not past the top
+      e.preventDefault();
+    };
+    const end = () => {
+      if (!st) return;
+      st = null; m.classList.remove("sizing");
+      localStorage.setItem("ag-lb-w", String(Math.round(m.getBoundingClientRect().width)));
+      const r = m.getBoundingClientRect();
+      localStorage.setItem("ag-lb-at", JSON.stringify({ right: Math.round(innerWidth - r.right), bottom: Math.round(innerHeight - r.bottom) }));
+      lbFrame(true);                                  // a frame drawn for the new size
+    };
+    addEventListener("pointermove", move); addEventListener("pointerup", end); addEventListener("pointercancel", end);
+    const un = m._unmove; m._unmove = () => { un?.(); removeEventListener("pointermove", move); removeEventListener("pointerup", end); removeEventListener("pointercancel", end); };
+  }
   function lbBig(on) {                               // over everything, as a picture opens; still live, still takes over
     const m = LB.el; if (!m) return;
-    m.classList.toggle("big", on);
+    m.classList.toggle("big", on); lbPlace();
     const b = m.querySelector("[data-lb=big]");
     b.title = b.ariaLabel = on ? "Make it small again" : "Expand";
     b.innerHTML = on ? `<svg viewBox="0 0 16 16"><path d="M13.5 6.5h-4v-4M2.5 9.5h4v4M9.5 6.5 14 2M6.5 9.5 2 14"/></svg>`
@@ -5669,7 +5741,7 @@ const BAgent = (function () {
     } else if (!on && LB.back) { LB.back.remove(); LB.back = null; removeEventListener("keydown", LB.esc); }
     lbFrame(true);                                    // the next frame at the new size
   }
-  function lbClose() { if (LB.back) lbBig(false); clearTimeout(LB.timer); if (LB.held) lbAct("release"); const was = !!LB.el; LB.el?.remove(); LB.el = null; LB.held = false; $("#ag-lb-btn").classList.remove("on"); if (was) setTimeout(() => lbCheck(), 200); }   // the small preview back
+  function lbClose() { if (LB.back) lbBig(false); clearTimeout(LB.timer); if (LB.held) lbAct("release"); const was = !!LB.el; LB.el?._unmove?.(); LB.el?.remove(); LB.el = null; LB.held = false; $("#ag-lb-btn").classList.remove("on"); if (was) setTimeout(() => lbCheck(), 200); }   // the small preview back
   let lbQ = Promise.resolve();                       // one at a time, in order: a click, then the letters typed after it
   function lbAct(act, extra = {}) { return (lbQ = lbQ.then(() => lbSend(act, extra))); }
   async function lbSend(act, extra) {
@@ -5692,7 +5764,7 @@ const BAgent = (function () {
     try {
       const w = Math.round((m.querySelector(".lb-screen").clientWidth || 560) * Math.min(devicePixelRatio || 1, 2));
       const r = await fetch(`/agent/api/sessions/${LB.sid}/browser/frame?w=${w}&seen=${LB.seen || 0}`, { headers: key() ? { Authorization: "Bearer " + key() } : {} });
-      if (r.status === 404) { lbClose(); lbCheck(); return; }
+      if (r.status === 404) { LB.busy = false; lbClose(); lbCheck(); return; }   // not left "busy": the next viewer would wait forever
       if (r.ok) {
         const u = URL.createObjectURL(await r.blob()), img = m.querySelector(".lb-screen img");
         img.onload = () => { if (LB.url) URL.revokeObjectURL(LB.url); LB.url = u; m.classList.add("ready");
@@ -5711,20 +5783,30 @@ const BAgent = (function () {
   }
   function lbOpen() {
     if (LB.el) return lbClose();
-    LB.sid = S.id; LB.seen = 0;
+    LB.sid = S.id; LB.seen = 0; LB.busy = false; LB.again = false;   // a new viewer: nothing of an old one's in flight
     const m = LB.el = document.createElement("div");
     m.className = "lb-pop"; m.setAttribute("role", "dialog"); m.setAttribute("aria-label", "The agent's browser");
     m.innerHTML = `<div class="lb-bar"><button class="ib" data-lb="back" title="Back" aria-label="Back"><svg viewBox="0 0 16 16"><path d="M10 3.5 5.5 8l4.5 4.5"/></svg></button>
         <span class="lb-url"></span><button class="btn sm" data-lb="hold">Take over</button>
         <span class="lb-tools"><button class="ib" data-lb="big" title="Expand" aria-label="Expand"><svg viewBox="0 0 16 16"><path d="M9.5 2.5h4v4M6.5 13.5h-4v-4M13.5 2.5 9 7M2.5 13.5 7 9"/></svg></button><button class="ib" data-lb="close" title="Close" aria-label="Close"><svg viewBox="0 0 16 16"><path d="m4 4 8 8M12 4l-8 8"/></svg></button></span></div>
       <div class="lb-screen" tabindex="0"><img alt="The agent's browser"><span class="lb-spin">${LOGO_SPIN}</span></div><div class="lb-note">Watching the agent's browser</div>`;
+    m.append(frag(`<span class="lb-size" title="Drag to resize" aria-hidden="true"></span>`));
     root.append(m); $("#ag-lb-btn").classList.add("on");
+    lbMove(m); lbSize(m); lbPlace();
     const scr = m.querySelector(".lb-screen"), img = scr.querySelector("img");
     m.querySelector(".lb-bar").onclick = e => {
       const b = e.target.closest("[data-lb]")?.dataset.lb;
       if (b === "big") lbBig(!m.classList.contains("big")); else if (b === "close") lbClose(); else if (b === "hold") lbAct(LB.held ? "release" : "hold"); else if (b === "back") { if (!LB.held) return toast("Take over first"); lbAct("back"); }
     };
-    img.onclick = e => {                              // a click on the frame: at that point of the page
+    // a press and release in one spot on the frame: a click at that point of the page (not the click event, which a
+    // phone's browser may not send for a picture)
+    let down = null;
+    img.addEventListener("pointerdown", e => { if (!e.button) down = { x: e.clientX, y: e.clientY }; });
+    img.addEventListener("pointerup", e => {
+      if (!down || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 8) { down = null; return; }
+      down = null; lbTap(e);
+    });
+    const lbTap = e => {
       if (!LB.held) return toast("Take over to click in it");
       const r = img.getBoundingClientRect(), k = Math.min(r.width / (img.naturalWidth || r.width), r.height / (img.naturalHeight || r.height));
       const w = (img.naturalWidth || r.width) * k, h = (img.naturalHeight || r.height) * k;   // the page as drawn (contain)

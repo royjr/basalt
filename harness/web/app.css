@@ -2228,6 +2228,16 @@
 .ag .lb-url { flex: 1; min-width: 0; height: 30px; line-height: 30px; box-sizing: border-box; display: block; font-size: 12.5px; color: var(--fg-2);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 0 11px; border-radius: 8px; background: var(--bg, rgba(0,0,0,.2)); }
 .ag .lb-bar [data-lb=hold] { height: 30px; flex: none; padding: 0 12px; border-radius: 8px; }
+.ag .lb-pop:not(.big) .lb-bar { cursor: grab; touch-action: none; }
+.ag .lb-pop:not(.big) .lb-bar { user-select: none; -webkit-user-select: none; }
+.ag .lb-pop:not(.big) .lb-bar button { cursor: pointer; }
+.ag .lb-pop.moving { opacity: .95; box-shadow: 0 24px 60px rgba(0,0,0,.55); } .ag .lb-pop.moving .lb-bar { cursor: grabbing; }
+.ag .lb-pop.held .lb-screen img { cursor: pointer; }
+.ag .lb-size { position: absolute; left: 0; top: 0; width: 18px; height: 18px; z-index: 2; cursor: nwse-resize; touch-action: none; }
+.ag .lb-size::before { content: ""; position: absolute; left: 4px; top: 4px; width: 7px; height: 7px; border-left: 2px solid var(--fg-3); border-top: 2px solid var(--fg-3); border-top-left-radius: 3px; opacity: .55; }
+.ag .lb-pop:hover .lb-size::before, .ag .lb-pop.sizing .lb-size::before { opacity: 1; }
+.ag .lb-pop.big .lb-size { display: none; }
+.ag .lb-pop.big { width: auto !important; }
 .ag .lb-tools { display: inline-flex; gap: 2px; flex: none; padding-left: 6px; margin-left: 2px; border-left: 1px solid var(--line-soft, var(--line)); }
 .ag .lb-screen { position: relative; aspect-ratio: 1280 / 900; background: #fff; outline: none; }
 .ag .lb-screen img { display: block; width: 100%; height: 100%; object-fit: contain; user-select: none; -webkit-user-drag: none; }
@@ -2285,7 +2295,6 @@
 .ag .bpv { display: block; position: fixed; z-index: 30; margin: 0; width: 220px; padding: 0; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: var(--surface); cursor: pointer; box-shadow: 0 6px 20px rgba(0,0,0,.35); text-align: left; }
 .ag .bpv img { display: block; width: 100%; aspect-ratio: 16 / 10; object-fit: cover; object-position: top; background: var(--bg); opacity: 0; transition: opacity .2s; }
 .ag .bpv.ready img { opacity: 1; }
-.ag .bpv-url { display: block; padding: 4px 8px; font-size: 11.5px; color: var(--fg-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border-top: 1px solid var(--line); min-height: 1.5em; }
 .ag .bpv:hover { border-color: var(--fg-3); }
 .ag .bpv { touch-action: none; user-select: none; -webkit-user-select: none; }
 .ag .bpv img { -webkit-user-drag: none; pointer-events: none; }
