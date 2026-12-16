@@ -5677,8 +5677,8 @@ const BAgent = (function () {
     const m = LB.el = document.createElement("div");
     m.className = "lb-pop"; m.setAttribute("role", "dialog"); m.setAttribute("aria-label", "The agent's browser");
     m.innerHTML = `<div class="lb-bar"><button class="ib" data-lb="back" title="Back" aria-label="Back"><svg viewBox="0 0 16 16"><path d="M10 3.5 5.5 8l4.5 4.5"/></svg></button>
-        <span class="lb-url"></span><button class="ib" data-lb="big" title="Expand" aria-label="Expand"><svg viewBox="0 0 16 16"><path d="M9.5 2.5h4v4M6.5 13.5h-4v-4M13.5 2.5 9 7M2.5 13.5 7 9"/></svg></button><button class="btn sm" data-lb="hold">Take over</button>
-        <button class="ib" data-lb="close" title="Close" aria-label="Close"><svg viewBox="0 0 16 16"><path d="m4 4 8 8M12 4l-8 8"/></svg></button></div>
+        <span class="lb-url"></span><button class="btn sm" data-lb="hold">Take over</button>
+        <span class="lb-tools"><button class="ib" data-lb="big" title="Expand" aria-label="Expand"><svg viewBox="0 0 16 16"><path d="M9.5 2.5h4v4M6.5 13.5h-4v-4M13.5 2.5 9 7M2.5 13.5 7 9"/></svg></button><button class="ib" data-lb="close" title="Close" aria-label="Close"><svg viewBox="0 0 16 16"><path d="m4 4 8 8M12 4l-8 8"/></svg></button></span></div>
       <div class="lb-screen" tabindex="0"><img alt="The agent's browser"><span class="lb-spin">${LOGO_SPIN}</span></div><div class="lb-note">Watching the agent's browser</div>`;
     root.append(m); $("#ag-lb-btn").classList.add("on");
     const scr = m.querySelector(".lb-screen"), img = scr.querySelector("img");
