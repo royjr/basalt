@@ -353,7 +353,11 @@ const BAgent = (function () {
         // only ~~two tildes~~ strike through: one is "about" ("~$500 ... ~$600"), which GFM would cross out between them
         del(t) { const inner = this.parser.parseInline(t.tokens); return /^~~/.test(t.raw || "") ? `<del>${inner}</del>` : `~${inner}~`; },
         link(t) { const href = esc(t.href || ""); const safe = /^(https?:|mailto:|#|\/(agent|api|models|console)\b)/i.test(t.href || "");
-          if (!safe && t.href && !/^([a-z][\w+.-]*:|\/\/)/i.test(t.href)) return attachment(t.href.trim(), t.text);   // a file of this chat: sent to you
+          if (!safe && t.href && !/^([a-z][\w+.-]*:|\/\/)/i.test(t.href)) {   // a file of this chat: sent to you; a picture shows
+            const h = t.href.trim();
+            if (isPic(h)) { const name = h.split(/[?#]/)[0].split("/").pop(); return picHtml(h, t.text && t.text !== name && t.text !== h ? esc(t.text) : ""); }
+            return attachment(h, t.text);
+          }
           return safe ? `<a href="${href}" target="_blank" rel="noopener noreferrer">${this.parser.parseInline(t.tokens)}</a>` : this.parser.parseInline(t.tokens); },
         // a picture from the chat's own files shows inline (a tap opens it in Files); one on the web is only a link, so
         // the page never loads anything from another site
@@ -361,9 +365,13 @@ const BAgent = (function () {
           const h = (t.href || "").trim(), alt = esc(t.text || "");
           if (!h || /^(data:|javascript:)/i.test(h)) return alt;
           if (/^(https?:)?\/\//i.test(h)) return `<a href="${esc(h)}" target="_blank" rel="noopener noreferrer">[picture: ${alt || esc(h)}]</a>`;
-          if (MEDIA_RE.test(h) || !/\.(png|jpe?g|gif|webp|avif|bmp|svg)$/i.test(h.split(/[?#]/)[0])) return attachment(h, t.text);
-          return `<span class="rimg"><img src="${esc(fileUrl(h))}" alt="${alt}" loading="lazy" data-img="${esc(h)}"><a class="rimg-dl" href="${esc(fileUrl(h, true))}" download title="Download" aria-label="Download"><svg viewBox="0 0 16 16"><path d="M8 2.5v8m0 0-3-3m3 3 3-3M3 13h10"/></svg></a>${alt ? `<span class="cap">${alt}</span>` : ""}</span>`;
+          if (!isPic(h)) return attachment(h, t.text);
+          return picHtml(h, alt);
         } } };
+      const isPic = h => !MEDIA_RE.test(h) && /\.(png|jpe?g|gif|webp|avif|bmp|svg)$/i.test(h.split(/[?#]/)[0]);
+      const picHtml = (h, alt) => {
+          return `<span class="rimg"><img src="${esc(fileUrl(h))}" alt="${alt}" loading="lazy" data-img="${esc(h)}"><a class="rimg-dl" href="${esc(fileUrl(h, true))}" download title="Download" aria-label="Download"><svg viewBox="0 0 16 16"><path d="M8 2.5v8m0 0-3-3m3 3 3-3M3 13h10"/></svg></a>${alt ? `<span class="cap">${alt}</span>` : ""}</span>`;
+      };
       md.use(ext); md._fork = ext;
     }
     if (!md) return `<p dir="auto">${esc(text).replace(/\n/g, "<br>")}</p>`;
