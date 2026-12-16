@@ -147,6 +147,9 @@ def _names() -> dict[str, str]:
         for m in json.loads((BASALT / "basalt_config.json").read_text()).get("models") or []:
             n = Path(str(m.get("model") or "")).name.removesuffix(".basalt")
             out["".join(c for c in n.lower() if c.isalnum())] = n
+        for f in (BASALT / "models").glob("*/*.basalt"):      # in a maker's folder the model is named maker/model
+            n = f"{f.parent.name}/{f.stem}"
+            out["".join(c for c in n.lower() if c.isalnum())] = n
     except (OSError, ValueError, AttributeError):
         pass
     return out

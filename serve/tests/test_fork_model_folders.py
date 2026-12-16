@@ -33,6 +33,18 @@ class ModelFolders(unittest.TestCase):
         self.assertEqual(cfg.models[0].own_words, ["--max-context", "8192"])
         self.assertEqual(cfg.models[2].own_words, ["--max-context", "4096"])     # its own entry, not the folder's
 
+    def test_a_makers_folder_names_its_models_maker_slash_file(self):
+        root, cfg = load([{"model": "models"}, {"model": "models/Shockem/X.basalt", "max-context": 4096}])
+        m = root / "models"
+        for d, n in (("Shockem", "X.basalt"), ("SC117", "x.basalt"), (".hidden", "y.basalt")):
+            (m / d).mkdir(exist_ok=True)
+            (m / d / n).write_text("")
+        names = {e.path: e.argv[e.argv.index("--alias") + 1] for e in cfg().models}
+        self.assertEqual(names[str(m / "a.basalt")], "a")
+        self.assertEqual(names[str(m / "SC117" / "x.basalt")], "SC117/x")
+        self.assertEqual(names[str(m / "Shockem" / "X.basalt")], "Shockem/X")     # its own entry keeps the name
+        self.assertNotIn(str(m / ".hidden" / "y.basalt"), names)
+
     def test_a_folder_entry_refuses_an_alias(self):
         _, cfg = load([{"model": "models", "alias": "x"}])
         with self.assertRaisesRegex(ValueError, "alias in an entry of its own"):

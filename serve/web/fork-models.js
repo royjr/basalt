@@ -102,6 +102,7 @@ const FMModels = (function () {
     $("#folder").textContent = `· ${gpu}${data.folder} · ${gb(data.free)} free`;
     if (!data.models.length) { $("#installed").innerHTML = `<p class="dim">No models yet: get one below.</p>`; return; }
     $("#installed").innerHTML = data.models.map(m => {
+      const by = m.origin ? m.origin.repo.split("/")[0] : m.file.includes("/") ? m.file.split("/")[0] : "";
       const s = m.summary || {}, id = modelId(m), st = loaded[id] || "", up = updates[m.file];
       const facts = [
         ["Family", [s.architecture, s.license && `licence ${s.license}`].filter(Boolean).join(" · ")],
@@ -114,7 +115,7 @@ const FMModels = (function () {
       ].filter(f => f[1]);
       return `<article class="fm-card" data-file="${esc(m.file)}">
         <div class="fm-head"><div class="fm-card-top" data-details="${esc(m.file)}" title="Details"><span class="fm-dot ${st === "loaded" ? "ok" : st === "loading" ? "warn" : ""}" title="${esc(st || "not running")}"></span>
-          <div class="fm-title"><b>${esc(s.name || m.file)}</b><span class="dim fm-small">${m.origin ? `<span class="fm-by" title="${esc(m.origin.repo)} on Hugging Face">by ${esc(m.origin.repo.split("/")[0])}</span> · ` : ""}${esc(id)}${id !== m.file.replace(/\.basalt$/, "") ? ` · ${esc(m.file)}` : ""}</span></div></div>
+          <div class="fm-title"><b>${esc(s.name || m.file)}</b><span class="dim fm-small">${by ? `<span class="fm-by" title="${esc(m.origin ? m.origin.repo + " on Hugging Face" : "its folder")}">by ${esc(by)}</span> · ` : ""}${esc(by && id.startsWith(by + "/") ? id.slice(by.length + 1) : id)}</span></div></div>
           <span class="fm-grow"></span>
           <div class="fm-acts">${ib("star", m.default ? "The default model" : "Make this the default model", `data-default="${esc(m.file)}" aria-pressed="${!!m.default}"`, m.default ? "on" : "")}${up ? ib("down", "Update: a newer upload of this file is on Hugging Face", `data-update="${esc(m.file)}"`, "hot") : ""}${ib("info", "Details", `data-details="${esc(m.file)}" aria-expanded="${shown.has(m.file)}"`)}${ib("tune", "Settings", `data-settings="${esc(m.file)}" aria-expanded="${open.has(m.file)}"`)}</div></div>
 

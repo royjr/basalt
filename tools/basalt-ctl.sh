@@ -432,11 +432,11 @@ fork_py() { ( cd "$BASALT_HOME" && "$py" -m "serve.fork.$1" "${@:2}" ); }
 models_list() {   # the models here, what their headers say, their own settings, and the space left
   mkdir -p "$MODELS"
   local f any=0 own
-  for f in "$MODELS"/*.basalt; do
+  for f in "$MODELS"/*.basalt "$MODELS"/*/*.basalt; do
     [[ -f "$f" ]] || continue
-    any=1; printf '%s●%s %s%s%s  %s%s%s\n' "$C" "$R" "$B" "$(basename "$f")" "$R" "$D" "$(gb "$(stat -c %s "$f")")" "$R"
+    any=1; printf '%s●%s %s%s%s  %s%s%s\n' "$C" "$R" "$B" "${f#"$MODELS"/}" "$R" "$D" "$(gb "$(stat -c %s "$f")")" "$R"
     fork_py modelinfo "$f" | sed -n '2,$p' | sed "s/^  \([a-z ]*[a-z]\)\( *\)/  $D\1$R\2/"
-    own=$(fork_py models_page --config "$BASALT_CONFIG" settings "$(basename "$f")" | awk -F'\x1f' '$2 != "" { printf "%s%s %s", sep, $1, $2; sep=", " }')
+    own=$(fork_py models_page --config "$BASALT_CONFIG" settings "${f#"$MODELS"/}" | awk -F'\x1f' '$2 != "" { printf "%s%s %s", sep, $1, $2; sep=", " }')
     [[ -n "$own" ]] && printf '  %ssettings%s   %s\n' "$D" "$R" "$own"
     echo
   done
@@ -454,7 +454,7 @@ set_model() {     # basalt set FILE KEY=VALUE...: the model's own settings in th
 model_menu() {    # the models here; one opens its header summary and its settings
   local files f
   while true; do
-    files=(); for f in "$MODELS"/*.basalt; do [[ -f "$f" ]] && files+=("$(basename "$f")"); done
+    files=(); for f in "$MODELS"/*.basalt "$MODELS"/*/*.basalt; do [[ -f "$f" ]] && files+=("${f#"$MODELS"/}"); done
     (( ${#files[@]} )) || { say "no models here; 'Download a model' gets one"; pause; return; }
     local rows=(); for f in "${files[@]}"; do rows+=("$(printf '%-48s %s%s%s' "$f" "$D" "$(gb "$(stat -c %s "$MODELS/$f")")" "$R")"); done
     pick "${A}${B}Models here${R}  ${D}$(gb "$(free_bytes)") free in $MODELS${R}" "${rows[@]}"
@@ -562,7 +562,7 @@ local_state() {   # $1 size, $2 path, $3 sha, $4 repo: downloaded, update availa
 have_file() {     # a local model of this name and size: its path
   local f="$MODELS/$(basename "$2")" g
   [[ -f "$f" && "$(stat -c %s "$f")" == "$1" ]] && { echo "$f"; return 0; }
-  for g in "$MODELS"/*.basalt; do [[ -f "$g" && "$(stat -c %s "$g")" == "$1" && "$(basename "$g")" == *"$(basename "$2" .basalt)"* ]] && { echo "$g"; return 0; }; done
+  for g in "$MODELS"/*.basalt "$MODELS"/*/*.basalt; do [[ -f "$g" && "$(stat -c %s "$g")" == "$1" && "$(basename "$g")" == *"$(basename "$2" .basalt)"* ]] && { echo "$g"; return 0; }; done
   return 1
 }
 
@@ -639,10 +639,11 @@ _download() {     # the background downloader: $1 repo, $2 path, $3 size, $4 sha
     set_status verifying
     [[ "$(sha256sum "$part" | cut -d' ' -f1)" == "$sha" ]] || { rm -f "$part"; set_status "failed: checksum differs; resume downloads it again"; return 1; }
   fi
-  if [[ -n "$upd" ]]; then dest=$upd
+  if [[ -n "$upd" && -e "$upd" ]]; then dest=$upd       # an update replaces its file (unless it moved meanwhile)
   else
-    dest="$MODELS/$name"
-    [[ -e "$dest" ]] && dest="$MODELS/$(basename "$name" .basalt)-${repo%%/*}.basalt"
+    mkdir -p "$MODELS/${repo%%/*}"          # in its maker's folder, named maker/model by the server (Shockem/X)
+    dest="$MODELS/${repo%%/*}/$name"
+    [[ -e "$dest" ]] && dest="$MODELS/${repo%%/*}/$(basename "$name" .basalt)-${repo#*/}.basalt"
     [[ -e "$dest" ]] && { set_status "failed: both names taken"; return 1; }
   fi
   mv -f "$part" "$dest"

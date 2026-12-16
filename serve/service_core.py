@@ -294,6 +294,9 @@ class ServiceCore:
         path = getattr(self.engine, "model_path", None)
         if isinstance(path, str) and path:
             names.append(path.replace("\\", "/").rsplit("/", 1)[-1])
+            # fork: the name it had before models moved into their makers' folders (X for Shockem/X), still answered
+            if "/" in self.model and names[-1].removesuffix(".basalt") not in names:
+                names.append(names[-1].removesuffix(".basalt"))
         return names
 
     def __init__(self, engine: Engine, tokenizer, template: ChatTemplate, model_name: str = "basalt",

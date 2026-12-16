@@ -107,7 +107,7 @@ def _inherited(cfg: dict, file: Path) -> dict:
     here = config_path().parent
     for e in cfg.get("models", []):
         m = e.get("model")
-        if isinstance(m, str) and (here / os.path.expanduser(m)).resolve() == file.parent.resolve():
+        if isinstance(m, str) and (here / os.path.expanduser(m)).resolve() in (file.parent.resolve(), file.parent.parent.resolve()):
             out.update({k: v for k, v in e.items() if k != "model"})
     return out
 
@@ -141,7 +141,7 @@ def save_settings(name: str, settings: dict) -> dict:
 def _save_settings(name: str, settings: dict) -> dict:
     mdir = models_dir()
     file = mdir / name
-    if "/" in name or not file.is_file() or not name.endswith(".basalt"):
+    if name.count("/") > 1 or ".." in name or name.startswith("/") or not file.is_file() or not name.endswith(".basalt"):
         raise ValueError(f"no model {name}")
     cfg = _read_config()
     entry = _entry_for(cfg, file)
@@ -168,7 +168,7 @@ def _save_settings(name: str, settings: dict) -> dict:
     if any(where(e) == mdir.resolve() for e in cfg.get("models", [])):
         for e in list(cfg.get("models", [])):  # the folder's files left with only their file: the folder entry covers them
             f = where(e)
-            if set(e) == {"model"} and f.is_file() and f.parent == mdir.resolve():
+            if set(e) == {"model"} and f.is_file() and mdir.resolve() in (f.parent, f.parent.parent):
                 cfg["models"].remove(e)
     import contextlib
     import io
@@ -288,10 +288,10 @@ def installed() -> list[dict]:
     origins = _origins()
     speeds = community.Speeds(machine()["gpu"])
     out = []
-    for f in sorted(mdir.glob("*.basalt")):
-        if f.name.startswith("."):
+    for f in sorted(mdir.glob("*.basalt")) + sorted(mdir.glob("*/*.basalt")):     # its own, and in makers' folders
+        if f.name.startswith(".") or f.parent.name.startswith("."):
             continue
-        row = {"file": f.name, "bytes": f.stat().st_size, "fit": fit(f.stat().st_size)}
+        row = {"file": f.relative_to(mdir).as_posix(), "bytes": f.stat().st_size, "fit": fit(f.stat().st_size)}
         try:
             row["summary"] = modelinfo.info(str(f))["summary"]
         except Exception as e:                       # a file that does not open is still listed, with why
@@ -379,7 +379,9 @@ def hub_files(repo: str) -> list[dict]:
         size, sha = lfs.get("size", f.get("size", 0)), lfs.get("oid", "")
         row = {"path": f["path"], "size": size, "fit": fit(size), "local": None, "speed": speeds.for_file(f["path"], repo)}
         o = origins.get((repo, f["path"]))
-        same = mdir / os.path.basename(f["path"])
+        same = mdir / repo.split("/")[0] / os.path.basename(f["path"])     # in its maker's folder
+        if not same.is_file():
+            same = mdir / os.path.basename(f["path"])
         if o:
             row["local"] = "update" if sha and o[1] and o[1] != sha else "here"
         elif same.is_file() and same.stat().st_size == size:
@@ -430,7 +432,8 @@ def route(h, path: str) -> bool:
                                      "folder": str(mdir), "config": str(config_path()), "official": OFFICIAL}) or True
             if path == "/api/fork/header":
                 f = models_dir() / q.get("file", "")
-                if "/" in q.get("file", "/") or not f.is_file():
+                n = q.get("file", "/")
+                if n.count("/") > 1 or ".." in n or n.startswith("/") or not f.is_file():
                     return h._json(404, {"error": {"message": "no such model"}}) or True
                 return h._json(200, modelinfo.info(str(f))) or True
             if path == "/api/fork/hub":

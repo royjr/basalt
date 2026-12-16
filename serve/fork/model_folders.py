@@ -28,6 +28,24 @@ def _is_alias(key) -> bool:
     return str(key).strip().lower().replace("_", "-").removeprefix("--") == "alias"
 
 
+def _files_in(folder: Path) -> list[Path]:
+    """The model files of a folder: its own, and those one folder down, in a folder named for who made them (as on
+    Hugging Face: models/Shockem/X.basalt)."""
+    def files(d):
+        try:
+            return [p for p in d.iterdir() if p.suffix == ".basalt" and not p.name.startswith(".") and p.is_file()]
+        except OSError:
+            return []
+    subs = [d for d in sorted(folder.iterdir()) if d.is_dir() and not d.name.startswith(".")]
+    return sorted(files(folder)) + [f for d in subs for f in sorted(files(d))]
+
+
+def name_of(f: Path, dirs) -> str:
+    """A model's name: its file's, with its maker before it when it sits in a maker's folder (Shockem/X), so two
+    makers' files of one name never clash."""
+    return f"{f.parent.name}/{f.stem}" if os.path.normpath(f.parent) not in dirs else f.stem
+
+
 def entries_with_folders(entries: list, here: Path) -> list[tuple[str, dict]]:
     """Each entry with where it is in the file. An entry whose "model" is a folder becomes one entry per .basalt file in
     it, in name order, each with the entry's settings and named after its file (one file's built-in name can be
@@ -44,19 +62,19 @@ def entries_with_folders(entries: list, here: Path) -> list[tuple[str, dict]]:
     out: list[tuple[str, dict]] = []
     for i, entry in enumerate(entries):
         where, folder = f"models[{i}]", files_of.get(i)
-        models = sorted(p for p in folder.iterdir() if p.suffix == ".basalt" and not p.name.startswith(".") and p.is_file()) \
-            if folder is not None and folder.is_dir() else []
+        models = _files_in(folder) if folder is not None and folder.is_dir() else []
         if not models:
             if folder is not None and folder.is_file() and isinstance(entry, dict):
                 entry = _vision_fits(entry, folder)
                 # a file in a folder the config names keeps its file's name with settings of its own, as without
-                if not any(_is_alias(k) for k in entry) and os.path.normpath(folder.parent) in dirs:
-                    entry = {**entry, "alias": folder.stem}
+                if not any(_is_alias(k) for k in entry) and (os.path.normpath(folder.parent) in dirs
+                                                             or os.path.normpath(folder.parent.parent) in dirs):
+                    entry = {**entry, "alias": name_of(folder, dirs)}
             out.append((where, entry))
             continue
         if any(_is_alias(k) for k in entry):
             raise ValueError(f'{where}: a folder names each model after its file; give a model its alias in an entry of its own')
-        out += [(f"{where} ({f.name})", _vision_fits({**entry, "model": str(f), "alias": f.stem}, f))
+        out += [(f"{where} ({f.name})", _vision_fits({**entry, "model": str(f), "alias": name_of(f, dirs)}, f))
                 for f in models if os.path.normpath(f) not in named]
     return _default_first(out)
 
