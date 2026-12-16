@@ -10,6 +10,7 @@ import json
 import os
 import re
 import secrets
+import sys
 import threading
 import time
 import traceback
@@ -1155,10 +1156,36 @@ class Agent:
             if note:
                 notes.append(note)
                 problems += n
+        page_errs = self._check_pages(ctx, name, inp)
+        if page_errs[0]:
+            notes.append(page_errs[0])
+            problems += page_errs[1]
         if notes:
             res.content += "\n\n" + "\n\n".join(notes)
         if problems:
             res.display["problems"] = problems
+
+    def _check_pages(self, ctx: Context, name: str, inp: dict) -> tuple[str, int]:
+        """An edited web page (or a script or stylesheet one uses) opened as the user will see it, its console read
+        (harness/pagecheck.py): the model hears of a script that throws without being asked to look."""
+        from harness import pagecheck
+        import urllib.parse
+        try:
+            paths = [ctx.path(raw) for raw in permissions._paths(name, inp)[:10]]
+        except Exception:
+            return "", 0
+        pages = pagecheck.pages_for(paths)
+        if not pages:
+            return "", 0
+        base = f"http://127.0.0.1:{os.environ.get('BASALT_AGENT_PORT', '8081')}/api/sessions/{self.session.id}/view"
+        found = {}
+        for page in pages:
+            shown = ctx.shown(page)
+            try:
+                found[shown] = pagecheck.check(page, base + urllib.parse.quote(shown), base + "/")
+            except Exception as e:                  # a check never costs the edit
+                print(f"page check of {page} failed: {e}", file=sys.stderr, flush=True)
+        return pagecheck.note(found)
 
     # ---- subagents ----
     def run_subagent(self, ctx: Context, description: str, prompt: str, kind: str, background: bool = False,

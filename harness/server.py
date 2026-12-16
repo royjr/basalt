@@ -1320,6 +1320,7 @@ def main(argv=None):
     ap.add_argument("--basalt", default=os.environ.get("BASALT_URL", "http://127.0.0.1:8080"),
                     help="the Basalt server the agent's models run on")
     a = ap.parse_args(argv)
+    os.environ["BASALT_AGENT_PORT"] = str(a.port)     # its own address, for the page check (harness/pagecheck.py)
     app = App(a.basalt, a.port)
     from harness.routines import Scheduler
     app.scheduler = Scheduler(app)                # routines start their chats from here
