@@ -2453,7 +2453,7 @@ const BAgent = (function () {
         // from its address in the session's folder, so the styles, scripts and pictures it links to by a relative path
         // load too. With a key the frame can't send it, so the page is given as text (its own files inline only)
         else if (html && !F.raw) {
-          body.innerHTML = `<iframe class="fv-html" sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox allow-forms allow-modals" referrerpolicy="no-referrer" title="${esc(name)}"></iframe>`;
+          body.innerHTML = `<iframe class="fv-html" sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox allow-forms allow-modals allow-downloads" referrerpolicy="no-referrer" title="${esc(name)}"></iframe>`;
           const fr = body.querySelector("iframe");
           fr.name = "__basalt_store=" + pageStore.get(path);   // what the page saved before (web/pagestore.js reads it)
           fr._store = pageStore.key(path); fr._path = path; F.cons[path] = [];
@@ -4827,7 +4827,7 @@ const BAgent = (function () {
     const k = ddKind(p.main);
     const stage = k === "page" && p.preview ? (p.main && !key() ? `<a class="dd-shot-link" href="${esc(ddView(p.id, p.main))}" target="_blank" rel="noopener noreferrer" title="Open it in a new tab">` : "")
       + `<img class="dd-shot" src="${esc(ddFile(p.id, p.preview))}" alt="${esc(p.title)}">` + (p.main && !key() ? "</a>" : "")
-      : k === "page" ? `<iframe sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox allow-forms allow-modals" referrerpolicy="no-referrer" title="${esc(p.title)}"></iframe>`
+      : k === "page" ? `<iframe sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox allow-forms allow-modals allow-downloads" referrerpolicy="no-referrer" title="${esc(p.title)}"></iframe>`
       : k === "sound" ? `${p.preview ? `<img src="${esc(ddFile(p.id, p.preview))}" alt="">` : ""}<audio controls src="${esc(ddFile(p.id, p.main))}"></audio>`
       : k === "picture" ? `<img src="${esc(ddFile(p.id, p.main))}" alt="${esc(p.title)}">`
       : `<a class="btn" href="${esc(ddFile(p.id, p.main))}" target="_blank" rel="noopener">Open ${esc(p.main.split("/").pop())}</a>`;

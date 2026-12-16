@@ -815,7 +815,7 @@ class Handler(BaseHTTPRequestHandler):
         if ctype.startswith("text/html"):
             data = with_pagestore(data)              # storage that works in the walled-off frame (web/pagestore.js)
         self._send(200, data, ctype, {
-            "Content-Security-Policy": "sandbox allow-scripts allow-popups allow-popups-to-escape-sandbox allow-forms allow-modals; "
+            "Content-Security-Policy": "sandbox allow-scripts allow-popups allow-popups-to-escape-sandbox allow-forms allow-modals allow-downloads; "
                                        "default-src * data: blob: 'unsafe-inline' 'unsafe-eval'",
             "Referrer-Policy": "no-referrer"})
 
