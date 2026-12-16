@@ -16,7 +16,7 @@ const FMModels = (function () {
     <div id="installed" class="fm-cards"><p class="dim">Loading…</p></div>
   </section>
   <section>
-    <h2 class="fm-h">Get models <span class="dim">· Basalt files on Hugging Face</span></h2>
+    <h2 class="fm-h">Get models</h2>
     <div class="fm-tabs" id="hub-tabs">
       <button data-tab="official" aria-pressed="true">Official</button>
       <button data-tab="all">All Basalt models</button>
