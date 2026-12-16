@@ -273,6 +273,22 @@ const FMModels = (function () {
         : `<p class="dim">Nothing found.</p>`;
     } catch (e) { if (turn === el._turn) { el.classList.remove("fm-loading"); el.innerHTML = `<p class="fm-err">${esc(e.message)}</p>`; } }
   }
+  /* a file being downloaded: a ring filling with its progress round a small arrow, kept up to date by refresh() */
+  const RING = 2 * Math.PI * 8;
+  function dlOf(repo, path) { return (data?.downloads || []).find(d => d.repo === repo && d.path === path && (d.state === "running" || d.state === "verifying")); }
+  function gettingIcon(repo, path) {
+    const d = dlOf(repo, path), pct = d && d.size ? Math.min(1, d.bytes / d.size) : 0;
+    const what = d ? `Downloading: ${Math.floor(pct * 100)}%${d.eta ? `, about ${Math.ceil(d.eta / 60)} min left` : ""}` : "Downloading";
+    return `<span class="fm-getting" data-dl="${esc(repo)}|${esc(path)}" title="${what}" aria-label="${what}"><svg viewBox="0 0 20 20">
+      <circle class="fm-track" cx="10" cy="10" r="8"/><circle class="fm-prog" cx="10" cy="10" r="8" stroke-dasharray="${RING.toFixed(2)}" stroke-dashoffset="${(RING * (1 - pct)).toFixed(2)}"/>
+      <path class="fm-arrow" d="M10 6.2v6.4m0 0-2.6-2.6M10 12.6l2.6-2.6"/></svg></span>`;
+  }
+  function updateGetting() {
+    document.querySelectorAll(".fm-getting[data-dl]").forEach(el => {
+      const [repo, path] = el.dataset.dl.split("|");
+      if (dlOf(repo, path)) el.outerHTML = gettingIcon(repo, path);
+    });
+  }
   async function drawFiles(repo) {
     const el = $("#hub");
     el.innerHTML = `<p class="dim">Listing ${esc(repo)}…</p>`;
@@ -281,7 +297,8 @@ const FMModels = (function () {
       el.innerHTML = `<div class="fm-files-head">${ib("back", "Back", 'id="hub-back"')}<b><span class="fm-by">${esc(repo.split("/")[0])}</span><span class="fm-sl">/</span>${esc(repo.split("/")[1] || "")}</b>
         <a class="dim fm-small" href="https://huggingface.co/${esc(repo)}" target="_blank" rel="noopener">on Hugging Face ↗</a></div>
         ${files.length ? `<div class="fm-files">${files.map(f => {
-          const act = f.download ? `<span class="fm-state">${f.download === "running" ? "downloading…" : esc(f.download)}</span>`
+          const act = f.download === "running" ? gettingIcon(repo, f.path)   // being downloaded: a ring that fills, where its button was
+            : f.download ? `<span class="fm-state">${esc(f.download)}</span>`
             : f.local === "here" ? `<span class="fm-ib fm-got" title="Downloaded" aria-label="Downloaded"><svg viewBox="0 0 20 20">${FIT_MARK.fits}</svg></span>`
             : ib("down", f.local === "update" ? "Update" : "Download", `data-get="${esc(f.path)}" data-size="${f.size}" data-fit="${f.fit}"`, "hot");
           return `<div class="fm-file"><b>${esc(f.path)}</b><span class="fm-grow"></span>${speedChip(f.speed)}<span class="fm-size">${gb(f.size)}</span>
@@ -325,7 +342,7 @@ const FMModels = (function () {
           efforts = Object.fromEntries(rows.filter(m => m.reasoning).map(m => [m.id, m.reasoning]));   // what its template takes
         }
       } catch (_) {}
-      drawDownloads();
+      drawDownloads(); updateGetting();
       if (!document.querySelector(".fm-set:focus-within")) drawInstalled();
     } catch (e) { $("#installed").innerHTML = `<p class="fm-err">${esc(e.message)}</p>`; }
     const busy = data?.downloads.some(d => d.state === "running" || d.state === "verifying");

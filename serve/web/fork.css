@@ -296,3 +296,11 @@ html.fork-in-view .top .nav a[aria-current]:not([data-fork-view]):hover { color:
 .fm-card .fm-badges.fm-meta { padding-left: 20px; }
 .fm-cards { gap: 8px; }
 @media (max-width: 640px) { .fm-card .fm-title { flex-direction: column; gap: 0; } }
+/* a file being downloaded: a ring filling with its progress round a small dropping arrow, where the Download button was */
+.fm-getting { width: 28px; height: 28px; display: grid; place-items: center; flex: none; color: var(--accent); cursor: default; }
+.fm-getting svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; }
+.fm-getting .fm-track { stroke: var(--line); stroke-width: 2; }
+.fm-getting .fm-prog { stroke-width: 2; transform: rotate(-90deg); transform-origin: 10px 10px; transition: stroke-dashoffset .8s ease; }
+.fm-getting .fm-arrow { stroke-width: 1.6; animation: fm-drop 1.2s ease-in-out infinite; }
+@keyframes fm-drop { 0% { transform: translateY(-2px); opacity: .35; } 50% { transform: translateY(0); opacity: 1; } 100% { transform: translateY(1.5px); opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .fm-getting .fm-arrow { animation: none; } }
