@@ -1067,7 +1067,7 @@ const BAgent = (function () {
     const show = g && (g.status === "active" || g.status === "waiting" || ((g.status === "met" || g.status === "capped") && Date.now() / 1000 - (g.done || g.t || 0) < 3600 && !S.meta.parent));
     bar.hidden = !show;
     if (!show) return;
-    const word = { active: g.round ? `round ${g.round}` : "starting", waiting: "waiting for you", met: "met", capped: `stopped after ${g.max} rounds`, stopped: "stopped" }[g.status] || g.status;
+    const word = { active: g.round ? `round ${g.round}` : "starting", waiting: "waiting for you", met: `met in ${Math.max(1, g.round || 0)} round${Math.max(1, g.round || 0) === 1 ? "" : "s"}`, capped: `stopped after ${g.max} rounds`, stopped: "stopped" }[g.status] || g.status;
     bar.className = `goal-bar ${g.status}`;
     bar.innerHTML = `<svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="6"/><circle cx="8" cy="8" r="3"/><circle cx="8" cy="8" r=".6" fill="currentColor"/></svg>`
       + `<span class="gt" title="${esc(g.text)}"><b>Goal</b> ${esc(g.text)}</span><span class="gs">${esc(word)}</span>`
