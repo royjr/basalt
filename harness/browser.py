@@ -990,6 +990,10 @@ def get(sid: str, want: str | None = None) -> Browser:
 
 _keep: set[str] = set()                    # chats whose browser stays open after their turns (keep_open), till closed
 _last: dict[str, tuple[str, str]] = {}     # chat -> (url, kind) of a browser closed at the end of a turn, to reopen
+# chat -> the sites on this machine or the local network it may be on: opened with `open` (the user was asked) or by
+# the user in the live view. Kept per chat, not per browser window: a browser closed as a turn ended and reopened at
+# its page next turn is the same chat, and a reload of that page must not count as an unapproved visit.
+_ok_local: dict[str, set[str]] = {}
 
 
 def close(sid: str):

@@ -407,6 +407,12 @@ def private_url(url: str) -> bool:
     return False
 
 
+def _file_open(inp: dict) -> bool:
+    """Browser open given a file (a path or file://): the tool shows only this chat's own files, through its viewer."""
+    from harness.tools.browser import file_path_of
+    return inp.get("action", "open") == "open" and bool(file_path_of(inp.get("url", "")))
+
+
 def own_server(url: str, cwd: str) -> bool:
     """True when the URL is a page this chat serves itself: on this machine (loopback or one of its own addresses), from a
     process the agent started (a server a command of its left running) whose folder is this chat's own (cwd or below).
@@ -584,7 +590,7 @@ def risky(tool, inp: dict, cwd: str, sandboxed: bool = False, _depth: int = 0) -
         return "reads your own Chrome (your tabs, history or bookmarks)"
     if tool.name == "Browser" and inp.get("action") == "downloads":
         return "downloads a file with your own Chrome" if inp.get("url") else "reads your own Chrome's downloads"
-    if tool.name == "Browser" and inp.get("action") == "open" and private_url(inp.get("url", "") if "://" in inp.get("url", "") else "http://" + inp.get("url", "")) \
+    if tool.name == "Browser" and inp.get("action") == "open" and not _file_open(inp) and private_url(inp.get("url", "") if "://" in inp.get("url", "") else "http://" + inp.get("url", "")) \
             and not own_server(inp.get("url", ""), cwd):
         return "opens a page on this machine or the local network"
     if tool.kind == "edit" or tool.name in EDIT_TOOLS:
@@ -776,6 +782,8 @@ def past_access(tool, inp: dict, cwd: str, step: str, sandboxed: bool = False) -
         if _outside(dest, cwd, False):            # git runs it outside the walls, so a sandbox's don't count
             return f"{'puts' if inp.get('action') == 'create' else 'removes'} a worktree at {_tilde(dest)}, outside {where}"
     url = inp.get("url", "") if tool.name in ("WebFetch", "Browser") and inp.get("action", "open") in ("open", "navigate", "", "downloads") else ""
+    if tool.name == "Browser" and _file_open(inp):
+        url = ""                                   # a file of the chat, shown walled off by the agent (the tool checks it is one)
     if url and private_url(url if "://" in url else "http://" + url) and not own_server(url, cwd):
         return "opens a page on this machine or the local network (its services sit outside the walls)"
     if sandboxed:

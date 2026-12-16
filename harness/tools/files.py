@@ -353,12 +353,39 @@ def _closest(text: str, old: str) -> str:
                                  and difflib.SequenceMatcher(None, l, w).ratio() > 0.85)):
                 votes[i - k] = votes.get(i - k, 0) + 1
     if not votes:
-        return ""
+        return _closest_inside(lines, want)
     start, n = max(votes.items(), key=lambda kv: kv[1])
     if n < max(1, len(want) // 2):
         return ""
     a, b = max(0, start - 1), min(len(lines), start + len(want) + 1)
     return "\n".join(f"{j + 1:>6}\t{lines[j]}" for j in range(a, min(b, a + 12)))
+
+
+def _closest_inside(lines: list[str], want: list[str]) -> str:
+    """A short missing text that is part of a long line (a sentence in a paragraph, a value in minified code): whole
+    lines never score close to it, so the line holding most of it is found instead, and the stretch of it that lines up
+    with the missing text is shown, exactly as it is in the file."""
+    w = max(want, key=len)
+    if len(w) < 12:
+        return ""
+    best = (0.0, -1, 0)                               # (how alike, line, where in the line it lines up)
+    for i, l in enumerate(lines):
+        if len(l) < len(w) // 2:
+            continue
+        m = difflib.SequenceMatcher(None, l, w, autojunk=False).find_longest_match(0, len(l), 0, len(w))
+        if m.size < 6:
+            continue
+        at = max(0, m.a - m.b)                        # the missing text laid over the line where its longest piece is
+        r = difflib.SequenceMatcher(None, l[at:at + len(w)], w, autojunk=False).ratio()
+        if r > best[0]:
+            best = (r, i, at)
+    r, i, at = best
+    if i < 0 or r < 0.6:
+        return ""
+    line = lines[i]
+    a, b = max(0, at - 30), min(len(line), at + len(w) + 30)
+    bit = ("…" if a else "") + line[a:b] + ("…" if b < len(line) else "")
+    return f"{i + 1:>6}\t{bit}" + ("\n(part of a longer line: copy only the part you need)" if a or b < len(line) else "")
 
 
 def apply_edit(text: str, old: str, new: str, replace_all: bool, where: str) -> tuple[str, int]:

@@ -78,7 +78,7 @@ when the user asked for exactly that."""
     schema = schema({
         "action": {"type": "string", "enum": list(ACTIONS + CHROME) + ["steps"]},
         "steps": {"type": "array", "items": {"type": "object"}, "description": "steps: the actions to run in order, each an object with its own action and arguments"},
-        "url": {"type": "string", "description": "open: the address"},
+        "url": {"type": "string", "description": "open: the address, or a file of this chat by its path (no server needed)"},
         "path": {"type": "string", "description": "lens: the picture to search with"},
         "as_me": {"type": "boolean", "description": "open: in a tab of the user's own Chrome, signed in as them; only for a site that needs their account"},
         "keep_open": {"type": "boolean", "description": "Leave the browser open when your turn ends (it closes then by default), from now on in this chat: when the user asks to keep it (or the page) open, or wants to use the page themselves. Pass it with any action, even a snapshot. It still closes after 10 idle minutes, or with close"},
@@ -264,15 +264,19 @@ when the user asked for exactly that."""
                 url = (inp.get("url") or "").strip()
                 if not url:
                     raise ToolError("open needs a url")
+                view = _file_page(ctx, url)           # a file of this chat: through the agent's own viewer
+                if view:
+                    url = view
+                    br._ok_local.setdefault(sid, set()).add(_origin(url))
                 if "://" not in url:
                     url = ("http://" if url.startswith(("localhost", "127.")) else "https://") + url
                 if not url.startswith(("http://", "https://")):
-                    raise ToolError("only http and https pages")
+                    raise ToolError("only http and https pages, or a file of this chat (a path, or file://)")
                 if inp.get("new_tab") and not fresh and b.js("location.href", 5) not in ("about:blank", "", None):
                     b.new_tab(url)
                 else:
                     b.open(url)
-                b.__dict__.setdefault("ok_local", set()).add(_origin(url))   # past the permission check: this one may stay
+                br._ok_local.setdefault(sid, set()).add(_origin(url))   # past the permission check: this one may stay
             elif a == "lens":
                 _lens(b, ctx, inp)
             elif a == "my_tabs":
@@ -408,6 +412,33 @@ def _lens(b, ctx, inp):
         pass
 
 
+def file_path_of(url: str) -> str:
+    """The path when `open` was given a file (file://..., /abs/path, ./rel, ~/...), else ""."""
+    import urllib.parse
+    u = (url or "").strip()
+    if u.startswith("file://"):
+        return urllib.parse.unquote(urllib.parse.urlsplit(u).path)
+    return u if u.startswith(("/", "./", "../", "~/")) else ""
+
+
+def _file_page(ctx, url: str) -> str:
+    """A file of this chat opened by path or file://: its address in the agent's viewer, where it runs walled off as
+    the Files panel shows it (its relative links work), so no server is needed. A file outside the chat is refused."""
+    import os
+    import urllib.parse
+    p = file_path_of(url)
+    if not p:
+        return ""
+    from harness.server import session_file
+    f = session_file(ctx.agent, p)
+    if f is None or not f.is_file():
+        raise ToolError(f"{p}: not a file of this chat. The browser opens this chat's own files (its folder, the files "
+                        "it made or was sent) by path; for anything else, serve it and open its http address")
+    port = os.environ.get("BASALT_AGENT_PORT", "8081")
+    return (f"http://127.0.0.1:{port}/api/sessions/{ctx.session.id}/view"
+            + urllib.parse.quote(p if p.startswith("/") else "/" + p))
+
+
 def _origin(url: str) -> str:
     import urllib.parse
     u = urllib.parse.urlsplit(url)
@@ -428,7 +459,9 @@ def _guard(b, ctx, o: dict) -> dict:
         raise ToolError(f"the page went to {url.split('?')[0][:120]}, which the browser here doesn't show (only http and https pages)")
     if not url.startswith(("http://", "https://")) or not permissions.private_url(url):
         return o
-    if _origin(url) in getattr(b, "ok_local", set()) or permissions.own_server(url, getattr(ctx.agent, "cwd", "") or ""):
+    from harness import browser as br
+    if _origin(url) in br._ok_local.get(ctx.session.id, set()) \
+            or permissions.own_server(url, getattr(ctx.agent, "cwd", "") or ""):
         return o
     try:
         b.open("about:blank")

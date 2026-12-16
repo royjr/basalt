@@ -126,7 +126,7 @@ def _h(s: str) -> str:
 
 def act(store, sid: str, body: dict) -> dict:
     from harness import browser as br
-    _, b = find(store, sid)
+    own, b = find(store, sid)
     if b is None:
         return {"ok": False, "error": "no browser open"}
     a = body.get("act")
@@ -163,7 +163,7 @@ def act(store, sid: str, body: dict) -> dict:
                 return {"ok": False, "error": "only http and https pages"}
             b.open(url)
             from harness.tools.browser import _origin       # the user opened it themselves: the agent may stay on it
-            b.__dict__.setdefault("ok_local", set()).add(_origin(url))
+            br._ok_local.setdefault(own or sid, set()).add(_origin(url))
         else:
             return {"ok": False, "error": "unknown act"}
     except (br.BrowserError, KeyError, TypeError, ValueError) as e:

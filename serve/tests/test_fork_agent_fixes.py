@@ -468,14 +468,19 @@ class SafetyReview(unittest.TestCase):
     def test_a_page_that_wanders_onto_this_machine_is_closed(self):
         from harness.tools import browser as tb
         from harness.tools.base import ToolError
+        from harness import browser as br
         b = types.SimpleNamespace(opened=[], open=lambda u: b.opened.append(u))
-        ctx = types.SimpleNamespace(agent=types.SimpleNamespace(cwd="/tmp"))
+        ctx = types.SimpleNamespace(agent=types.SimpleNamespace(cwd="/tmp"), session=types.SimpleNamespace(id="guard-test"))
+        self.addCleanup(br._ok_local.pop, "guard-test", None)
         with mock.patch("harness.permissions.own_server", return_value=False):
             with self.assertRaises(ToolError):
                 tb._guard(b, ctx, {"url": "http://127.0.0.1:8081/api/sessions"})
             self.assertEqual(b.opened, ["about:blank"])
-            b.ok_local = {"http://127.0.0.1:8790"}                     # one the user allowed with open
+            br._ok_local["guard-test"] = {"http://127.0.0.1:8790"}      # one the user allowed with open, for the chat
             self.assertEqual(tb._guard(b, ctx, {"url": "http://127.0.0.1:8790/lb.html"})["url"], "http://127.0.0.1:8790/lb.html")
+            b2 = types.SimpleNamespace(opened=[], open=lambda u: b2.opened.append(u))   # reopened after a turn ended
+            self.assertEqual(tb._guard(b2, ctx, {"url": "http://127.0.0.1:8790/lb.html"})["url"], "http://127.0.0.1:8790/lb.html")
+            self.assertEqual(b2.opened, [])
         self.assertEqual(tb._guard(b, ctx, {"url": "https://example.com/"})["url"], "https://example.com/")
 
     def test_walled_commands_lose_the_desktops_keys(self):
@@ -675,7 +680,7 @@ class Review(unittest.TestCase):
             return types.SimpleNamespace(content=reply + "\n\n[subagent c1; continue it with Agent session_id]",
                                          is_error=False, display={"session": "c1"})
         a.run_subagent = run_subagent
-        for name in ("_turn_diff", "_turn_task", "_keep_before"):
+        for name in ("_turn_diff", "_turn_task", "_turn_steps", "_keep_before"):
             setattr(a, name, getattr(Agent, name).__get__(a))
         return a, Agent._review.__get__(a)
 
@@ -725,3 +730,36 @@ class Review(unittest.TestCase):
             self.edited(a, tmp)
             self.assertFalse(review())
             self.assertEqual(a.asked, [])
+
+
+
+class BrowserFiles(unittest.TestCase):
+    """Browser open given a file of the chat: shown through the agent's viewer, with no server and no question."""
+
+    def test_file_paths_are_recognised(self):
+        from harness.tools.browser import file_path_of
+        self.assertEqual(file_path_of("file:///sandbox/a%20b.html"), "/sandbox/a b.html")
+        self.assertEqual(file_path_of("/sandbox/x.html"), "/sandbox/x.html")
+        self.assertEqual(file_path_of("./x.html"), "./x.html")
+        self.assertEqual(file_path_of("example.com/x"), "")
+        self.assertEqual(file_path_of("http://localhost:8000/"), "")
+
+    def test_a_chat_file_opens_through_the_viewer_without_asking(self):
+        from harness import permissions as p
+        from harness.tools import BY_NAME
+        from harness.tools import browser as tb
+        from harness.tools.base import ToolError
+        tool = BY_NAME["Browser"]
+        self.assertEqual(p.risky(tool, {"action": "open", "url": "file:///sandbox/x.html"}, "/tmp"), "")
+        self.assertEqual(p.past_access(tool, {"action": "open", "url": "/sandbox/x.html"}, "/tmp", "folders", True), "")
+        self.assertTrue(p.risky(tool, {"action": "open", "url": "http://127.0.0.1:9999/"}, "/tmp"))
+        with tempfile.TemporaryDirectory() as d:
+            page = Path(d) / "page.html"
+            page.write_text("<p>hi</p>")
+            ctx = types.SimpleNamespace(agent=object(), session=types.SimpleNamespace(id="s1"))
+            with mock.patch("harness.server.session_file", side_effect=lambda a, q: page if q == str(page) else None):
+                self.assertEqual(tb._file_page(ctx, "file://" + str(page)),
+                                 "http://127.0.0.1:8081/api/sessions/s1/view" + str(page))
+                with self.assertRaises(ToolError):
+                    tb._file_page(ctx, "/etc/passwd")
+            self.assertEqual(tb._file_page(ctx, "https://example.com/"), "")

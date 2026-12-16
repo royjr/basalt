@@ -1001,6 +1001,27 @@ class Agent:
                 asked.insert(0, e.get("text") or "")
         return "\n\n".join(reversed([a for a in asked if a.strip()])).strip()
 
+    def _turn_steps(self, limit: int = 40) -> str:
+        """The turn's calls other than edits, one short line each (a command, a browser check, a search): the reviewer
+        sees the diff, and this says what was run and checked besides."""
+        at = self.__dict__.get("_turn_at", len(self.session.events))
+        out = []
+        for e in self.session.events[at:]:
+            if e["kind"] != "assistant":
+                continue
+            for c in e.get("content") or []:
+                if c.get("type") != "tool_use" or c["name"] in ("Edit", "MultiEdit", "Write", "ApplyPatch", "TodoWrite"):
+                    continue
+                i = c.get("input") or {}
+                if c["name"] == "Browser" and i.get("action") == "steps":
+                    what = " → ".join(str(st.get("action", "")) + (" " + str(st.get("url")) if st.get("url") else "")
+                                      for st in i.get("steps") or [] if isinstance(st, dict))
+                else:
+                    what = i.get("command") or i.get("url") or i.get("pattern") or i.get("file_path") or i.get("query") \
+                        or i.get("action") or ""
+                out.append(f"- {c['name']}: {' '.join(str(what).split())[:160]}")
+        return "\n".join(out[-limit:])
+
     def _review(self) -> bool:
         """At the end of a turn that changed files: a read-only subagent, in a fresh context, gets only the user's request
         and the diff, and says whether the change does what was asked. Problems go back to the agent for one round of
@@ -1033,7 +1054,10 @@ class Agent:
             "Judge only real problems that matter to the user's request, not style or taste. Do not change any files.\n\n"
             "Answer in this form. First line: exactly OK if nothing must change, or exactly ISSUES. If ISSUES, then a short "
             "numbered list: each problem with its file and line, and what is wrong. Nothing else.\n\n"
-            f"<user_request>\n{task[:8000]}\n</user_request>\n\n<diff>\n{diff}\n</diff>")
+            f"<user_request>\n{task[:8000]}\n</user_request>\n\n<diff>\n{diff}\n</diff>"
+            + (f"\n\n<other_steps>\n{steps}\n</other_steps>\nThese are the other steps the agent took this turn (commands, "
+               "checks, screenshots). You can't see their output: count a listed step as done, and judge the changed "
+               "files, not whether a listed check happened." if (steps := self._turn_steps()) else ""))
         self._state("tools")
         self.session.add("note", to_model=False, review="running", text="Reviewing this turn's changes…")
         try:
