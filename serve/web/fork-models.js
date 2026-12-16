@@ -245,6 +245,11 @@ const FMModels = (function () {
   };
   const params = n => !n ? "" : n >= 1e12 ? `${+(n / 1e12).toFixed(1)}T` : n >= 1e9 ? `${+(n / 1e9).toFixed(1)}B` : `${Math.round(n / 1e6)}M`;
   const ago = iso => { if (!iso) return ""; const d = (Date.now() - Date.parse(iso)) / 864e5; return d < 1 ? "today" : d < 2 ? "yesterday" : d < 60 ? `${Math.floor(d)} days ago` : iso.slice(0, 10); };
+  /* a repo with files on this machine: how many, marked on its row */
+  function haveTag(repo) {
+    const n = data.models.filter(m => m.origin?.repo === repo).length;
+    return n ? `<span class="fm-have" title="${n} of its files ${n > 1 ? "are" : "is"} on this machine"><svg viewBox="0 0 20 20">${FIT_MARK.fits}</svg>${n > 1 ? `${n} downloaded` : "downloaded"}</span>` : "";
+  }
   async function drawHub() {
     const el = $("#hub");
     if (hubView.repo) return drawFiles(hubView.repo);
@@ -260,7 +265,7 @@ const FMModels = (function () {
       if (turn !== el._turn) return;
       el.classList.remove("fm-loading");
       el.innerHTML = repos.length ? `<div class="fm-repos">${repos.map(r => `<button class="fm-repo fm-row" data-repo="${esc(r.id)}">
-        <span class="fm-rname"><span class="fm-by">${esc(r.id.split("/")[0])}</span><span class="fm-sl">/</span><b>${esc(r.id.split("/")[1])}</b></span>
+        <span class="fm-rname"><span class="fm-rn"><span class="fm-by">${esc(r.id.split("/")[0])}</span><span class="fm-sl">/</span><b>${esc(r.id.split("/")[1])}</b></span>${haveTag(r.id)}</span>
         <span class="fm-c" title="Parameters">${r.params ? params(r.params) : ""}</span>
         <span class="fm-c" title="Downloads">${ICON.down}${num(r.downloads)}</span>
         <span class="fm-c" title="Likes">${ICON.heart}${num(r.likes)}</span>
