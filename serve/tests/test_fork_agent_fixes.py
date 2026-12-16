@@ -770,7 +770,7 @@ class UsagePrices(unittest.TestCase):
 
     def test_a_local_build_finds_its_openrouter_model(self):
         from harness.usage import _match
-        prices = {"qwen/qwen4-35b-a3b": {}, "qwen/qwen4": {}, "thinkingmachines/inkling-2-mini": {}, "google/gemma-4-31b-it": {}}
+        prices = ["qwen/qwen4-35b-a3b", "qwen/qwen4", "thinkingmachines/inkling-2-mini", "google/gemma-4-31b-it"]
         self.assertEqual(_match("Shockem/Qwen4-35B-A3B-Abliterated-NVFP4", prices), "qwen/qwen4-35b-a3b")   # the longest
         self.assertEqual(_match("jesdga/Inkling-2-Mini-NVFP4-MX8", prices), "thinkingmachines/inkling-2-mini")
         self.assertIsNone(_match("jesdga/Gemma-4-12B-it-F8", prices))
@@ -781,3 +781,22 @@ class UsagePrices(unittest.TestCase):
         self.assertAlmostEqual(_cost(row, {"cost_input_per_million": 1, "cost_output_per_million": 10,
                                            "cost_cache_hit_per_million": 0.1}), 0.2 + 0.08 + 1.0)
         self.assertAlmostEqual(_cost(row, {"cost_input_per_million": 1, "cost_output_per_million": 10}), 1.0 + 1.0)
+
+    def test_only_standard_providers_that_keep_nothing(self):
+        from unittest import mock
+        from harness import usage
+        eps = {"data": {"endpoints": [
+            {"tag": "cheap/int4", "provider_name": "Cheap", "pricing": {"prompt": "0.00000001", "completion": "0.0000001"}},
+            {"tag": "good/flex", "provider_name": "Good", "service_tier": "flex", "pricing": {"prompt": "0.00000002", "completion": "0.0000001"}},
+            {"tag": "good/fp8", "provider_name": "Good", "pricing": {"prompt": "0.00000005", "completion": "0.0000003", "input_cache_read": "0.000000002"}},
+            {"tag": "unknown/fp8", "provider_name": "Unknown", "pricing": {"prompt": "0.00000003", "completion": "0.0000002"}}]}}
+        pol = {"data": [{"slug": "cheap", "dataPolicy": {"hasRecordedPolicy": True, "retainsPrompts": True}},
+                        {"slug": "good", "dataPolicy": {"hasRecordedPolicy": True}}]}
+        answers = {"/v1/models": {"data": [{"id": "maker/model-1"}]}, "/frontend/v1/public/catalog/all-providers": pol,
+                   "/v1/models/maker/model-1/endpoints": eps}
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(usage, "OR_FILE", Path(d) / "or.json"), \
+                mock.patch.object(usage, "_get", lambda path: answers[path]):
+            usage._fetch_openrouter(["maker/model-1"])
+            kept = json.loads((Path(d) / "or.json").read_text())["private"]["maker/model-1"]
+        self.assertEqual([e["tag"] for e in kept], ["good/fp8"])     # not the one that keeps prompts, flex, or no policy
+        self.assertAlmostEqual(kept[0]["cost_input_per_million"], 0.05)

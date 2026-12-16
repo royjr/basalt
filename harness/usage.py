@@ -170,66 +170,88 @@ def _cost(row: dict, price: dict) -> float:
             + (row.get("written") or 0) * (price.get("cost_output_per_million") or 0)) / 1e6
 
 
-OR_URL = "https://openrouter.ai/api/v1/models"     # public, no key: only the price list comes back, nothing is sent
+OR = "https://openrouter.ai/api"     # public, no key: only price lists and provider policies come back, nothing is sent
 OR_FILE = HOME / "openrouter-prices.json"
 OR_EVERY = 24 * 3600
 _or_lock = threading.Lock()
+KEEPS = ("training", "trainingOpenRouter", "retainsPrompts", "canPublish")   # a provider that does any of these is out
 
 
-def _fetch_openrouter() -> None:
-    import time
+def _get(path: str):
     import urllib.request
+    req = urllib.request.Request(OR + path, headers={"User-Agent": "basalt-agent"})
+    with urllib.request.urlopen(req, timeout=8) as r:
+        return json.load(r)
+
+
+def _per_m(p: dict, k: str):
+    return float(p[k]) * 1e6 if p.get(k) not in (None, "") else None
+
+
+def _fetch_openrouter(wanted: list[str]) -> None:
+    """The model ids (to match local builds by name), each provider's data policy, and for the models in use their
+    providers' prices: Standard routing only (no flex or priority tier), and only providers that keep nothing."""
+    import time
     try:
-        req = urllib.request.Request(OR_URL, headers={"User-Agent": "basalt-agent"})
-        with urllib.request.urlopen(req, timeout=8) as r:
-            data = json.load(r).get("data") or []
-        prices = {}
-        for m in data:
-            mid, p = str(m.get("id") or ""), m.get("pricing") or {}
-            if ":" in mid or "/" not in mid:          # :free, :tee, :batch are other offers of the same model
-                continue
-            f = lambda k: float(p[k]) * 1e6 if p.get(k) not in (None, "") else None
-            if not (f("prompt") or f("completion")):
-                continue
-            prices[mid] = {"cost_input_per_million": f("prompt"), "cost_output_per_million": f("completion"),
-                           "cost_cache_hit_per_million": f("input_cache_read"),
-                           "cost_cache_write_per_million": f("input_cache_write")}
-        if prices:
-            OR_FILE.write_text(json.dumps({"at": time.time(), "prices": prices}))
-    except Exception:                               # offline, or the list changed shape: the console's prices stand
+        ids = [str(m.get("id") or "") for m in _get("/v1/models").get("data") or []]
+        ids = [i for i in ids if "/" in i and ":" not in i]          # :free, :tee, :batch are other offers
+        pol = {p.get("slug"): p.get("dataPolicy") or {} for p in (_get("/frontend/v1/public/catalog/all-providers").get("data") or [])}
+        private = {}
+        for mid in wanted:
+            eps = []
+            for e in (_get(f"/v1/models/{mid}/endpoints").get("data") or {}).get("endpoints") or []:
+                dp = pol.get(str(e.get("tag") or "").split("/")[0]) or {}
+                if e.get("service_tier") or not dp.get("hasRecordedPolicy") or any(dp.get(k) for k in KEEPS):
+                    continue
+                pr = e.get("pricing") or {}
+                if not (_per_m(pr, "prompt") or _per_m(pr, "completion")):
+                    continue
+                eps.append({"provider": e.get("provider_name") or e.get("tag"), "tag": e.get("tag"),
+                            "cost_input_per_million": _per_m(pr, "prompt"), "cost_output_per_million": _per_m(pr, "completion"),
+                            "cost_cache_hit_per_million": _per_m(pr, "input_cache_read"),
+                            "cost_cache_write_per_million": _per_m(pr, "input_cache_write")})
+            private[mid] = eps
+        if ids:
+            OR_FILE.write_text(json.dumps({"at": time.time(), "ids": ids, "private": private}))
+    except Exception:                               # offline, or a list changed shape: the console's prices stand
         pass
 
 
-def _openrouter() -> dict:
-    """OpenRouter's prices by model id, kept a day. A stale list is used while a fresh one is fetched behind it."""
+def _openrouter(local: list[str]) -> tuple[list[str], dict]:
+    """OpenRouter's model ids, and for each one a local model is a build of, its private Standard providers' prices.
+    Kept a day; a stale copy is used while a fresh one is fetched behind it."""
     import time
-    try:
-        d = json.loads(OR_FILE.read_text())
-    except (OSError, ValueError):
-        d = None
-    if d is None or time.time() - (d.get("at") or 0) > OR_EVERY:
-        if _or_lock.acquire(blocking=False):
-            def run():
-                try:
-                    _fetch_openrouter()
-                finally:
-                    _or_lock.release()
-            if d is None:
-                run()                                    # the first time: wait for it (8 s at most)
-                try:
-                    d = json.loads(OR_FILE.read_text())
-                except (OSError, ValueError):
-                    d = None
-            else:
-                threading.Thread(target=run, daemon=True).start()
-    return (d or {}).get("prices") or {}
+    def read():
+        try:
+            return json.loads(OR_FILE.read_text())
+        except (OSError, ValueError):
+            return None
+    d = read()
+    wanted = sorted({m for n in local if (m := _match(n, (d or {}).get("ids") or []))})
+    stale = d is None or time.time() - (d.get("at") or 0) > OR_EVERY or set(wanted) - set(d.get("private") or {})
+    if stale and _or_lock.acquire(blocking=False):
+        def run(w):
+            try:
+                _fetch_openrouter(w)
+            finally:
+                _or_lock.release()
+        if d is None:                                # the first time: the ids first, then the prices, waiting for both
+            run([])
+            d = read()
+            wanted = sorted({m for n in local if (m := _match(n, (d or {}).get("ids") or []))})
+            if d and wanted and _or_lock.acquire(blocking=False):
+                run(wanted)
+                d = read()
+        else:
+            threading.Thread(target=run, args=(wanted,), daemon=True).start()
+    return (d or {}).get("ids") or [], (d or {}).get("private") or {}
 
 
 def _squash(n: str) -> str:
     return "".join(c for c in n.lower() if c.isalnum())
 
 
-def _match(name: str, prices: dict) -> str | None:
+def _match(name: str, prices) -> str | None:
     """The OpenRouter model a local one is a build of: the longest OpenRouter name inside the local one
     (Shockem/Qwen4-35B-A3B-Abliterated-NVFP4 -> qwen/qwen4-35b-a3b)."""
     key = _squash(name.rsplit("/", 1)[-1]) if "/" in name else _squash(name)
@@ -267,15 +289,19 @@ def _server() -> dict:
             since = d["since"] if since is None else min(since, d["since"])
         models.append(row)
     models.sort(key=lambda r: -r["requests"])
-    orp, total, priced = _openrouter(), 0.0, 0
-    for m in models:                                 # each model at OpenRouter's price for it, else the console's
-        mid = _match(m["model"], orp)
-        p, m["price_from"] = (orp[mid], mid) if mid else (price, "console" if price else None)
-        m["price"] = p or None
+    ids, private = _openrouter([m["model"] for m in models])
+    total, priced = 0.0, 0
+    for m in models:          # the cheapest private Standard provider of the model it is a build of, else the console's
+        mid = _match(m["model"], ids)
+        eps = private.get(mid) or [] if mid else []
+        best = min(eps, key=lambda e: _cost(m, e)) if eps else None
+        p = best or price or None
+        m["price_from"] = f"{mid} via {best['provider']}" if best else ("console" if price else None)
+        m["price"] = {k: p.get(k) for k in PRICES} if p else None
         m["cost"] = round(_cost(m, p), 4) if p else None
         if p:
             total, priced = total + m["cost"], priced + 1
-    return {**sum_, "since": since, "models": models, "price": price or None, "openrouter": bool(orp),
+    return {**sum_, "since": since, "models": models, "price": price or None, "openrouter": bool(private),
             "priced": priced, "cost": round(total, 4) if priced else None}
 
 
