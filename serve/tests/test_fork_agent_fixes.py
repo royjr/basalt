@@ -654,3 +654,74 @@ class OutputGuard(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Review(unittest.TestCase):
+    """The independent review at the end of a turn that changed files (agent._review)."""
+
+    def fake(self, tmp, events, reply):
+        from harness.agent import Agent
+        sess = types.SimpleNamespace(events=events, meta={}, id="s1", added=[])
+        sess.add = lambda kind, **d: sess.added.append({"kind": kind, **d})
+        a = types.SimpleNamespace(kind="main", session=sess, cwd=tmp, sandbox=None, thread=object(), _before={},
+                                  _turn_at=len(events), REVIEW_DIFF=Agent.REVIEW_DIFF, REVIEW_FILE=Agent.REVIEW_FILE,
+                                  cancel=threading.Event(), live_turn=lambda: False, _state=lambda *a, **k: None,
+                                  procs=types.SimpleNamespace(running=lambda: []),
+                                  m=types.SimpleNamespace(children_of=lambda ag: []))
+        a.top = a
+        a.asked = []
+        def run_subagent(ctx, description, prompt, kind):
+            a.asked.append((kind, prompt))
+            return types.SimpleNamespace(content=reply + "\n\n[subagent c1; continue it with Agent session_id]",
+                                         is_error=False, display={"session": "c1"})
+        a.run_subagent = run_subagent
+        for name in ("_turn_diff", "_turn_task", "_keep_before"):
+            setattr(a, name, getattr(Agent, name).__get__(a))
+        return a, Agent._review.__get__(a)
+
+    def edited(self, a, tmp):
+        from harness.tools import Context
+        f = Path(tmp) / "x.py"
+        f.write_text("def add(a, b):\n    return a + b\n")
+        ctx = Context(session=a.session, cwd=tmp, call_id="e", cancelled=a.cancel, agent=a, sandbox=None)
+        a._keep_before(ctx, "Edit", {"file_path": str(f)})
+        f.write_text("def add(a, b):\n    return a - b\n")
+
+    def test_ok_ends_the_turn_and_shows_a_card(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            a, review = self.fake(tmp, [{"kind": "user", "text": "make add subtract"}], "OK")
+            self.edited(a, tmp)
+            self.assertFalse(review())
+            kind, prompt = a.asked[0]
+            self.assertEqual(kind, "explore")
+            self.assertIn("make add subtract", prompt)
+            self.assertIn("-    return a + b", prompt)
+            self.assertIn("a/x.py", prompt)            # paths relative to the working folder
+            self.assertEqual([n.get("review") for n in a.session.added], ["running", "ok"])
+            self.assertFalse(review())                 # once a turn
+            self.assertEqual(len(a.asked), 1)
+
+    def test_issues_go_back_for_one_round(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            a, review = self.fake(tmp, [{"kind": "user", "text": "make add multiply"}],
+                                  "ISSUES\n1. x.py:2 subtracts; the user asked for multiplication")
+            self.edited(a, tmp)
+            self.assertTrue(review())
+            note = a.session.added[-1]
+            self.assertEqual((note["review"], note["to_model"]), ("issues", True))
+            self.assertIn("x.py:2 subtracts", note["text"])
+            self.assertNotIn("[subagent", note["review_findings"])
+
+    def test_no_changes_no_review(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            a, review = self.fake(tmp, [{"kind": "user", "text": "hi"}], "OK")
+            self.assertFalse(review())
+            self.assertEqual(a.asked, [])
+
+    def test_off_by_setting(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            a, review = self.fake(tmp, [{"kind": "user", "text": "x"}], "OK")
+            a.session.meta["review"] = False
+            self.edited(a, tmp)
+            self.assertFalse(review())
+            self.assertEqual(a.asked, [])

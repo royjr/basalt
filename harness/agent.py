@@ -14,7 +14,9 @@ import sys
 import threading
 import time
 import traceback
+import uuid
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 
 from harness import failures, guard, permissions, prompts, research
 from harness.model import Model, ModelError
@@ -745,6 +747,8 @@ class Agent:
     def _turn(self, resume: list | None = None):
         try:
             self._ended = False
+            self._before = {}                     # each file this turn edits, as it was before its first edit (the review's diff)
+            self._turn_at = len(self.session.events)
             if resume:                            # the calls a restart cut off while they waited on the user
                 self._state("tools")
                 self._run_calls(resume)
@@ -874,6 +878,8 @@ class Agent:
                         continue
                     if not last and self.goal_check(reply):   # a /goal not met yet: it carries on by itself
                         continue
+                    if not last and self._review():           # an independent check of what it changed found problems
+                        continue
                     self._ended = True                  # it finished: a reply with nothing left to call
                     return
                 self._drain(queued)
@@ -923,6 +929,136 @@ class Agent:
         ids = {c["id"] for c in calls}
         res = [e for e in self.session.events[-len(calls) * 3:] if e["kind"] == "tool_result" and e["tool_use_id"] in ids]
         return len(res) == len(calls) and not any(e.get("is_error") for e in res)
+
+    # ---- the review: a fresh subagent checks a turn's changes against what the user asked ----
+    # "Rethinking Verification in Agent Harnesses" (arXiv 2610.34577): of 17 ways a harness checks its work, a separate
+    # critic in a fresh context, given the task and the changes, gained most for its cost (SWE-bench +3.9 to +6.6 points
+    # at 1.00-1.04x); the agent rechecking itself at the end cost 1.5-1.8x for little. One round: more add little.
+    REVIEW_DIFF = 30000                   # characters of diff the reviewer is given; past it, it reads the files itself
+    REVIEW_FILE = 2 * 2 ** 20             # a file larger than this is named as changed, not diffed
+
+    def _keep_before(self, ctx: Context, name: str, inp: dict):
+        """A file as it was before this turn first edits it (None: it did not exist)."""
+        before = self.__dict__.setdefault("_before", {})
+        for raw in permissions._paths(name, inp)[:10]:
+            try:
+                p = ctx.path(raw)
+            except Exception:
+                continue
+            key = str(p)
+            if key in before:
+                continue
+            try:
+                before[key] = p.read_text(errors="replace") if p.stat().st_size <= self.REVIEW_FILE else ""
+            except FileNotFoundError:
+                before[key] = None
+            except OSError:
+                before[key] = ""
+
+    def _turn_diff(self, base: str = "") -> str:
+        """What this turn's edits changed, as a unified diff, file by file; paths relative to base (the working folder,
+        or the sandbox's, which the reviewer sees as its own) when they are in it."""
+        import difflib
+        parts, total = [], 0
+        for path, old in (self.__dict__.get("_before") or {}).items():
+            p = Path(path)
+            try:
+                new = p.read_text(errors="replace") if p.exists() and p.stat().st_size <= self.REVIEW_FILE else ("" if p.exists() else None)
+            except OSError:
+                new = ""
+            if old == new:
+                continue
+            shown = os.path.relpath(path, base) if base and (path + "/").startswith(base.rstrip("/") + "/") else path
+            if old is None:
+                head = f"(new file) {shown}"
+            elif new is None:
+                head = f"(deleted) {shown}"
+            else:
+                head = shown
+            def lines(t):                     # a last line without its newline would run into the next diff line
+                ls = (t or "").splitlines(True)
+                if ls and not ls[-1].endswith("\n"):
+                    ls[-1] += "\n\\ No newline at end of file\n"
+                return ls
+            d = "".join(difflib.unified_diff(lines(old), lines(new), f"a/{shown}", f"b/{shown}", n=3))
+            if not d:
+                d = f"{head}: changed (too large to show here; Read it)\n"
+            parts.append(d if total + len(d) <= self.REVIEW_DIFF else f"{head}: changed (diff left out for length; Read it)\n")
+            total += len(parts[-1])
+        return "".join(parts)
+
+    def _turn_task(self) -> str:
+        """What the user asked in this turn: their message(s) that started it."""
+        at = self.__dict__.get("_turn_at", len(self.session.events))
+        asked = []
+        for e in reversed(self.session.events[:at]):
+            if e["kind"] == "user" and not e.get("brief"):
+                asked.append(e.get("text") or "")
+            elif e["kind"] not in ("note", "react", "settings"):
+                break
+        for e in self.session.events[at:]:           # what the user added while it worked
+            if e["kind"] == "user" and not e.get("brief"):
+                asked.insert(0, e.get("text") or "")
+        return "\n\n".join(reversed([a for a in asked if a.strip()])).strip()
+
+    def _review(self) -> bool:
+        """At the end of a turn that changed files: a read-only subagent, in a fresh context, gets only the user's request
+        and the diff, and says whether the change does what was asked. Problems go back to the agent for one round of
+        fixing (True: the turn goes on). Off with the chat's setting review: false."""
+        if self.kind != "main" or self.cancel.is_set() or self.live_turn() or self.session.meta.get("review") is False:
+            return False
+        if self.top.session.meta.get("daydream") or getattr(self, "_reviewed", None) is self.thread:
+            return False
+        if any(c.busy and c.cancel is not self.cancel for c in self.m.children_of(self)) or self.procs.running():
+            return False                          # work still running: not finished yet
+        ctx = Context(session=self.session, cwd=self.cwd, call_id=f"review-{uuid.uuid4().hex[:8]}", cancelled=self.cancel,
+                      agent=self, sandbox=self.sandbox)
+        try:
+            base = str(ctx.path("."))
+        except Exception:
+            base = self.cwd
+        diff = self._turn_diff(base)
+        if not diff:
+            return False
+        self._reviewed = self.thread
+        task = self._turn_task() or "(the request is earlier in the chat; judge the change on its own terms)"
+        prompt = (
+            "You are reviewing a change another agent just made, as an independent reviewer. You see only what the user "
+            "asked and the diff. Check, reading the changed files and anything they use as needed:\n"
+            "- Does the change do what the user asked, all of it? Anything asked for that is missing?\n"
+            "- Bugs: wrong logic, broken edge cases, typos in names, code that cannot run, files left half-edited.\n"
+            "- Anything it changed or deleted that it should not have.\n"
+            "- Where doing exactly what the user wrote cannot achieve what they said they want (a formula that does not "
+            "compute what they named, steps that contradict each other), report it: the user should at least be told.\n"
+            "Judge only real problems that matter to the user's request, not style or taste. Do not change any files.\n\n"
+            "Answer in this form. First line: exactly OK if nothing must change, or exactly ISSUES. If ISSUES, then a short "
+            "numbered list: each problem with its file and line, and what is wrong. Nothing else.\n\n"
+            f"<user_request>\n{task[:8000]}\n</user_request>\n\n<diff>\n{diff}\n</diff>")
+        self._state("tools")
+        self.session.add("note", to_model=False, review="running", text="Reviewing this turn's changes…")
+        try:
+            res = self.run_subagent(ctx, "Review the changes", prompt, "explore")
+        except Exception as e:                    # a review never costs the turn
+            print(f"review failed: {type(e).__name__}: {e}", file=sys.stderr, flush=True)
+            self.session.add("note", to_model=False, review="failed", text="The review of this turn's changes didn't finish.")
+            return False
+        text = res.content if isinstance(res.content, str) else ""
+        text = re.sub(r"\n*\[subagent \S+; continue it with Agent session_id\]\s*$", "", text).strip()
+        sid = (res.display or {}).get("session", "")
+        if res.is_error or not text:
+            self.session.add("note", to_model=False, review="failed", text="The review of this turn's changes didn't finish.")
+            return False
+        first = text.split("\n", 1)[0].strip().strip("*#: ").upper()
+        findings = text.split("\n", 1)[1].strip() if "\n" in text else ""
+        if first.startswith("OK") or (not first.startswith("ISSUES")) or not findings:
+            self.session.add("note", to_model=False, review="ok", review_session=sid,
+                             text="An independent review of this turn's changes found no problems.")
+            return False
+        self.session.add("note", to_model=True, review="issues", review_session=sid, review_findings=findings,
+                         text="an independent reviewer (a fresh subagent shown only the user's request and your diff) "
+                              "checked your changes and reported:\n\n" + findings + "\n\nFix each real problem now. If a "
+                              "point is wrong, say so in one line and leave it. Then give your answer again, briefly.")
+        return True
 
     GOAL_MET, GOAL_ASK = re.compile(r"\bGOAL MET\b"), re.compile(r"\bNEED USER\b")
 
@@ -1144,6 +1280,8 @@ class Agent:
                     raise ToolError("this writes a [REDACTED:…] placeholder into a file: it would replace the real secret "
                                     "with that text. Leave the secret's line as it is (edit around it), or ask the user")
                 else:
+                    if tool.kind == "edit" and getattr(self, "kind", "") == "main":   # the review's "before"
+                        Agent._keep_before(self, ctx, call["name"], inp)
                     res = tool.run(ctx, inp)
                     if tool.kind == "edit" and not res.is_error and isinstance(res.content, str):
                         self._check_edit(ctx, call["name"], inp, res)

@@ -1336,7 +1336,7 @@ const BAgent = (function () {
     }
     const pl = (k, one, many) => k === 1 ? one : many.replace("#", k);
     return order.map(k => ({
-      "ev:restart": "restarted", "ev:pause": "paused", "ev:goal": pl(n["ev:goal"], "checked the goal", "checked the goal # times"), "ev:sub": pl(n["ev:sub"], "a subagent finished", "# subagents finished"), "ev:bg": pl(n["ev:bg"], "a task finished", "# tasks finished"),
+      "ev:restart": "restarted", "ev:pause": "paused", "ev:review": "reviewed the changes", "ev:review-run": "reviewing the changes…", "ev:goal": pl(n["ev:goal"], "checked the goal", "checked the goal # times"), "ev:sub": pl(n["ev:sub"], "a subagent finished", "# subagents finished"), "ev:bg": pl(n["ev:bg"], "a task finished", "# tasks finished"),
       level: "thinking " + lvls.map(v => v === "none" ? "off" : THINK_WORD[v] || v).join(" → "),
       think: "thought",   /* its time is in the line's total, at the end */ bg: pl(n.bg, "started a background task", "started # background tasks"),
       edit: pl(files.edit.size, "edited 1 file", "edited # files"), read: pl(files.read.size, "read 1 file", "read # files"),
@@ -1589,6 +1589,17 @@ const BAgent = (function () {
           return m ? (m.length === 3 ? [+m[1], m[2]] : [0, m[1]]) : null;
         })();
         if (gc) return frag(evCard("goal", EV_IC.goal, gc[0] ? `Goal check ${gc[0]}` : "Goal set", gc[1] || "", e.text));
+        if (e.review) {             // the independent review at the end of a turn that changed files (agent._review)
+          if (e.review !== "running") document.querySelectorAll('#ag-log [data-ev="review-run"]').forEach(x => x.remove());
+          if (e.review === "running") return frag(evCard("review-run", EV_IC.review, "Review", "checking the changes…",
+            "A separate subagent, shown only your request and the diff, is checking the changes"));
+          if (e.review === "ok") return frag(evCard("review", EV_IC.review, "Review", "no problems found",
+            "A separate subagent, shown only your request and the diff, checked the changes"));
+          if (e.review === "failed") return frag(evCard("review", EV_IC.review, "Review", "didn't finish", e.text || ""));
+          const n = (String(e.review_findings || "").match(/^\s*\d+[.)]/gm) || []).length;
+          return frag(evCard("review", EV_IC.review, "Review", `found ${n > 1 ? n + " problems" : n === 1 ? "a problem" : "problems"}, sent to the agent`,
+            e.review_findings || e.text || ""));
+        }
         if (/^paused: /.test(e.text || "")) {          // a daydream stepping aside (agent._stopped)
           const t = /time for this run ran out/.test(e.text) ? "its time for this run ran out" : /user sent a message/.test(e.text) ? "you sent a message, so it stepped aside" : "it stepped aside for now";
           return frag(evCard("pause", EV_IC.pause, "Paused", t, "It carries on the next time you're away"));
@@ -1789,6 +1800,7 @@ const BAgent = (function () {
     sub: `<circle cx="8" cy="5.5" r="2.5"/><path d="M3.5 13.5a4.5 4.5 0 0 1 9 0"/>`,
     bg: `<path d="m3.5 8.5 3 3 6-7"/>`,
     pause: `<path d="M6 4v8M10 4v8"/>`,
+    review: `<circle cx="7" cy="7" r="4.5"/><path d="m10.4 10.4 3.1 3.1M5 7l1.4 1.4L9 5.8"/>`,
   };
   const evCard = (ev, ic, label, text, title) => `<div class="think-switch ev-card" data-ev="${ev}" title="${esc(title || "")}"><svg class="tic" viewBox="0 0 16 16">${ic}</svg>
     <span class="tn">${esc(label)}</span><span class="ts">${esc(text)}</span></div>`;
