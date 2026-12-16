@@ -1993,6 +1993,8 @@ const BAgent = (function () {
       answer = a === "plan-no" ? { approve: false, message: note } : { approve: true, mode: { "plan-auto": "auto", "plan-default": "default" }[a] };
     }
     el.querySelectorAll("button, input").forEach(x => x.disabled = true);
+    // answered: what it was saying (most often the question itself, read out) stops, and what it says next is heard
+    if (live.on) live.turnStarted(); else if (tts.on || tts.playing) tts.stop();
     try { await api(`/agent/api/sessions/${S.id}/answer`, { ask_id: id, answer }); } catch (x) { toast(x.message); el.querySelectorAll("button, input").forEach(b => b.disabled = false); }
   }
 
