@@ -201,6 +201,7 @@ const FMModels = (function () {
         <span class="fm-set-in">${input}<small class="dim">Default: ${esc(def === "default" ? "the model's own" : def === "model's" ? "the model's own" : def)}</small></span></label>`;
     }).join("")}</div>
     <div class="fm-row-btns"><span class="dim fm-small">Leave a field empty for its default. A restart applies changes.</span><span class="fm-grow"></span>
+      <button type="button" class="btn q sm" data-reset title="Empty every setting but its name, back to the defaults. Nothing changes until you save.">Reset to defaults</button>
       <button type="button" class="btn q sm" data-settings="${esc(m.file)}">Close</button><button class="btn sm">Save</button></div></form>`;
   }
   async function makeDefault(file, on) {      // the star: this model first (see model_folders._default_first)
@@ -340,6 +341,13 @@ const FMModels = (function () {
     else if (d.default) makeDefault(d.default, t.getAttribute("aria-pressed") !== "true");
     else if (d.details) modelDialog(d.details);
     else if (d.back) modelDialog(d.back);                         // from the whole header, back to the model's popup
+    else if (d.reset !== undefined) {                              // the form back to defaults: saved by Save
+      const form = t.closest("form");
+      for (const [k] of FIELDS) if (k !== "alias" && form.elements[k]) form.elements[k].value = "";
+      form.querySelector(".fm-err")?.remove();
+      let p = form.querySelector(".fm-note"); if (!p) { p = document.createElement("p"); p.className = "fm-note dim fm-small"; form.append(p); }
+      p.textContent = "Every setting is back to its default. Save to keep it.";
+    }
     else if (d.settings !== undefined || d.close !== undefined) $("#dlg").close();
     else if (d.header) {
       const h = await api(`api/fork/header?file=${encodeURIComponent(d.header)}`);
