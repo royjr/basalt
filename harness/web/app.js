@@ -5023,13 +5023,13 @@ const BAgent = (function () {
       </section>
       <section class="vs-sec"><h4>Sounds</h4>
         ${row("Sound effects", "", `<select id="ag-sfx"><option value="">In live voice</option><option value="always">Always</option><option value="off">Off</option></select>`)}
-        <div class="vs-row vs-col"><div class="vs-l"><b>Sound set</b></div>
+        <div class="vs-row vs-col"><div class="vs-l"><b>Sound set</b><span class="dim">Tap a sound below to hear it in this set.</span></div>
           <div class="sfx-sets" role="radiogroup">${Object.entries(sfx.sets).map(([k, v]) =>
             `<button type="button" class="sfx-set${sfx.set() === v ? " on" : ""}" data-sfx-set="${k}" role="radio" aria-checked="${sfx.set() === v}">${v.name}</button>`).join("")}</div>
           <div class="sfx-list">${Object.entries(sfx.labels).map(([k, t]) =>
             `<button type="button" class="sfx-try" data-sfx-try="${k}" title="Play">${play}${t}</button>`).join("")}</div></div>
         <div class="vs-row vs-col"><div class="vs-l"><b>Thinking sound</b><span class="dim">While the agent works. Tap to hear it; again to stop.</span></div>
-          <div class="sfx-sets" id="ag-hum-sets" role="radiogroup">${Object.entries(hum.styles).map(([k, v]) =>
+          <div class="sfx-sets" id="ag-hum-sets" role="radiogroup">${Object.entries(hum.styles).sort(([a], [b]) => (b === "off") - (a === "off")).map(([k, v]) =>
             `<button type="button" class="sfx-set${hum.style() === k ? " on" : ""}" data-hum="${k}" role="radio" aria-checked="${hum.style() === k}">${k === "off" ? "" : play}${v.name}</button>`).join("")}</div></div>
       </section>
       <p class="dim vs-foot">${live.engine() === "kokoro" ? "Kokoro" : "Chatterbox"} speaks and Whisper hears, both on this machine: nothing you say or hear leaves it. <span id="ag-hear-state"></span></p>`;
