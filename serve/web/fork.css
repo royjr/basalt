@@ -221,3 +221,8 @@ html.fork-in-view .top .nav a[aria-current]:not([data-fork-view]):hover { color:
 .fm-badges.fm-meta .fm-fit { padding: 3px 7px; }
 .fm-badges.fm-meta .fm-badge { font-size: 10.5px; padding: 3px 6px; }
 @media (max-width: 640px) { .fm-badges.fm-meta { padding-left: 17px; } }
+.fm-fit.fm-fit-mark { display: inline-grid; place-items: center; width: 20px; height: 20px; padding: 0; border-radius: 50%; cursor: help; }
+.fm-fit-mark svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.fm-fit-mark.fits { background: rgba(163, 184, 75, .14); }
+.fm-fit-mark.slower { background: rgba(230, 170, 60, .14); }
+.fm-fit-mark.toobig { background: rgba(230, 90, 80, .14); }

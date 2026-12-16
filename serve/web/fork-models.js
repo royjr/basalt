@@ -125,7 +125,7 @@ const FMModels = (function () {
           <span class="fm-grow"></span>
           <div class="fm-acts">${ib("star", m.default ? "The default model" : "Make this the default model", `data-default="${esc(m.file)}" aria-pressed="${!!m.default}"`, m.default ? "on" : "")}${up ? ib("down", "Update: a newer upload of this file is on Hugging Face", `data-update="${esc(m.file)}"`, "hot") : ""}${ib("info", "Details", `data-details="${esc(m.file)}" aria-expanded="${shown.has(m.file)}"`)}${ib("tune", "Settings", `data-settings="${esc(m.file)}" aria-expanded="${open.has(m.file)}"`)}</div></div>
 
-        <div class="fm-badges fm-meta">${(s.abilities || []).map(a => `<span class="fm-badge" title="${esc(a.note || "")}${a.bytes ? ` · ${gb(a.bytes)}` : ""}">${esc(BADGE[a.name] || a.name)}</span>`).join("")}<span class="fm-grow"></span><span class="fm-fit ${m.fit.replace(" ", "")}">${fitText(m.fit)}</span><span class="fm-size">${gb(m.bytes)}</span></div>
+        <div class="fm-badges fm-meta">${(s.abilities || []).map(a => `<span class="fm-badge" title="${esc(a.note || "")}${a.bytes ? ` · ${gb(a.bytes)}` : ""}">${esc(BADGE[a.name] || a.name)}</span>`).join("")}<span class="fm-grow"></span>${fitMark(m.fit)}<span class="fm-size">${gb(m.bytes)}</span></div>
         ${m.error ? `<p class="fm-err">${esc(m.error)}</p>` : ""}
         ${s.note ? `<p class="dim fm-small">${esc(s.note)}</p>` : ""}
         ${shown.has(m.file) ? `<dl class="fm-facts">${facts.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join("")}</dl>
@@ -146,6 +146,9 @@ const FMModels = (function () {
       + `${num(sp.decode)} tok/s${long && sp.prefill ? `<span class="dim"> · ${kfmt(sp.prefill)} prefill</span>` : ""}`
       + `${long ? `<span class="dim"> · ${sp.runs} run${sp.runs > 1 ? "s" : ""} ${sp.same_gpu ? `on ${esc(sp.gpu)}` : "elsewhere"}</span>` : sp.same_gpu ? "" : `<span class="dim"> elsewhere</span>`}</span>`;
   }
+  /* fit as a mark: ✓ fits, ! part in RAM (slower), ✕ too big; the words in its tooltip */
+  const FIT_MARK = { fits: '<path d="m4.5 10.5 3.5 3.5 7.5-8"/>', slower: '<path d="M10 4.5v7M10 15v.1"/>', "too big": '<path d="m6 6 8 8m0-8-8 8"/>' };
+  const fitMark = f => FIT_MARK[f] ? `<span class="fm-fit fm-fit-mark ${f.replace(" ", "")}" title="${fitText(f)}" aria-label="${fitText(f)}"><svg viewBox="0 0 20 20">${FIT_MARK[f]}</svg></span>` : "";
   const fitText = f => ({ fits: "fits your GPU", slower: "part in RAM: slower", "too big": "too big here", unknown: "" }[f] ?? f);
 
   /* ---- per-model settings: an entry of the model's own in the config, over the folder's and the engine's ---- */
@@ -247,7 +250,7 @@ const FMModels = (function () {
             : f.local === "here" ? `<span class="fm-state ok">on this machine</span>`
             : ib("down", f.local === "update" ? "Update" : "Download", `data-get="${esc(f.path)}" data-size="${f.size}" data-fit="${f.fit}"`, "hot");
           return `<div class="fm-file"><b>${esc(f.path)}</b><span class="fm-grow"></span>${speedChip(f.speed)}<span class="fm-size">${gb(f.size)}</span>
-            <span class="fm-fit ${f.fit.replace(" ", "")}">${fitText(f.fit)}</span>${act}</div>`;
+            ${fitMark(f.fit)}${act}</div>`;
         }).join("")}</div>` : `<p class="dim">No .basalt files in this repo.</p>`}`;
       files.forEach(f => { if (f.local === "update") updates[f.path.split("/").pop()] = repo; });
     } catch (e) { el.innerHTML = `${ib("back", "Back", 'id="hub-back"')} <span class="fm-err">${esc(e.message)}</span>`; }
