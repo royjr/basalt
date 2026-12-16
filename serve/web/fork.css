@@ -28,6 +28,7 @@ html.fork-in-view .top .nav a[aria-current]:not([data-fork-view]):hover { color:
 .fm-card-top, .fm-dl-top, .fm-card-foot, .fm-row-btns, .fm-files-head, .fm-file, .fm-repo, .fm-dlg-head { display: flex; align-items: center; gap: 12px; }
 .fm-title { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .fm-title b { font-size: 16px; }
+.fm-by { color: var(--accent, #e8833a); }
 .fm-size { font: 400 var(--fs-body)/1 var(--font-mono); color: var(--fg-2); }
 .fm-fit { font: 500 var(--fs-meta)/1 var(--font-sans); padding: 4px 8px; border-radius: 6px; background: var(--basalt-800); }
 .fm-fit.fits { color: var(--ok); } .fm-fit.slower { color: var(--warn); } .fm-fit.toobig { color: var(--err); }

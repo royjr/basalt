@@ -79,7 +79,7 @@ const FMModels = (function () {
     $("#downloads").innerHTML = ds.map(d => {
       const pct = d.size ? Math.floor(d.bytes * 100 / d.size) : 100;
       const name = esc(d.path.split("/").pop());
-      if (d.state === "done") return `<div class="fm-dl done"><span class="fm-dot ok"></span><b>${name}</b><span class="dim">saved ${mins(d.ago)} ago · restart to serve it</span></div>`;
+      if (d.state === "done") return `<div class="fm-dl done"><span class="fm-dot ok"></span><b>${name}</b><span class="dim">saved ${mins(d.ago)} ago · ${d.served ? "ready to use" : "getting it ready…"}</span></div>`;
       const what = d.state === "running" ? `${gb(d.bytes)} / ${gb(d.size)} · ${(d.rate / 1e6).toFixed(0)} MB/s${d.eta ? ` · ~${mins(d.eta)} left` : ""}`
         : d.state === "verifying" ? "checking the SHA-256 against Hugging Face…"
         : d.state === "interrupted" ? `stopped at ${gb(d.bytes)} of ${gb(d.size)}`
@@ -117,7 +117,7 @@ const FMModels = (function () {
         .filter(Boolean).join(" · ");
       return `<article class="fm-card" data-file="${esc(m.file)}">
         <div class="fm-head"><div class="fm-card-top" data-details="${esc(m.file)}" title="Details"><span class="fm-dot ${st === "loaded" ? "ok" : st === "loading" ? "warn" : ""}" title="${esc(st || "not running")}"></span>
-          <div class="fm-title"><b>${esc(s.name || m.file)}</b><span class="dim fm-small">${esc(id)}${id !== m.file.replace(/\.basalt$/, "") ? ` · ${esc(m.file)}` : ""}</span></div></div>
+          <div class="fm-title"><b>${esc(s.name || m.file)}</b><span class="dim fm-small">${m.origin ? `<span class="fm-by" title="${esc(m.origin.repo)} on Hugging Face">by ${esc(m.origin.repo.split("/")[0])}</span> · ` : ""}${esc(id)}${id !== m.file.replace(/\.basalt$/, "") ? ` · ${esc(m.file)}` : ""}</span></div></div>
           <span class="fm-grow"></span>
           <div class="fm-acts">${ib("star", m.default ? "The default model" : "Make this the default model", `data-default="${esc(m.file)}" aria-pressed="${!!m.default}"`, m.default ? "on" : "")}${up ? ib("down", "Update: a newer upload of this file is on Hugging Face", `data-update="${esc(m.file)}"`, "hot") : ""}${ib("info", "Details", `data-details="${esc(m.file)}" aria-expanded="${shown.has(m.file)}"`)}${ib("tune", "Settings", `data-settings="${esc(m.file)}" aria-expanded="${open.has(m.file)}"`)}</div></div>
         <div class="fm-meta"><span class="fm-size">${gb(m.bytes)}</span><span class="fm-fit ${m.fit.replace(" ", "")}">${fitText(m.fit)}</span>${m.speed ? speedChip(m.speed, true) : ""}</div>
@@ -126,7 +126,7 @@ const FMModels = (function () {
         <div class="fm-badges">${(s.abilities || []).map(a => `<span class="fm-badge" title="${esc(a.note || "")}${a.bytes ? ` · ${gb(a.bytes)}` : ""}">${esc(BADGE[a.name] || a.name)}</span>`).join("")}</div>
         ${shown.has(m.file) ? `<dl class="fm-facts">${facts.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join("")}</dl>
         <p class="fm-small"><button class="fm-link" data-header="${esc(m.file)}">The whole header…</button></p>` : ""}
-        ${chosen || m.origin ? `<div class="fm-card-foot dim fm-small">${chosen ? `Runs with ${esc(chosen)}` : ""}${chosen && m.origin ? " · " : ""}${m.origin ? `from ${esc(m.origin.repo)}` : ""}</div>` : ""}
+        ${chosen ? `<div class="fm-card-foot dim fm-small">Runs with ${esc(chosen)}</div>` : ""}
         ${open.has(m.file) ? settingsForm(m) : ""}
       </article>`;
     }).join("");
