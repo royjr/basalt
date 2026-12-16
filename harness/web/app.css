@@ -2313,10 +2313,12 @@
 .ag .fp-head .fv-con { position: relative; }
 .ag .fp-head .fv-con.warn { color: var(--warn); }
 .ag .fp-head .fv-con.err { color: var(--err); }
-.ag .fp-head .fv-con i { position: absolute; top: 2px; right: 0; min-width: 15px; height: 15px; padding: 0 4px; box-sizing: border-box;
-  border-radius: 8px; background: currentColor; font: 600 9.5px/15px var(--font-sans); font-style: normal; text-align: center; }
-.ag .fp-head .fv-con i { color: var(--bg); background: var(--warn); }
-.ag .fp-head .fv-con.err i { background: var(--err); }
+.ag .fp-head .fv-con { width: auto; min-width: 34px; padding: 0 6px; gap: 4px; display: inline-flex; align-items: center; }
+.ag .fp-head .fv-n { display: inline-flex; gap: 3px; }
+.ag .fp-head .fv-con i { min-width: 16px; height: 16px; padding: 0 4px; box-sizing: border-box; border-radius: 8px;
+  font: 600 10px/16px var(--font-sans); font-style: normal; text-align: center; color: var(--bg); }
+.ag .fp-head .fv-con i.e { background: var(--err); }
+.ag .fp-head .fv-con i.w { background: var(--warn); }
 .ag .fpane.has-con { display: flex; flex-direction: column; }
 .ag .fpane.has-con > .fv-html { flex: 1; min-height: 0; height: auto; }
 .ag .fv-conlist { flex: none; max-height: 40%; overflow: auto; margin-top: 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }

@@ -2470,14 +2470,16 @@ const BAgent = (function () {
   /* a page's errors and warnings (web/pagestore.js sends them): counted on the head's console button, listed under it */
   F.cons = {}; F.conShut = new Set();     // pages whose list was closed by hand: not opened again till they reload
   const CON_ICON = `<svg viewBox="0 0 16 16"><path d="M8 1.8 14.6 13.5H1.4Z"/><path d="M8 6.2v3.4M8 11.6v.1"/></svg>`;
-  function conButton(path) {
+  function conButton(path) {          // shown only once the page has an error or a warning: each counted, in its colour
     const log = F.cons[path] || [], err = log.filter(x => x.level === "error").length, warn = log.length - err;
-    const what = !log.length ? "No errors or warnings" : [err && `${err} error${err > 1 ? "s" : ""}`, warn && `${warn} warning${warn > 1 ? "s" : ""}`].filter(Boolean).join(", ");
-    return `<button class="ib fv-con${err ? " err" : warn ? " warn" : ""}" data-f="console" aria-pressed="${!!F.conOpen}" title="Console: ${what}" aria-label="Console: ${what}">${CON_ICON}${log.length ? `<i>${log.length > 99 ? "99+" : log.length}</i>` : ""}</button>`;
+    if (!log.length) return `<span class="fv-con-slot" hidden></span>`;
+    const what = [err && `${err} error${err > 1 ? "s" : ""}`, warn && `${warn} warning${warn > 1 ? "s" : ""}`].filter(Boolean).join(", ");
+    const n = k => k > 99 ? "99+" : k;
+    return `<button class="ib fv-con${err ? " err" : " warn"}" data-f="console" aria-pressed="${!!F.conOpen}" title="Console: ${what}" aria-label="Console: ${what}">${CON_ICON}<span class="fv-n">${err ? `<i class="e">${n(err)}</i>` : ""}${warn ? `<i class="w">${n(warn)}</i>` : ""}</span></button>`;
   }
   function drawCon() {
     if (!F.view) return;
-    const path = F.view.path, b = $("#ag-fp-head .fv-con");
+    const path = F.view.path, b = $("#ag-fp-head :is(.fv-con, .fv-con-slot)");
     if (b) b.outerHTML = conButton(path);
     const body = pane(path);
     let box = body.querySelector(":scope > .fv-conlist");
@@ -2591,7 +2593,7 @@ const BAgent = (function () {
       case "back": F.view = null; drawFiles(); break;
       case "reload": if (F.view) openFile(F.view.path); break;
       case "console": F.conOpen = !F.conOpen; if (F.view) F.conShut[F.conOpen ? "delete" : "add"](F.view.path); drawCon(); break;
-      case "conclear": if (F.view) { F.cons[F.view.path] = []; drawCon(); } break;
+      case "conclear": if (F.view) { F.cons[F.view.path] = []; F.conOpen = false; drawCon(); } break;   // its button goes too
       case "consend": if (F.view && S.id) {   // sent at once as a message of its own: the message box keeps what is typed in it
         const log = F.cons[F.view.path] || [];
         if (!log.length) break;
