@@ -327,7 +327,10 @@ Environment=PATH=$PATH
 StandardOutput=append:$LOG
 StandardError=inherit
 KillSignal=SIGINT
-TimeoutStopSec=45
+# the stop goes to the server alone: it tells its engines to quit, and one with a disk conversation tier writes its
+# conversations first (up to 300 s, serve/engine/process.py QUIT_DISK_S); a signal straight to an engine ends it unsaved
+KillMode=mixed
+TimeoutStopSec=330
 Restart=on-failure
 RestartSec=5
 # a bad config (2) or settings the engine refuses (78) would only fail again
