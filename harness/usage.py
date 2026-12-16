@@ -150,6 +150,7 @@ def _names() -> dict[str, str]:
         for f in (BASALT / "models").glob("*/*.basalt"):      # in a maker's folder the model is named maker/model
             n = f"{f.parent.name}/{f.stem}"
             out["".join(c for c in n.lower() if c.isalnum())] = n
+            out["".join(c for c in n.lower() if c.isascii() and (c.isalnum() or c == "."))] = n   # the file's own rule
     except (OSError, ValueError, AttributeError):
         pass
     return out
@@ -167,6 +168,77 @@ def _cost(row: dict, price: dict) -> float:
     held = min(row.get("reused") or 0, row.get("prompt") or 0)
     return (((row.get("prompt") or 0) - held) * (inp if cw is None else cw) + held * (inp if ch is None else ch)
             + (row.get("written") or 0) * (price.get("cost_output_per_million") or 0)) / 1e6
+
+
+OR_URL = "https://openrouter.ai/api/v1/models"     # public, no key: only the price list comes back, nothing is sent
+OR_FILE = HOME / "openrouter-prices.json"
+OR_EVERY = 24 * 3600
+_or_lock = threading.Lock()
+
+
+def _fetch_openrouter() -> None:
+    import time
+    import urllib.request
+    try:
+        req = urllib.request.Request(OR_URL, headers={"User-Agent": "basalt-agent"})
+        with urllib.request.urlopen(req, timeout=8) as r:
+            data = json.load(r).get("data") or []
+        prices = {}
+        for m in data:
+            mid, p = str(m.get("id") or ""), m.get("pricing") or {}
+            if ":" in mid or "/" not in mid:          # :free, :tee, :batch are other offers of the same model
+                continue
+            f = lambda k: float(p[k]) * 1e6 if p.get(k) not in (None, "") else None
+            if not (f("prompt") or f("completion")):
+                continue
+            prices[mid] = {"cost_input_per_million": f("prompt"), "cost_output_per_million": f("completion"),
+                           "cost_cache_hit_per_million": f("input_cache_read"),
+                           "cost_cache_write_per_million": f("input_cache_write")}
+        if prices:
+            OR_FILE.write_text(json.dumps({"at": time.time(), "prices": prices}))
+    except Exception:                               # offline, or the list changed shape: the console's prices stand
+        pass
+
+
+def _openrouter() -> dict:
+    """OpenRouter's prices by model id, kept a day. A stale list is used while a fresh one is fetched behind it."""
+    import time
+    try:
+        d = json.loads(OR_FILE.read_text())
+    except (OSError, ValueError):
+        d = None
+    if d is None or time.time() - (d.get("at") or 0) > OR_EVERY:
+        if _or_lock.acquire(blocking=False):
+            def run():
+                try:
+                    _fetch_openrouter()
+                finally:
+                    _or_lock.release()
+            if d is None:
+                run()                                    # the first time: wait for it (8 s at most)
+                try:
+                    d = json.loads(OR_FILE.read_text())
+                except (OSError, ValueError):
+                    d = None
+            else:
+                threading.Thread(target=run, daemon=True).start()
+    return (d or {}).get("prices") or {}
+
+
+def _squash(n: str) -> str:
+    return "".join(c for c in n.lower() if c.isalnum())
+
+
+def _match(name: str, prices: dict) -> str | None:
+    """The OpenRouter model a local one is a build of: the longest OpenRouter name inside the local one
+    (Shockem/Qwen4-35B-A3B-Abliterated-NVFP4 -> qwen/qwen4-35b-a3b)."""
+    key = _squash(name.rsplit("/", 1)[-1]) if "/" in name else _squash(name)
+    best = None
+    for mid in prices:
+        s = _squash(mid.split("/", 1)[1])
+        if len(s) >= 6 and s in key and (best is None or len(s) > len(_squash(best.split("/", 1)[1]))):
+            best = mid
+    return best
 
 
 def _server() -> dict:
@@ -195,10 +267,16 @@ def _server() -> dict:
             since = d["since"] if since is None else min(since, d["since"])
         models.append(row)
     models.sort(key=lambda r: -r["requests"])
-    for m in models:
-        m["cost"] = round(_cost(m, price), 4) if price else None
-    return {**sum_, "since": since, "models": models, "price": price or None,
-            "cost": round(_cost(sum_, price), 4) if price else None}
+    orp, total, priced = _openrouter(), 0.0, 0
+    for m in models:                                 # each model at OpenRouter's price for it, else the console's
+        mid = _match(m["model"], orp)
+        p, m["price_from"] = (orp[mid], mid) if mid else (price, "console" if price else None)
+        m["price"] = p or None
+        m["cost"] = round(_cost(m, p), 4) if p else None
+        if p:
+            total, priced = total + m["cost"], priced + 1
+    return {**sum_, "since": since, "models": models, "price": price or None, "openrouter": bool(orp),
+            "priced": priced, "cost": round(total, 4) if priced else None}
 
 
 def server_api() -> dict:

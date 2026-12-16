@@ -2178,9 +2178,12 @@
 .ag .me-head { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 6px; cursor: pointer; min-height: 32px; }
 .ag .me-head:hover, .ag .me-head:focus-visible { background: var(--hover); outline: none; }
 .ag .me-head .me-edit { width: 14px; height: 14px; margin-left: auto; color: var(--fg-3); }
-.ag .me-use .me-cost { font: 600 18px/1.2 var(--font-mono, ui-monospace, monospace); font-variant-numeric: tabular-nums; display: flex; align-items: baseline; gap: 8px; }
-.ag .me-use .me-cost small { font: 400 11px/1 var(--font-sans, inherit); color: var(--fg-3); }
-.ag .me-use > .me-t > small { font-size: 11.5px; margin-top: 3px; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ag .me-use { padding: 10px 10px 8px; }
+.ag .me-use .me-cost { font: 600 20px/1.15 var(--font-mono, ui-monospace, monospace); font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
+.ag .me-use .me-t small { font-size: 12px; margin-top: 3px; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ag .me-btn { flex-direction: row; align-items: baseline; gap: 8px; }
+.ag .me-btn .me-cost { font: 600 14px/1 var(--font-mono, ui-monospace, monospace); font-variant-numeric: tabular-nums; }
+.ag .me-btn small { font-size: 12px; color: var(--fg-3); }
 .ag .me-input { width: 100%; background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; color: var(--fg); font: inherit; font-size: 14px; outline: none; }
 .ag .me-input:focus { border-color: var(--accent-line); }
 .ag .me-theme { display: flex; align-items: center; gap: 10px; padding: 6px 6px 6px 10px; font-size: 14px; }
@@ -2190,7 +2193,10 @@
 .ag .me-menu .me-theme .seg button[aria-pressed="true"] { background: var(--hover); color: var(--fg); }
 .ag .us-dlg h4 { margin: 22px 0 10px; font-size: 14px; font-weight: 600; } .ag .us-dlg h4 small { font-weight: 400; margin-left: 6px; }
 .ag .us-since { font-size: 13px; margin-left: 10px; }
-.ag .us-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; margin-top: 6px; }
+.ag .us-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-top: 6px; }
+.ag .dlg.wide.us-dlg { width: min(1040px, calc(100vw - 24px)); }
+.ag .us-scroll { overflow-x: auto; flex: none; }
+.ag .us-models td { white-space: nowrap; }
 .ag .us-tile { display: flex; flex-direction: column; gap: 2px; padding: 14px; border-radius: 10px; background: var(--surface); border: 1px solid var(--line); }
 .ag .us-tile b { font-size: 24px; font-weight: 600; letter-spacing: -.01em; font-variant-numeric: tabular-nums; }
 .ag .us-tile span { font-size: 13px; color: var(--fg-2); } .ag .us-tile small { font-size: 12px; color: var(--fg-3); }

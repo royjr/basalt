@@ -763,3 +763,21 @@ class BrowserFiles(unittest.TestCase):
                 with self.assertRaises(ToolError):
                     tb._file_page(ctx, "/etc/passwd")
             self.assertEqual(tb._file_page(ctx, "https://example.com/"), "")
+
+
+class UsagePrices(unittest.TestCase):
+    """The Usage page prices each model at OpenRouter's price for the model it is a build of (harness/usage.py)."""
+
+    def test_a_local_build_finds_its_openrouter_model(self):
+        from harness.usage import _match
+        prices = {"qwen/qwen4-35b-a3b": {}, "qwen/qwen4": {}, "thinkingmachines/inkling-2-mini": {}, "google/gemma-4-31b-it": {}}
+        self.assertEqual(_match("Shockem/Qwen4-35B-A3B-Abliterated-NVFP4", prices), "qwen/qwen4-35b-a3b")   # the longest
+        self.assertEqual(_match("jesdga/Inkling-2-Mini-NVFP4-MX8", prices), "thinkingmachines/inkling-2-mini")
+        self.assertIsNone(_match("jesdga/Gemma-4-12B-it-F8", prices))
+
+    def test_cost_charges_cache_hits_at_their_own_price(self):
+        from harness.usage import _cost
+        row = {"prompt": 1_000_000, "reused": 800_000, "written": 100_000}
+        self.assertAlmostEqual(_cost(row, {"cost_input_per_million": 1, "cost_output_per_million": 10,
+                                           "cost_cache_hit_per_million": 0.1}), 0.2 + 0.08 + 1.0)
+        self.assertAlmostEqual(_cost(row, {"cost_input_per_million": 1, "cost_output_per_million": 10}), 1.0 + 1.0)

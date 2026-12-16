@@ -17,7 +17,7 @@ const BAgent = (function () {
       <button class="nav-row" id="ag-arts" title="Everything the agent made, in every chat"><svg viewBox="0 0 20 20"><rect x="3" y="3" width="6" height="6" rx="1.5"/><rect x="11" y="3" width="6" height="6" rx="1.5"/><rect x="3" y="11" width="6" height="6" rx="1.5"/><rect x="11" y="11" width="6" height="6" rx="1.5"/></svg>Artifacts</button><button class="nav-row" id="ag-dreams" title="What it made while you were away"><span class="dd-ico"><svg viewBox="0 0 20 20"><path d="M6 15.5h8.2a3.3 3.3 0 0 0 .4-6.6A4.6 4.6 0 0 0 5.8 8.3 3.6 3.6 0 0 0 6 15.5z"/><path d="M14.8 2.5v2.4M13.6 3.7H16"/></svg><span class="dd-ic"><i></i><i></i><i></i></span></span><span class="dd-lab"><span class="dd-name">Daydreams</span><small class="dd-doing"></small></span><b class="dd-n" id="ag-dreams-n" hidden></b></button><button class="nav-row bg-btn" id="ag-bg" hidden aria-haspopup="dialog" title="Tasks still running in the background, in every session"><svg viewBox="0 0 20 20"><path d="M10 3.2 17 7l-7 3.8L3 7z"/><path d="m3 10.4 7 3.8 7-3.8"/><path d="m3 13.6 7 3.8 7-3.8"/></svg>Background <b id="ag-bg-n"></b></button></div>
     <button class="dream-row" id="ag-dream" hidden></button>
     <nav class="sessions" id="ag-sessions" aria-label="Sessions"></nav>
-    <div class="side-foot"><div class="me-wrap"><button class="nav-row me" id="ag-settings" aria-haspopup="menu" aria-expanded="false" title="You, and settings"><span class="me-t"><b id="ag-me-name"></b></span><b class="dd-n fail-dot" id="ag-set-n" hidden title="New failures: see Settings > Failures"></b><svg class="me-chev" viewBox="0 0 16 16"><path d="m4.5 6.5 3.5 3.5 3.5-3.5"/></svg></button><div class="menu-list me-menu" id="ag-me-menu" role="menu" hidden></div></div><span class="conn" id="ag-conn" hidden></span></div>
+    <div class="side-foot"><div class="me-wrap"><button class="nav-row me" id="ag-settings" aria-haspopup="menu" aria-expanded="false" title="Usage and settings"><span class="me-t me-btn" id="ag-me-name"></span><b class="dd-n fail-dot" id="ag-set-n" hidden title="New failures: see Settings > Failures"></b><svg class="me-chev" viewBox="0 0 16 16"><path d="m4.5 6.5 3.5 3.5 3.5-3.5"/></svg></button><div class="menu-list me-menu" id="ag-me-menu" role="menu" hidden></div></div><span class="conn" id="ag-conn" hidden></span></div>
   </aside>
   <div class="scrim" id="ag-scrim" hidden></div>
 
@@ -5478,7 +5478,7 @@ const BAgent = (function () {
     const by = v => { v = +v || 0; return v >= 1e9 ? (v / 1e9).toFixed(2) + " GB" : v >= 1e6 ? (v / 1e6).toFixed(1) + " MB" : v >= 1e3 ? (v / 1e3).toFixed(1) + " KB" : v + " B"; };
     const dur = s => { s = Math.round(+s || 0); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60); return h >= 24 ? `${Math.floor(h / 24)}d ${h % 24}h` : h ? `${h}h ${m}m` : m ? `${m}m ${s % 60}s` : `${s}s`; };
     const pc = (a, b) => b ? `${Math.round(a / b * 100)}%` : "–";
-    const usd = v => v >= 1000 ? "$" + Math.round(v).toLocaleString() : "$" + v.toFixed(2);
+    const usd = v => v >= 1000 ? "$" + Math.round(v).toLocaleString() : v > 0 && v < 0.01 ? "<$0.01" : "$" + v.toFixed(2);
     const day = t => t ? new Date(t * 1000).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" }) : "–";
     const fresh = sv.prompt - sv.reused, preS = sv.prompt_ms / 1000, genS = sv.decode_ms / 1000;
     const preRate = preS ? fresh / preS : 0, genRate = genS ? sv.written / genS : 0;
@@ -5486,7 +5486,7 @@ const BAgent = (function () {
     const row = (l, v, sub = "") => `<div class="us-row"><span>${l}</span><b>${v}</b>${sub ? `<small>${sub}</small>` : ""}</div>`;
     const tools = Object.entries(ag.by_tool || {}), top = tools[0]?.[1] || 1;
     $("#ag-dlg-body").innerHTML = `<div class="set-head"><h3>Usage</h3><span class="dim us-since">since ${day(Math.min(sv.since || Infinity, ag.first || Infinity))}</span><span style="flex:1"></span><button class="ib" data-close aria-label="Close"><svg viewBox="0 0 16 16"><path d="m4 4 8 8M12 4l-8 8"/></svg></button></div>
-      <div class="us-tiles">${tile(n(sv.prompt), "tokens in", `${n(fresh)} read fresh`)}${tile(n(sv.written), "tokens out")}${tile(pc(sv.reused, sv.prompt), "from the cache", `${n(sv.reused)} tokens not read again`)}${tile(n(sv.requests), "requests")}${sv.cost != null ? tile(usd(sv.cost), "at API prices", `$${sv.price.cost_input_per_million} in · $${sv.price.cost_output_per_million} out per 1M`) : ""}</div>
+      <div class="us-tiles">${tile(n(sv.prompt), "tokens in", `${n(fresh)} read fresh`)}${tile(n(sv.written), "tokens out")}${tile(pc(sv.reused, sv.prompt), "from the cache", `${n(sv.reused)} tokens not read again`)}${tile(n(sv.requests), "requests")}${sv.cost != null ? tile(usd(sv.cost), "at API prices", sv.openrouter ? "OpenRouter's price for each model" : `$${sv.price.cost_input_per_million} in · $${sv.price.cost_output_per_million} out per 1M`) : ""}</div>
       <h4>The model server <small class="dim">every app and chat that used it</small></h4>
       <div class="us-grid">
         ${row("Reading prompts", dur(preS), preRate ? `${n(preRate)} tok/s` : "")}
@@ -5494,9 +5494,9 @@ const BAgent = (function () {
         ${row("Time the cache saved", preRate ? dur(sv.reused / preRate) : "–", "at its reading speed")}
         ${row("Tokens per request", n(sv.requests ? sv.prompt / sv.requests : 0), `${n(sv.requests ? sv.written / sv.requests : 0)} out`)}
       </div>
-      <table class="us-models"><thead><tr><th>Model</th><th>Requests</th><th>In</th><th>Cached</th><th>Out</th><th>Speed</th>${sv.cost != null ? "<th>Cost</th>" : ""}</tr></thead><tbody>
-        ${sv.models.map(m => `<tr><td>${esc(m.model)}</td><td>${n(m.requests)}</td><td>${n(m.prompt)}</td><td>${pc(m.reused, m.prompt)}</td><td>${n(m.written)}</td><td>${m.decode_ms ? (m.written / (m.decode_ms / 1000)).toFixed(1) + " tok/s" : "–"}</td>${sv.cost != null ? `<td>${usd(m.cost || 0)}</td>` : ""}</tr>`).join("")}
-      </tbody></table>
+      <div class="us-scroll"><table class="us-models"><thead><tr><th>Model</th><th>Requests</th><th>In</th><th>Cached</th><th>Out</th><th>Speed</th>${sv.cost != null ? "<th>Cost</th>" : ""}</tr></thead><tbody>
+        ${sv.models.map(m => `<tr><td>${esc(m.model)}</td><td>${n(m.requests)}</td><td>${n(m.prompt)}</td><td>${pc(m.reused, m.prompt)}</td><td>${n(m.written)}</td><td>${m.decode_ms ? (m.written / (m.decode_ms / 1000)).toFixed(1) + " tok/s" : "–"}</td>${sv.cost != null ? `<td title="${m.price ? esc(`${m.price_from === "console" ? "The console's prices" : "OpenRouter: " + m.price_from}\n$${+(m.price.cost_input_per_million || 0).toFixed(4)} in · $${+(m.price.cost_output_per_million || 0).toFixed(4)} out${m.price.cost_cache_hit_per_million != null ? ` · $${+m.price.cost_cache_hit_per_million.toFixed(4)} cached` : ""} per 1M`) : "No price"}">${m.cost != null ? usd(m.cost) : "–"}</td>` : ""}</tr>`).join("")}
+      </tbody></table></div>
       <h4>The agent <small class="dim">from its chats</small></h4>
       <div class="us-grid">
         ${row("Chats", n(ag.chats), ag.daydreams ? `${n(ag.daydreams)} daydreams` : "")}
@@ -5519,9 +5519,24 @@ const BAgent = (function () {
       <h4>Tools <small class="dim">calls by tool</small></h4>
       <div class="us-tools">${tools.map(([t, c]) => `<div class="us-bar"><span>${esc(t)}</span><i style="--w:${(c / top * 100).toFixed(1)}%"></i><b>${n(c)}</b></div>`).join("")}</div>`;
   }
+  // the menu's head: every model's usage, all time, at the prices set in the console's Pricing and totals dialog
+  let USE = null;
+  function meUse(kind = "head") {
+    const s = USE?.server;
+    const n = v => { v = +v || 0; return v >= 1e9 ? (v / 1e9).toFixed(2) + "B" : v >= 1e6 ? (v / 1e6).toFixed(1) + "M" : v >= 1e3 ? (v / 1e3).toFixed(1) + "K" : String(Math.round(v)); };
+    const money = v => v >= 1000 ? "$" + Math.round(v).toLocaleString() : "$" + v.toFixed(2);
+    const big = s ? (s.cost != null ? money(s.cost) : n(s.prompt)) : "…";
+    if (kind === "button") return `<b class="me-cost">${big}</b><small>${s ? `${n(s.prompt + s.written)} tokens` : "Usage"}</small>`;
+    return `<span class="me-t"><b class="me-cost">${big}</b><small>${s ? `${n(s.requests)} requests · ${n(s.prompt)} in · ${n(s.written)} out` : "Counting…"}</small></span>`;
+  }
+  const drawUse = () => {
+    const b = $("#ag-me-name"); if (b) b.innerHTML = meUse("button");
+    const h = $("#me-use"); if (h) h.innerHTML = meUse();
+  };
+  const loadUse = () => api("/agent/api/usage?server=1").then(d => { USE = d; drawUse(); }).catch(() => {});
+  loadUse(); setInterval(loadUse, 60000);
   function drawMe() {
-    const n = meName();
-    $("#ag-me-name").textContent = n || "You";
+    if (!USE) $("#ag-me-name").innerHTML = meUse("button");   // the button shows usage, not the name
   }
   drawMe();
   // the name is kept on the server, for every device; this browser keeps a copy, to show it at once
@@ -5537,27 +5552,16 @@ const BAgent = (function () {
       else if (meName()) meSave(meName());            // set on this device before the server kept it: share it
     } catch (_) {}
   })();
-  // the menu's head: every model's usage, all time, at the prices set in the console's Pricing and totals dialog
-  let USE = null;
-  function meUse() {
-    const s = USE?.server;
-    if (!s) return `<b>Usage</b><small>Counting…</small>`;
-    const n = v => { v = +v || 0; return v >= 1e9 ? (v / 1e9).toFixed(2) + "B" : v >= 1e6 ? (v / 1e6).toFixed(1) + "M" : v >= 1e3 ? (v / 1e3).toFixed(1) + "K" : String(Math.round(v)); };
-    const money = v => v >= 1000 ? "$" + Math.round(v).toLocaleString() : "$" + v.toFixed(2);
-    const day = s.since ? new Date(s.since * 1000).toLocaleDateString(undefined, { month: "short", day: "numeric" }) : "";
-    return `<b class="me-cost">${s.cost != null ? money(s.cost) : n(s.prompt) + " tokens in"}<small>${USE.models} models${day ? ` · since ${day}` : ""}</small></b>`
-      + `<small>${n(s.requests)} requests · ${n(s.prompt)} in · ${n(s.written)} out</small>`;
-  }
   function meMenu(open) {
     const m = $("#ag-me-menu"), b = $("#ag-settings");
     if (open === undefined) open = m.hidden;
     m.hidden = !open; b.setAttribute("aria-expanded", open);
     if (!open) return;
-    api("/agent/api/usage?server=1").then(d => { USE = d; const el = $("#me-use"); if (el) el.innerHTML = meUse(); }).catch(() => {});
+    loadUse();
     const row = (k, ic, t, extra = "") => `<button role="menuitem" data-me="${k}"><svg viewBox="0 0 20 20">${ME_IC[ic]}</svg>${t}${extra}</button>`;
-    m.innerHTML = `<div class="me-head me-use" data-me="usage" role="menuitem" tabindex="0" title="Usage of every model, all time"><span class="me-t" id="me-use">${meUse()}</span><svg class="me-edit" viewBox="0 0 16 16"><path d="m6 3.5 4.5 4.5L6 12.5"/></svg></div>
-      <hr>` + row("usage", "usage", "Usage") + row("set", "set", "Settings") + row("memory", "memory", "Memory") + row("routines", "routines", "Routines") + row("voice", "voice", "Voice")
-      + row("fails", "fails", "Failures", FAILS.fresh ? `<b class="dd-n fail-dot" title="${FAILS.fresh} new"></b>` : "")
+    m.innerHTML = `<div class="me-head me-use" data-me="usage" role="menuitem" tabindex="0" title="Usage of every model, all time"><span id="me-use">${meUse()}</span><svg class="me-edit" viewBox="0 0 16 16"><path d="m6 3.5 4.5 4.5L6 12.5"/></svg></div>
+      <hr>` + row("set", "set", "Settings") + row("voice", "voice", "Voice") + row("memory", "memory", "Memory") + row("routines", "routines", "Routines")
+      + `<hr>` + row("fails", "fails", "Failures", FAILS.fresh ? `<b class="dd-n fail-dot" title="${FAILS.fresh} new"></b>` : "")
       + (window.BTForkTheme ? `<hr><div class="me-theme"><svg viewBox="0 0 20 20" aria-hidden="true">${ME_IC.theme}</svg><span class="seg" role="group" aria-label="Theme">${[["dark", "Dark"], ["light", "Light"], ["system", "System"]].map(([k, t]) =>
           `<button data-me="theme" data-pick="${k}" aria-pressed="${BTForkTheme.pick() === k}">${t}</button>`).join("")}</span></div>` : "")
       + (key() ? `<hr>` + row("out", "out", "Sign out on this device") : "");
