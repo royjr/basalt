@@ -252,11 +252,17 @@ def _squash(n: str) -> str:
     return "".join(c for c in n.lower() if c.isalnum())
 
 
+STAND_INS = {"gemma412b": "google/gemma-3-12b-it"}     # Gemma 4 12B is not on OpenRouter: its Gemma 3 namesake's price
+
+
 def _match(name: str, prices) -> str | None:
     """The OpenRouter model a local one is a build of: the longest OpenRouter name inside the local one
     (Shockem/Qwen4-35B-A3B-Abliterated-NVFP4 -> qwen/qwen4-35b-a3b)."""
     name = re.sub(r"(?i)(?<=[\d.])-FN(?=-|$)", "-Flash-Next", name)   # Basalt's short name: Qwen3.8-FN is Flash-Next
     key = _squash(name.rsplit("/", 1)[-1]) if "/" in name else _squash(name)
+    for local, stand_in in STAND_INS.items():        # a model OpenRouter does not serve, priced as a near one it does
+        if local in key and stand_in in prices:
+            return stand_in
     best = None
     for mid in prices:
         s = _squash(mid.split("/", 1)[1])
