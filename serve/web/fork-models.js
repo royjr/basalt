@@ -163,9 +163,18 @@ const FMModels = (function () {
     const ctxs = [8192, 32768, 65536, 131072, 262144, 524288, 1048576].filter(n => !max || n <= max);
     return `<form class="fm-set" data-file="${esc(m.file)}"><div class="fm-set-grid">${FIELDS.map(([k, label, type, hint]) => {
       const v = m.settings[k] ?? "", inh = m.inherited[k];
-      const ph = inh != null ? `${k === "max-context" ? ctx(inh) : inh} (shared)` : k === "alias" ? m.file.replace(/\.basalt$/, "") : k.match(/temperature|top-|min-p/) ? String(m.summary?.sampling?.[k.replace("-", "_")] ?? "model's") : "default";
+      let ph = inh != null ? `${k === "max-context" ? ctx(inh) : inh} (shared)` : k === "alias" ? m.file.replace(/\.basalt$/, "") : k.match(/temperature|top-|min-p/) ? String(m.summary?.sampling?.[k.replace("-", "_")] ?? "model's") : "default";
       let input;
-      if (Array.isArray(type)) input = `<select name="${k}">${type.map(o => `<option value="${o}"${String(v) === o ? " selected" : ""}>${o || `— ${esc(ph)}`}</option>`).join("")}</select>`;
+      let opts = type;
+      if (k === "reasoning-effort") {   // only the efforts this model takes, lowest first; its default named in the empty one
+        const er = efforts[m.settings.alias || m.file.replace(/\.basalt$/, "")];
+        if (er?.supported_efforts?.length) {
+          opts = ["", ...[...er.supported_efforts].reverse()];
+          if (v && !opts.includes(String(v))) opts.push(String(v));   // a saved one it no longer takes: still shown
+        }
+        if (er?.default_effort && inh == null) ph = `default (${er.default_effort})`;
+      }
+      if (Array.isArray(type)) input = `<select name="${k}">${opts.map(o => `<option value="${o}"${String(v) === o ? " selected" : ""}>${o || `— ${esc(ph)}`}</option>`).join("")}</select>`;
       else if (type === "ctx") input = `<input name="${k}" list="ctx-${esc(m.file)}" value="${esc(v)}" placeholder="${esc(ph)}" inputmode="numeric"><datalist id="ctx-${esc(m.file)}">${ctxs.map(n => `<option value="${n}">${ctx(n)}</option>`).join("")}</datalist>`;
       else input = `<input name="${k}" value="${esc(v)}" placeholder="${esc(ph)}"${type === "int" || type === "float" ? ` inputmode="decimal"` : ""}>`;
       return `<label><span>${label}</span>${input}<small class="dim">${hint}${k === "max-context" && max ? ` · model max ${ctx(max)}` : ""}</small></label>`;
@@ -262,13 +271,18 @@ const FMModels = (function () {
   }
 
   /* ---- refresh ---- */
+  let efforts = {};                            // a model's reasoning efforts by its name in /v1/models
   async function refresh() {
     clearTimeout(timer);
     try {
       data = await api("api/fork/models");
       try {
         const r = await fetch("v1/models", { headers: hdrs() });
-        if (r.ok) loaded = Object.fromEntries((await r.json()).data.map(m => [m.id, m.status?.value]));
+        if (r.ok) {
+          const rows = (await r.json()).data;
+          loaded = Object.fromEntries(rows.map(m => [m.id, m.status?.value]));
+          efforts = Object.fromEntries(rows.filter(m => m.reasoning).map(m => [m.id, m.reasoning]));   // what its template takes
+        }
       } catch (_) {}
       drawDownloads();
       if (!document.querySelector(".fm-set:focus-within")) drawInstalled();

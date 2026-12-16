@@ -459,7 +459,12 @@ def route(h, path: str) -> bool:
                 return h._json(200, {"ok": True, "settings": saved}) or True
             if path == "/api/fork/restart":
                 env = dict(os.environ, BASALT_CONFIG=str(config_path()))
-                subprocess.Popen([str(CTL), "restart"], env=env, start_new_session=True,
+                # under systemd, stopping the service kills everything in it, this restart too, before it starts the
+                # server again: run it as a unit of its own (it was: the server stopped and stayed down)
+                run = [str(CTL), "restart"]
+                if os.environ.get("INVOCATION_ID") and shutil.which("systemd-run"):
+                    run = ["systemd-run", "--user", "--collect", "--quiet", f"--setenv=BASALT_CONFIG={config_path()}", *run]
+                subprocess.Popen(run, env=env, start_new_session=True,
                                  stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
                 return h._json(200, {"ok": True}) or True
     except ValueError as e:
