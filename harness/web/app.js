@@ -1198,7 +1198,7 @@ const BAgent = (function () {
     }
     const read = d && d.prompt_ms > 0 && newOf(d) >= MIN_READ ? { n: newOf(d), rate: newOf(d) / (d.prompt_ms / 1000) } : null;
     if (reading && !text) text = read ? `${kfmt(read.n)} · ${rateTxt(read.rate)}` : "";
-    if (w) { if (pct == null) w.style.removeProperty("--pp"); else w.style.setProperty("--pp", pct.toFixed(1) + "%"); w.classList.toggle("pp", pct != null); }
+    if (w) { if (pct == null) w.style.removeProperty("--pp"); else w.style.setProperty("--pp", pct.toFixed(1) + "%"); w.classList.toggle("ag-pp", pct != null); }
     if (text) { if (!pp) { pp = document.createElement("span"); pp.className = "wpp"; w.append(pp); } if (pp.textContent !== text) pp.textContent = text; }
     else pp?.remove();
     const live = [...document.querySelectorAll("#ag-log .think.live")].pop();
