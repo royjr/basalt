@@ -300,9 +300,23 @@ update() {
   say "running the fork tests..."
   fork_tests || rollback "the fork tests"
   if [[ "$behind" != 0 ]] && server_pids >/dev/null; then restart_server; fi
+  sync_main
   say "up to date at $(git rev-parse --short HEAD) ($branch: $(git log --oneline upstream/main..HEAD | wc -l) fork commits on upstream)"
-  [[ "$behind" != 0 ]] && say "publish it with  git push origin $branch"
+  [[ "$behind" != 0 ]] && say "publish it with  git push origin $branch main"
   return 0
+}
+
+# main mirrors upstream's main exactly (moved, never merged into), so it shows how far upstream is; the fork lives on
+# its own branch. Only a fast-forward: a main with commits of its own is left alone and named.
+sync_main() {
+  git show-ref --verify --quiet refs/heads/main || return 0
+  [[ "$(git symbolic-ref --quiet --short HEAD)" == main ]] && return 0
+  if [[ "$(git rev-parse main)" == "$(git rev-parse upstream/main)" ]]; then return 0; fi
+  if git merge-base --is-ancestor main upstream/main; then
+    git branch --quiet -f main upstream/main && say "main moved to upstream's $(git rev-parse --short upstream/main)"
+  else
+    say "main has commits upstream doesn't; left as it is (match it with: git branch -f main upstream/main)"
+  fi
 }
 
 restart_server() { stop && start; }

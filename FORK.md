@@ -111,9 +111,12 @@ Each addition lives in files of its own. Where upstream code has to call it, the
 |---|---|---|
 | A `model` entry may name a folder: every `.basalt` file in it is a model, named after its file | `serve/fork/model_folders.py`, `serve/tests/test_fork_model_folders.py` | `serve/config.py`, `load_config_file()`: the loop over the entries |
 | The model picker widens to the longest name | `serve/web/fork.css` | `serve/web/index.html`: the `fork.css` stylesheet line |
-| The Models page; a Models link in the Console's top bar; a spinner in place of a model row's power button while it loads | `serve/fork/models_page.py`, `serve/fork/modelinfo.py`, `serve/fork/community.py`, `serve/web/fork-models.js`, `serve/web/fork-engine.js`, `serve/web/fork.js`, `serve/tests/test_fork_models_page.py`, `serve/tests/test_fork_community.py` | `serve/handler.py`: one line at the top of `do_GET` and one after the key check in `do_POST`; `serve/web/index.html`: the `fork-early.js` and `fork.js` scripts, on the `fork.css` line |
+| The Models page; a Models link in the Console's top bar; a spinner in place of a model row's power button while it loads | `serve/fork/models_page.py`, `serve/fork/modelinfo.py`, `serve/fork/community.py`, `serve/web/fork-models.js`, `serve/web/fork-engine.js`, `serve/web/fork.js`, `serve/tests/test_fork_models_page.py`, `serve/tests/test_fork_community.py` | `serve/handler.py`: one line at the top of `do_GET` and one after the key check in `do_POST` (each hands over the router, which the page reads to know which files are served); `serve/web/index.html`: the `fork-early.js` and `fork.js` scripts, on the `fork.css` line |
 | The agent: the `/agent` view, its service and the pass-through | `harness/`, `serve/fork/agent_proxy.py`, `serve/web/fork.js` (the view), `serve/tests/test_fork_agent.py`, `serve/tests/test_fork_agent_fixes.py` | none of its own: `serve/fork/models_page.py` routes `/agent` to `agent_proxy.py` behind the Models page's hooks |
 | Qwen4's reasoning effort goes last, not first, when the engine has `--tail-role-token`: a level that changes keeps the conversation's cache | `serve/fork/effort_last.py`, `serve/tests/test_fork_effort_last.py` | `serve/models/qwen4.py`, `Qwen4Template.render_spans`; `serve/server.py`, where the engine's arguments are built |
+| A model file new in a configured folder (a download, a copy) is checked and served without a restart | `serve/fork/model_watch.py`, `serve/tests/test_fork_model_watch.py` | `serve/server.py`, `main()`: the start's "add one model" step as a function (`add_one`) the watcher reuses, and the call that starts it |
+| A model moved into its maker's folder still answers to its old name (`X` for `Shockem/X`) | `serve/fork/model_folders.py` (wraps upstream's `ServiceCore.served_names` as it loads) | none: it loads through the `serve/config.py` hook |
+| The chat box has a `name` (Chrome flags a form field without one) | `serve/web/fork.js` | none |
 | The `basalt` command | `tools/basalt-ctl.sh` | none |
 
 ## Keeping in step with upstream
@@ -121,6 +124,10 @@ Each addition lives in files of its own. Where upstream code has to call it, the
 `basalt update` merges the newest upstream `main` into this branch (with `git rerere` on, so a conflict resolved once
 is resolved again the same way). A merge keeps the published history as it is, so a plain `git push origin royjr`
 publishes it, and each conflict is met once rather than once per replayed commit.
+
+It also moves the local `main` to upstream's `main`, never merging into it: `main` is a plain copy of upstream, so
+`main..royjr` is the fork, and GitHub shows how far upstream has moved. Only a fast-forward: a `main` with commits of
+its own is left alone and named. Publish both with `git push origin royjr main`.
 
 When the merge stops on a conflict, nothing changes; resolve it by hand with `git merge upstream/main`, then
 `basalt build` and `basalt restart`.
