@@ -110,6 +110,7 @@ class Ext:
         return job.get("result") or {}
 
     reload_asked = 0.0
+    shot_lock, shot_at = threading.Lock(), 0.0
 
     @staticmethod
     def disk_version() -> str:
@@ -533,11 +534,11 @@ class Browser:
 
     shown = False                    # the user watches this browser (a tab in their Chrome): show where it clicks
 
-    def _input(self, method: str, params: dict):
+    def _input(self, method: str, params: dict, wait: float = 6):
         """A mouse or key event. Chrome answers when the page has handled it; a page that opens a dialog or blocks its
         own thread holds the answer, so after a few seconds the agent goes on (the event was delivered)."""
         try:
-            self.call(method, params, 6)
+            self.call(method, params, wait)
         except BrowserError as e:
             if "did not answer" not in str(e) and "timed out" not in str(e):
                 raise
@@ -559,7 +560,10 @@ class Browser:
     def click_at(self, x: float, y: float):
         self._cursor(x, y)
         for kind in ("mouseMoved", "mousePressed", "mouseReleased"):
-            self._input("Input.dispatchMouseEvent", {"type": kind, "x": x, "y": y, "button": "left", "clickCount": 1})
+            # the move's answer is not waited for: in a window of the user's Chrome that isn't in front, Chrome holds it
+            # until the window next draws (5 s a click), while the press and release after it answer at once
+            self._input("Input.dispatchMouseEvent", {"type": kind, "x": x, "y": y, "button": "left", "clickCount": 1},
+                        0.3 if kind == "mouseMoved" else 6)
         self.settle()
 
     def hover(self, ref: int):
@@ -699,7 +703,10 @@ class ExtBrowser(Browser):
     shown = True
 
     def __init__(self):
-        self.tab = Ext.ask("open", {}, 40)["tab"]      # just after a restart of the agent, the extension takes a moment to call back
+        r = Ext.ask("open", {}, 40)
+        self.tab = r["tab"]
+        if r.get("why"):
+            print(f"browser: Chrome gave no window of its own, a tab instead: {r['why']}", file=sys.stderr)      # just after a restart of the agent, the extension takes a moment to call back
         self.n, self.used = 0, time.time()
         for m, p in (("Page.enable", {}), ("Page.setDownloadBehavior", {"behavior": "deny"}),
                      ("Emulation.setFocusEmulationEnabled", {"enabled": True})):   # a background tab still draws
@@ -709,7 +716,7 @@ class ExtBrowser(Browser):
                 pass
 
     def call(self, method: str, params: dict | None = None, timeout: float = 30) -> dict:
-        return Ext.ask("cdp", {"tab": self.tab, "method": method, "params": params or {}}, timeout + 5)
+        return Ext.ask("cdp", {"tab": self.tab, "method": method, "params": params or {}}, timeout + 5 if timeout >= 1 else timeout)
 
     # a click (or Enter) that opens a new tab: the agent goes on in that tab, as a person would; the one it left stays
     # open in the group and closes with it
@@ -740,6 +747,31 @@ class ExtBrowser(Browser):
                         pass
                 self.settle()
                 return
+
+    def shot(self, quality: int = 55) -> bytes | None:
+        """The tab as its window last drew it, from the extension (1.17 on: before, the tab sat in the user's own window); None when that can't be had."""
+        vt = tuple(int(x) for x in re.findall(r"\d+", Ext.version or "")[:2])
+        if vt < (1, 17):
+            return None
+        # Chrome allows two of these a second across all of it: spaced out, and once more after a refusal
+        for _ in range(2):
+            with Ext.shot_lock:
+                time.sleep(max(0.0, Ext.shot_at + 0.55 - time.time()))
+                Ext.shot_at = time.time()
+            try:
+                return base64.b64decode(Ext.ask("shot", {"tab": self.tab, "quality": quality}, 10)["data"])
+            except BrowserError as e:
+                if "MAX_CAPTURE" not in str(e):
+                    print(f"browser: the extension's capture failed: {e}", file=sys.stderr)
+                    return None
+            except (KeyError, ValueError):
+                return None
+        return None
+
+    def screenshot(self, full: bool = False) -> bytes:
+        if not full and (img := self.shot(70)):
+            return img
+        return super().screenshot(full)
 
     def alive(self) -> bool:
         return Ext.state()["connected"]

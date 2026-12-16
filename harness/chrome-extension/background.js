@@ -30,7 +30,8 @@ async function group(tabId) {
       const t = await chrome.tabs.get(tabId);
       const [g] = await chrome.tabGroups.query({ title: "Basalt", windowId: t.windowId });
       if (g) { await chrome.tabs.group({ groupId: g.id, tabIds: [tabId] }); return; }
-      const id = await chrome.tabs.group({ tabIds: [tabId] });
+      // made in the tab's own window: left out, Chrome makes the group in the window in front and moves the tab there
+      const id = await chrome.tabs.group({ tabIds: [tabId], createProperties: { windowId: t.windowId } });
       await chrome.tabGroups.update(id, { title: "Basalt", color: "orange", collapsed: true });
       return;
     } catch (_) {}                     // the group went as it was used: once more
@@ -55,15 +56,15 @@ async function job(j) {
     // a window of its own, not a tab behind yours: Chrome rations a hidden tab's work to a few wake-ups a second (each
     // step of the agent took seconds), while the tab a window shows runs at full speed, even under other windows.
     // Opened without taking focus, the size the agent's pages are laid out at.
-    let t;
+    let t, why = "";
     try {
       const w = await chrome.windows.create({ url: "about:blank", focused: false, width: 1280, height: 900, state: "normal" });
       t = w.tabs[0];
-    } catch (_) { t = await chrome.tabs.create({ url: "about:blank", active: false }); }
+    } catch (e) { why = String(e && e.message || e); t = await chrome.tabs.create({ url: "about:blank", active: false }); }
     tabs.add(t.id); save();
     await group(t.id);
     await chrome.debugger.attach({ tabId: t.id }, "1.3");
-    return { tab: t.id };
+    return { tab: t.id, ...(why ? { why } : {}) };
   }
   if (j.cmd === "chrome") return await chromeJob(a);
   if (!tabs.has(a.tab) && await ours(a.tab)) { tabs.add(a.tab); save(); }   // lost track of it (a worker restart): it's still ours
@@ -87,6 +88,15 @@ async function job(j) {
     try { await chrome.debugger.detach({ tabId: a.tab }); } catch (_) {}
     await chrome.debugger.attach({ tabId: nt }, "1.3");
     return { tab: nt };
+  }
+  if (j.cmd === "shot") {                // the window's last drawn frame: a capture through the page waits for a new
+    const t = await chrome.tabs.get(a.tab);   // one, which a window behind others may not draw for a long while
+    if (!t.active) {
+      const w = await chrome.windows.get(t.windowId, { populate: true });
+      throw new Error(`not the tab its window shows (window ${w.id} ${w.state} ${w.type}, ${w.tabs.length} tabs, focused ${w.focused})`);
+    }
+    const url = await chrome.tabs.captureVisibleTab(t.windowId, { format: "jpeg", quality: Math.min(90, +a.quality || 55) });
+    return { data: url.slice(url.indexOf(",") + 1) };
   }
   if (j.cmd === "close" && !tabs.has(a.tab)) return {};
   if (j.cmd === "close") {               // the agent's tab, and every tab its pages opened

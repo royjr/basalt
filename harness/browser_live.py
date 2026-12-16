@@ -45,13 +45,13 @@ def _shoot(b, width: int):
     """One capture: (jpeg bytes, headers). Raises BrowserError."""
     import base64
     m = _meta(b)
+    if hasattr(b, "shot") and (img := b.shot()):       # the user's Chrome: its window's last frame, without a wait
+        return img, {"X-Url": _h(m["url"]), "X-Title": _h(m["title"])}
     p = {"format": "jpeg", "quality": 55}
     scale = max(0.2, width / m["w"]) if width and width < m["w"] else 1
-    if scale < 1 or getattr(b, "shown", False):
+    if scale < 1:
         p["clip"] = {"x": 0, "y": 0, "width": m["w"], "height": m["h"], "scale": scale}
-    if getattr(b, "shown", False):
-        p["captureBeyondViewport"] = True       # drawn for the shot, whatever the window shows
-    r = b.call("Page.captureScreenshot", p, 15)
+    r = b.call("Page.captureScreenshot", p, 8)
     return base64.b64decode(r["data"]), {"X-Url": _h(m["url"]), "X-Title": _h(m["title"])}
 
 

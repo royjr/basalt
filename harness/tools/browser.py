@@ -60,6 +60,11 @@ Only when the browser is the user's Chrome through the Basalt Agent extension (t
 - bookmarks {text?}: the user's bookmarks that match (or the latest ones).
 - downloads {url?, filename?}: with url, download that file into the user's Downloads folder and say where it went;
   without, the latest downloads (text filters them).
+A page that wants proof you're human (a captcha, "checking your browser", "verify you are a person"): never try to solve
+it. First get round it yourself: wait a few seconds (some pass on their own), search for the same thing elsewhere, or
+use WebFetch or another site. Only when none of that works and the task needs that page, as a last resort, ask the user
+with AskUserQuestion to take over: say which site and why it's needed, and that they tap Browser at the top of the chat,
+then Take over, get past the check, and Hand back; options like "Done" and "Skip it". Then carry on from the page.
 Numbers change when the page does: act on the latest outline. Don't sign in or enter personal data unless the user asks.
 Signed in as the user, you act as them: read freely, but post, send, buy, delete or change an account's settings only
 when the user asked for exactly that."""
