@@ -1321,7 +1321,7 @@ const BAgent = (function () {
     }
     const pl = (k, one, many) => k === 1 ? one : many.replace("#", k);
     return order.map(k => ({
-      "ev:restart": "restarted", "ev:pause": "paused", "ev:sub": pl(n["ev:sub"], "a subagent finished", "# subagents finished"), "ev:bg": pl(n["ev:bg"], "a task finished", "# tasks finished"),
+      "ev:restart": "restarted", "ev:pause": "paused", "ev:goal": pl(n["ev:goal"], "checked the goal", "checked the goal # times"), "ev:sub": pl(n["ev:sub"], "a subagent finished", "# subagents finished"), "ev:bg": pl(n["ev:bg"], "a task finished", "# tasks finished"),
       level: "thinking " + lvls.map(v => v === "none" ? "off" : THINK_WORD[v] || v).join(" → "),
       think: "thought",   /* its time is in the line's total, at the end */ bg: pl(n.bg, "started a background task", "started # background tasks"),
       edit: pl(files.edit.size, "edited 1 file", "edited # files"), read: pl(files.read.size, "read 1 file", "read # files"),

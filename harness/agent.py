@@ -939,20 +939,22 @@ class Agent:
                 break
             if e["kind"] == "assistant":
                 this_round.append("\n".join(b.get("text", "") for b in e.get("content") or [] if b.get("type") == "text"))
-        if g.get("round") and any(self.GOAL_MET.search(t) for t in this_round):
+        started = g.get("round") or g.get("taken")    # the model has had the goal for a turn: its verdict counts
+        if started and any(self.GOAL_MET.search(t) for t in this_round):
             self.session.set(goal={**g, "status": "met", "done": time.time()})
             return False
-        if g.get("round") and self.GOAL_ASK.search(said):
+        if started and self.GOAL_ASK.search(said):
             self.session.set(goal={**g, "status": "waiting"})
             return False
-        n = int(g.get("round") or 0) + 1
-        self.session.set(goal={**{k: v for k, v in g.items() if k != "fresh"}, "round": n})
         if g.get("fresh"):                  # set while this turn was under way: news to the model, not yet a check
+            self.session.set(goal={**{k: v for k, v in g.items() if k != "fresh"}, "taken": True})
             self.session.add("note", to_model=True, goal_check=0, goal=g["text"], text=(
                 f"The user set a goal while you were working: {g['text']}\n"
                 "Work on this until it is fully done and checked. After each turn you'll be asked whether it is met; "
                 "keep going until it is."))
             return True
+        n = int(g.get("round") or 0) + 1
+        self.session.set(goal={**g, "round": n})
         self.session.add("note", to_model=True, goal_check=n, goal=g["text"], text=(
             f"goal check {n}. The goal: {g['text']}\n"
             "Is it fully met? Check it for real (run the tests, the build or the program, read the result) rather than "
