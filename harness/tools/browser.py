@@ -227,14 +227,17 @@ when the user asked for exactly that."""
             if inp.get("keep_open"):
                 b.keep = True
             b.acting = getattr(b, "acting", 0) + 1   # the live view holds its captures meanwhile (harness/browser_live.py)
-            if getattr(b, "held", False):         # the user took the page over: wait till they hand it back
-                from harness import browser_live
-                if not browser_live.wait_for_user(b, getattr(ctx.agent, "cancel", None)):
-                    return Result("The user has taken over the browser and is still using it. Don't use the browser "
-                                  "until they hand it back; tell them what you were about to do.")
+            a_note = ""
+            if getattr(b, "held", False):         # the user took the page over: looking is fine, acting waits for them
+                if a in ("screenshot", "snapshot", "find"):
+                    a_note = "(The user has control of the browser now (they took it over): you can look, not act.)\n\n"
+                else:
+                    return Result("The user has taken over the browser and has control of it now: nothing was done. "
+                                  "You can still look (screenshot, snapshot, find). To click, type or go elsewhere, "
+                                  "tell them what you'd do and ask them to press Hand back, then try again.")
+            elif getattr(b, "was_held", False):
+                b.was_held = False
                 a_note = "(The user had taken over the browser and has handed it back: the page may have changed.)\n\n"
-            else:
-                a_note = ""
             if back:
                 a_note += (f"(The browser closed when your last turn ended, as it does unless keep_open is set; it was "
                            f"reopened at {back[0]}.)\n\n")

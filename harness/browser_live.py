@@ -6,8 +6,8 @@ POST /api/sessions/ID/browser        {act: "hold"} the user takes it over; {act:
                                      {act: "click", x, y} (fractions of the frame), {act: "key", keys}, {act: "text", text},
                                      {act: "scroll", dy}, {act: "back"}, {act: "open", url}
 
-While the user holds it the agent's Browser steps wait for them (tools/browser.py: wait_for_user), so the two never act
-on the page at once. The chat's own browser, else the one a subagent of the chat has open."""
+While the user holds it the agent may look (screenshot, snapshot, find) but its other Browser steps are refused at once,
+telling it the user has control (tools/browser.py), so the two never act on the page at once. The chat's own browser, else the one a subagent of the chat has open."""
 from __future__ import annotations
 
 import threading
@@ -125,6 +125,7 @@ def act(store, sid: str, body: dict) -> dict:
             b.held = True
         elif a == "release":
             b.held = False
+            b.was_held = True
         elif a == "click":
             m = _meta(b)
             x, y = float(body["x"]) * m["w"], float(body["y"]) * m["h"]

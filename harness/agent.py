@@ -339,6 +339,7 @@ class Agent:
             if self.session.meta.get("suggest"):
                 self.session.set(suggest="")    # the suggested next message is for the turn just answered
             self.session.add("user", **msg)
+            self._held_note()
             self._auto_reset()
             self._start()
 
@@ -1408,6 +1409,18 @@ class Agent:
                 self.session.set(suggest=text)
         except Exception:
             pass                                 # a guess is extra: never an error in the chat
+
+    def _held_note(self):
+        """A message while the user holds the chat's browser (Take over): the agent knows, before its first step."""
+        try:
+            from harness import browser as br
+            if getattr(br._open.get(self.session.id), "held", False):
+                self.session.add("note", to_model=True, text=(
+                    "The user has taken over the browser and has control of it now. You can look (screenshot, snapshot, "
+                    "find) but not click, type or go elsewhere until they press Hand back; if the request needs that, "
+                    "say what you'd do and ask them to hand it back."))
+        except Exception:
+            pass
 
     def _close_browser(self):
         """The chat's browser goes when its turn does (a window of the user's Chrome would sit on their screen; the
