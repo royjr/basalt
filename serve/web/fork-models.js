@@ -259,11 +259,12 @@ const FMModels = (function () {
       const { repos } = await api(`api/fork/hub?${q}&sort=${hubSort}`);
       if (turn !== el._turn) return;
       el.classList.remove("fm-loading");
-      el.innerHTML = repos.length ? `<div class="fm-repos">${repos.map(r => `<button class="fm-repo" data-repo="${esc(r.id)}">
-        <b>${esc(r.id.split("/")[1])}</b><span class="dim">${esc(r.id.split("/")[0])}</span><span class="fm-grow"></span>
-        <span class="fm-stats fm-small">${speedChip(r.speed)}${r.params ? `<span class="fm-params">${params(r.params)}</span>` : ""}
-          <span title="Downloads">${ICON.down}${num(r.downloads)}</span><span title="Likes">${ICON.heart}${num(r.likes)}</span>
-          <span class="dim" title="${hubSort === "created" ? "Created" : "Updated"}">${esc(ago(hubSort === "created" ? r.created : r.updated))}</span></span></button>`).join("")}</div>`
+      el.innerHTML = repos.length ? `<div class="fm-repos">${repos.map(r => `<button class="fm-repo fm-row" data-repo="${esc(r.id)}">
+        <span class="fm-rname"><span class="fm-by">${esc(r.id.split("/")[0])}</span><span class="fm-sl">/</span><b>${esc(r.id.split("/")[1])}</b></span>
+        <span class="fm-c" title="Parameters">${r.params ? params(r.params) : ""}</span>
+        <span class="fm-c" title="Downloads">${ICON.down}${num(r.downloads)}</span>
+        <span class="fm-c" title="Likes">${ICON.heart}${num(r.likes)}</span>
+        <span class="fm-c dim" title="${hubSort === "created" ? "Created" : "Updated"}">${esc(ago(hubSort === "created" ? r.created : r.updated))}</span></button>`).join("")}</div>`
         : `<p class="dim">Nothing found.</p>`;
     } catch (e) { if (turn === el._turn) { el.classList.remove("fm-loading"); el.innerHTML = `<p class="fm-err">${esc(e.message)}</p>`; } }
   }
