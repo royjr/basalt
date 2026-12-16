@@ -1897,7 +1897,13 @@ const BAgent = (function () {
     decorate(body);
     if (name === "Agent" && (d.session || c.dataset.session)) { agentLink(c, d.session || c.dataset.session); if (d.background) setTimeout(loadProcs, 300); }
     if (name === "Schedule" && d.routine && !c._rtCard) routineCard(c, d.routine);
-    // a picture it got (a Browser screenshot, an image it read) shows only in the opened card, full size: no preview
+    // a Browser screenshot also shows under its card, in the chat (a click opens it full size); an image it read shows
+    // only in the opened card
+    c.querySelector(":scope > .shot")?.remove();
+    if (name === "Browser" && !e.is_error && Array.isArray(e.content)) {
+      const im = e.content.find(b => b.type === "image");
+      if (im) c.append(frag(`<span class="rimg shot"><img src="data:${esc(im.source.media_type)};base64,${esc(im.source.data)}" alt="${esc(d.title || "Screenshot")}"></span>`));
+    }
     const open = was;                                    // every step collapsed, to-dos too: opened only by a click (kept open if it was)
     body.hidden = !open;
     c.querySelector(".th").setAttribute("aria-expanded", String(open));
