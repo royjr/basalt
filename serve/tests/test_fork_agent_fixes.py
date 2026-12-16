@@ -774,6 +774,7 @@ class UsagePrices(unittest.TestCase):
         self.assertEqual(_match("Shockem/Qwen4-35B-A3B-Abliterated-NVFP4", prices), "qwen/qwen4-35b-a3b")   # the longest
         self.assertEqual(_match("jesdga/Inkling-2-Mini-NVFP4-MX8", prices), "thinkingmachines/inkling-2-mini")
         self.assertIsNone(_match("jesdga/Gemma-4-12B-it-F8", prices))
+        self.assertEqual(_match("jesdga/Qwen3.8-FN-UD-IQ1_S", ["qwen/qwen3.8-flash-next", "qwen/qwen3.8-flash"]), "qwen/qwen3.8-flash-next")
 
     def test_cost_charges_cache_hits_at_their_own_price(self):
         from harness.usage import _cost

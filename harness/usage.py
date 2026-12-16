@@ -6,6 +6,7 @@ kept by its size and mtime, so a second look only reads the chats that changed."
 from __future__ import annotations
 
 import json
+import re
 import threading
 from collections import Counter
 from pathlib import Path
@@ -254,6 +255,7 @@ def _squash(n: str) -> str:
 def _match(name: str, prices) -> str | None:
     """The OpenRouter model a local one is a build of: the longest OpenRouter name inside the local one
     (Shockem/Qwen4-35B-A3B-Abliterated-NVFP4 -> qwen/qwen4-35b-a3b)."""
+    name = re.sub(r"(?i)(?<=[\d.])-FN(?=-|$)", "-Flash-Next", name)   # Basalt's short name: Qwen3.8-FN is Flash-Next
     key = _squash(name.rsplit("/", 1)[-1]) if "/" in name else _squash(name)
     best = None
     for mid in prices:
