@@ -79,7 +79,7 @@ const FMModels = (function () {
     $("#downloads").innerHTML = ds.map(d => {
       const pct = d.size ? Math.floor(d.bytes * 100 / d.size) : 100;
       const name = esc(d.path.split("/").pop());
-      if (d.state === "done") return `<div class="fm-dl done"><span class="fm-dot ok"></span><b>${name}</b><span class="dim">saved ${mins(d.ago)} ago · ${d.served ? "ready to use" : "getting it ready…"}</span></div>`;
+      if (d.state === "done") return `<div class="fm-dl done"><span class="fm-dot ok"></span><b>${name}</b><span class="dim">saved ${mins(d.ago)} ago · ${d.served ? "ready to use" : d.refused ? `not served: ${esc(d.refused)}` : "getting it ready…"}</span></div>`;
       const what = d.state === "running" ? `${gb(d.bytes)} / ${gb(d.size)} · ${(d.rate / 1e6).toFixed(0)} MB/s${d.eta ? ` · ~${mins(d.eta)} left` : ""}`
         : d.state === "verifying" ? "checking the SHA-256 against Hugging Face…"
         : d.state === "interrupted" ? `stopped at ${gb(d.bytes)} of ${gb(d.size)}`

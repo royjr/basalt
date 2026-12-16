@@ -228,17 +228,18 @@ def _started() -> float:
         return 0.0
 
 
-def _served(h) -> set[str]:
-    """The model files the server has registered (it picks up new ones while it runs)."""
+def _served(h) -> dict[str, str | None]:
+    """The model files the server has checked (it picks up new ones while it runs): file -> None when it serves it,
+    else why it refused it."""
     r = getattr(h, "fork_router", None)
     try:
-        return {os.path.basename(getattr(s, "model_path", "") or "") for s in r.services} | \
-               {sl.file for sl in r.registry.slots if sl.state == "ready"} if r is not None and r.registry else set()
+        return {sl.file: (None if sl.state == "ready" else sl.error) for sl in r.registry.slots if sl.state != "starting"} \
+            if r is not None and r.registry else {}
     except Exception:
-        return set()
+        return {}
 
 
-def downloads(served: set[str] | None = None) -> list[dict]:
+def downloads(served: dict | None = None) -> list[dict]:
     inc = models_dir() / ".incoming"
     out, now = [], time.time()
     if not inc.is_dir():
@@ -264,7 +265,8 @@ def downloads(served: set[str] | None = None) -> list[dict]:
             t, repo, dest = (line.split("\t") + ["", "", ""])[:3]
             if t and now - float(t) < 3600 and float(t) > started:     # a restart since serves it: nothing to say
                 out.append({"id": "", "repo": repo, "path": os.path.basename(dest), "state": "done", "ago": now - float(t),
-                            "served": served is not None and os.path.basename(dest) in served})
+                            "served": bool(served) and os.path.basename(dest) in served and served[os.path.basename(dest)] is None,
+                            "refused": (served or {}).get(os.path.basename(dest))})
     return out
 
 
