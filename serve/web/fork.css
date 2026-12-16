@@ -123,7 +123,7 @@ html.fork-in-view .top .nav a[aria-current]:not([data-fork-view]):hover { color:
 
 /* Models page, tidier: wide, two cards a row where there's room, actions as icons at each card's top right,
    features as quiet grey tags, the facts on one line */
-.fm-cards { grid-template-columns: repeat(auto-fill, minmax(min(100%, 520px), 1fr)); align-items: start; }
+.fm-cards { grid-template-columns: 1fr; align-items: start; }   /* one column: each card one line of facts */
 .fm-card { padding: 16px 16px 14px 18px; display: flex; flex-direction: column; gap: 10px; }
 .fm-head { display: flex; align-items: flex-start; gap: 10px; }
 .fm-head .fm-card-top { cursor: pointer; min-width: 0; padding-top: 3px; }
@@ -215,3 +215,9 @@ html.fork-in-view .top .nav a[aria-current]:not([data-fork-view]):hover { color:
   .fm-badge { font-size: 10.5px; padding: 3px 7px; }
   .fm-card-foot { font-size: 11.5px; line-height: 1.35; }
 }
+/* the card's facts line: under the title (past the dot), one compact row */
+.fm-badges.fm-meta { padding-left: 20px; gap: 5px; }
+.fm-badges.fm-meta .fm-size { margin-right: 3px; }
+.fm-badges.fm-meta .fm-fit { padding: 3px 7px; }
+.fm-badges.fm-meta .fm-badge { font-size: 10.5px; padding: 3px 6px; }
+@media (max-width: 640px) { .fm-badges.fm-meta { padding-left: 17px; } }

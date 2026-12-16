@@ -96,6 +96,12 @@ const FMModels = (function () {
   /* ---- installed models ---- */
   const BADGE = { "vision": "Vision", "MTP drafter": "MTP", "DFlash 2 drafter": "DFlash 2", "int8 dense layers": "int8 dense",
                   "int8 output head": "int8 head", "FP8 hyper-connections": "FP8 HC", "8-bit hyper-connections": "8-bit HC" };
+  /* a card's title: the model's own name, unless another model here has the same one; then its file's name */
+  function title(m) {
+    const n = m.summary?.name;
+    if (!n || data.models.some(x => x !== m && x.summary?.name === n)) return m.file.split("/").pop().replace(/\.basalt$/, "");
+    return n;
+  }
   function modelId(m) { return m.settings.alias || m.file.replace(/\.basalt$/, ""); }
   function drawInstalled() {
     const mc = data.machine, gpu = mc.gpu ? `${mc.gpu.replace(/^NVIDIA\s+(GeForce\s+)?/i, "")} ${gb(mc.gpu_bytes)} · ${gb(mc.ram_bytes)} RAM · ` : "";
@@ -115,7 +121,7 @@ const FMModels = (function () {
       ].filter(f => f[1]);
       return `<article class="fm-card" data-file="${esc(m.file)}">
         <div class="fm-head"><div class="fm-card-top" data-details="${esc(m.file)}" title="Details"><span class="fm-dot ${st === "loaded" ? "ok" : st === "loading" ? "warn" : ""}" title="${esc(st || "not running")}"></span>
-          <div class="fm-title"><b>${esc(s.name || m.file)}</b><span class="dim fm-small">${by ? `<span class="fm-by" title="${esc(m.origin ? m.origin.repo + " on Hugging Face" : "its folder")}">by ${esc(by)}</span> · ` : ""}${esc(by && id.startsWith(by + "/") ? id.slice(by.length + 1) : id)}</span></div></div>
+          <div class="fm-title"><b>${esc(title(m))}</b><span class="dim fm-small">${by ? `<span class="fm-by" title="${esc(m.origin ? m.origin.repo + " on Hugging Face" : "its folder")}">by ${esc(by)}</span> · ` : ""}${esc(by && id.startsWith(by + "/") ? id.slice(by.length + 1) : id)}</span></div></div>
           <span class="fm-grow"></span>
           <div class="fm-acts">${ib("star", m.default ? "The default model" : "Make this the default model", `data-default="${esc(m.file)}" aria-pressed="${!!m.default}"`, m.default ? "on" : "")}${up ? ib("down", "Update: a newer upload of this file is on Hugging Face", `data-update="${esc(m.file)}"`, "hot") : ""}${ib("info", "Details", `data-details="${esc(m.file)}" aria-expanded="${shown.has(m.file)}"`)}${ib("tune", "Settings", `data-settings="${esc(m.file)}" aria-expanded="${open.has(m.file)}"`)}</div></div>
 
