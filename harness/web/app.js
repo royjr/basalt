@@ -2483,7 +2483,8 @@ const BAgent = (function () {
     if (b) b.outerHTML = conButton(path);
     const body = pane(path);
     let box = body.querySelector(":scope > .fv-conlist");
-    if (!F.conOpen || !body.querySelector("iframe.fv-html")) { box?.remove(); body.classList.remove("has-con"); return; }
+    // nothing to list (no button either): no list, even when it was open before the page reloaded clean
+    if (!F.conOpen || !body.querySelector("iframe.fv-html") || !(F.cons[path] || []).length) { box?.remove(); body.classList.remove("has-con"); return; }
     if (!box) { box = document.createElement("div"); box.className = "fv-conlist"; body.append(box); }
     body.classList.add("has-con");
     const log = F.cons[path] || [];
