@@ -51,7 +51,7 @@ from serve.handler import Server, serve  # noqa: E402
 from serve.security import (LOOPBACK_NAMES, allowed_hosts_of, api_key_from_file, api_key_of,  # noqa: E402
                             exposed_without_key, lan_addresses, origins_of, url_host)
 from serve.router import Router  # noqa: E402
-from serve.startup import Registry, Shared, Slot  # noqa: E402
+from serve.startup import Registry, Shared  # noqa: E402
 from serve.service_sleep import meminfo_mib  # noqa: E402
 from serve.service import Service  # noqa: E402
 from serve.engine.progress import load_progress                             # noqa: E402
@@ -844,34 +844,12 @@ def main() -> int:
                 first.start_load()                      # the page and the API are up; requests wait for the load
         if a.open:
             open_when_ready(router.front, page, now=bool(a.mock_engine or a.lazy))
-        # fork: a model file new in a configured folder (a download, a copy) is checked and served while the server
-        # runs, as the start does it, without a restart (FORK.md)
-        if a.config and not a.mock_engine:
-            def watch() -> None:
-                seen = {Path(m.model).resolve() for m, *_ in checked}
-                while not stopped.wait(10):
-                    try:
-                        now = model_settings(ap, sys.argv[1:], refused)
-                    except Exception:
-                        continue
-                    new = [x for x in now if Path(x[0].model).resolve() not in seen and Path(x[0].model).is_file()]
-                    for m, used, file_engine, cli_engine in new:
-                        seen.add(Path(m.model).resolve())
-                        name = m.alias or Path(m.model).name
-                        with registry.cv:
-                            registry.slots.append(Slot(name, Path(m.model).name, max_context=int(
-                                flag_value(cli_engine, "--max-context") or flag_value(file_engine, "--max-context") or 0)))
-                            i = len(registry.slots) - 1
-                        try:
-                            cfg = check_model(m, file_engine, cli_engine, used, known, plan_of(m, file_engine, cli_engine))
-                        except ModelError as e:
-                            refuse(i, str(e))
-                            continue
-                        cfg["shared_items"], cfg["name_width"] = shared_items, width
-                        add_one(i, m, cfg)
-                        if registry.slots[i].svc is not None:
-                            print(tagged("models", f"added {registry.slots[i].name}, new in its folder"), flush=True)
-            threading.Thread(target=watch, daemon=True, name="model-watch").start()
+        if a.config and not a.mock_engine:   # fork: new model files served without a restart (serve/fork/model_watch.py)
+            from serve.fork import model_watch
+            model_watch.start(stopped=stopped, registry=registry, checked=checked, refuse=refuse,
+                              scan=lambda: model_settings(ap, sys.argv[1:], refused),
+                              check=lambda m, f, c, u: check_model(m, f, c, u, known, plan_of(m, f, c)),
+                              add=lambda i, m, cfg: add_one(i, m, {**cfg, "shared_items": shared_items, "name_width": width}))
 
     def refuse(index: int, why: str) -> None:
         name = registry.slots[index].name
