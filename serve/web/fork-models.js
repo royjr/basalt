@@ -288,7 +288,7 @@ const FMModels = (function () {
             : f.local === "here" ? `<span class="fm-ib fm-got" title="Downloaded" aria-label="Downloaded"><svg viewBox="0 0 20 20">${FIT_MARK.fits}</svg></span>`
             : ib("down", f.local === "update" ? "Update" : "Download", `data-get="${esc(f.path)}" data-size="${f.size}" data-fit="${f.fit}"`, "hot");
           return `<div class="fm-file"><b>${esc(f.path)}</b><span class="fm-grow"></span>${speedChip(f.speed)}<span class="fm-size">${gb(f.size)}</span>
-            ${fitMark(f.fit)}${act}</div>`;
+            ${f.fit === "fits" ? "" : fitMark(f.fit)}${act}</div>`;   // only a file that doesn't fit is marked
         }).join("")}</div>` : `<p class="dim">No .basalt files in this repo.</p>`}`;
       files.forEach(f => { if (f.local === "update") updates[f.path.split("/").pop()] = repo; });
     } catch (e) { el.innerHTML = `${ib("back", "Back", 'id="hub-back"')} <span class="fm-err">${esc(e.message)}</span>`; }
