@@ -232,3 +232,9 @@ html.fork-in-view .top .nav a[aria-current]:not([data-fork-view]):hover { color:
 .fm-dlg .fm-dlg-head { align-items: flex-start; }
 .fm-dlg .fm-title h3 { font-size: 18px; }
 .fm-dlg .fm-set { margin-top: 4px; }
+/* the Hugging Face list while a new sort or tab loads: the old one dimmed, a spinner over it */
+#hub { position: relative; }
+#hub.fm-loading .fm-repos { opacity: .35; pointer-events: none; transition: opacity .15s; }
+.fm-spin { position: absolute; left: 50%; top: 40px; z-index: 2; width: 22px; height: 22px; margin-left: -11px; border-radius: 50%;
+  border: 2px solid var(--accent-line); border-top-color: var(--accent); animation: fork-spin .8s linear infinite; }
+.fm-spin.inline { position: static; display: inline-block; vertical-align: -3px; width: 13px; height: 13px; margin: 0 6px 0 0; }

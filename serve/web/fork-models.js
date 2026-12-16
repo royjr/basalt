@@ -241,18 +241,24 @@ const FMModels = (function () {
   async function drawHub() {
     const el = $("#hub");
     if (hubView.repo) return drawFiles(hubView.repo);
-    el.innerHTML = `<p class="dim">Looking on Hugging Face…</p>`;
+    // the list there stays, dimmed under a spinner, till the new one comes: the page keeps its height and place
+    const prev = el.querySelector(".fm-repos");
+    if (prev) { el.classList.add("fm-loading"); if (!el.querySelector(".fm-spin")) el.insertAdjacentHTML("afterbegin", `<span class="fm-spin" aria-label="Loading"></span>`); }
+    else el.innerHTML = `<p class="dim"><span class="fm-spin inline"></span> Looking on Hugging Face…</p>`;
+    const turn = el._turn = (el._turn || 0) + 1;             // a later change wins over a slower earlier answer
     try {
       const q = hubView.tab === "official" ? `author=${data.official}` : hubView.tab === "search" ? `search=${encodeURIComponent(hubView.search)}` : "";
       $("#hub-sort").value = hubSort;
       const { repos } = await api(`api/fork/hub?${q}&sort=${hubSort}`);
+      if (turn !== el._turn) return;
+      el.classList.remove("fm-loading");
       el.innerHTML = repos.length ? `<div class="fm-repos">${repos.map(r => `<button class="fm-repo" data-repo="${esc(r.id)}">
         <b>${esc(r.id.split("/")[1])}</b><span class="dim">${esc(r.id.split("/")[0])}</span><span class="fm-grow"></span>
         <span class="fm-stats fm-small">${speedChip(r.speed)}${r.params ? `<span class="fm-params">${params(r.params)}</span>` : ""}
           <span title="Downloads">${ICON.down}${num(r.downloads)}</span><span title="Likes">${ICON.heart}${num(r.likes)}</span>
           <span class="dim" title="${hubSort === "created" ? "Created" : "Updated"}">${esc(ago(hubSort === "created" ? r.created : r.updated))}</span></span></button>`).join("")}</div>`
         : `<p class="dim">Nothing found.</p>`;
-    } catch (e) { el.innerHTML = `<p class="fm-err">${esc(e.message)}</p>`; }
+    } catch (e) { if (turn === el._turn) { el.classList.remove("fm-loading"); el.innerHTML = `<p class="fm-err">${esc(e.message)}</p>`; } }
   }
   async function drawFiles(repo) {
     const el = $("#hub");
