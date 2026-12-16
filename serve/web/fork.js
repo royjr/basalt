@@ -40,6 +40,8 @@
     }
     const top = document.getElementById("top");
     if (top) document.documentElement.style.setProperty("--ag-top", top.offsetHeight + "px");
+    // the chat's message box gets a name (Chrome flags a form field without one); kept out of upstream's chat.js
+    document.querySelectorAll(".cin textarea:not([name])").forEach(el => { el.name = "message"; });
     const busy = new Set([t("ui.loading"), t("ui.loadingEllipsis"), t("ui.wakingUp")].filter(Boolean));
     document.querySelectorAll('#top .ib[data-act="rload"], #top .ib[data-act="rwake"]').forEach(b => {
       const on = busy.has(b.getAttribute("title"));
