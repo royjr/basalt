@@ -5551,16 +5551,28 @@ const BAgent = (function () {
       else if (meName()) meSave(meName());            // set on this device before the server kept it: share it
     } catch (_) {}
   })();
+  // the theme button's look: the theme in use, and what a click turns it to
+  const THEMES = [["dark", "Dark", `<path d="M15.5 12.3A6.2 6.2 0 0 1 7.7 4.5 6.2 6.2 0 1 0 15.5 12.3z"/>`],
+                  ["light", "Light", `<circle cx="10" cy="10" r="3.2"/><path d="M10 2.6v1.6M10 15.8v1.6M2.6 10h1.6M15.8 10h1.6M4.8 4.8l1.1 1.1M14.1 14.1l1.1 1.1M4.8 15.2l1.1-1.1M14.1 5.9l1.1-1.1"/>`],
+                  ["system", "System", `<rect x="3" y="4" width="14" height="9.5" rx="1.5"/><path d="M7.5 16.5h5M10 13.5v3"/>`]];
+  function themeIcon() {
+    const i = Math.max(0, THEMES.findIndex(t => t[0] === BTForkTheme.pick())), [, name, ic] = THEMES[i];
+    const b = document.querySelector(".me-theme-b");
+    const tip = `Theme: ${name}. Click for ${THEMES[(i + 1) % THEMES.length][1]}`;
+    if (b) { b.title = tip; b.setAttribute("aria-label", tip); }
+    else queueMicrotask(() => { const x = document.querySelector(".me-theme-b"); if (x) { x.title = tip; x.setAttribute("aria-label", tip); } });
+    return `<svg viewBox="0 0 20 20" aria-hidden="true">${ic}</svg>`;
+  }
   function meMenu(open) {
     const m = $("#ag-me-menu"), b = $("#ag-settings");
     if (open === undefined) open = m.hidden;
     m.hidden = !open; b.setAttribute("aria-expanded", open);
     if (!open) return;
     const row = (k, ic, t, extra = "") => `<button role="menuitem" data-me="${k}"><svg viewBox="0 0 20 20">${ME_IC[ic]}</svg>${t}${extra}</button>`;
-    m.innerHTML = row("usage", "usage", "Usage") + row("voice", "voice", "Voice") + row("memory", "memory", "Memory") + row("routines", "routines", "Routines") + row("set", "set", "Settings")
-      + (FAILS.fresh ? `<hr>` + row("fails", "fails", "Failures", `<b class="dd-n fail-dot" title="${FAILS.fresh} new"></b>`) : "")   // only when new: all of them are in Settings > Failures
-      + (window.BTForkTheme ? `<hr><div class="me-theme"><svg viewBox="0 0 20 20" aria-hidden="true">${ME_IC.theme}</svg><span class="seg" role="group" aria-label="Theme">${[["dark", "Dark"], ["light", "Light"], ["system", "System"]].map(([k, t]) =>
-          `<button data-me="theme" data-pick="${k}" aria-pressed="${BTForkTheme.pick() === k}">${t}</button>`).join("")}</span></div>` : "")
+    m.innerHTML = row("usage", "usage", "Usage") + row("voice", "voice", "Voice") + row("memory", "memory", "Memory") + row("routines", "routines", "Routines")
+      + (FAILS.fresh ? row("fails", "fails", "Failures", `<b class="dd-n fail-dot" title="${FAILS.fresh} new"></b>`) : "")   // only when new: all of them are in Settings > Failures
+      + `<hr><div class="me-last">` + row("set", "set", "Settings")
+      + (window.BTForkTheme ? `<button class="me-theme-b" data-me="theme" aria-label="Theme">${themeIcon()}</button>` : "") + `</div>`
       + (key() ? `<hr>` + row("out", "out", "Sign out on this device") : "");
   }
   $("#ag-settings").onclick = e => { e.stopPropagation(); meMenu(); };
@@ -5568,10 +5580,11 @@ const BAgent = (function () {
     e.stopPropagation();
     const it = e.target.closest("[data-me]"); if (!it) return;
     const k = it.dataset.me;
-    if (k === "theme") {                            // the theme (fork-early.js), kept per browser: the menu stays open
-      try { localStorage.setItem("basalt.theme", it.dataset.pick); } catch (_) {}
+    if (k === "theme") {                            // the theme (fork-early.js), kept per browser: one button, Dark, Light, System in turn
+      const next = THEMES[(THEMES.findIndex(t => t[0] === BTForkTheme.pick()) + 1) % THEMES.length][0];
+      try { localStorage.setItem("basalt.theme", next); } catch (_) {}
       BTForkTheme.apply();
-      it.parentElement.querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", x === it));
+      it.innerHTML = themeIcon();
       return;
     }
     meMenu(false);

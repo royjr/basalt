@@ -2183,11 +2183,10 @@
 .ag .me-btn small { font-size: 12px; color: var(--fg-3); }
 .ag .me-input { width: 100%; background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; color: var(--fg); font: inherit; font-size: 14px; outline: none; }
 .ag .me-input:focus { border-color: var(--accent-line); }
-.ag .me-theme { display: flex; align-items: center; gap: 10px; padding: 6px 6px 6px 10px; font-size: 14px; }
-.ag .me-theme svg { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.5; }
-.ag .me-theme .seg { flex: 1; display: flex; gap: 2px; padding: 2px; border-radius: 7px; background: var(--surface); border: 1px solid var(--line); }
-.ag .me-menu .me-theme .seg button { flex: 1; justify-content: center; width: auto; padding: 3px 8px; font-size: 12px; border-radius: 5px; color: var(--fg-3); }
-.ag .me-menu .me-theme .seg button[aria-pressed="true"] { background: var(--hover); color: var(--fg); }
+.ag .me-last { display: flex; align-items: center; gap: 4px; }
+.ag .me-menu .me-last > button[data-me="set"] { flex: 1; min-width: 0; }
+.ag .me-menu .me-last > .me-theme-b { flex: none; width: 36px; height: 36px; padding: 0; justify-content: center; border-radius: 6px; color: var(--fg-2); }
+.ag .me-menu .me-last > .me-theme-b:hover { background: var(--hover); color: var(--fg); }
 .ag .us-dlg h4 { margin: 22px 0 10px; font-size: 14px; font-weight: 600; } .ag .us-dlg h4 small { font-weight: 400; margin-left: 6px; }
 .ag .us-since { font-size: 13px; margin-left: 10px; }
 .ag .us-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-top: 6px; }
