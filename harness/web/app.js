@@ -302,7 +302,11 @@ const BAgent = (function () {
   };
   const MOOD_RE = /\[(calm|gentle|serious|sad|warm|happy|playful|excited)\]\s?/gi;
   // the language of a line to be spoken (the expressive voice needs to be told): its script, else its commonest words
-  function langOf(t) {
+  // base: the language of the whole reply. A line in the Latin script keeps it unless the line itself is plainly another
+  // language: a short English line with a number and no common English word ("A 22-minute ride.") read as Portuguese
+  // for its "a" before, the voice switching language mid-reply and back
+  const latinOnly = t => t.replace(/[^\p{Script=Latin}\p{N}\p{P}\s]/gu, " ");   // a reply's language: from its Latin words
+  function langOf(t, base) {
     if (/[\u0600-\u06FF]/.test(t)) return "ar";
     if (/[\u0590-\u05FF]/.test(t)) return "he";
     if (/[\u3040-\u30FF]/.test(t)) return "ja";
@@ -320,7 +324,9 @@ const BAgent = (function () {
     };
     for (const [l, ws] of Object.entries(common)) { const set = new Set(ws.split(" ")); score[l] = w.filter(x => set.has(x)).length; }
     const best = Object.entries(score).sort((a, b) => b[1] - a[1])[0];
-    return best && best[1] > (score.en || 0) ? best[0] : "en";
+    const sure = best && best[1] >= 1 && (best[1] >= 2 || /[à-öø-ÿ¿¡]/i.test(t));   // one stray "a" or "de" isn't a language
+    if (base) return sure && best[0] !== base && best[1] > 2 * (score[base] || 0) ? best[0] : base;
+    return sure && best[1] > (score.en || 0) ? best[0] : "en";
   }
   /* a file the agent sends you in its reply, [name](path): sound and video play right here, anything else is a card that
      opens it in Files, each with its download */
@@ -2967,7 +2973,7 @@ const BAgent = (function () {
       text = text.replace(MOOD_RE, (_, m) => { this.mood = m.toLowerCase(); return ""; });
       const c = cvoice.of(this.mood);
       return fetch("/agent/api/tts", { method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text, voice: live.engine() === "cbox" ? c.voice : this.voiceName(), speed, engine: live.engine(), lang: langOf(text), ex: c.ex, mood: c.mood }) })
+        body: JSON.stringify({ text, voice: live.engine() === "cbox" ? c.voice : this.voiceName(), speed, engine: live.engine(), lang: langOf(text, this.base), ex: c.ex, mood: c.mood }) })
         .then(r => { if (!r.ok) throw new Error("the voice isn't running"); return r.arrayBuffer(); })
         .then(b => hum.ctx.decodeAudioData(b));
     },
@@ -2985,7 +2991,7 @@ const BAgent = (function () {
           if (sent || gen !== this.gen) return; sent = true; clearTimeout(wait);
           todo.forEach((t, i) => {
             const text = t.replace(MOOD_RE, (_, m) => { this.mood = m.toLowerCase(); return ""; }), c = cvoice.of(this.mood);
-            ws.send(JSON.stringify({ type: "say", id: "r" + i, text, lang: langOf(text), ...c }));
+            ws.send(JSON.stringify({ type: "say", id: "r" + i, text, lang: langOf(text, this.base), ...c }));
           });
         };
         ws.onmessage = e => {
@@ -3015,6 +3021,7 @@ const BAgent = (function () {
       const bits = []; this.mood = undefined;  // a sentence ends at . ! ? followed by a space: never inside 3.8M or a version
       for (const sent of (text || "").split(/(?<=[.!?:;؟。！？])\s*(?=\S)(?<=\s|[؟。！？])/)) for (let i = 0; i < sent.length; i += 300) bits.push(sent.slice(i, i + 300));
       const todo = bits.map(t => t.trim()).filter(t => /[\p{L}\p{N}]/u.test(t));
+      this.base = langOf(latinOnly(todo.join(" ")));             // each line keeps the message's language unless plainly another
       if (!todo.length) return;
       if (btn) { this.on = btn; btn.classList.add("speaking"); btn.innerHTML = I_STOP; btn.title = "Stop reading"; }
       this.playing = true; setTimeout(() => { hum.sync(); awake.sync(); });
@@ -3529,7 +3536,9 @@ const BAgent = (function () {
       this.sayOne(text);
     },
     sayOne(text) {
-      const id = this.gen + "-" + (++this.lineN), lang = langOf(text);
+      if (this.saidGen !== this.gen) { this.saidGen = this.gen; this.said = ""; }
+      this.said = (this.said + " " + text).slice(-2000);   // this turn so far: its language is each line's to keep
+      const id = this.gen + "-" + (++this.lineN), lang = langOf(text, langOf(latinOnly(this.said)));
       this.lines.set(id, { text, gen: this.gen, live: 0, done: false, heard: false });
       this.pending++;
       this.earH.ws.send(JSON.stringify({ type: "say", id, text, lang, ...cvoice.of(this.mood) }));
