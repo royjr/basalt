@@ -89,7 +89,7 @@ html.fork-in-view .top .nav a[aria-current]:not([data-fork-view]):hover { color:
 .fm-stats > span:last-child { min-width: 82px; }
 .fm-stats > .fm-params { min-width: 0; }
 .fm-ic { width: 13px; height: 13px; flex: none; color: var(--fg-3); }
-.fm-ic.fm-like { color: #f0607a; }
+.fm-ic.fm-like { color: var(--fg-3); }
 .fm-params { padding: 1px 6px; border-radius: 4px; background: var(--surface); color: var(--fg-2); }
 
 /* community speeds on the Models page (serve/fork/community.py) */
@@ -252,7 +252,7 @@ html.fork-in-view .top .nav a[aria-current]:not([data-fork-view]):hover { color:
 .fm-hf { color: var(--accent, #e8833a); text-decoration: none; } .fm-hf:hover { text-decoration: underline; }
 .btn .fm-spin.inline { width: 11px; height: 11px; margin-right: 6px; vertical-align: -1px; }
 /* the Hugging Face list: author/name, then columns that line up row to row */
-.fm-repo.fm-row { display: grid; grid-template-columns: minmax(0, 1fr) 48px 104px 64px 84px; gap: 16px; align-items: center;
+.fm-repo.fm-row { display: grid; grid-template-columns: minmax(0, 1fr) 48px 72px 60px 84px; gap: 16px; align-items: center;
   font-size: var(--fs-body); color: var(--fg-2); font-variant-numeric: tabular-nums; }
 .fm-rname { min-width: 0; display: flex; align-items: center; }
 .fm-rn { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -264,3 +264,5 @@ html.fork-in-view .top .nav a[aria-current]:not([data-fork-view]):hover { color:
 .fm-have { display: inline-flex; align-items: center; gap: 3px; margin-left: 10px; padding: 2px 7px 2px 5px; border-radius: 999px;
   font-size: 11px; font-weight: 500; color: var(--ok); background: rgba(163, 184, 75, .12); vertical-align: 1px; }
 .fm-have svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+/* a count with its icon: the icon at the column's left, the number at its right, so icons line up row to row */
+.fm-row .fm-c.fm-ci { justify-content: space-between; }

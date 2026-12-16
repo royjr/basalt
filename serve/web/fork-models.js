@@ -240,11 +240,12 @@ const FMModels = (function () {
   /* ---- Hugging Face ---- */
   let hubView = { tab: "official" }, hubSort = (() => { try { return localStorage.getItem("fm.sort") || "trending"; } catch (_) { return "trending"; } })();
   const ICON = {
-    heart: `<svg class="fm-ic fm-like" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 13.5S2.5 10.2 2.5 6.3C2.5 4.4 3.9 3 5.6 3c1 0 1.9.5 2.4 1.3C8.5 3.5 9.4 3 10.4 3c1.7 0 3.1 1.4 3.1 3.3 0 3.9-5.5 7.2-5.5 7.2Z" fill="currentColor" fill-opacity=".25" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>`,
+    heart: `<svg class="fm-ic fm-like" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 13.5S2.5 10.2 2.5 6.3C2.5 4.4 3.9 3 5.6 3c1 0 1.9.5 2.4 1.3C8.5 3.5 9.4 3 10.4 3c1.7 0 3.1 1.4 3.1 3.3 0 3.9-5.5 7.2-5.5 7.2Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>`,
     down: `<svg class="fm-ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.5v9m0 0-3.5-3.5M8 10.5l3.5-3.5M2.5 13.5h11" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
   };
   const params = n => !n ? "" : n >= 1e12 ? `${+(n / 1e12).toFixed(1)}T` : n >= 1e9 ? `${+(n / 1e9).toFixed(1)}B` : `${Math.round(n / 1e6)}M`;
   const ago = iso => { if (!iso) return ""; const d = (Date.now() - Date.parse(iso)) / 864e5; return d < 1 ? "today" : d < 2 ? "yesterday" : d < 60 ? `${Math.floor(d)} days ago` : iso.slice(0, 10); };
+  const short = n => n == null ? "" : new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 }).format(n);   // 4.2M, 636.5K
   /* a repo with files on this machine: how many, marked on its row */
   function haveTag(repo) {
     const n = data.models.filter(m => m.origin?.repo === repo).length;
@@ -267,8 +268,8 @@ const FMModels = (function () {
       el.innerHTML = repos.length ? `<div class="fm-repos">${repos.map(r => `<button class="fm-repo fm-row" data-repo="${esc(r.id)}">
         <span class="fm-rname"><span class="fm-rn"><span class="fm-by">${esc(r.id.split("/")[0])}</span><span class="fm-sl">/</span><b>${esc(r.id.split("/")[1])}</b></span>${haveTag(r.id)}</span>
         <span class="fm-c" title="Parameters">${r.params ? params(r.params) : ""}</span>
-        <span class="fm-c" title="Downloads">${ICON.down}${num(r.downloads)}</span>
-        <span class="fm-c" title="Likes">${ICON.heart}${num(r.likes)}</span>
+        <span class="fm-c fm-ci" title="${num(r.downloads)} downloads">${ICON.down}<span>${short(r.downloads)}</span></span>
+        <span class="fm-c fm-ci" title="${num(r.likes)} likes">${ICON.heart}<span>${short(r.likes)}</span></span>
         <span class="fm-c dim" title="${hubSort === "created" ? "Created" : "Updated"}">${esc(ago(hubSort === "created" ? r.created : r.updated))}</span></button>`).join("")}</div>`
         : `<p class="dim">Nothing found.</p>`;
     } catch (e) { if (turn === el._turn) { el.classList.remove("fm-loading"); el.innerHTML = `<p class="fm-err">${esc(e.message)}</p>`; } }
