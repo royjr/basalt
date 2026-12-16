@@ -556,6 +556,21 @@ class Agent:
         from harness.store import HOME
         return str(HOME / "sandboxes" / (self.session.meta.get("parent") or self.session.id))
 
+    def _own_sandbox(self, inp: dict) -> dict:
+        """A chat that began in the sandbox and was given folders still says /sandbox/... out of habit: that is its scratch
+        folder, which it may always write to, not a folder on this computer outside its access."""
+        from harness.sandbox import INSIDE, OLD
+        out = None
+        for k in ("file_path", "notebook_path", "path"):
+            p = inp.get(k)
+            if not isinstance(p, str):
+                continue
+            top = next((t for t in (INSIDE, OLD) if p == t or p.startswith(t + "/")), None)
+            if top and not os.path.exists(top):
+                out = out or dict(inp)
+                out[k] = self._scratch() + p[len(top):]
+        return out or inp
+
     def permit(self, ctx: Context, tool, inp: dict) -> tuple[bool, str]:
         if self.kind == "explore" and tool.name == "WebFetch" and not permissions.private_url(inp.get("url", "")) \
                 and not permissions.rule_verdict(tool, inp, self.cwd if not self.sandbox else "(sandbox)")[0]:
@@ -1030,6 +1045,8 @@ class Agent:
                                         "or give it in the chat, where a long reply carries on by itself.")
                     raise ToolError(unparsed_hint(inp["_unparsed"]))
                 inp = check_input(tool, inp)
+                if not self.sandbox and hasattr(self, "_scratch"):
+                    inp = Agent._own_sandbox(self, inp)
                 ok, why = self.permit(ctx, tool, inp)
                 if not ok:
                     res = Result(f"Not run: {why}", is_error=True, display={"denied": True})
