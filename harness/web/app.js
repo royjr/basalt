@@ -5607,13 +5607,13 @@ const BAgent = (function () {
     PV.busy = false;
     if (PV.el === el) PV.timer = setTimeout(pvFrame, wait);
   }
-  function pvPlace() {                               // hung just under the Browser button, its right edge on the button's
+  function pvPlace() {                               // just under the Browser button, at the page's right edge
     const el = PV.el, b = $("#ag-lb-btn"); if (!el) return;
     const r = b.getBoundingClientRect();
     if (b.hidden || !r.width) { el.style.visibility = "hidden"; return; }
     el.style.visibility = "";
     el.style.top = `${Math.round(r.bottom + 6)}px`;
-    el.style.left = `${Math.round(Math.max(8, Math.min(r.right - el.offsetWidth, innerWidth - el.offsetWidth - 8)))}px`;
+    el.style.right = "12px";                          // against the page's right edge
   }
   addEventListener("resize", pvPlace);
   setInterval(pvPlace, 1000);                         // the header can change under it (a menu, the title's length)
