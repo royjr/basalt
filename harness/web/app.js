@@ -1910,7 +1910,7 @@ const BAgent = (function () {
     // a Browser screenshot also shows under its card, in the chat (a click opens it full size); an image it read shows
     // only in the opened card
     c.querySelector(":scope > .shot")?.remove();
-    if (name === "Browser" && !e.is_error && Array.isArray(e.content)) {
+    if ((name === "Browser" || name === "Desktop") && !e.is_error && Array.isArray(e.content)) {
       const im = e.content.find(b => b.type === "image");
       if (im) c.append(frag(`<span class="rimg shot"><img src="data:${esc(im.source.media_type)};base64,${esc(im.source.data)}" alt="${esc(d.title || "Screenshot")}"></span>`));
     }

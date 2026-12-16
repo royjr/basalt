@@ -578,6 +578,8 @@ def risky(tool, inp: dict, cwd: str, sandboxed: bool = False, _depth: int = 0) -
         return ""
     if tool.name == "WebFetch" and private_url(inp.get("url", "")):
         return "fetches from this machine or the local network"
+    if tool.name == "Desktop" and inp.get("action") != "screenshot":
+        return "uses your mouse and keyboard on your whole desktop"
     if tool.name == "Browser" and inp.get("action") in ("read", "history", "bookmarks", "tabs"):
         return "reads your own Chrome (your tabs, history or bookmarks)"
     if tool.name == "Browser" and inp.get("action") == "downloads":
@@ -766,6 +768,8 @@ def past_access(tool, inp: dict, cwd: str, step: str, sandboxed: bool = False) -
     if tool.name == "Browser" and inp.get("action") == "steps":
         return next((w for st in inp.get("steps") or [] if isinstance(st, dict)
                      for w in [past_access(tool, st, cwd, step, sandboxed)] if w), "")
+    if tool.name == "Desktop":                     # the whole screen is past any walls
+        return "sees and uses your whole desktop" if inp.get("action") != "screenshot" else "sees your whole screen"
     where = "its folders" if step == "folders" else "its scratch folder"
     if tool.name == "Worktree" and inp.get("action") in ("create", "remove"):   # a checkout made or thrown away somewhere
         dest = inp.get("path") or os.path.join(os.path.dirname(os.path.realpath(cwd)), "worktree")
