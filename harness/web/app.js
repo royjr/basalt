@@ -5997,6 +5997,7 @@ Messages sent while it works join at its next step. Reloading the page, or openi
   }
   function stop() {               // the view hides: no streams while nobody looks; the agent keeps working
     active = false;
+    if (live.on) live.stop();     // live voice is a conversation on this page: another page ends it (mic and speech)
     fit();
     lava.off();
     listStream?.stop(); listStream = null;
