@@ -238,3 +238,13 @@ html.fork-in-view .top .nav a[aria-current]:not([data-fork-view]):hover { color:
 .fm-spin { position: absolute; left: 50%; top: 40px; z-index: 2; width: 22px; height: 22px; margin-left: -11px; border-radius: 50%;
   border: 2px solid var(--accent-line); border-top-color: var(--accent); animation: fork-spin .8s linear infinite; }
 .fm-spin.inline { position: static; display: inline-block; vertical-align: -3px; width: 13px; height: 13px; margin: 0 6px 0 0; }
+/* the settings: one per line, what it does on the left, the value and its default on the right */
+.fm-dlg .fm-set-grid { display: flex; flex-direction: column; gap: 0; }
+.fm-set label.fm-set-row { display: grid; flex-direction: initial; font-size: inherit; grid-template-columns: 1fr 210px; gap: 18px; align-items: start; padding: 12px 0; border-top: 1px solid var(--line); }
+.fm-set-row:first-child { border-top: 0; }
+.fm-set-what { display: flex; flex-direction: column; gap: 3px; }
+.fm-set-what b { font-size: 14px; }
+.fm-set-what small, .fm-set-in small { font-size: 12px; line-height: 1.4; }
+.fm-set-in { display: flex; flex-direction: column; gap: 4px; }
+.fm-set-in input, .fm-set-in select { width: 100%; }
+@media (max-width: 640px) { .fm-set label.fm-set-row { grid-template-columns: 1fr; gap: 8px; } }

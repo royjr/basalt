@@ -164,23 +164,26 @@ const FMModels = (function () {
 
   /* ---- per-model settings: an entry of the model's own in the config, over the folder's and the engine's ---- */
   const FIELDS = [
-    ["alias", "Name", "text", "the name clients ask for"],
-    ["max-context", "Context", "ctx", "tokens of KV/state each conversation may reach"],
-    ["kv", "KV cache", ["", "fp16", "int8", "nvfp4", "k8v4", "k8v5", "fp8"], "smaller caches fit more context"],
-    ["max-running", "At once", "int", "requests decoded together"],
-    ["spec", "Speculative", "int", "draft window; 0 turns drafting off"],
-    ["ple-io", "N-gram tables", ["", "direct", "ram"], "where the PLE tables are read from"],
-    ["vision", "Vision", ["", "dynamic", "off"], "images in prompts"],
-    ["reasoning-effort", "Reasoning", ["", "none", "low", "medium", "high", "xhigh", "max"], "default effort"],
-    ["temperature", "Temperature", "float", ""], ["top-p", "Top-p", "float", ""], ["top-k", "Top-k", "int", ""], ["min-p", "Min-p", "float", ""],
-    ["idle-unload", "Unload after", "text", "idle time, e.g. 30m"],
+    ["alias", "Name", "text", "What apps and the agent call this model."],
+    ["max-context", "Context", "ctx", "The longest a conversation can get, in tokens. More needs more GPU memory: saving checks that it fits."],
+    ["kv", "KV cache", ["", "fp16", "int8", "nvfp4", "k8v4", "k8v5", "fp8"], "How the conversation's memory is stored. Smaller formats (nvfp4, int8) fit more context for a little precision; fp16 is the most exact."],
+    ["max-running", "At once", "int", "How many chats it answers at the same time. Each one takes its own memory."],
+    ["spec", "Speculative", "int", "How many words it guesses ahead to answer faster. 0 turns guessing off."],
+    ["ple-io", "N-gram tables", ["", "direct", "ram"], "Where the model's per-layer tables are read from: ram keeps them in system memory, freeing GPU memory; direct reads them from disk."],
+    ["vision", "Vision", ["", "dynamic", "off"], "Whether it can read images you send. Off frees a little memory."],
+    ["reasoning-effort", "Reasoning", ["", "none", "low", "medium", "high", "xhigh", "max"], "How much it thinks before answering, when a request doesn't say."],
+    ["temperature", "Temperature", "float", "How varied the wording is: lower is more focused, higher more creative."],
+    ["top-p", "Top-p", "float", "Picks only among the likeliest words that together make up this share (0 to 1)."],
+    ["top-k", "Top-k", "int", "Picks only among this many likeliest words."],
+    ["min-p", "Min-p", "float", "Skips words less likely than this fraction of the top choice."],
+    ["idle-unload", "Unload after", "text", "Frees the GPU after this long unused, like 30m. Empty keeps it loaded."],
   ];
   function settingsForm(m) {
     const max = m.summary?.context_length || 0;
     const ctxs = [8192, 32768, 65536, 131072, 262144, 524288, 1048576].filter(n => !max || n <= max);
     return `<form class="fm-set" data-file="${esc(m.file)}"><div class="fm-set-grid">${FIELDS.map(([k, label, type, hint]) => {
       const v = m.settings[k] ?? "", inh = m.inherited[k];
-      let ph = inh != null ? `${k === "max-context" ? ctx(inh) : inh} (shared)` : k === "alias" ? m.file.replace(/\.basalt$/, "") : k.match(/temperature|top-|min-p/) ? String(m.summary?.sampling?.[k.replace("-", "_")] ?? "model's") : "default";
+      let ph = inh != null ? `${k === "max-context" ? ctx(inh) : inh}` : k === "alias" ? m.file.replace(/\.basalt$/, "") : k.match(/temperature|top-|min-p/) ? String(m.summary?.sampling?.[k.replace("-", "_")] ?? "model's") : "default";
       let input;
       let opts = type;
       if (k === "reasoning-effort") {   // only the efforts this model takes, lowest first; its default named in the empty one
@@ -194,9 +197,11 @@ const FMModels = (function () {
       if (Array.isArray(type)) input = `<select name="${k}">${opts.map(o => `<option value="${o}"${String(v) === o ? " selected" : ""}>${o || `— ${esc(ph)}`}</option>`).join("")}</select>`;
       else if (type === "ctx") input = `<input name="${k}" list="ctx-${esc(m.file)}" value="${esc(v)}" placeholder="${esc(ph)}" inputmode="numeric"><datalist id="ctx-${esc(m.file)}">${ctxs.map(n => `<option value="${n}">${ctx(n)}</option>`).join("")}</datalist>`;
       else input = `<input name="${k}" value="${esc(v)}" placeholder="${esc(ph)}"${type === "int" || type === "float" ? ` inputmode="decimal"` : ""}>`;
-      return `<label><span>${label}</span>${input}<small class="dim">${hint}${k === "max-context" && max ? ` · model max ${ctx(max)}` : ""}</small></label>`;
+      const def = ph.replace(/^— /, "").replace(/^default \((.+)\)$/, "$1") + (inh != null ? " (all models)" : "");
+      return `<label class="fm-set-row"><span class="fm-set-what"><b>${label}</b><small class="dim">${hint}${k === "max-context" && max ? ` This model reaches ${ctx(max)}.` : ""}</small></span>
+        <span class="fm-set-in">${input}<small class="dim">Default: ${esc(def === "default" ? "the model's own" : def === "model's" ? "the model's own" : def)}</small></span></label>`;
     }).join("")}</div>
-    <div class="fm-row-btns"><span class="dim fm-small">Empty fields keep the shared setting. Saved to ${esc(data.config)}; a restart applies it.</span><span class="fm-grow"></span>
+    <div class="fm-row-btns"><span class="dim fm-small">Leave a field empty for its default. A restart applies changes.</span><span class="fm-grow"></span>
       <button type="button" class="btn q sm" data-settings="${esc(m.file)}">Close</button><button class="btn sm">Save</button></div></form>`;
   }
   async function makeDefault(file, on) {      // the star: this model first (see model_folders._default_first)
