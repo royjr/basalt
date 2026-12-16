@@ -107,7 +107,7 @@ const FMModels = (function () {
     const mc = data.machine, gpu = mc.gpu ? `${mc.gpu.replace(/^NVIDIA\s+(GeForce\s+)?/i, "")} ${gb(mc.gpu_bytes)} · ${gb(mc.ram_bytes)} RAM · ` : "";
     $("#folder").textContent = `· ${gpu}${data.folder} · ${gb(data.free)} free`;
     if (!data.models.length) { $("#installed").innerHTML = `<p class="dim">No models yet: get one below.</p>`; return; }
-    $("#installed").innerHTML = data.models.map(m => {
+    $("#installed").innerHTML = [...data.models].sort((a, b) => title(a).localeCompare(title(b), undefined, { numeric: true, sensitivity: "base" })).map(m => {   // by name, as shown
       const by = m.origin ? m.origin.repo.split("/")[0] : m.file.includes("/") ? m.file.split("/")[0] : "";
       const s = m.summary || {}, id = modelId(m), st = loaded[id] || "", up = updates[m.file];
       const facts = [
