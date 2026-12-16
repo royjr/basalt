@@ -756,6 +756,7 @@ class Agent:
                         self._start()
                         again = True
             if not again:                       # not self.busy: this runs in the turn's own thread, alive till it returns
+                self._close_browser()
                 self.m.turn_ended(self)
                 if self.kind == "main" and self._ended and not self.cancel.is_set() and not self.session.meta.get("waiting") \
                         and not self.session.meta.get("daydream"):
@@ -1407,6 +1408,17 @@ class Agent:
                 self.session.set(suggest=text)
         except Exception:
             pass                                 # a guess is extra: never an error in the chat
+
+    def _close_browser(self):
+        """The chat's browser goes when its turn does (a window of the user's Chrome would sit on their screen; the
+        next turn opens one again in under a second), unless the user has taken it over."""
+        try:
+            from harness import browser as br
+            b = br._open.get(self.session.id)
+            if b is not None and not getattr(b, "held", False):
+                br.close(self.session.id)
+        except Exception:
+            pass
 
     def compact_now(self, focus: str = ""):
         """/compact between turns: the state goes back to idle however it ends, and a failure says why."""
