@@ -224,3 +224,11 @@ html.fork-in-view .top .nav a[aria-current]:not([data-fork-view]):hover { color:
 @media (max-width: 640px) { .fm-badges.fm-meta { padding-left: 17px; } }
 .fm-fit.fm-fit-mark { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; padding: 0; background: none; cursor: help; }
 .fm-fit-mark svg { flex: none; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+/* the whole card opens its popup */
+.fm-card[data-details] { cursor: pointer; transition: border-color .15s; }
+.fm-card[data-details]:hover { border-color: var(--line-strong, rgba(255,255,255,.18)); }
+.fm-dlg { padding: 0; }
+.fm-dlg > #dlg-body { padding: 20px 22px; }
+.fm-dlg .fm-dlg-head { align-items: flex-start; }
+.fm-dlg .fm-title h3 { font-size: 18px; }
+.fm-dlg .fm-set { margin-top: 4px; }

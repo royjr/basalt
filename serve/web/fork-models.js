@@ -30,7 +30,7 @@ const FMModels = (function () {
     </div>
     <div id="hub"></div>
   </section>
-<dialog class="fm-dlg" id="dlg"><form method="dialog"><div id="dlg-body"></div></form></dialog></div>`;
+<dialog class="fm-dlg" id="dlg"><div id="dlg-body"></div></dialog></div>`;
   const $ = s => document.querySelector(s);
   const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const gb = n => `${((n || 0) / 1e9).toFixed(1)} GB`;
@@ -110,7 +110,11 @@ const FMModels = (function () {
     $("#installed").innerHTML = [...data.models].sort((a, b) => title(a).localeCompare(title(b), undefined, { numeric: true, sensitivity: "base" })).map(m => {   // by name, as shown
       const by = m.origin ? m.origin.repo.split("/")[0] : m.file.includes("/") ? m.file.split("/")[0] : "";
       const s = m.summary || {}, id = modelId(m), st = loaded[id] || "", up = updates[m.file];
-      const facts = [
+      return card(m, by, s, id, st, up);
+    }).join("");
+  }
+  function factsOf(s) {
+    return [
         ["Family", [s.architecture, s.license && `licence ${s.license}`].filter(Boolean).join(" · ")],
         ["Based on", [s.base_model, s.base_org].filter(Boolean).join(" · ")],
         ["Shape", [s.layers && `${s.layers} layers`, s.experts && `${s.experts} experts, ${s.experts_used} active`, s.embedding && `width ${num(s.embedding)}`].filter(Boolean).join(" · ")],
@@ -119,20 +123,29 @@ const FMModels = (function () {
         ["Sampling", Object.entries(s.sampling || {}).map(([k, v]) => `${k} ${v}`).join(", ")],
         ["Vocabulary", s.vocab && num(s.vocab)],
       ].filter(f => f[1]);
-      return `<article class="fm-card" data-file="${esc(m.file)}">
-        <div class="fm-head"><div class="fm-card-top" data-details="${esc(m.file)}" title="Details"><span class="fm-dot ${st === "loaded" ? "ok" : st === "loading" ? "warn" : ""}" title="${esc(st || "not running")}"></span>
+  }
+  function card(m, by, s, id, st, up) {
+      return `<article class="fm-card" data-file="${esc(m.file)}" data-details="${esc(m.file)}" tabindex="0" title="Info and settings">
+        <div class="fm-head"><div class="fm-card-top"><span class="fm-dot ${st === "loaded" ? "ok" : st === "loading" ? "warn" : ""}" title="${esc(st || "not running")}"></span>
           <div class="fm-title"><b>${esc(title(m))}</b><span class="dim fm-small">${by ? `<span class="fm-by" title="${esc(m.origin ? m.origin.repo + " on Hugging Face" : "its folder")}">by ${esc(by)}</span> · ` : ""}${esc(by && id.startsWith(by + "/") ? id.slice(by.length + 1) : id)}</span></div></div>
           <span class="fm-grow"></span>
-          <div class="fm-acts">${ib("star", m.default ? "The default model" : "Make this the default model", `data-default="${esc(m.file)}" aria-pressed="${!!m.default}"`, m.default ? "on" : "")}${up ? ib("down", "Update: a newer upload of this file is on Hugging Face", `data-update="${esc(m.file)}"`, "hot") : ""}${ib("info", "Details", `data-details="${esc(m.file)}" aria-expanded="${shown.has(m.file)}"`)}${ib("tune", "Settings", `data-settings="${esc(m.file)}" aria-expanded="${open.has(m.file)}"`)}</div></div>
+          <div class="fm-acts">${ib("star", m.default ? "The default model" : "Make this the default model", `data-default="${esc(m.file)}" aria-pressed="${!!m.default}"`, m.default ? "on" : "")}${up ? ib("down", "Update: a newer upload of this file is on Hugging Face", `data-update="${esc(m.file)}"`, "hot") : ""}</div></div>
 
         <div class="fm-badges fm-meta">${(s.abilities || []).map(a => `<span class="fm-badge" title="${esc(a.note || "")}${a.bytes ? ` · ${gb(a.bytes)}` : ""}">${esc(BADGE[a.name] || a.name)}</span>`).join("")}<span class="fm-grow"></span>${fitMark(m.fit)}<span class="fm-size">${gb(m.bytes)}</span></div>
         ${m.error ? `<p class="fm-err">${esc(m.error)}</p>` : ""}
         ${s.note ? `<p class="dim fm-small">${esc(s.note)}</p>` : ""}
-        ${shown.has(m.file) ? `<dl class="fm-facts">${facts.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join("")}</dl>
-        <p class="fm-small"><button class="fm-link" data-header="${esc(m.file)}">The whole header…</button></p>` : ""}
-        ${open.has(m.file) ? settingsForm(m) : ""}
       </article>`;
-    }).join("");
+  }
+  /* a model's popup: what its file says and its settings, in one place (a click on its card) */
+  function modelDialog(file) {
+    const m = data.models.find(x => x.file === file); if (!m) return;
+    const s = m.summary || {}, id = modelId(m), by = m.origin ? m.origin.repo.split("/")[0] : m.file.includes("/") ? m.file.split("/")[0] : "";
+    dialog(`<div class="fm-dlg-head"><div class="fm-title"><h3>${esc(title(m))}</h3><span class="dim fm-small">${by ? `<span class="fm-by">by ${esc(by)}</span> · ` : ""}${esc(m.file)} · ${gb(m.bytes)} · ${esc(fitText(m.fit))}</span></div>
+        <span class="fm-grow"></span><button class="btn q sm" data-close>Close</button></div>
+      ${s.note ? `<p class="dim fm-small">${esc(s.note)}</p>` : ""}
+      <h4>About</h4><dl class="fm-facts">${factsOf(s).map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join("")}</dl>
+      <p class="fm-small"><button class="fm-link" data-header="${esc(m.file)}">The whole header…</button></p>
+      <h4>Settings</h4>${settingsForm(m)}`);
   }
   /* community speeds (serve/fork/community.py): the median of the runs people submitted to basaltllm.com */
   const kfmt = n => n >= 10000 ? `${Math.round(n / 1000)}K` : n >= 1000 ? `${(n / 1000).toFixed(1)}K` : num(n);
@@ -206,12 +219,15 @@ const FMModels = (function () {
     }
     try {
       const r = await api("api/fork/settings", { file, settings });
-      open.delete(file);
+      $("#dlg").close();
       const f = r?.fit, note = !f ? "" : f.verdict === "fits" ? " It fits on your GPU." : f.verdict === "ram"
         ? " It fits, with part of it in RAM: slower than all on the GPU." : ` Check: ${esc(f.why)}.`;
       banner(`Saved the settings of <b>${esc(file)}</b>.${note} They apply after a restart. <button class="btn sm" id="restart">Restart now</button>`, f && f.verdict !== "fits" ? "warn" : "ok");
       await refresh();
-    } catch (e) { banner(`Not saved: ${esc(e.message)}`, "err"); }
+    } catch (e) {                               // shown in the popup, where the settings are
+      let p = form.querySelector(".fm-err"); if (!p) { p = document.createElement("p"); p.className = "fm-err"; form.append(p); }
+      p.textContent = `Not saved: ${e.message}`;
+    }
   }
 
   /* ---- Hugging Face ---- */
@@ -300,16 +316,17 @@ const FMModels = (function () {
   }
 
   const onClick = async e => {
+    if (e.target.id === "dlg") return e.target.close();              // a click outside the popup closes it
     const t = e.target.closest("button, a, [data-details]"); if (!t) return;
     const d = t.dataset;
     if (d.cancel !== undefined) { if (confirm("Cancel this download and delete what it fetched?")) { await api("api/fork/cancel", { id: d.cancel }).catch(x => banner(esc(x.message), "err")); refresh(); } }
     else if (d.resume) { await api("api/fork/resume", { id: d.resume }).catch(x => banner(esc(x.message), "err")); refresh(); }
     else if (d.default) makeDefault(d.default, t.getAttribute("aria-pressed") !== "true");
-    else if (d.details) { shown.has(d.details) ? shown.delete(d.details) : shown.add(d.details); drawInstalled(); }
-    else if (d.settings) { open.has(d.settings) ? open.delete(d.settings) : open.add(d.settings); drawInstalled(); }
+    else if (d.details) modelDialog(d.details);
+    else if (d.settings !== undefined || d.close !== undefined) $("#dlg").close();
     else if (d.header) {
       const h = await api(`api/fork/header?file=${encodeURIComponent(d.header)}`);
-      dialog(`<div class="fm-dlg-head"><h3>${esc(d.header)}</h3><span class="fm-grow"></span><button class="btn q sm" value="close">Close</button></div>
+      dialog(`<div class="fm-dlg-head"><h3>${esc(d.header)}</h3><span class="fm-grow"></span><button class="btn q sm" data-close>Close</button></div>
         <p class="dim fm-small">Everything the file's header says; long tables are cut to their size.</p>
         <h4>Sections</h4><dl class="fm-facts">${Object.entries(h.summary.sections).map(([k, v]) => `<dt>${esc(k)}</dt><dd>${sz(v)}</dd>`).join("")}</dl>
         <h4>Tensor types</h4><dl class="fm-facts">${Object.entries(h.summary.quant.tensor_types || {}).map(([k, v]) => `<dt>${esc(k)}</dt><dd>${sz(v)}</dd>`).join("") || "<dd class='dim'>not listed</dd>"}</dl>
@@ -345,6 +362,7 @@ const FMModels = (function () {
     host.addEventListener("click", onClick);
     host.addEventListener("submit", onSubmit);
     host.addEventListener("change", onChange);
+    host.addEventListener("keydown", e => { if (e.key === "Enter" && e.target.matches?.(".fm-card[data-details]")) modelDialog(e.target.dataset.details); });
   }
   function start(drawn) {
     running = true;
