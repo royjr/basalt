@@ -971,6 +971,7 @@ def get(sid: str, want: str | None = None) -> Browser:
     return b
 
 
+_keep: set[str] = set()                    # chats whose browser stays open after their turns (keep_open), till closed
 _last: dict[str, tuple[str, str]] = {}     # chat -> (url, kind) of a browser closed at the end of a turn, to reopen
 
 

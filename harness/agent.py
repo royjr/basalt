@@ -1429,7 +1429,7 @@ class Agent:
         try:
             from harness import browser as br
             b = br._open.get(self.session.id)
-            if b is None or getattr(b, "held", False) or getattr(b, "keep", False):
+            if b is None or getattr(b, "held", False) or getattr(b, "keep", False) or self.session.id in br._keep:
                 return                          # taken over by the user, or kept open as they asked (idle: 10 minutes)
             try:
                 url = b.js("location.href", 3) or ""

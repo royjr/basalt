@@ -81,7 +81,7 @@ when the user asked for exactly that."""
         "url": {"type": "string", "description": "open: the address"},
         "path": {"type": "string", "description": "lens: the picture to search with"},
         "as_me": {"type": "boolean", "description": "open: in a tab of the user's own Chrome, signed in as them; only for a site that needs their account"},
-        "keep_open": {"type": "boolean", "description": "Leave this browser open when your turn ends (it closes then by default): only when the user asks to keep it open. Idle 10 minutes, it closes anyway"},
+        "keep_open": {"type": "boolean", "description": "Leave the browser open when your turn ends (it closes then by default), from now on in this chat: when the user asks to keep it (or the page) open, or wants to use the page themselves. Pass it with any action, even a snapshot. It still closes after 10 idle minutes, or with close"},
         "ref": {"type": "integer", "description": "click, hover, type, select: the element's number from the latest outline"},
         "x": {"type": "number", "description": "click: across, in the latest screenshot's pixels"},
         "y": {"type": "number", "description": "click: down, in the latest screenshot's pixels"},
@@ -217,6 +217,7 @@ when the user asked for exactly that."""
             raise ToolError(f"action is one of: {', '.join(ACTIONS + CHROME)}")
         sid = ctx.session.id
         if a == "close":
+            br._keep.discard(sid)
             br.close(sid)
             return Result("Closed the browser.", display={"browser": "closed"})
         b = None
@@ -232,8 +233,9 @@ when the user asked for exactly that."""
                 fresh = False
             else:
                 b = br.get(sid, want)
-            if inp.get("keep_open"):
+            if inp.get("keep_open"):              # for this chat from now on, not only this browser, till a close
                 b.keep = True
+                br._keep.add(sid)
             b.acting = getattr(b, "acting", 0) + 1   # the live view holds its captures meanwhile (harness/browser_live.py)
             a_note = ""
             if getattr(b, "held", False):         # the user took the page over: looking is fine, acting waits for them
@@ -344,6 +346,9 @@ when the user asked for exactly that."""
             text = ("(Browser: a tab of your own in the user's Chrome, signed in to their sites as them.)\n\n"
                     if b.mine else "(Browser: the fast headless one, a fresh profile signed in nowhere. A site that needs the "
                     "user's account: open it with as_me: true.)\n\n") + text
+            if sid not in br._keep:
+                text = ("(It closes when your turn ends. If the user wants it left open, to look at or use the page "
+                        "themselves, pass keep_open: true, with this or any later step.)\n\n") + text
         return Result(cut(a_note + text, 40000), display={"browser": o["url"], "title": o["title"]})
 
 
