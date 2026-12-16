@@ -109,10 +109,25 @@ class Ext:
             raise BrowserError(job["error"])
         return job.get("result") or {}
 
+    reload_asked = 0.0
+
+    @staticmethod
+    def disk_version() -> str:
+        try:
+            return json.loads((Path(__file__).parent / "chrome-extension" / "manifest.json").read_text())["version"]
+        except (OSError, ValueError, KeyError):
+            return ""
+
     @classmethod
     def poll(cls, version: str, wait: float = 20) -> list[dict]:
-        """The extension's long poll: the work waiting for it, or nothing after `wait` seconds."""
+        """The extension's long poll: the work waiting for it, or nothing after `wait` seconds. An extension older than
+        its files here is asked to reload them (one that knows how: 1.13 on), at most once a minute."""
         cls.seen, cls.version = time.time(), version[:20]
+        vt = lambda v: tuple(int(x) for x in re.findall(r"\d+", v or "")[:4])
+        disk = cls.disk_version()
+        if disk and version and vt(version) < vt(disk) and vt(version) >= (1, 13) and time.time() - cls.reload_asked > 60:
+            cls.reload_asked = time.time()
+            return [{"id": 0, "cmd": "reload", "args": {}}]
         with cls.lock:
             if not cls.work:
                 cls.more.wait(wait)

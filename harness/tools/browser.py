@@ -188,8 +188,15 @@ when the user asked for exactly that."""
     def run(self, ctx: Context, inp: dict) -> Result:
         from harness import browser as br
         a = inp.get("action")
-        if a == "steps":
-            return self._steps(ctx, inp)
+        if a == "steps":                          # the live view holds its captures for the whole run, not each step
+            held = br._open.get(ctx.session.id)
+            if held is not None:
+                held.acting = getattr(held, "acting", 0) + 1
+            try:
+                return self._steps(ctx, inp)
+            finally:
+                if held is not None and getattr(held, "acting", 0):
+                    held.acting -= 1
         if a in CHROME:
             return self._chrome(a, inp)
         if a not in ACTIONS:
@@ -198,12 +205,14 @@ when the user asked for exactly that."""
         if a == "close":
             br.close(sid)
             return Result("Closed the browser.", display={"browser": "closed"})
+        b = None
         try:
             fresh = sid not in br._open
             want = ("yours" if inp.get("as_me") or a == "lens" else "fresh") if a in ("open", "lens") else None
             if want and sid in br._open and br.kind_of(br._open[sid]) != want:
                 fresh = True                            # switching: the other kind of browser, said in its first result
             b = br.get(sid, want)
+            b.acting = getattr(b, "acting", 0) + 1   # the live view holds its captures meanwhile (harness/browser_live.py)
             if getattr(b, "held", False):         # the user took the page over: wait till they hand it back
                 from harness import browser_live
                 if not browser_live.wait_for_user(b, getattr(ctx.agent, "cancel", None)):
@@ -281,6 +290,9 @@ when the user asked for exactly that."""
             o = _guard(b, ctx, b.outline())
         except br.BrowserError as e:
             raise ToolError(str(e))
+        finally:
+            if b is not None and getattr(b, "acting", 0):
+                b.acting -= 1
         where = f"{'more below' if o['scroll'] + o['view'] < o['height'] - 4 else 'the end of the page'}"
         text = (f"{o['title']}\n{o['url']}\n\n{o['text']}" + (" …(cut)" if o["cut"] else "") +
                 f"\n\n({where}; scrolled {o['scroll']}px of {o['height']}px)\n\nActions:\n" + ("\n".join(o["actions"]) or "(none)"))

@@ -59,6 +59,12 @@ def _capture_loop(b, live):
     """Frames back to back while someone watches (asked within the last 4 s), each kept as the newest."""
     from harness import browser as br
     while time.time() - live["want"] < 4 and b.alive():
+        if getattr(b, "mine", False) and getattr(b, "acting", 0):
+            # the user's Chrome runs its tab in the background, where a capture can take seconds, and the agent's own
+            # step waits behind it (a Lens search took over a minute while watched): no frames while a step runs, the
+            # one after it at once
+            time.sleep(0.15)
+            continue
         try:
             jpg, hdr = _shoot(b, live["w"])
             with live["cv"]:

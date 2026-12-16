@@ -50,8 +50,16 @@ async function ours(id) {
 async function job(j) {
   await ready;
   const a = j.args || {};
+  if (j.cmd === "reload") { setTimeout(() => chrome.runtime.reload(), 200); return {}; }   // newer files: load them
   if (j.cmd === "open") {
-    const t = await chrome.tabs.create({ url: "about:blank", active: false });
+    // a window of its own, not a tab behind yours: Chrome rations a hidden tab's work to a few wake-ups a second (each
+    // step of the agent took seconds), while the tab a window shows runs at full speed, even under other windows.
+    // Opened without taking focus, the size the agent's pages are laid out at.
+    let t;
+    try {
+      const w = await chrome.windows.create({ url: "about:blank", focused: false, width: 1280, height: 900, state: "normal" });
+      t = w.tabs[0];
+    } catch (_) { t = await chrome.tabs.create({ url: "about:blank", active: false }); }
     tabs.add(t.id); save();
     await group(t.id);
     await chrome.debugger.attach({ tabId: t.id }, "1.3");
