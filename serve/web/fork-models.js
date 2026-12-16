@@ -120,7 +120,7 @@ const FMModels = (function () {
           <div class="fm-title"><b>${esc(s.name || m.file)}</b><span class="dim fm-small">${m.origin ? `<span class="fm-by" title="${esc(m.origin.repo)} on Hugging Face">by ${esc(m.origin.repo.split("/")[0])}</span> · ` : ""}${esc(id)}${id !== m.file.replace(/\.basalt$/, "") ? ` · ${esc(m.file)}` : ""}</span></div></div>
           <span class="fm-grow"></span>
           <div class="fm-acts">${ib("star", m.default ? "The default model" : "Make this the default model", `data-default="${esc(m.file)}" aria-pressed="${!!m.default}"`, m.default ? "on" : "")}${up ? ib("down", "Update: a newer upload of this file is on Hugging Face", `data-update="${esc(m.file)}"`, "hot") : ""}${ib("info", "Details", `data-details="${esc(m.file)}" aria-expanded="${shown.has(m.file)}"`)}${ib("tune", "Settings", `data-settings="${esc(m.file)}" aria-expanded="${open.has(m.file)}"`)}</div></div>
-        <div class="fm-meta"><span class="fm-size">${gb(m.bytes)}</span><span class="fm-fit ${m.fit.replace(" ", "")}">${fitText(m.fit)}</span>${m.speed ? speedChip(m.speed, true) : ""}</div>
+        <div class="fm-meta"><span class="fm-size">${gb(m.bytes)}</span><span class="fm-fit ${m.fit.replace(" ", "")}">${fitText(m.fit)}</span></div>
         ${m.error ? `<p class="fm-err">${esc(m.error)}</p>` : ""}
         ${s.note ? `<p class="dim fm-small">${esc(s.note)}</p>` : ""}
         <div class="fm-badges">${(s.abilities || []).map(a => `<span class="fm-badge" title="${esc(a.note || "")}${a.bytes ? ` · ${gb(a.bytes)}` : ""}">${esc(BADGE[a.name] || a.name)}</span>`).join("")}</div>
