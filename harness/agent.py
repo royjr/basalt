@@ -1411,12 +1411,20 @@ class Agent:
 
     def _close_browser(self):
         """The chat's browser goes when its turn does (a window of the user's Chrome would sit on their screen; the
-        next turn opens one again in under a second), unless the user has taken it over."""
+        next turn opens one again in under a second, at the same page), unless the user has taken it over or the agent was
+        asked to keep it open (keep_open)."""
         try:
             from harness import browser as br
             b = br._open.get(self.session.id)
-            if b is not None and not getattr(b, "held", False):
-                br.close(self.session.id)
+            if b is None or getattr(b, "held", False) or getattr(b, "keep", False):
+                return                          # taken over by the user, or kept open as they asked (idle: 10 minutes)
+            try:
+                url = b.js("location.href", 3) or ""
+                if url.startswith(("http://", "https://")):
+                    br._last[self.session.id] = (url, br.kind_of(b))
+            except Exception:
+                pass
+            br.close(self.session.id)
         except Exception:
             pass
 

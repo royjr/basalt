@@ -74,6 +74,7 @@ when the user asked for exactly that."""
         "url": {"type": "string", "description": "open: the address"},
         "path": {"type": "string", "description": "lens: the picture to search with"},
         "as_me": {"type": "boolean", "description": "open: in a tab of the user's own Chrome, signed in as them; only for a site that needs their account"},
+        "keep_open": {"type": "boolean", "description": "Leave this browser open when your turn ends (it closes then by default): only when the user asks to keep it open. Idle 10 minutes, it closes anyway"},
         "ref": {"type": "integer", "description": "click, hover, type, select: the element's number from the latest outline"},
         "x": {"type": "number", "description": "click: across, in the latest screenshot's pixels"},
         "y": {"type": "number", "description": "click: down, in the latest screenshot's pixels"},
@@ -216,7 +217,15 @@ when the user asked for exactly that."""
             want = ("yours" if inp.get("as_me") or a == "lens" else "fresh") if a in ("open", "lens") else None
             if want and sid in br._open and br.kind_of(br._open[sid]) != want:
                 fresh = True                            # switching: the other kind of browser, said in its first result
-            b = br.get(sid, want)
+            back = br._last.pop(sid, None) if sid not in br._open and a not in ("open", "lens", "close") else None
+            if back:                                  # closed as the last turn ended: its page again, then the step
+                b = br.get(sid, back[1])
+                b.open(back[0])
+                fresh = False
+            else:
+                b = br.get(sid, want)
+            if inp.get("keep_open"):
+                b.keep = True
             b.acting = getattr(b, "acting", 0) + 1   # the live view holds its captures meanwhile (harness/browser_live.py)
             if getattr(b, "held", False):         # the user took the page over: wait till they hand it back
                 from harness import browser_live
@@ -226,6 +235,9 @@ when the user asked for exactly that."""
                 a_note = "(The user had taken over the browser and has handed it back: the page may have changed.)\n\n"
             else:
                 a_note = ""
+            if back:
+                a_note += (f"(The browser closed when your last turn ended, as it does unless keep_open is set; it was "
+                           f"reopened at {back[0]}.)\n\n")
             if a not in ("open", "close"):            # where an earlier step's script or click took it, checked first
                 try:
                     here = b.js("location.href", 5) or ""

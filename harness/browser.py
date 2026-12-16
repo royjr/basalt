@@ -838,6 +838,9 @@ def get(sid: str, want: str | None = None) -> Browser:
     return b
 
 
+_last: dict[str, tuple[str, str]] = {}     # chat -> (url, kind) of a browser closed at the end of a turn, to reopen
+
+
 def close(sid: str):
     with _lock:
         b = _open.pop(sid, None)
