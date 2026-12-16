@@ -279,3 +279,8 @@ html.fork-in-view .top .nav a[aria-current]:not([data-fork-view]):hover { color:
 .fm-hubbar .fm-sort { flex: none; }
 .fm-hubbar .fm-sort select { height: 36px; }
 @media (max-width: 640px) { .fm-hubbar { flex-wrap: wrap; } .fm-hubbar #hub-search { order: 3; flex-basis: 100%; } .fm-hubbar .fm-sort { margin-left: auto; } }
+/* Get models' list: one fixed height whatever it shows (a list, a repo's files, loading, nothing found), scrolling
+   inside, so the page never jumps */
+#hub { height: min(560px, 70vh); overflow-y: auto; overscroll-behavior: contain; border-radius: 12px; }
+#hub > p { margin: 0; padding: 18px 4px; }
+#hub .fm-spin:not(.inline) { position: sticky; top: 40px; display: block; margin: 0 auto -22px; left: auto; }
