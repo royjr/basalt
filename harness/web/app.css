@@ -427,7 +427,7 @@
 
 /* the start page: the message box below a choice of where to work */
 .ag.no-session .chat-head, .ag.no-session #ag-log, .ag.no-session #ag-jump, .ag.no-session #ag-todos,
-.ag.no-session #ag-queued, .ag.no-session #ag-files { display: none !important; }
+.ag.no-session #ag-queued, .ag.no-session #ag-files, .ag.no-session #ag-goal { display: none !important; }
 .ag #ag-welcome { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; align-items: center; justify-content: center;
   margin: 0 auto; width: 100%; max-width: 640px; }
 .ag .where-q { color: var(--fg-2); font-size: 20px; font-weight: 450; line-height: 1.4; margin: 2px 0 18px; text-align: center; }
