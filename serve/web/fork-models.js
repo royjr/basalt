@@ -329,10 +329,11 @@ const FMModels = (function () {
     else if (d.resume) { await api("api/fork/resume", { id: d.resume }).catch(x => banner(esc(x.message), "err")); refresh(); }
     else if (d.default) makeDefault(d.default, t.getAttribute("aria-pressed") !== "true");
     else if (d.details) modelDialog(d.details);
+    else if (d.back) modelDialog(d.back);                         // from the whole header, back to the model's popup
     else if (d.settings !== undefined || d.close !== undefined) $("#dlg").close();
     else if (d.header) {
       const h = await api(`api/fork/header?file=${encodeURIComponent(d.header)}`);
-      dialog(`<div class="fm-dlg-head"><h3>${esc(d.header)}</h3><span class="fm-grow"></span><button class="btn q sm" data-close>Close</button></div>
+      dialog(`<div class="fm-dlg-head">${ib("back", "Back", `data-back="${esc(d.header)}"`)}<h3>${esc(d.header)}</h3></div>
         <p class="dim fm-small">Everything the file's header says; long tables are cut to their size.</p>
         <h4>Sections</h4><dl class="fm-facts">${Object.entries(h.summary.sections).map(([k, v]) => `<dt>${esc(k)}</dt><dd>${sz(v)}</dd>`).join("")}</dl>
         <h4>Tensor types</h4><dl class="fm-facts">${Object.entries(h.summary.quant.tensor_types || {}).map(([k, v]) => `<dt>${esc(k)}</dt><dd>${sz(v)}</dd>`).join("") || "<dd class='dim'>not listed</dd>"}</dl>
