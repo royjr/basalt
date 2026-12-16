@@ -19,6 +19,7 @@ def page_routes(router, shared):
     """The mixin over make_handler's router and shared."""
     class PageRoutes:
         """The Handler methods behind the console's own routes and the model lookups."""
+        fork_router = router                      # fork: the Models page asks which files the server serves
 
         def _props(self):
             name = parse_qs(urlsplit(self.path).query).get("model", [None])[0]

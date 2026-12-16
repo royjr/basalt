@@ -228,7 +228,17 @@ def _started() -> float:
         return 0.0
 
 
-def downloads() -> list[dict]:
+def _served(h) -> set[str]:
+    """The model files the server has registered (it picks up new ones while it runs)."""
+    r = getattr(h, "fork_router", None)
+    try:
+        return {os.path.basename(getattr(s, "model_path", "") or "") for s in r.services} | \
+               {sl.file for sl in r.registry.slots if sl.state == "ready"} if r is not None and r.registry else set()
+    except Exception:
+        return set()
+
+
+def downloads(served: set[str] | None = None) -> list[dict]:
     inc = models_dir() / ".incoming"
     out, now = [], time.time()
     if not inc.is_dir():
@@ -253,7 +263,8 @@ def downloads() -> list[dict]:
         for line in done.read_text().splitlines():
             t, repo, dest = (line.split("\t") + ["", "", ""])[:3]
             if t and now - float(t) < 3600 and float(t) > started:     # a restart since serves it: nothing to say
-                out.append({"id": "", "repo": repo, "path": os.path.basename(dest), "state": "done", "ago": now - float(t)})
+                out.append({"id": "", "repo": repo, "path": os.path.basename(dest), "state": "done", "ago": now - float(t),
+                            "served": served is not None and os.path.basename(dest) in served})
     return out
 
 
@@ -412,7 +423,7 @@ def route(h, path: str) -> bool:
             if path == "/api/fork/models":
                 m = machine()
                 mdir = models_dir()
-                return h._json(200, {"models": installed(), "downloads": downloads(), "machine": m,
+                return h._json(200, {"models": installed(), "downloads": downloads(_served(h)), "machine": m,
                                      "free": shutil.disk_usage(mdir if mdir.exists() else mdir.parent).free,
                                      "folder": str(mdir), "config": str(config_path()), "official": OFFICIAL}) or True
             if path == "/api/fork/header":

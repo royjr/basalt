@@ -51,7 +51,7 @@ from serve.handler import Server, serve  # noqa: E402
 from serve.security import (LOOPBACK_NAMES, allowed_hosts_of, api_key_from_file, api_key_of,  # noqa: E402
                             exposed_without_key, lan_addresses, origins_of, url_host)
 from serve.router import Router  # noqa: E402
-from serve.startup import Registry, Shared  # noqa: E402
+from serve.startup import Registry, Shared, Slot  # noqa: E402
 from serve.service_sleep import meminfo_mib  # noqa: E402
 from serve.service import Service  # noqa: E402
 from serve.engine.progress import load_progress                             # noqa: E402
@@ -774,13 +774,9 @@ def main() -> int:
         from serve.totals import totals_path_of, totals_path_for_model, totals_reset_file
         pricing_cli = getattr(a, "pricing_cli", set())
         totals_owner: dict[str, str] = {}
-        for i in ok:
-            if stopped.is_set():
-                return
-            m = checked[i][0]
-            cfgs[i]["shared_items"], cfgs[i]["name_width"] = shared_items, width
+        def add_one(i, m, cfg) -> None:
             try:
-                configs = replica_configs(cfgs[i])
+                configs = replica_configs(cfg)
                 replicas = [build_model(m, cfg, logs, multi or len(configs) > 1, known) for cfg in configs]
                 s = replicas[0]
                 pool = replicas if len(replicas) > 1 else []
@@ -796,7 +792,7 @@ def main() -> int:
                     totals_owner[tp] = s.model
             except ModelError as e:
                 refuse(i, str(e))
-                continue
+                return
             s.cost_input_per_million = a.cost_in
             s.cost_output_per_million = a.cost_out
             s.cost_cache_write_per_million = a.cost_cache_write
@@ -813,6 +809,12 @@ def main() -> int:
                 replica.start_idle_sleep(announce=not shared_sleep, name=s.model if multi else None)
                 replica.on_loaded = announcer(replica, m)
             router.add_service(s, i, pool)
+
+        for i in ok:
+            if stopped.is_set():
+                return
+            cfgs[i]["shared_items"], cfgs[i]["name_width"] = shared_items, width
+            add_one(i, checked[i][0], cfgs[i])
         services = list(router.services)
         if not services:
             return give_up("no model passed its checks")
@@ -842,6 +844,34 @@ def main() -> int:
                 first.start_load()                      # the page and the API are up; requests wait for the load
         if a.open:
             open_when_ready(router.front, page, now=bool(a.mock_engine or a.lazy))
+        # fork: a model file new in a configured folder (a download, a copy) is checked and served while the server
+        # runs, as the start does it, without a restart (FORK.md)
+        if a.config and not a.mock_engine:
+            def watch() -> None:
+                seen = {Path(m.model).resolve() for m, *_ in checked}
+                while not stopped.wait(10):
+                    try:
+                        now = model_settings(ap, sys.argv[1:], refused)
+                    except Exception:
+                        continue
+                    new = [x for x in now if Path(x[0].model).resolve() not in seen and Path(x[0].model).is_file()]
+                    for m, used, file_engine, cli_engine in new:
+                        seen.add(Path(m.model).resolve())
+                        name = m.alias or Path(m.model).name
+                        with registry.cv:
+                            registry.slots.append(Slot(name, Path(m.model).name, max_context=int(
+                                flag_value(cli_engine, "--max-context") or flag_value(file_engine, "--max-context") or 0)))
+                            i = len(registry.slots) - 1
+                        try:
+                            cfg = check_model(m, file_engine, cli_engine, used, known, plan_of(m, file_engine, cli_engine))
+                        except ModelError as e:
+                            refuse(i, str(e))
+                            continue
+                        cfg["shared_items"], cfg["name_width"] = shared_items, width
+                        add_one(i, m, cfg)
+                        if registry.slots[i].svc is not None:
+                            print(tagged("models", f"added {registry.slots[i].name}, new in its folder"), flush=True)
+            threading.Thread(target=watch, daemon=True, name="model-watch").start()
 
     def refuse(index: int, why: str) -> None:
         name = registry.slots[index].name

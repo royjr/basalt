@@ -55,6 +55,35 @@ class Model:
             req.add_header("Authorization", f"Bearer {self.key}")
         return urllib.request.urlopen(req, timeout=timeout)
 
+    def _send(self, path: str, body: dict, timeout: float, session: str, cancelled: Callable[[], bool] = lambda: False,
+              patience: float = 240):
+        """A request that waits out a busy or restarting server: a 429 or 503 (a full queue, a model loading or
+        waking) is tried again after the time it asks (its Retry-After, else a few seconds), as is a server that
+        doesn't answer at all (restarting), for up to `patience` seconds; then the last error stands."""
+        end = time.time() + patience
+        while True:
+            try:
+                return self._req(path, body, timeout=timeout, session=session)
+            except urllib.error.HTTPError as e:
+                if e.code not in (429, 502, 503) or time.time() > end:
+                    raise
+                try:
+                    wait = float(e.headers.get("Retry-After") or 3)
+                except (TypeError, ValueError):
+                    wait = 3
+                e.close()
+            except (urllib.error.URLError, ConnectionError) as e:
+                if isinstance(e, urllib.error.URLError) and not isinstance(e.reason, (ConnectionError, OSError)) \
+                        or time.time() > end:
+                    raise
+                wait = 2
+            wait = max(1.0, min(wait, 20.0, end - time.time() + 1))
+            stop = time.time() + wait
+            while time.time() < stop:                     # a Stop while it waits ends the wait at once
+                if cancelled():
+                    raise ModelError("stopped while the model server was busy")
+                time.sleep(0.25)
+
     def models(self) -> list[dict]:
         with self._req("/v1/models") as r:
             return json.load(r)["data"]
@@ -134,7 +163,7 @@ class Model:
             body["tools"] = tools
         body.update(extra or {})
         try:
-            resp = self._req("/v1/messages", body, timeout=900, session=session)
+            resp = self._send("/v1/messages", body, 900, session, cancelled)
         except urllib.error.HTTPError as e:
             text = _error_text(e)
             room = re.search(r"max_tokens \(at most (\d+) here\)", text)
@@ -148,7 +177,7 @@ class Model:
             # a model with a small context: the reply gets the room the prompt leaves (the server names it)
             body["max_tokens"] = int(room.group(1))
             try:
-                resp = self._req("/v1/messages", body, timeout=900, session=session)
+                resp = self._send("/v1/messages", body, 900, session, cancelled)
             except urllib.error.HTTPError as e2:
                 raise ModelError(_error_text(e2)) from None
         except (urllib.error.URLError, OSError) as e:
