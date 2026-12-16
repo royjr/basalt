@@ -2502,7 +2502,9 @@ const BAgent = (function () {
       // an error opens the list by itself, unless it was closed since this page loaded (warnings only count)
       if (c.level === "error" && !F.conOpen && !F.conShut.has(fr._path)) F.conOpen = true;
     }
-    if (F.view && F.view.path === fr._path) drawCon();
+    // a burst (a page failing several ways as it loads) is drawn once it settles, all together, not line by line
+    // (at most a quarter second after the first: a page erroring on every frame still updates)
+    if (F.view && F.view.path === fr._path && !F.conT) F.conT = setTimeout(() => { F.conT = 0; drawCon(); }, 250);
   });
   addEventListener("message", e => {
     const d = e.data; if (!d || typeof d !== "object" || !d.basaltStore || typeof d.basaltStore !== "object") return;
