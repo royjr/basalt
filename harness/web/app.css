@@ -2274,3 +2274,10 @@
 .ag .dock > .todos:not([hidden]) ~ .goal-bar:not([hidden]),
 .ag .dock > .queued:not([hidden]) ~ .goal-bar:not([hidden]) { border-radius: 0; }
 .ag .goal-bar:not([hidden]) ~ .composer .c-box { border-top-color: var(--line); }
+
+/* the agent's browser, small and live at the foot of the chat while it works (app.js pvSync) */
+.ag .bpv { display: block; position: sticky; bottom: 8px; z-index: 3; margin: 8px 0 8px max(0px, calc((100% - var(--measure)) / 2)); width: 220px; padding: 0; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: var(--surface); cursor: pointer; box-shadow: 0 6px 20px rgba(0,0,0,.35); text-align: left; }
+.ag .bpv img { display: block; width: 100%; aspect-ratio: 16 / 10; object-fit: cover; object-position: top; background: var(--bg); opacity: 0; transition: opacity .2s; }
+.ag .bpv.ready img { opacity: 1; }
+.ag .bpv-url { display: block; padding: 4px 8px; font-size: 11.5px; color: var(--fg-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border-top: 1px solid var(--line); min-height: 1.5em; }
+.ag .bpv:hover { border-color: var(--fg-3); }

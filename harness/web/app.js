@@ -1216,7 +1216,7 @@ const BAgent = (function () {
     if (!S.busy) $("#ag-log").querySelectorAll(".tool .st.run").forEach(st => setStatus(st.closest(".tool"), "stop"));  // cut off
     $("#ag-stop").hidden = !S.busy;
     $("#ag-todos").classList.toggle("live", !!S.busy);   // the task line moves while the agent works
-    if (!S.busy) stopDone();
+    if (!S.busy) { stopDone(); pvSync(false); }
     hum?.sync();
     sendState();
     let w = $("#ag-log .working");
@@ -1906,6 +1906,7 @@ const BAgent = (function () {
     decorate(body);
     if (name === "Agent" && (d.session || c.dataset.session)) { agentLink(c, d.session || c.dataset.session); if (d.background) setTimeout(loadProcs, 300); }
     if (name === "Schedule" && d.routine && !c._rtCard) routineCard(c, d.routine);
+    if (name === "Browser" && S.busy && !PV.el) lbCheck();
     // a Browser screenshot also shows under its card, in the chat (a click opens it full size); an image it read shows
     // only in the opened card
     c.querySelector(":scope > .shot")?.remove();
@@ -5567,8 +5568,48 @@ const BAgent = (function () {
   async function lbCheck() {                         // is a browser open in this chat? (cheap: no screenshot)
     const b = $("#ag-lb-btn"); if (!S.id) { b.hidden = true; return; }
     try { const r = await api(`/agent/api/sessions/${S.id}/browser`); b.hidden = !r.open; b.classList.toggle("on", !!LB.el);
-      if (!r.open && LB.el) lbClose(); } catch (_) { b.hidden = true; }
+      if (!r.open && LB.el) lbClose(); pvSync(r.open); } catch (_) { b.hidden = true; pvSync(false); }
   }
+  /* while the agent works in its browser, a small live picture of it at the foot of the chat; a tap opens the viewer */
+  var PV = { el: null, sid: null, seen: 0, url: null, timer: 0, busy: false };
+  function pvSync(open) {
+    const want = !!(S.id && S.busy && open && !LB.el);
+    if (!want) {
+      if (PV.el) { clearTimeout(PV.timer); PV.el.remove(); PV.el = null; if (PV.url) URL.revokeObjectURL(PV.url); PV.url = null; }
+      return;
+    }
+    if (PV.el && PV.sid === S.id) return;
+    pvSync(false);
+    PV.sid = S.id; PV.seen = 0;
+    const el = PV.el = frag(`<button type="button" class="bpv" title="The agent's browser: tap to watch or take over" aria-label="The agent's browser, live"><img alt=""><span class="bpv-url"></span></button>`);
+    el.onclick = () => { pvSync(false); lbOpen(); };
+    $("#ag-log").append(el);
+    pvFrame();
+  }
+  async function pvFrame() {
+    clearTimeout(PV.timer); const el = PV.el; if (!el || PV.busy) return;
+    if (document.hidden) { PV.timer = setTimeout(pvFrame, 1000); return; }
+    PV.busy = true;
+    let wait = 1000;
+    try {
+      const w = Math.round(300 * Math.min(devicePixelRatio || 1, 2));
+      const r = await fetch(`/agent/api/sessions/${PV.sid}/browser/frame?w=${w}&seen=${PV.seen}`, { headers: key() ? { Authorization: "Bearer " + key() } : {} });
+      if (r.status === 404) { PV.busy = false; return pvSync(false); }
+      if (r.ok && PV.el === el) {
+        const u = URL.createObjectURL(await r.blob()), img = el.querySelector("img");
+        img.onload = () => { if (PV.url) URL.revokeObjectURL(PV.url); PV.url = u; el.classList.add("ready"); };
+        img.src = u;
+        try { el.querySelector(".bpv-url").textContent = decodeURIComponent(r.headers.get("X-Url") || "").replace(/^https?:\/\/(www\.)?/, ""); } catch (_) {}
+        PV.seen = +r.headers.get("X-Frame") || 0;
+        wait = 400;                                       // a small picture: a few a second is plenty
+      }
+    } catch (_) {}
+    PV.busy = false;
+    if (PV.el === el) PV.timer = setTimeout(pvFrame, wait);
+  }
+  // kept last in the chat as the steps come in
+  new MutationObserver(() => { const l = $("#ag-log"); if (PV.el && PV.el.parentNode === l && l.lastElementChild !== PV.el) l.append(PV.el); })
+    .observe($("#ag-log"), { childList: true });
   function lbBig(on) {                               // over everything, as a picture opens; still live, still takes over
     const m = LB.el; if (!m) return;
     m.classList.toggle("big", on);
