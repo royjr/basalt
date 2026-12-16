@@ -17,12 +17,10 @@ const FMModels = (function () {
   </section>
   <section>
     <h2 class="fm-h">Get models</h2>
-    <div class="fm-tabs" id="hub-tabs">
-      <button data-tab="official" aria-pressed="true">Official</button>
-      <button data-tab="all">All Basalt models</button>
-      <form id="hub-search"><input type="search" name="q" placeholder="Search, or OWNER/REPO" aria-label="Search Hugging Face"></form>
-      <span class="fm-grow"></span>
-      <label class="fm-sort"><span class="dim fm-small">Sort</span><select id="hub-sort" aria-label="Sort">
+    <div class="fm-tabs fm-hubbar" id="hub-tabs">
+      <span class="fm-seg" role="group" aria-label="Which models"><button data-tab="official" aria-pressed="true" title="Basalt's own uploads">Official</button><button data-tab="all" title="Every Basalt model on Hugging Face">All</button></span>
+      <form id="hub-search"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="9" cy="9" r="5.5"/><path d="m13 13 3.5 3.5"/></svg><input type="search" name="q" placeholder="Search models, or owner/repo" aria-label="Search Hugging Face"></form>
+      <label class="fm-sort"><select id="hub-sort" aria-label="Sort">
         <option value="trending">Trending</option><option value="likes">Most likes</option>
         <option value="downloads">Most downloads</option><option value="created">Recently created</option>
         <option value="updated">Recently updated</option><option value="params_desc">Most parameters</option>
