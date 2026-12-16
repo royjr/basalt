@@ -112,9 +112,6 @@ const FMModels = (function () {
         ["Sampling", Object.entries(s.sampling || {}).map(([k, v]) => `${k} ${v}`).join(", ")],
         ["Vocabulary", s.vocab && num(s.vocab)],
       ].filter(f => f[1]);
-      const set = { ...m.inherited, ...m.settings };
-      const chosen = [set["max-context"] && `context ${ctx(set["max-context"])}`, set.kv && `KV ${set.kv}`, set["max-running"] && `${set["max-running"]} at once`]
-        .filter(Boolean).join(" · ");
       return `<article class="fm-card" data-file="${esc(m.file)}">
         <div class="fm-head"><div class="fm-card-top" data-details="${esc(m.file)}" title="Details"><span class="fm-dot ${st === "loaded" ? "ok" : st === "loading" ? "warn" : ""}" title="${esc(st || "not running")}"></span>
           <div class="fm-title"><b>${esc(s.name || m.file)}</b><span class="dim fm-small">${m.origin ? `<span class="fm-by" title="${esc(m.origin.repo)} on Hugging Face">by ${esc(m.origin.repo.split("/")[0])}</span> · ` : ""}${esc(id)}${id !== m.file.replace(/\.basalt$/, "") ? ` · ${esc(m.file)}` : ""}</span></div></div>
@@ -126,7 +123,6 @@ const FMModels = (function () {
         <div class="fm-badges">${(s.abilities || []).map(a => `<span class="fm-badge" title="${esc(a.note || "")}${a.bytes ? ` · ${gb(a.bytes)}` : ""}">${esc(BADGE[a.name] || a.name)}</span>`).join("")}</div>
         ${shown.has(m.file) ? `<dl class="fm-facts">${facts.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join("")}</dl>
         <p class="fm-small"><button class="fm-link" data-header="${esc(m.file)}">The whole header…</button></p>` : ""}
-        ${chosen ? `<div class="fm-card-foot dim fm-small">Runs with ${esc(chosen)}</div>` : ""}
         ${open.has(m.file) ? settingsForm(m) : ""}
       </article>`;
     }).join("");
