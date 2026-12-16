@@ -284,3 +284,5 @@ html.fork-in-view .top .nav a[aria-current]:not([data-fork-view]):hover { color:
 #hub { height: min(560px, 70vh); overflow-y: auto; overscroll-behavior: contain; border-radius: 12px; }
 #hub > p { margin: 0; padding: 18px 4px; }
 #hub .fm-spin:not(.inline) { position: sticky; top: 40px; display: block; margin: 0 auto -22px; left: auto; }
+/* a repo's files: its back arrow and name stay at the top while the files scroll under them */
+#hub .fm-files-head { position: sticky; top: 0; z-index: 3; background: var(--bg); padding: 0 0 10px; margin-bottom: 0; }
