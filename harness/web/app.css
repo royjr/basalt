@@ -2306,3 +2306,6 @@
 .ag .bpv { touch-action: none; user-select: none; -webkit-user-select: none; }
 .ag .bpv img { -webkit-user-drag: none; pointer-events: none; }
 .ag .bpv.moving { cursor: grabbing; opacity: .9; box-shadow: 0 10px 30px rgba(0,0,0,.5); }
+
+/* the start page: no Sandbox / folder cards; the access chip under the message box chooses */
+.ag #ag-starts { display: none !important; }
