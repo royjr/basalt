@@ -57,6 +57,20 @@ window.BUI = (() => {
   }
   const sendBtn = (label, msg, cls = "") => `<button type="button" class="u-btn ${cls}" data-send="${esc(msg)}">${tx(label)}</button>`;
 
+  // a table cell: text; a block (a badge, link, progress, rating…); a list of those, side by side; or a styled value
+  // {text, tone, bold, muted, mono, hint, badge: true}
+  function cellHtml(v, d) {
+    if (v == null || v === "") return "";
+    if (Array.isArray(v)) return `<span class="u-cell">${v.map(x => cellHtml(x, d + 1)).join("")}</span>`;
+    if (typeof v !== "object") return asLink(v) || tx(v);
+    if (v.type ?? v.component ?? v.kind) return node(v, d + 1);
+    const text = v.text ?? v.value ?? v.label ?? "", T = tone(v.tone ?? v.color ?? v.status);
+    if (v.badge || v.pill) return `<span class="u-badge ${T || "neutral"}">${tx(text)}</span>`;
+    const cls = [T ? "t-" + T : "", v.bold || v.strong ? "b" : "", v.muted || v.dim ? "m" : "", v.mono || v.code ? "mono" : "", v.strike ? "s" : ""].filter(Boolean).join(" ");
+    const link = url(v.url ?? v.href ?? v.link);
+    const body = link ? `<a class="u-link" href="${esc(link)}" target="_blank" rel="noopener noreferrer">${tx(text)}</a>` : tx(text);
+    return `<span class="u-tcv${cls ? " " + cls : ""}">${body}${v.hint ?? v.sub ? `<span class="u-tch">${tx(v.hint ?? v.sub)}</span>` : ""}</span>`;
+  }
   function node(n, d) {
     if (d > 14 || n == null || n === "") return "";
     if (typeof n === "string" || typeof n === "number") return `<p class="u-text">${tx(n)}</p>`;
@@ -89,7 +103,7 @@ window.BUI = (() => {
         const head = title || n.subtitle || n.description || badge || n.icon ? `<div class="u-chd">${n.icon ? `<span class="u-ico">${tx(n.icon)}</span>` : ""}<div class="u-ctt">${title ? `<div class="u-ct">${tx(title)}</div>` : ""}${n.subtitle ?? n.description ? `<div class="u-cs">${tx(n.subtitle ?? n.description)}</div>` : ""}</div>${badge ? `<span class="u-badge ${tone(n.badgeTone) || T || "accent"}">${tx(badge)}</span>` : ""}</div>` : "";
         const foot = n.footer ? `<div class="u-cfoot">${typeof n.footer === "object" ? node(n.footer, d + 1) : tx(n.footer)}</div>` : "";
         const lk = url(n.link ?? n.href ?? n.url);
-        return `<div class="u-card${T ? " t-" + T : ""}${side && img ? " side" : ""}${n.highlight || n.selected ? " hl" : ""}">${img ? `<div class="u-cimg"><img src="${esc(img)}" alt="" loading="lazy"></div>` : ""}<div class="u-cbody">${head}${n.value != null ? `<div class="u-cv">${tx(n.value)}</div>` : ""}${n.text && kids === undefined ? `<p class="u-text">${tx(n.text)}</p>` : ""}${n.fields ? node({ type: "kv", fields: n.fields }, d + 1) : ""}${ch()}${lk ? `<a class="u-link" href="${esc(lk)}" target="_blank" rel="noopener noreferrer">${tx(n.linkLabel || new URL(lk).hostname.replace(/^www\./, ""))} ${ICON.ext}</a>` : ""}${foot}</div></div>`;
+        return `<div class="u-card${T ? " t-" + T : ""}${side && img ? " side" : ""}${n.highlight || n.selected ? " hl" : ""}">${img ? `<div class="u-cimg"><img src="${esc(img)}" alt="" loading="lazy"></div>` : ""}<div class="u-cbody">${head}${n.value != null ? `<div class="u-tcv">${tx(n.value)}</div>` : ""}${n.text && kids === undefined ? `<p class="u-text">${tx(n.text)}</p>` : ""}${n.fields ? node({ type: "kv", fields: n.fields }, d + 1) : ""}${ch()}${lk ? `<a class="u-link" href="${esc(lk)}" target="_blank" rel="noopener noreferrer">${tx(n.linkLabel || new URL(lk).hostname.replace(/^www\./, ""))} ${ICON.ext}</a>` : ""}${foot}</div></div>`;
       }
       case "heading": case "title": case "h1": case "h2": case "h3": case "h4": {
         const lv = Math.max(1, Math.min(4, num(n.level) || num(t.slice(1)) || 2));
@@ -148,10 +162,21 @@ window.BUI = (() => {
         let cols = arr(n.columns ?? n.headers ?? n.head), rows = arr(n.rows ?? n.data ?? n.items);
         if (!cols.length && rows[0] && typeof rows[0] === "object" && !Array.isArray(rows[0])) cols = Object.keys(rows[0]);
         const keys = cols.map(c => typeof c === "object" ? c.key ?? c.label : c);
-        const cell = (r, i) => Array.isArray(r) ? r[i] : r?.[keys[i]];
-        const isNum = i => rows.every(r => { const v = cell(r, i); return v == null || v === "" || isFinite(num(v)) && /^[\s$€£¥~≈<>+-]*[\d.,]+\s*[%a-zA-Z/]*$/.test(String(v)); });
+        // a row: [cells], {key: cell}, or {cells: [...], tone, highlight, bold}
+        const cellsOf = r => Array.isArray(r) ? r : Array.isArray(r?.cells ?? r?.values) ? r.cells ?? r.values : null;
+        const cell = (r, i) => { const c = cellsOf(r); return c ? c[i] : r?.[keys[i]]; };
+        // what a cell says, for lining figures up: its text, or a styled cell's text
+        const plain = v => v && typeof v === "object" && !Array.isArray(v) && !(v.type ?? v.component) ? v.text ?? v.value : v;
+        const isNum = i => rows.every(r => { const v = plain(cell(r, i)); return v == null || v === "" || (typeof v !== "object" && isFinite(num(v)) && /^[\s$€£¥~≈<>+-]*[\d.,]+\s*[%a-zA-Z/]*$/.test(String(v))); });
+        const align = (c, i) => { const a = typeof c === "object" && c ? c.align : ""; return a === "right" || a === "end" ? "n" : a === "center" ? "c" : a === "left" ? "" : nums[i] ? "n" : ""; };
         const nums = keys.map((_, i) => isNum(i));
-        return `<div class="u-table">${title ? `<div class="u-h u-h4">${tx(title)}</div>` : ""}<table><thead><tr>${cols.map((c, i) => `<th class="${nums[i] ? "n" : ""}">${tx(typeof c === "object" ? c.label ?? c.key : c)}</th>`).join("")}</tr></thead><tbody>${rows.slice(0, 200).map(r => `<tr${r && r.highlight ? ' class="hl"' : ""}>${keys.map((_, i) => `<td class="${nums[i] ? "n" : ""}">${tx(cell(r, i))}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
+        const foot = n.footer ?? n.total ?? n.totals;
+        const tr = (r, tag = "td") => {
+          const o = r && typeof r === "object" && !Array.isArray(r) ? r : {};
+          const cls = [o.highlight ? "hl" : "", tone(o.tone) ? "t-" + tone(o.tone) : "", o.bold || o.strong ? "b" : "", o.muted ? "m" : ""].filter(Boolean).join(" ");
+          return `<tr${cls ? ` class="${cls}"` : ""}>${keys.map((_, i) => `<${tag} class="${align(cols[i], i)}">${cellHtml(cell(r, i), d)}</${tag}>`).join("")}</tr>`;
+        };
+        return `<div class="u-table">${title ? `<div class="u-h u-h4">${tx(title)}</div>` : ""}<table><thead><tr>${cols.map((c, i) => `<th class="${align(c, i)}"${typeof c === "object" && c?.width ? ` style="width:${esc(String(c.width).replace(/[^\w.%]/g, ""))}"` : ""}>${tx(typeof c === "object" ? c.label ?? c.key : c)}</th>`).join("")}</tr></thead><tbody>${rows.slice(0, 200).map(r => tr(r)).join("")}</tbody>${foot && typeof foot === "object" ? `<tfoot>${tr(foot)}</tfoot>` : ""}</table>${n.caption ?? n.note ? `<div class="u-tcap">${tx(n.caption ?? n.note)}</div>` : ""}</div>`;
       }
       case "timeline": case "steps": case "history": case "events": case "stepper": {
         const items = arr(n.items ?? n.events ?? n.steps ?? kids);

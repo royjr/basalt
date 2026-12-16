@@ -64,7 +64,9 @@ live from a browser, often on a phone, and can stop or redirect you at any time.
     content: heading {text, level 1-4} | text {text, muted} | stat {label, value, unit, delta: "+12%", hint, spark:
       [numbers]} | stats {"items": [stat, ...]} | progress {label, value, max} | bars {"items": {"Label": 42, ...},
       unit} | score {label, value, max} (a ring) | rating {label, value, max: 5} | kv {"fields": {"Label": "value"}}
-      | table {columns: [...], rows: [[...]]} | timeline {"items": [{date, title, text, done|current}]} | steps (same,
+      | table {columns: [...] (or {label, align: right|center}), rows: [[...]] (or {cells: [...], tone, bold,
+      highlight}), footer: [totals row], caption} where a cell is text, any inline block (badge, link, progress,
+      rating), a list of them shown side by side, or {text, tone, bold, muted, mono, hint} | timeline {"items": [{date, title, text, done|current}]} | steps (same,
       numbered) | list {items, check: true for ticks} | proscons {pros: [...], cons: [...]} | callout {tone, title,
       text} | quote {text, by} | badge {text, tone} | tags {items} | image {src, caption} | gallery {images: [...]}
       | person {name, role, image} | chart {"spec": Chart.js JSON} | link {url, label}
