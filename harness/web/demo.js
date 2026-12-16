@@ -41,7 +41,8 @@
     const ev = []; let t = start, seq = 0;
     for (const s of steps) {
       t += s.after || 9;
-      if (s.user) ev.push({ seq: seq++, t, kind: "user", text: s.user, images: [] });
+      if (s.raw) ev.push({ seq: seq++, t, ...s.raw });
+      else if (s.user) ev.push({ seq: seq++, t, kind: "user", text: s.user, images: [] });
       else if (s.say || s.tools || s.think) {
         const content = [];
         if (s.think) content.push({ type: "thinking", thinking: s.think });
@@ -104,12 +105,96 @@ $("rs").onclick=()=>{clearInterval(tick);tick=null;left=full=1500;round=1;$("go"
     const reply = [...ev].reverse().find(e => e.kind === "assistant" && e.content.some(b => b.type === "text"));
     const row = { id: sid, title: o.title, cwd, sandbox, access: sandbox ? "sandbox" : "edit", folders: [], mode: "auto", model: MODEL,
                   state: "idle", created: first ? first.t : T0 - o.ago, updated: last ? last.t : T0 - o.ago, parent: null, call: null,
-                  preview: reply ? reply.content.find(b => b.type === "text").text.slice(0, 220) : "", waiting: false, archived: false,
+                  preview: reply ? reply.content.find(b => b.type === "text").text.slice(0, 220) : "", waiting: !!o.waiting, archived: false,
                   seen: T0 };
-    C.push({ row, events: ev });
+    if (o.state) row.state = o.state;
+    if (o.parent) row.parent = o.parent;
+    C.push({ row, events: ev, meta: o.meta || {}, then: o.then });
     if (o.files) files[sid] = o.files;
     return sid;
   }
+
+  // ---------- the showcase: a chat for each thing it does ----------
+  const fence = (lang, body) => "```" + lang + "\n" + (typeof body === "string" ? body : JSON.stringify(body, null, 1)) + "\n```";
+
+  // reading the user's own files, answered as a dashboard (generative UI) and a chart
+  const LISTINGS = "listing,rent,size_m2,commute_min,floor,notes\nMaple Court 4B,1850,68,22,4,balcony; laundry in unit\nHarbour Lofts 12,2100,74,12,12,gym; doorman; no pets\nElm Street 3,1620,61,35,2,garden; older kitchen";
+  chat(20, { title: "Which apartment should I take?", files: { "/sandbox/listings.csv": LISTINGS }, events: script(T0 - 900, [
+      { user: "I've narrowed it to three apartments (listings.csv). I bike to work and work from home twice a week. Which one?" },
+      { think: "Read the file, weigh rent against commute and space, and show it as a comparison they can scan.",
+        say: "Let me read the listings.", tools: [["Read", { file_path: "/sandbox/listings.csv" }]], results: [{ out: lines(LISTINGS) }] },
+      { say: "Here's how they stack up for you:\n\n" + fence("ui", { type: "stack", children: [
+          { type: "kpis", items: [{ label: "Best overall", value: "Maple Court", hint: "balance of all three" }, { label: "Cheapest", value: "$1,620", hint: "Elm Street" }, { label: "Shortest ride", value: "12 min", hint: "Harbour Lofts" }] },
+          { type: "columns", cols: 3, children: [
+            { type: "card", title: "Maple Court 4B", badge: "Pick", tone: "good", subtitle: "$1,850 · 68 m² · 22 min", children: [{ type: "meter", label: "Fit for you", value: 86 }, { type: "rating", value: 4.5 }] },
+            { type: "card", title: "Harbour Lofts 12", subtitle: "$2,100 · 74 m² · 12 min", children: [{ type: "meter", label: "Fit for you", value: 71 }, { type: "rating", value: 4.0 }] },
+            { type: "card", title: "Elm Street 3", subtitle: "$1,620 · 61 m² · 35 min", children: [{ type: "meter", label: "Fit for you", value: 64 }, { type: "rating", value: 3.5 }] }] },
+          { type: "procons", prosLabel: "Why Maple Court", pros: ["Room for a desk on your home days", "Laundry in the unit", "A 22-minute ride is easy daily"], consLabel: "Watch out for", cons: ["$230 more than Elm Street", "4th floor: ask about bike storage"] },
+          { type: "quickreplies", question: "Next?", items: ["Draft questions for the landlord", "Work out a monthly budget", "Map the bike routes"] }] })
+          + "\n\nCost per month, with your commute time valued at $15/hour:\n\n" + fence("chart", { type: "bar", data: { labels: ["Maple Court", "Harbour Lofts", "Elm Street"], datasets: [{ label: "Rent", data: [1850, 2100, 1620] }, { label: "Commute time", data: [227, 124, 361] }] }, options: { scales: { x: { stacked: true }, y: { stacked: true } } } })
+          + "\n\n**My pick: Maple Court.** Elm Street looks cheapest, but counting the longer ride it costs about the same, with less space for working from home." },
+    ]) });
+
+  // maths and a diagram, with Auto thinking picking its level
+  chat(21, { title: "How attention works, with the maths", events: script(T0 - 3600, [
+      { user: "Explain self-attention properly, with the formula and a diagram." },
+      { raw: { kind: "thinking_level", level: "high", auto: true } },
+      { think: "Give the scaled dot-product formula, explain each term, then draw the data flow for one head.",
+        say: "Self-attention lets every token look at every other token and decide how much each one matters.\n\nFor queries $Q$, keys $K$ and values $V$ (one row per token):\n\n$$\\text{Attention}(Q,K,V) = \\operatorname{softmax}\\!\\left(\\frac{QK^\\top}{\\sqrt{d_k}}\\right)V$$\n\n- $QK^\\top$ scores every pair of tokens: how well token $i$'s question matches token $j$'s label.\n- Dividing by $\\sqrt{d_k}$ keeps the scores from growing with the vector size, so the softmax doesn't saturate.\n- The softmax turns each row into weights that sum to 1, and those weights mix the values $V$.\n\n" + fence("mermaid", "flowchart LR\n  X[Token embeddings] --> Q[Q = XW_Q]\n  X --> K[K = XW_K]\n  X --> V[V = XW_V]\n  Q --> S[\"QKᵀ / √d_k\"]\n  K --> S\n  S --> P[softmax]\n  P --> O[Weighted sum]\n  V --> O\n  O --> Y[Output]") + "\n\nMulti-head attention runs this several times in parallel with different $W$ matrices, so each head can track a different kind of relationship (syntax, coreference, position)." },
+    ]) });
+
+  // parallel subagents, a live to-do list and a goal, mid-work
+  const subs3 = ["Battery range and charging", "Motors and hills", "Owner reviews and reliability"].map((d, i) => {
+    const sid = chat(40 + i, { title: d, parent: id(22), ago: 300 - i * 20, ask: `Research e-bikes under $2,000: ${d.toLowerCase()}. Report the top three with sources.`,
+      answer: ["Best range: the Voltra Trail 2 (about 90 km), then the Kestrel Commute and the Ridgeline M3. All charge in 4 to 6 hours.",
+               "Mid-drive motors climb best: the Ridgeline M3 leads, with the Voltra close behind.",
+               "Owners rate the Kestrel highest for value; the Voltra has the most repair shops."][i] });
+    return sid;
+  });
+  chat(22, { title: "Pick an e-bike under $2,000", state: "tools",
+    meta: { goal: { status: "active", round: 2, max: 5, text: "Recommend one e-bike under $2,000 for a hilly 12 km commute, with reasons" },
+            todos: [{ content: "Research range, motors and reviews in parallel", status: "completed" }, { content: "Compare the finalists on price and fit", status: "in_progress" },
+                    { content: "Check local stock and test-ride options", status: "pending" }, { content: "Write the recommendation", status: "pending" }] },
+    events: script(T0 - 420, [
+      { user: "/goal Recommend one e-bike under $2,000 for a hilly 12 km commute, with reasons" },
+      { think: "Three independent questions: range, motors on hills, reliability. Run them as parallel subagents, then compare.",
+        say: "I'll research three things at once.", tools: [["TodoWrite", { todos: [{ content: "Research range, motors and reviews in parallel", status: "in_progress" }, { content: "Compare the finalists on price and fit", status: "pending" }, { content: "Check local stock and test-ride options", status: "pending" }, { content: "Write the recommendation", status: "pending" }] }],
+          ...subs3.map((s, i) => ["Agent", { description: ["Battery range and charging", "Motors and hills", "Owner reviews and reliability"][i], prompt: "Research and report the top three with sources." }])],
+        results: [{ out: "the list is updated; 4 open" }, ...subs3.map((sid, i) => ({ out: C.find(c => c.row.id === sid).row.preview, display: { session: sid }, secs: 40 + i * 9 }))] },
+      { say: "All three are back. Two bikes appear in every report: the **Voltra Trail 2** and the **Ridgeline M3**. Now comparing them on price, weight and how they handle your hills.",
+        tools: [["TodoWrite", { advance: true }], ["WebSearch", { query: "Voltra Trail 2 vs Ridgeline M3 hill climbing weight price" }]],
+        results: [{ out: "the list is updated; 3 open, now: Compare the finalists on price and fit" }, { out: "1. **Ridgeline M3 vs Voltra Trail 2**: mid-drive vs hub motor on steep grades\n2. **Long-term review**: 3,000 km on the Voltra", display: { results: 6 } }] },
+    ]) });
+
+  // the browser, and a question for you
+  chat(23, { title: "Book dinner for Friday", waiting: true, state: "waiting",
+    then: { say: "Booked: **{pick}**, Friday, table for 2. The confirmation went to your email, and I added it to your calendar with a reminder at 18:30." },
+    events: script(T0 - 1500, [
+      { user: "Book a table for 2 this Friday around 8 pm somewhere good near the harbour. Use my browser." },
+      { say: "I'll check what's free on Friday.", tools: [["Browser", { action: "navigate", url: "https://tables.example/search?people=2&date=friday&time=20:00&near=harbour" }],
+          ["Browser", { action: "read" }]],
+        results: [{ out: "Opened tables.example: 14 restaurants with tables near 8 pm", secs: 3 },
+          { out: "Salt & Stone (seafood, ★4.7): 19:45, 20:15 · Little Harbour (Italian, ★4.6): 20:00 · Mareva (tapas, ★4.5): 19:30, 20:30", secs: 2 }] },
+      { say: "Three places have a table around 8. Which would you like?" },
+      { raw: { kind: "ask", id: "ask-demo-1", status: "pending", payload: { type: "question", questions: [{ question: "Where should I book for Friday?", header: "Restaurant",
+        options: [{ label: "Salt & Stone, 19:45", description: "Seafood, ★4.7, window tables" }, { label: "Little Harbour, 20:00", description: "Italian, ★4.6, quieter" },
+                  { label: "Mareva, 20:30", description: "Tapas, ★4.5, livelier" }], multiSelect: false }] } } },
+    ]) });
+
+  // it asks before anything risky
+  chat(24, { title: "Free up disk space", cwd: HOME, waiting: true, state: "waiting",
+    then: { result: "Deleted Images: 34 untagged, 38 total\nTotal reclaimed space: 35.8GB\nTotal reclaimed space: 6.1GB", say: "Done: **41.9 GB freed**. Your disk went from 97% to 75% full.\n\nThe next biggest thing is `~/.cache` (74 GB), mostly old model downloads. Want me to list which ones you haven't used in a month?" },
+    events: script(T0 - 75, [
+      { user: "My disk is almost full. Find what's taking space and clean up what's safe." },
+      { say: "Let me see where the space went.", tools: [["Bash", { command: "du -xh --max-depth=2 ~ 2>/dev/null | sort -rh | head -8", description: "Show the largest folders in your home" }],
+          ["Bash", { command: "docker system df", description: "Show how much space Docker uses" }]],
+        results: [{ out: "182G\t/home/alex\n74G\t/home/alex/.cache\n41G\t/home/alex/.local/share/docker\n23G\t/home/alex/projects\n19G\t/home/alex/Videos", display: { exit: 0 } },
+          { out: "TYPE            TOTAL     ACTIVE    SIZE      RECLAIMABLE\nImages          38        4         39.2GB    35.8GB (91%)\nBuild Cache     212       0         6.1GB     6.1GB", display: { exit: 0 } }] },
+      { say: "Most of it is **unused Docker images (35.8 GB)** and **build cache (6.1 GB)**. Removing them is safe: anything you use again downloads on its next run. I'll ask before deleting.",
+        tools: [["Bash", { command: "docker image prune -a -f && docker builder prune -f", description: "Remove unused Docker images and build cache" }]] },
+      { raw: { kind: "ask", id: "ask-demo-2", status: "pending", payload: { type: "permission", tool: "Bash", why: "it deletes files",
+        input: { command: "docker image prune -a -f && docker builder prune -f", description: "Remove unused Docker images and build cache" } } } },
+    ]) });
 
   chat(1, { title: "Fix the flaky checkout test", cwd: `${HOME}/projects/shop-api`, files: { [`${HOME}/projects/shop-api/shop/checkout.py`]: CART, [`${HOME}/projects/shop-api/tests/test_checkout.py`]: TEST },
     events: script(T0 - 2400, [
@@ -194,7 +279,7 @@ $("rs").onclick=()=>{clearInterval(tick);tick=null;left=full=1500;round=1;$("go"
                     state: "idle", created: ev[0].t, updated: ev[1].t, parent: null, call: null, preview: x.note.slice(0, 220),
                     waiting: false, archived: false, seen: T0, daydream: true }, events: ev });
   });
-  const listed = () => C.filter(c => !c.row.daydream).map(c => c.row);
+  const listed = () => C.filter(c => !c.row.daydream && !c.row.parent).map(c => c.row);
 
   const MEMORY = { global: [
       { name: "prefers-metric", description: "Use metric units and 24-hour times", text: "Alex uses metric units and the 24-hour clock.", updated: "2026-11-02" },
@@ -228,7 +313,7 @@ $("rs").onclick=()=>{clearInterval(tick);tick=null;left=full=1500;round=1;$("go"
   }
   const find = sid => C.find(c => c.row.id === sid);
   const meta = c => ({ ...c.row, root: c.row.cwd, effort: "auto", style: "", device: "", usage: {}, context_used: 14200,
-                       suggest: "", auto_effort: "medium", auto_last: "medium" });
+                       suggest: "", auto_effort: "medium", auto_last: "medium", ...(c.meta || {}) });
 
   // streams: a session's (hello, then what happens), and the list's
   const subs = { list: new Set() };
@@ -255,12 +340,12 @@ $("rs").onclick=()=>{clearInterval(tick);tick=null;left=full=1500;round=1;$("go"
     "Here's what I found: the numbers line up with what you expected, except for one outlier on Tuesday, which looks like a data-entry slip. I'd fix that row and rerun the totals.",
   ];
   let cannedN = 0;
-  async function reply(c, text) {
+  async function reply(c, text, quiet, said) {
     const sid = c.row.id, seq = () => c.events.length;
     const add = e => { c.events.push(e); tell(sid, e); };
-    add({ seq: seq(), t: now(), kind: "user", text, images: [] });
+    if (!quiet) add({ seq: seq(), t: now(), kind: "user", text, images: [] });
     c.row.state = "thinking"; c.row.updated = now(); tell(sid, { kind: "meta", meta: meta(c) }); listTell(c);
-    const say = CANNED[cannedN++ % CANNED.length];
+    const say = said || CANNED[cannedN++ % CANNED.length];
     await new Promise(r => setTimeout(r, 900));
     tell(sid, { kind: "block_start", index: 0, block: { type: "text", text: "" } });
     for (const w of say.match(/\S+\s*/g)) { tell(sid, { kind: "delta", index: 0, type: "text", text: w }); await new Promise(r => setTimeout(r, 28)); }
@@ -294,6 +379,23 @@ $("rs").onclick=()=>{clearInterval(tick);tick=null;left=full=1500;round=1;$("go"
                                           reset: false, now: now(), live: { queued: { count: 0 }, outputs: {}, draft: [] } },
                                         subs[c.row.id] ||= new Set(), init?.signal);
       if (rest === "message") { reply(c, body.text || ""); return json({ ok: true }); }
+      if (rest === "answer") {                 // a question or a permission answered: marked so, then a canned reply goes on
+        const e = c.events.find(x => x.kind === "ask" && x.status === "pending");
+        if (e) { e.status = "answered"; e.answer = body.answer || body; tell(c.row.id, { kind: "update", seq: e.seq, data: { status: "answered", answer: e.answer } }); }
+        c.row.waiting = false; c.row.state = "idle";
+        const pick = body.answer && typeof body.answer === "object" ? Object.values(body.answer).flat().join(", ") : "";
+        const denied = body.allow === false || body.answer?.allow === false;
+        if (c.then && !denied) {                // its own follow-up: the step it was waiting on, then what it says
+          const open = [...c.events].reverse().flatMap(x => x.kind === "assistant" ? x.content.filter(b => b.type === "tool_use") : [])
+            .find(b => !c.events.some(x => x.kind === "tool_result" && x.tool_use_id === b.id));
+          setTimeout(() => {
+            if (open && c.then.result) { const r = { seq: c.events.length, t: now(), kind: "tool_result", tool_use_id: open.id, name: open.name,
+              content: c.then.result, is_error: false, display: { exit: 0, seconds: 3.2 } }; c.events.push(r); tell(c.row.id, r); }
+            reply(c, "", true, c.then.say.replace("{pick}", pick.split(",")[0] || "it"));
+          }, 600);
+        } else reply(c, "", true, denied ? "Okay, I won't run it. Want me to just list what's taking the space instead?" : undefined);
+        return json({ ok: true });
+      }
       if (rest === "settings") { if (body.title) c.row.title = body.title; tell(c.row.id, { kind: "meta", meta: meta(c) }); listTell(c); return json({ ok: true }); }
       if (rest === "delete") { C.splice(C.indexOf(c), 1); subs.list.forEach(s => s.send({ kind: "deleted", id: c.row.id })); return json({ ok: true }); }
       if (rest === "context") return json({ model: MODEL, max: 262144, total: 14200, compact_at: "auto", default_compact_at: .8, system: 2900, skills: 900,
@@ -320,7 +422,7 @@ $("rs").onclick=()=>{clearInterval(tick);tick=null;left=full=1500;round=1;$("go"
       sid, chat: find(sid)?.row.title || "", path, name: path.split("/").pop(), kind: /\.html?$/.test(path) ? "page" : "code",
       t: find(sid)?.row.updated || T0, edits: 1, exists: true, size: t.length }))) });
     if (p === "/search") { const q = (u.searchParams.get("q") || "").toLowerCase();
-      return json({ results: C.filter(c => !c.row.daydream && c.row.title.toLowerCase().includes(q)).map(c => ({ id: c.row.id, title: c.row.title, snippet: c.row.preview.slice(0, 120), updated: c.row.updated })) }); }
+      return json({ results: C.filter(c => !c.row.daydream && !c.row.parent && c.row.title.toLowerCase().includes(q)).map(c => ({ id: c.row.id, title: c.row.title, snippet: c.row.preview.slice(0, 120), updated: c.row.updated })) }); }
     if (p === "/fs") return json({ path: u.searchParams.get("path") || HOME, parent: "/home", dirs: ["projects", "projects/shop-api", "Documents", "notes"].map(d => ({ name: d.split("/").pop(), path: `${HOME}/${d}` })), files: [] });
     if (p === "/push") return json({ key: "", devices: [] });
     if (p === "/browser") return json({ use: "extension", extension: { connected: true, version: "1.12", stale: false }, chrome: { running: false, debugging: false }, ext_dir: "" });
