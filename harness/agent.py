@@ -829,6 +829,8 @@ class Agent:
                     self.inbox.clear()
                     self.wake.clear()
                 if not queued:
+                    if not last and self._todo_close():      # the answer is in, the list isn't: tick it, then done
+                        continue
                     if not last and self.goal_check(reply):   # a /goal not met yet: it carries on by itself
                         continue
                     self._ended = True                  # it finished: a reply with nothing left to call
@@ -855,6 +857,9 @@ class Agent:
                 queued = self.inbox[:]
                 self.inbox.clear()
                 self.wake.clear()
+            if not queued and self._closing_done(calls):
+                self._ended = True                  # the list is squared away after the answer: nothing to add
+                return
             if not queued and self._answered_aside(reply, calls) and not self.goal_check(reply):
                 self._ended = True                  # the answer was given; the calls only kept notes
                 return
@@ -894,6 +899,31 @@ class Agent:
         if len(now) == 1:
             now[0]["status"] = "completed"
             self.session.set(todos=[dict(t) for t in todos])
+
+    def _todo_close(self) -> bool:
+        """The turn ended with its answer while the user's task list still shows steps open (a model ticks a few at the end
+        and forgets the rest, and the list sits there half done): asked once to square it, ticking what it did and
+        cancelling what it skipped. True when the turn goes on for that one call."""
+        todos = self.session.meta.get("todos") or []
+        open_ = [i for i, t in enumerate(todos, 1) if t.get("status") not in ("completed", "cancelled")]
+        if self.kind != "main" or not open_ or self.cancel.is_set() or self.live_turn():
+            return False
+        if getattr(self, "_closed_turn", None) is self.thread:
+            return False                           # asked once this turn: it said what it meant to
+        if any(c.busy and c.cancel is not self.cancel for c in self.m.children_of(self)) or self.procs.running():
+            return False                           # work still running: those steps aren't done yet
+        self._closed_turn = self.thread
+        steps = "; ".join(f'"{todos[i - 1].get("content", "")}"' for i in open_)
+        self.session.add("note", to_model=True, background="nudge", closing=True, text=(
+            f"your answer is in, but the user's task list still shows these open: {steps}. Call TodoWrite once now with "
+            "the whole list: status completed for each step you did, cancelled for each you skipped or no longer need. "
+            "Write nothing else: your answer already stands."))
+        return True
+
+    def _closing_done(self, calls) -> bool:
+        """The step after _todo_close called only TodoWrite: the turn is over (asked again, it would answer again)."""
+        return (getattr(self, "_closed_turn", None) is self.thread and bool(calls)
+                and all(c["name"] == "TodoWrite" for c in calls))
 
     def _todo_nudge(self, calls, step) -> list[str]:
         """Models skip the to-do list the user watches; past a few calls without one, or long without an update, say so.

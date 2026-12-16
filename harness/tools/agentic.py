@@ -27,7 +27,7 @@ class TodoWrite(Tool):
   work replaces the old one: finish or drop the old one's open steps first, and say which.
 - Then, the moment a step is done: {advance: true}: it marks the in_progress step completed and starts the next pending
   one. Send it in the same message as the first tool call of the next step, so it costs nothing extra.
-- Out of order: {done: [2, 3], start: 4} (1-based).
+- Out of order: {done: [2, 3], start: 4} (1-based). A step you skipped or no longer need: {cancel: [5]}.
 The user watches the list tick as you work: one step at a time as each finishes, never all at once at the end."""
     schema = schema({"todos": {"type": "array", "items": schema(
         {"content": {"type": "string", "description": "The step, imperative: Run the tests"},
@@ -36,6 +36,7 @@ The user watches the list tick as you work: one step at a time as each finishes,
         ["content", "status"])},
         "advance": {"type": "boolean", "description": "Complete the in_progress step and start the next pending one"},
         "done": {"type": "array", "items": {"type": "integer"}, "description": "Steps (1-based) to mark completed"},
+        "cancel": {"type": "array", "items": {"type": "integer"}, "description": "Steps (1-based) skipped or no longer needed"},
         "start": {"type": "integer", "description": "The step (1-based) to mark in_progress"}}, [])
 
     def summary(self, inp):
@@ -54,11 +55,17 @@ The user watches the list tick as you work: one step at a time as each finishes,
             # finished steps it left out stay, at the front: the numbers it counts by (done/start) stay those it knows
             kept = [dict(t) for t in ctx.session.meta.get("todos") or []
                     if t.get("status") == "completed" and (t.get("content") or "").strip().lower() not in new]
+            sent = [dict(t) for t in todos]
+            for key, st in (("done", "completed"), ("cancel", "cancelled")):   # numbers with a list: on the list it sent
+                for i in inp.get(key) or []:
+                    if isinstance(i, int) and 1 <= i <= len(sent) and sent[i - 1].get("status") != "completed":
+                        sent[i - 1]["status"] = st
+            todos = sent
             if kept and todos:
                 todos = kept + list(todos)
         if todos is None:
-            if not (inp.get("advance") or inp.get("done") or inp.get("start")):
-                raise ToolError("send todos (the whole list), or advance: true, or done/start")
+            if not (inp.get("advance") or inp.get("done") or inp.get("start") or inp.get("cancel")):
+                raise ToolError("send todos (the whole list), or advance: true, or done/start/cancel")
             todos = [dict(t) for t in ctx.session.meta.get("todos") or []]
             if not todos:
                 raise ToolError("there is no list yet: send todos, the whole list, first")
@@ -69,6 +76,11 @@ The user watches the list tick as you work: one step at a time as each finishes,
                 if not (isinstance(i, int) and 1 <= i <= n):
                     raise ToolError(f"done: no step {i}. The list has {n} step{'s' * (n != 1)} now: {steps}")
                 todos[i - 1]["status"] = "completed"
+            for i in inp.get("cancel") or []:
+                if not (isinstance(i, int) and 1 <= i <= n):
+                    raise ToolError(f"cancel: no step {i}. The list has {n} step{'s' * (n != 1)} now: {steps}")
+                if todos[i - 1].get("status") != "completed":
+                    todos[i - 1]["status"] = "cancelled"
             if inp.get("advance"):
                 cur = next((i for i, t in enumerate(todos) if t.get("status") == "in_progress"), None)
                 if cur is not None:
