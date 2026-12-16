@@ -2287,3 +2287,6 @@
 .ag .bpv.ready img { opacity: 1; }
 .ag .bpv-url { display: block; padding: 4px 8px; font-size: 11.5px; color: var(--fg-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border-top: 1px solid var(--line); min-height: 1.5em; }
 .ag .bpv:hover { border-color: var(--fg-3); }
+.ag .bpv { touch-action: none; user-select: none; -webkit-user-select: none; }
+.ag .bpv img { -webkit-user-drag: none; pointer-events: none; }
+.ag .bpv.moving { cursor: grabbing; opacity: .9; box-shadow: 0 10px 30px rgba(0,0,0,.5); }

@@ -5582,7 +5582,8 @@ const BAgent = (function () {
     pvSync(false);
     PV.sid = S.id; PV.seen = 0;
     const el = PV.el = frag(`<button type="button" class="bpv" title="The agent's browser: tap to watch or take over" aria-label="The agent's browser, live"><img alt=""><span class="bpv-url"></span></button>`);
-    el.onclick = () => { pvSync(false); lbOpen(); };
+    el.onclick = e => { if (el._dragged) { el._dragged = false; e.preventDefault(); return; } pvSync(false); lbOpen(); };
+    pvDrag(el);
     root.append(el); pvPlace();
     pvFrame();
   }
@@ -5607,13 +5608,50 @@ const BAgent = (function () {
     PV.busy = false;
     if (PV.el === el) PV.timer = setTimeout(pvFrame, wait);
   }
-  function pvPlace() {                               // just under the Browser button, at the page's right edge
-    const el = PV.el, b = $("#ag-lb-btn"); if (!el) return;
+  // moved out of the way by a drag (a tap still opens the viewer), and kept there on this device: its distance from the
+  // window's right edge and top, held inside the window as it changes size
+  function pvDrag(el) {
+    let st = null;
+    el.addEventListener("pointerdown", e => {
+      if (e.button) return;
+      const r = el.getBoundingClientRect();
+      st = { x: e.clientX, y: e.clientY, l: r.left, t: r.top, on: false };
+    });
+    addEventListener("pointermove", e => {           // the whole window: a fast drag leaves the preview at once
+      if (!st) return;
+      const dx = e.clientX - st.x, dy = e.clientY - st.y;
+      if (!st.on && Math.hypot(dx, dy) < 6) return;
+      if (!st.on) { st.on = true; el.classList.add("moving"); }
+      const l = Math.max(4, Math.min(innerWidth - el.offsetWidth - 4, st.l + dx)), t = Math.max(4, Math.min(innerHeight - el.offsetHeight - 4, st.t + dy));
+      el.style.left = `${l}px`; el.style.right = "auto"; el.style.top = `${t}px`;
+      e.preventDefault();
+    });
+    const end = () => {
+      if (!st) return;
+      if (st.on) {
+        el._dragged = true; el.classList.remove("moving"); setTimeout(() => { el._dragged = false; });   // only the click right after
+        const r = el.getBoundingClientRect();
+        localStorage.setItem("ag-bpv-at", JSON.stringify({ right: Math.round(innerWidth - r.right), top: Math.round(r.top) }));
+      }
+      st = null;
+    };
+    addEventListener("pointerup", end); addEventListener("pointercancel", end);
+    addEventListener("click", e => { if (el._dragged) { el._dragged = false; e.stopPropagation(); e.preventDefault(); } }, true);   // the click a drag ends with
+  }
+  function pvPlace() {                               // just under the Browser button, at the page's right edge, or where it was moved
+    const el = PV.el, b = $("#ag-lb-btn"); if (!el || el.classList.contains("moving")) return;
+    let at = null; try { at = JSON.parse(localStorage.getItem("ag-bpv-at") || "null"); } catch (_) {}
+    if (at) {
+      el.style.visibility = ""; el.style.left = "";
+      el.style.right = `${Math.max(4, Math.min(innerWidth - el.offsetWidth - 4, at.right))}px`;
+      el.style.top = `${Math.max(4, Math.min(innerHeight - el.offsetHeight - 4, at.top))}px`;
+      return;
+    }
     const r = b.getBoundingClientRect();
     if (b.hidden || !r.width) { el.style.visibility = "hidden"; return; }
     el.style.visibility = "";
     el.style.top = `${Math.round(r.bottom + 6)}px`;
-    el.style.right = "12px";                          // against the page's right edge
+    el.style.left = ""; el.style.right = "12px";      // against the page's right edge
   }
   addEventListener("resize", pvPlace);
   setInterval(pvPlace, 1000);                         // the header can change under it (a menu, the title's length)
