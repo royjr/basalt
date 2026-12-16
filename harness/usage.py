@@ -155,16 +155,37 @@ def _names() -> dict[str, str]:
     return out
 
 
+PRICES = ("cost_input_per_million", "cost_output_per_million", "cost_cache_write_per_million", "cost_cache_hit_per_million")
+
+
+def _cost(row: dict, price: dict) -> float:
+    """What the tokens would cost at API prices: the model server's formula (serve/totals.py totals_cost). A cache price
+    left empty is charged like input."""
+    inp = price.get("cost_input_per_million") or 0
+    cw = price.get("cost_cache_write_per_million")
+    ch = price.get("cost_cache_hit_per_million")
+    held = min(row.get("reused") or 0, row.get("prompt") or 0)
+    return (((row.get("prompt") or 0) - held) * (inp if cw is None else cw) + held * (inp if ch is None else ch)
+            + (row.get("written") or 0) * (price.get("cost_output_per_million") or 0)) / 1e6
+
+
 def _server() -> dict:
-    """The model server's own totals, every model it has run, and their sum."""
+    """The model server's own totals, every model it has run, and their sum. The cost prices every model at the prices
+    last set in the console's Pricing and totals dialog (the newest totals file that has any), since each model keeps
+    its own and a model never priced would count as free."""
     names = _names()
     models, sum_ = [], {"requests": 0, "prompt": 0, "reused": 0, "written": 0, "prompt_ms": 0.0, "decode_ms": 0.0}
-    since = None
+    since, price, price_at = None, {}, -1.0
     for f in sorted(BASALT.glob("basalt_config.totals.*.json")):
+        if f.name.endswith(".prev.json"):                # a reset's saved copy: history the reset closed
+            continue
         try:
             d = json.loads(f.read_text())
+            at = f.stat().st_mtime
         except (OSError, ValueError):
             continue
+        if (d.get("cost_input_per_million") or d.get("cost_output_per_million")) and at > price_at:
+            price, price_at = {k: d.get(k) for k in PRICES}, at
         slug = f.name[len("basalt_config.totals."):-len(".json")]
         row = {"model": names.get(slug, slug), "since": d.get("since")}
         for k in sum_:
@@ -174,7 +195,16 @@ def _server() -> dict:
             since = d["since"] if since is None else min(since, d["since"])
         models.append(row)
     models.sort(key=lambda r: -r["requests"])
-    return {**sum_, "since": since, "models": models}
+    for m in models:
+        m["cost"] = round(_cost(m, price), 4) if price else None
+    return {**sum_, "since": since, "models": models, "price": price or None,
+            "cost": round(_cost(sum_, price), 4) if price else None}
+
+
+def server_api() -> dict:
+    """The model server's part alone, for the account menu's summary: no chat log is read."""
+    srv = _server()
+    return {"server": {k: v for k, v in srv.items() if k != "models"}, "models": len(srv["models"])}
 
 
 def api() -> dict:

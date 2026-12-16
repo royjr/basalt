@@ -431,7 +431,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(200, daydream.api(app.daydream, every=bool(q.get("all"))))
         if path == "/api/usage":                          # lifetime totals (harness/usage.py)
             from harness import usage
-            return self._json(200, usage.api())
+            return self._json(200, usage.server_api() if q.get("server") else usage.api())
         if path == "/api/failures":                       # the failure log (harness/failures.py), newest first
             from harness import failures
             return self._json(200, {"failures": failures.listing(int(q.get("limit") or 200))})

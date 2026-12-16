@@ -5478,6 +5478,7 @@ const BAgent = (function () {
     const by = v => { v = +v || 0; return v >= 1e9 ? (v / 1e9).toFixed(2) + " GB" : v >= 1e6 ? (v / 1e6).toFixed(1) + " MB" : v >= 1e3 ? (v / 1e3).toFixed(1) + " KB" : v + " B"; };
     const dur = s => { s = Math.round(+s || 0); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60); return h >= 24 ? `${Math.floor(h / 24)}d ${h % 24}h` : h ? `${h}h ${m}m` : m ? `${m}m ${s % 60}s` : `${s}s`; };
     const pc = (a, b) => b ? `${Math.round(a / b * 100)}%` : "–";
+    const usd = v => v >= 1000 ? "$" + Math.round(v).toLocaleString() : "$" + v.toFixed(2);
     const day = t => t ? new Date(t * 1000).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" }) : "–";
     const fresh = sv.prompt - sv.reused, preS = sv.prompt_ms / 1000, genS = sv.decode_ms / 1000;
     const preRate = preS ? fresh / preS : 0, genRate = genS ? sv.written / genS : 0;
@@ -5485,7 +5486,7 @@ const BAgent = (function () {
     const row = (l, v, sub = "") => `<div class="us-row"><span>${l}</span><b>${v}</b>${sub ? `<small>${sub}</small>` : ""}</div>`;
     const tools = Object.entries(ag.by_tool || {}), top = tools[0]?.[1] || 1;
     $("#ag-dlg-body").innerHTML = `<div class="set-head"><h3>Usage</h3><span class="dim us-since">since ${day(Math.min(sv.since || Infinity, ag.first || Infinity))}</span><span style="flex:1"></span><button class="ib" data-close aria-label="Close"><svg viewBox="0 0 16 16"><path d="m4 4 8 8M12 4l-8 8"/></svg></button></div>
-      <div class="us-tiles">${tile(n(sv.prompt), "tokens in", `${n(fresh)} read fresh`)}${tile(n(sv.written), "tokens out")}${tile(pc(sv.reused, sv.prompt), "from the cache", `${n(sv.reused)} tokens not read again`)}${tile(n(sv.requests), "requests")}</div>
+      <div class="us-tiles">${tile(n(sv.prompt), "tokens in", `${n(fresh)} read fresh`)}${tile(n(sv.written), "tokens out")}${tile(pc(sv.reused, sv.prompt), "from the cache", `${n(sv.reused)} tokens not read again`)}${tile(n(sv.requests), "requests")}${sv.cost != null ? tile(usd(sv.cost), "at API prices", `$${sv.price.cost_input_per_million} in · $${sv.price.cost_output_per_million} out per 1M`) : ""}</div>
       <h4>The model server <small class="dim">every app and chat that used it</small></h4>
       <div class="us-grid">
         ${row("Reading prompts", dur(preS), preRate ? `${n(preRate)} tok/s` : "")}
@@ -5493,8 +5494,8 @@ const BAgent = (function () {
         ${row("Time the cache saved", preRate ? dur(sv.reused / preRate) : "–", "at its reading speed")}
         ${row("Tokens per request", n(sv.requests ? sv.prompt / sv.requests : 0), `${n(sv.requests ? sv.written / sv.requests : 0)} out`)}
       </div>
-      <table class="us-models"><thead><tr><th>Model</th><th>Requests</th><th>In</th><th>Cached</th><th>Out</th><th>Speed</th></tr></thead><tbody>
-        ${sv.models.map(m => `<tr><td>${esc(m.model)}</td><td>${n(m.requests)}</td><td>${n(m.prompt)}</td><td>${pc(m.reused, m.prompt)}</td><td>${n(m.written)}</td><td>${m.decode_ms ? (m.written / (m.decode_ms / 1000)).toFixed(1) + " tok/s" : "–"}</td></tr>`).join("")}
+      <table class="us-models"><thead><tr><th>Model</th><th>Requests</th><th>In</th><th>Cached</th><th>Out</th><th>Speed</th>${sv.cost != null ? "<th>Cost</th>" : ""}</tr></thead><tbody>
+        ${sv.models.map(m => `<tr><td>${esc(m.model)}</td><td>${n(m.requests)}</td><td>${n(m.prompt)}</td><td>${pc(m.reused, m.prompt)}</td><td>${n(m.written)}</td><td>${m.decode_ms ? (m.written / (m.decode_ms / 1000)).toFixed(1) + " tok/s" : "–"}</td>${sv.cost != null ? `<td>${usd(m.cost || 0)}</td>` : ""}</tr>`).join("")}
       </tbody></table>
       <h4>The agent <small class="dim">from its chats</small></h4>
       <div class="us-grid">
@@ -5536,14 +5537,25 @@ const BAgent = (function () {
       else if (meName()) meSave(meName());            // set on this device before the server kept it: share it
     } catch (_) {}
   })();
+  // the menu's head: every model's usage, all time, at the prices set in the console's Pricing and totals dialog
+  let USE = null;
+  function meUse() {
+    const s = USE?.server;
+    if (!s) return `<b>Usage</b><small>Counting…</small>`;
+    const n = v => { v = +v || 0; return v >= 1e9 ? (v / 1e9).toFixed(2) + "B" : v >= 1e6 ? (v / 1e6).toFixed(1) + "M" : v >= 1e3 ? (v / 1e3).toFixed(1) + "K" : String(Math.round(v)); };
+    const money = v => v >= 1000 ? "$" + Math.round(v).toLocaleString() : "$" + v.toFixed(2);
+    const day = s.since ? new Date(s.since * 1000).toLocaleDateString(undefined, { month: "short", day: "numeric" }) : "";
+    return `<b class="me-cost">${s.cost != null ? money(s.cost) : n(s.prompt) + " tokens in"}<small>${USE.models} models${day ? ` · since ${day}` : ""}</small></b>`
+      + `<small>${n(s.requests)} requests · ${n(s.prompt)} in · ${n(s.written)} out</small>`;
+  }
   function meMenu(open) {
     const m = $("#ag-me-menu"), b = $("#ag-settings");
     if (open === undefined) open = m.hidden;
     m.hidden = !open; b.setAttribute("aria-expanded", open);
     if (!open) return;
+    api("/agent/api/usage?server=1").then(d => { USE = d; const el = $("#me-use"); if (el) el.innerHTML = meUse(); }).catch(() => {});
     const row = (k, ic, t, extra = "") => `<button role="menuitem" data-me="${k}"><svg viewBox="0 0 20 20">${ME_IC[ic]}</svg>${t}${extra}</button>`;
-    const n = meName();
-    m.innerHTML = `<div class="me-head" data-me="name" role="menuitem" tabindex="0" title="Change your name"><span class="me-t"><b>${esc(n || "Add your name")}</b></span><svg class="me-edit" viewBox="0 0 16 16"><path d="M10.5 3 13 5.5 6 12.5H3.5V10z"/></svg></div>
+    m.innerHTML = `<div class="me-head me-use" data-me="usage" role="menuitem" tabindex="0" title="Usage of every model, all time"><span class="me-t" id="me-use">${meUse()}</span><svg class="me-edit" viewBox="0 0 16 16"><path d="m6 3.5 4.5 4.5L6 12.5"/></svg></div>
       <hr>` + row("usage", "usage", "Usage") + row("set", "set", "Settings") + row("memory", "memory", "Memory") + row("routines", "routines", "Routines") + row("voice", "voice", "Voice")
       + row("fails", "fails", "Failures", FAILS.fresh ? `<b class="dd-n fail-dot" title="${FAILS.fresh} new"></b>` : "")
       + (window.BTForkTheme ? `<hr><div class="me-theme"><svg viewBox="0 0 20 20" aria-hidden="true">${ME_IC.theme}</svg><span class="seg" role="group" aria-label="Theme">${[["dark", "Dark"], ["light", "Light"], ["system", "System"]].map(([k, t]) =>
@@ -5555,15 +5567,6 @@ const BAgent = (function () {
     e.stopPropagation();
     const it = e.target.closest("[data-me]"); if (!it) return;
     const k = it.dataset.me;
-    if (k === "name") {
-      const h = it, cur = meName();
-      h.innerHTML = `<input class="me-input" name="name" autocomplete="name" maxlength="40" placeholder="Your name" value="${esc(cur)}" aria-label="Your name">`;
-      const inp = h.querySelector("input"); inp.focus(); inp.select();
-      const done = save => { if (save && inp.value.trim() !== meName()) meSave(inp.value.trim()); meMenu(true); };
-      inp.onkeydown = ev => { if (ev.key === "Enter") { ev.preventDefault(); done(true); } else if (ev.key === "Escape") { ev.preventDefault(); ev.stopPropagation(); done(false); } };
-      inp.onblur = () => { if (!$("#ag-me-menu").hidden) done(true); };
-      return;
-    }
     if (k === "theme") {                            // the theme (fork-early.js), kept per browser: the menu stays open
       try { localStorage.setItem("basalt.theme", it.dataset.pick); } catch (_) {}
       BTForkTheme.apply();
@@ -5576,7 +5579,7 @@ const BAgent = (function () {
     else if (k === "out") { try { sessionStorage.removeItem("basalt.key"); localStorage.removeItem("basalt.agent.key"); } catch (_) {} location.reload(); }
     else settingsDialog(k);
   });
-  $("#ag-me-menu").addEventListener("keydown", e => { if (e.key === "Enter" && e.target.dataset?.me === "name") e.target.click(); });
+  $("#ag-me-menu").addEventListener("keydown", e => { if (e.key === "Enter" && e.target.dataset?.me === "usage") e.target.click(); });
   document.addEventListener("click", e => { if (!e.target.closest(".me-wrap")) meMenu(false); });
   document.addEventListener("keydown", e => { if (e.key === "Escape" && !$("#ag-me-menu").hidden) { meMenu(false); $("#ag-settings").focus(); } });
 
