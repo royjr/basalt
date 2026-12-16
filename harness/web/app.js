@@ -5,6 +5,7 @@
    then a snapshot of what is under way (the reply being written, the output of running commands), then everything as
    it happens. The page keeps the number of the last event it has, so a reload, a phone that slept or a dropped
    connection picks up exactly where it was: nothing is lost and nothing shows twice. */
+const OTHER_OPT = /^\s*(something else|other|others|other \(.*\)|none of (?:the|these)(?: above)?|custom|my own|write my own|something different|else)\s*[.!…]*\s*$/i;
 const BAgent = (function () {
   const TEMPLATE = `
 <div class="app">
@@ -1957,15 +1958,18 @@ const BAgent = (function () {
       return el;
     }
     if (p.type === "question") {
+      // an option like "Something else" / "Other" is the own-words box below it: not shown twice, its hint moved there
+      const ownHint = q => { const o = (q.options || []).find(x => OTHER_OPT.test(x.label || ""));
+        return `${o?.description ? o.description.replace(/[.\s]+$/, "") : q.multiSelect ? "Add your own answer" : "Or answer in your own words"}, then Enter`; };
       if (!pending) return null;                 // once answered, the AskUserQuestion step shows the answers
       const qs = p.questions || [], paged = pending && qs.length > 1;
       const el = frag(`<div class="ask${pending ? "" : " done"}${paged ? " paged" : ""}" data-ask="${esc(e.id)}"${paged ? ` data-page="0"` : ""}>
         ${qs.length > 1 || who ? `<h4>${I.q} ${qs.length > 1 ? `${qs.length} questions` : "A question"}${who}${paged ? `<span class="qnav-n"></span>` : ""}</h4>` : ""}
         ${paged ? `<div class="qdots">${qs.map((q, i) => `<button class="qdot" data-go="${i}" title="${esc(q.header || q.question)}">${esc(q.header || `${i + 1}`)}</button>`).join("")}</div>` : ""}
         ${qs.map((q, i) => `<div class="qpage" data-p="${i}"><div class="q">${esc(q.question)}${q.multiSelect ? ` <span class="dim" style="font-weight:400">(pick any)</span>` : ""}</div>
-          ${pending ? `<div class="opts" data-q="${i}" data-multi="${q.multiSelect ? 1 : ""}">${(q.options || []).map(o => `<button class="opt" aria-pressed="false" data-v="${esc(o.label)}"><span><b>${esc(o.label)}</b>${o.description ? `<span>${esc(o.description)}</span>` : ""}</span></button>`).join("")}
+          ${pending ? `<div class="opts" data-q="${i}" data-multi="${q.multiSelect ? 1 : ""}">${(q.options || []).filter(o => !OTHER_OPT.test(o.label || "")).map(o => `<button class="opt" aria-pressed="false" data-v="${esc(o.label)}"><span><b>${esc(o.label)}</b>${o.description ? `<span>${esc(o.description)}</span>` : ""}</span></button>`).join("")}
             <div class="own" data-ownbox="${i}" aria-pressed="false"><button type="button" class="own-ck" data-ownck="${i}" aria-label="Send my own answer"></button>
-              <input class="note" placeholder="${q.multiSelect ? "Add your own answer" : "Or answer in your own words"}, then Enter" data-own="${i}" enterkeyhint="send"></div></div>`
+              <input class="note" placeholder="${esc(ownHint(q))}" data-own="${i}" enterkeyhint="send"></div></div>`
           : done(`→ ${(() => { const a = (e.answer || {})[String(i)]; return Array.isArray(a) ? a.join(", ") : a || "no answer"; })()}`)}</div>`).join("")}
         ${paged ? `<div class="acts qnav"><button class="btn sm" data-back>Back</button><span class="grow"></span>
             <button class="btn sm" data-next>Next</button><button class="btn primary sm" data-a="answer">Submit answers</button></div>`
