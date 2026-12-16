@@ -432,6 +432,9 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/usage":                          # lifetime totals (harness/usage.py)
             from harness import usage
             return self._json(200, usage.server_api() if q.get("server") else usage.api())
+        if path == "/api/updates":                        # the fork on GitHub ahead of this copy? (harness/updates.py)
+            from harness import updates
+            return self._json(200, updates.state())
         if path == "/api/failures":                       # the failure log (harness/failures.py), newest first
             from harness import failures
             return self._json(200, {"failures": failures.listing(int(q.get("limit") or 200))})
@@ -538,6 +541,9 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(200, {"ok": True})
         if method == "POST" and path == "/api/profile":
             return self._profile(body)
+        if method == "POST" and path == "/api/updates":     # Check now: fetch and wait for it
+            from harness import updates
+            return self._json(200, updates.state(check=True))
         if method == "POST" and path == "/api/failures/clear":
             from harness import failures
             failures.clear()

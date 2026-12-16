@@ -9,6 +9,7 @@
 #   basalt serve [flags]          the server in the foreground (Ctrl-C stops it)
 #   basalt build [MODEL...]       build the engine and the Python environment: every model, or the ones named
 #   basalt update                 latest upstream: merge it into this branch, build, test, restart (rolls back on failure)
+#   basalt sync                   latest of this fork from GitHub (origin, this branch): pull, build, test, restart
 #   basalt enable|disable         start at boot and restart after a crash (a systemd user service), or not
 #   basalt pull [REPO [FILE]]     download a .basalt model from Hugging Face (no repo: browse; no file: list them)
 #   basalt models                 the models here, what their headers say, and their own settings
@@ -304,6 +305,33 @@ update() {
   say "up to date at $(git rev-parse --short HEAD) ($branch: $(git log --oneline upstream/main..HEAD | wc -l) fork commits on upstream)"
   [[ "$behind" != 0 ]] && say "publish it with  git push origin $branch main"
   return 0
+}
+
+# for people who use the fork: their branch moved forward to origin's (fast-forward only, so nothing of theirs is lost),
+# then built, tested and restarted like an update, and rolled back the same way when the build or tests fail
+sync() {
+  cd "$BASALT_HOME" || die "no source tree at $BASALT_HOME"
+  local branch old behind keep
+  branch=$(git symbolic-ref --quiet --short HEAD) || die "not on a branch"
+  git diff --quiet HEAD -- || die "uncommitted changes in $BASALT_HOME; commit or stash them first"
+  say "fetching $(git remote get-url origin 2>/dev/null || echo origin) ($branch)..."
+  git fetch --quiet origin "$branch" || die "fetch failed"
+  behind=$(git rev-list --count "HEAD..origin/$branch")
+  if [[ "$behind" == 0 ]]; then say "$branch is up to date with origin"; return 0; fi
+  old=$(git rev-parse HEAD); keep=$(built_models); keep=${keep:-all}
+  say "taking $behind new commits..."
+  git merge --quiet --ff-only "origin/$branch" || die "$branch has commits of its own that origin doesn't: merge it yourself (git pull origin $branch)"
+  rollback() {
+    say "$1 failed: going back to $(git rev-parse --short "$old")"
+    git reset --quiet --hard "$old" && build_as "$keep" >/dev/null 2>&1
+    die "rolled back; nothing was restarted"
+  }
+  build_as "$keep" || rollback "the build"
+  say "running the fork tests..."
+  fork_tests || rollback "the fork tests"
+  if server_pids >/dev/null; then restart_server; fi
+  if systemctl --user is-active --quiet "$AGENT_UNIT" 2>/dev/null; then systemctl --user restart "$AGENT_UNIT"; fi
+  say "up to date at $(git rev-parse --short HEAD)"
 }
 
 # main mirrors upstream's main exactly (moved, never merged into), so it shows how far upstream is; the fork lives on
@@ -936,6 +964,7 @@ case "$cmd" in
   logs)    [[ -f "$LOG" ]] || die "no log yet at $LOG"; exec tail -n 50 -f "$LOG" ;;
   build)   build "$@" ;;
   update)  update ;;
+  sync)    sync ;;
   enable)  enable "$@" ;;
   disable) disable ;;
   pull)    pull "$@" ;;
