@@ -8,7 +8,7 @@ import time
 
 from harness.tools.base import Context, Result, Tool, ToolError, cut, schema
 
-ACTIONS = ("open", "snapshot", "find", "click", "hover", "type", "key", "select", "scroll", "back", "wait", "js", "screenshot", "close")
+ACTIONS = ("open", "lens", "snapshot", "find", "click", "hover", "type", "key", "select", "scroll", "back", "wait", "js", "screenshot", "close")
 CHROME = ("tabs", "read", "history", "bookmarks", "downloads")   # the user's own Chrome, through the extension only
 
 
@@ -16,14 +16,20 @@ class Browser(Tool):
     name = "Browser"
     kind = "exec"                # it reaches the web and can submit forms: as a command, it asks in Ask first
     description = """
-A real web browser that keeps its page between calls: a headless Chrome with a fresh profile and no logins, or, if the
-user chose it in Settings, a tab of your own in the user's Chrome, signed in to their sites as them (the first result
-says which). Use it when
+A real web browser that keeps its page between calls: a fast headless Chrome with a fresh profile and no logins. For a
+site that needs the user's account (their mail, orders, a page only they can see), open it with as_me: true: a tab of
+your own in the user's Chrome, signed in as them, when they connected it in Settings. That one is much slower (seconds
+a step: their Chrome runs it in the background), so search and read the public web without it; open without as_me to
+go back to the fast one. The first result says which you have. Use it when
 WebFetch isn't enough: pages built by JavaScript, content behind clicks or forms, or to check a web app you are working
 on (http://localhost:PORT). For a plain page or document, WebFetch is quicker.
 
 Actions:
-- open {url}: go to a page; returns its outline.
+- open {url, as_me?}: go to a page; returns its outline. as_me: in the user's own Chrome (see above).
+- lens {path}: search by image: the picture at path (an upload, a screenshot, a file of the chat) goes to Google Lens in
+  the user's Chrome, signed in as them, and you get Lens's results page (what it is, matching pages, similar images).
+  For "what is this", "where is this from", "find this product". The picture goes to Google only: never put a user's
+  file on a public file host to get a link for a search (that asks the user first, and it is not needed).
 - snapshot: the current page's outline: title, address, its text, and its links, buttons and fields numbered [n]
   (what is on screen first; a long page lists the rest as "more off screen").
 - find {text}: the numbered elements anywhere on the page whose label or address has these words: for a link far down
@@ -61,6 +67,8 @@ when the user asked for exactly that."""
         "action": {"type": "string", "enum": list(ACTIONS + CHROME) + ["steps"]},
         "steps": {"type": "array", "items": {"type": "object"}, "description": "steps: the actions to run in order, each an object with its own action and arguments"},
         "url": {"type": "string", "description": "open: the address"},
+        "path": {"type": "string", "description": "lens: the picture to search with"},
+        "as_me": {"type": "boolean", "description": "open: in a tab of the user's own Chrome, signed in as them; only for a site that needs their account"},
         "ref": {"type": "integer", "description": "click, hover, type, select: the element's number from the latest outline"},
         "x": {"type": "number", "description": "click: across, in the latest screenshot's pixels"},
         "y": {"type": "number", "description": "click: down, in the latest screenshot's pixels"},
@@ -192,7 +200,10 @@ when the user asked for exactly that."""
             return Result("Closed the browser.", display={"browser": "closed"})
         try:
             fresh = sid not in br._open
-            b = br.get(sid)
+            want = ("yours" if inp.get("as_me") or a == "lens" else "fresh") if a in ("open", "lens") else None
+            if want and sid in br._open and br.kind_of(br._open[sid]) != want:
+                fresh = True                            # switching: the other kind of browser, said in its first result
+            b = br.get(sid, want)
             if getattr(b, "held", False):         # the user took the page over: wait till they hand it back
                 from harness import browser_live
                 if not browser_live.wait_for_user(b, getattr(ctx.agent, "cancel", None)):
@@ -217,6 +228,8 @@ when the user asked for exactly that."""
                     raise ToolError("only http and https pages")
                 b.open(url)
                 b.__dict__.setdefault("ok_local", set()).add(_origin(url))   # past the permission check: this one may stay
+            elif a == "lens":
+                _lens(b, ctx, inp)
             elif a == "click" and not isinstance(inp.get("ref"), int) and isinstance(inp.get("x"), (int, float)) \
                     and isinstance(inp.get("y"), (int, float)):
                 k = b.view_scale()
@@ -276,8 +289,53 @@ when the user asked for exactly that."""
             text = "(That opened a new tab: you are in it now. The tab you left stays open and closes with this one.)\n\n" + text
         if fresh:
             text = ("(Browser: a tab of your own in the user's Chrome, signed in to their sites as them.)\n\n"
-                    if b.mine else "(Browser started with a fresh profile: signed in nowhere.)\n\n") + text
+                    if b.mine else "(Browser: the fast headless one, a fresh profile signed in nowhere. A site that needs the "
+                    "user's account: open it with as_me: true.)\n\n") + text
         return Result(cut(a_note + text, 40000), display={"browser": o["url"], "title": o["title"]})
+
+
+LENS_JS = r"""(async (b64, type, name) => {
+  const bytes = Uint8Array.from(atob(b64), c => c.charCodeAt(0));
+  const f = document.createElement('form');
+  f.method = 'POST'; f.enctype = 'multipart/form-data'; f.action = 'https://lens.google.com/v3/upload?hl=en';
+  f.style.display = 'none';
+  const i = document.createElement('input'); i.type = 'file'; i.name = 'encoded_image'; f.append(i);
+  const dt = new DataTransfer(); dt.items.add(new File([bytes], name, { type })); i.files = dt.files;
+  document.body.append(f); f.submit(); return true;
+})(%s, %s, %s)"""
+
+
+def _lens(b, ctx, inp):
+    """The picture, posted to Google Lens's own upload form from a Google page in the user's Chrome: the page builds the
+    file from its bytes (no file access asked of Chrome), so it goes to Google and nowhere else."""
+    import mimetypes
+    from harness import browser as br
+    if not getattr(b, "mine", False):
+        raise ToolError("lens needs the user's own Chrome (Google turns the headless browser away): ask the user to "
+                        "connect it in Settings > Browser. Don't upload their picture anywhere else to search with it.")
+    raw = (inp.get("path") or "").strip()
+    if not raw:
+        raise ToolError("lens needs path: the picture to search with")
+    p = ctx.path(raw)
+    if not p.is_file():
+        raise ToolError(f"no such file: {raw}")
+    if p.stat().st_size > 20 * 1024 * 1024:
+        raise ToolError("that picture is over 20 MB: Lens takes smaller ones")
+    kind = mimetypes.guess_type(p.name)[0] or "image/png"
+    if not kind.startswith("image/"):
+        raise ToolError(f"{p.name} isn't a picture")
+    b.open("https://www.google.com/?hl=en")
+    data = base64.b64encode(p.read_bytes()).decode()
+    b.js(LENS_JS % (json.dumps(data), json.dumps(kind), json.dumps(p.name)), 30)
+    time.sleep(1.5)
+    b.settle(20)
+    try:                                       # Lens builds its results after the load: a little longer for them
+        for _ in range(16):
+            if (b.js("document.querySelectorAll('a[href^=\"http\"]').length", 4) or 0) > 15:
+                break
+            time.sleep(0.5)
+    except br.BrowserError:
+        pass
 
 
 def _origin(url: str) -> str:

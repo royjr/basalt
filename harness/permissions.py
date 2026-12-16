@@ -655,6 +655,67 @@ def catastrophic(command: str) -> str:
 
 NEVER = "never allowed, in any mode: this {why}. If the user truly wants it, they run it themselves in a terminal"
 
+# a file of this machine sent out to the web: asked first in every mode, Bypass included. A chat that wanted a link to a
+# picture once put the user's upload on four public file-sharing sites without asking (curl -F file=@... to 0x0.st,
+# catbox, ...): what goes there is public and stays.
+_UP_FLAGS = {"-F", "--form", "--form-string", "-T", "--upload-file", "--post-file", "--body-file"}
+_UP_DATA = ("-d", "--data", "--data-binary", "--data-raw", "--data-urlencode", "--json")
+
+
+def _near(url: str) -> bool:
+    """This machine or the local network, by name or address; a name that doesn't resolve counts as the web here."""
+    import ipaddress
+    import socket
+    host = (urlsplit(url).hostname or "").strip("[]").lower()
+    if host == "localhost" or host.endswith((".localhost", ".local", ".internal", ".lan", ".home.arpa", ".ts.net")):
+        return True
+    try:
+        addrs = {ai[4][0] for ai in socket.getaddrinfo(host, None)}
+    except (OSError, UnicodeError):
+        return False
+    return bool(addrs) and all(not ipaddress.ip_address(a.split("%")[0]).is_global for a in addrs)
+
+
+def upload_out(command: str) -> str:
+    """Why this command sends a local file to a host outside this machine and the local network, or ""."""
+    w = _words(command or "")
+    if not any(os.path.basename(x) in ("curl", "wget", "http", "https", "xh") for x in w):
+        return ""
+    sends = False
+    for i, x in enumerate(w):
+        nxt = w[i + 1] if i + 1 < len(w) else ""
+        if x in _UP_FLAGS or any(x.startswith(f + "=") for f in _UP_FLAGS if f.startswith("--")):
+            val = x.split("=", 1)[1] if x.startswith("--") and "=" in x else nxt
+            if x in ("-F", "--form") or x.startswith("--form="):
+                sends = sends or "@" in val or "<" in val
+            elif x != "--form-string":
+                sends = True
+        elif x in _UP_DATA or x.startswith(tuple(d + "=" for d in _UP_DATA if d.startswith("--"))):
+            val = x.split("=", 1)[1] if x.startswith("--") and "=" in x else nxt
+            sends = sends or val.startswith("@")
+        elif re.fullmatch(r"-[a-zA-Z]+", x) and len(x) > 2:  # short flags run together: -sT, -sF ..., -sd @x
+            if "T" in x[1:-1] or x.endswith("T"):
+                sends = True
+            elif x.endswith("F"):
+                sends = sends or "@" in nxt or "<" in nxt
+            elif x.endswith("d"):
+                sends = sends or nxt.startswith("@")
+        elif x.startswith("-F") and len(x) > 2:            # -Ffile=@x
+            sends = sends or "@" in x or "<" in x
+        elif x.startswith(("-d@", "-T")) and len(x) > 2:
+            sends = True
+        elif re.match(r"^[\w.-]+(:?=@|@)[^\s]", x) and os.path.basename(w[0]) in ("http", "https", "xh"):
+            sends = True                                    # httpie: field@file, field=@file
+    if not sends:
+        return ""
+    urls = re.findall(r"https?://[^\s'\"]+", command)
+    hosts = [u for u in urls if not _near(u)]
+    if urls and not hosts:
+        return ""                                           # only to this machine or the local network
+    where = ", ".join(dict.fromkeys(urlsplit(u).hostname or u for u in hosts)) or "a host it names some other way"
+    return (f"this sends a file from this machine to {where}. Anything put on the web like that may be public and stay "
+            "there, so it is asked first in every mode")
+
 
 def decide(mode: str, tool, inp: dict, cwd: str, sandboxed: bool = False, scratch: str = "", step: str = "everything",
            writable: list | tuple = (), own: list | tuple = ()) -> tuple[str, str]:
@@ -668,6 +729,8 @@ def decide(mode: str, tool, inp: dict, cwd: str, sandboxed: bool = False, scratc
     access._cur.own = [os.path.realpath(d) for d in own if d]
     if tool.name == "Bash" and (why := catastrophic(inp.get("command", ""))):
         return "deny", NEVER.format(why=why)
+    if tool.name == "Bash" and (why := upload_out(inp.get("command", ""))):
+        return ("deny" if normal(mode) == "plan" else "ask"), why
     try:
         if step != "everything" and (why := past_access(tool, inp, cwd, step, sandboxed)):
             if mode in ("bypass", "plan"):

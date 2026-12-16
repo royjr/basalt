@@ -617,7 +617,8 @@ def _relevance(q: str, r: tuple) -> float:
 def _search_all(q: str, n: int):
     """Every engine at once; their results merged, the most on-topic first, the off-topic left out when there's better."""
     import concurrent.futures as cf
-    engines = [e for e in (_searx, _ddg, _bing) if e is not _searx or os.environ.get("BASALT_SEARXNG")]
+    engines = [e for e in (_searx, _ddg, _bing) if (e is not _searx or os.environ.get("BASALT_SEARXNG"))
+               and not (e is _ddg and time.time() < _OFF["ddg"])]   # DuckDuckGo limiting us: not asked for a while
     errors, got = [], {}
     with cf.ThreadPoolExecutor(len(engines)) as ex:
         futs = {ex.submit(e, q, max(n, 10)): e.__name__.strip("_") for e in engines}
@@ -683,14 +684,15 @@ def _chrome_google(q, n):
     else:
         return []                           # never the moment Chrome asks to allow the agent: only once it's connected
     try:
-        b.call("Page.navigate", {"url": "https://www.google.com/search?hl=en&num=" + str(min(n, 20)) + "&q=" + urllib.parse.quote(q)})
+        b.call("Page.navigate", {"url": "https://www.google.com/search?hl=en&num=" + str(min(n, 20)) + "&q=" + urllib.parse.quote(q)}, 10)
         found = []
-        for _ in range(20):
+        end = time.time() + 8               # a background tab of a Chrome left alone answers slowly: not a minute of it
+        while time.time() < end:
             time.sleep(0.4)
             found = b.js("""[...document.querySelectorAll('#search a h3')].map(h => { const a = h.closest('a'),
                 box = h.closest('div.MjjYud, div.g, div[data-hveid]'); let sn = '';
                 if (box) { const d = box.querySelector('[data-sncf], .VwiC3b, [style*="-webkit-line-clamp"]'); sn = d ? d.innerText : ''; }
-                return [h.innerText, a.href, sn]; }).filter(r => r[1] && !r[1].startsWith('https://www.google.'))""") or []
+                return [h.innerText, a.href, sn]; }).filter(r => r[1] && !r[1].startsWith('https://www.google.'))""", 4) or []
             if found:
                 break
         return [tuple(r) for r in found][:n]
@@ -727,8 +729,16 @@ def _bing(q, n):
     return out
 
 
+_OFF = {"ddg": 0.0}
+
+
 def _ddg(q, n):
-    page = _get("https://html.duckduckgo.com/html/", urllib.parse.urlencode({"q": q}).encode())
+    try:
+        page = _get("https://html.duckduckgo.com/html/", urllib.parse.urlencode({"q": q}).encode())
+    except ToolError as e:
+        if "202" in str(e):                 # its "slow down" answer: asking again soon only gets the same, after a wait
+            _OFF["ddg"] = time.time() + 600
+        raise
     out = []
     for m in re.finditer(r'<a[^>]+class="result__a"[^>]+href="([^"]+)"[^>]*>(.*?)</a>(.*?)(?=<a[^>]+class="result__a"|$)', page, re.S):
         href, title, rest = m.groups()

@@ -736,10 +736,29 @@ class ExtBrowser(Browser):
             pass
 
 
-def get(sid: str) -> Browser:
+def kind_of(b) -> str:
+    """"yours" (a tab in the user's Chrome, signed in as them) or "fresh" (the headless one, signed in nowhere)."""
+    return "yours" if isinstance(b, ExtBrowser) or getattr(b, "mine", False) else "fresh"
+
+
+def yours_ready() -> str:
+    """The user's Chrome as the settings name it ("extension" or "chrome") when it can be used now, else ""."""
+    use = settings()["use"]
+    if use == "extension" and Ext.state()["connected"]:
+        return use
+    if use == "chrome":
+        return use
+    return ""
+
+
+def get(sid: str, want: str | None = None) -> Browser:
+    """The chat's browser. want: "fresh" or "yours" for an `open` that asks for one (the other kind, if open, is closed
+    first); None keeps whichever is open. A new one is the headless browser unless "yours" is asked for: a tab in the
+    user's Chrome sits in the background of a window they may be away from, where Chrome runs it slowly (seconds a step,
+    where the headless one takes a fraction), so it is for sites that need their account."""
     with _lock:
         b = _open.get(sid)
-        if b is not None and not b.alive():
+        if b is not None and (not b.alive() or (want and kind_of(b) != want)):
             _open.pop(sid, None)
             dead, b = b, None
         else:
@@ -754,6 +773,11 @@ def get(sid: str) -> Browser:
     use = settings()["use"]
     if use == "off":
         raise BrowserError("the browser is turned off in Settings > Browser")
+    if use in ("extension", "chrome") and want != "yours":
+        use = "fresh"
+    elif want == "yours" and not yours_ready():
+        raise BrowserError("the user's own Chrome isn't connected (Settings > Browser): open it without as_me, in the "
+                           "fresh browser, or ask the user to connect Chrome")
     nb = ExtBrowser() if use == "extension" else Browser(use)
     with _lock:
         b = _open.get(sid)
