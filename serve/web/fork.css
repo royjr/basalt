@@ -286,3 +286,13 @@ html.fork-in-view .top .nav a[aria-current]:not([data-fork-view]):hover { color:
 #hub .fm-spin:not(.inline) { position: sticky; top: 40px; display: block; margin: 0 auto -22px; left: auto; }
 /* a repo's files: its back arrow and name stay at the top while the files scroll under them */
 #hub .fm-files-head { position: sticky; top: 0; z-index: 3; background: var(--bg); padding: 0 0 10px; margin-bottom: 0; }
+/* On this machine: compact cards. Title and file name on one line, badges and size under them, less padding */
+.fm-card { padding: 10px 12px 10px 14px; gap: 6px; border-radius: 10px; }
+.fm-card .fm-head .fm-card-top { padding-top: 0; gap: 10px; }
+.fm-card .fm-title { display: flex; align-items: baseline; gap: 8px; min-width: 0; flex-direction: row; }
+.fm-card .fm-title > b { flex: none; }
+.fm-card .fm-title > .fm-small { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fm-card .fm-acts .fm-ib { width: 28px; height: 28px; }
+.fm-card .fm-badges.fm-meta { padding-left: 20px; }
+.fm-cards { gap: 8px; }
+@media (max-width: 640px) { .fm-card .fm-title { flex-direction: column; gap: 0; } }
