@@ -147,7 +147,7 @@ const FMModels = (function () {
       + `${long ? `<span class="dim"> · ${sp.runs} run${sp.runs > 1 ? "s" : ""} ${sp.same_gpu ? `on ${esc(sp.gpu)}` : "elsewhere"}</span>` : sp.same_gpu ? "" : `<span class="dim"> elsewhere</span>`}</span>`;
   }
   /* fit as a mark: ✓ fits, ! part in RAM (slower), ✕ too big; the words in its tooltip */
-  const FIT_MARK = { fits: '<path d="m4.5 10.5 3.5 3.5 7.5-8"/>', slower: '<path d="M10 4.5v7M10 15v.1"/>', "too big": '<path d="m6 6 8 8m0-8-8 8"/>' };
+  const FIT_MARK = { fits: '<path d="M4 10.5 8 14.5 16 5.5"/>', slower: '<path d="M10 3.5 18 17H2z"/><path d="M10 8.5v3.5M10 14.6v.1"/>', "too big": '<path d="m5 5 10 10m0-10L5 15"/>' };
   const fitMark = f => FIT_MARK[f] ? `<span class="fm-fit fm-fit-mark ${f.replace(" ", "")}" title="${fitText(f)}" aria-label="${fitText(f)}"><svg viewBox="0 0 20 20">${FIT_MARK[f]}</svg></span>` : "";
   const fitText = f => ({ fits: "fits your GPU", slower: "part in RAM: slower", "too big": "too big here", unknown: "" }[f] ?? f);
 
