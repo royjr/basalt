@@ -5522,22 +5522,20 @@ const BAgent = (function () {
   }
   // the menu's head: every model's usage, all time, at the prices set in the console's Pricing and totals dialog
   let USE = null;
-  function meUse(kind = "head") {
+  function meUse() {
     const s = USE?.server;
     const n = v => { v = +v || 0; return v >= 1e9 ? (v / 1e9).toFixed(2) + "B" : v >= 1e6 ? (v / 1e6).toFixed(1) + "M" : v >= 1e3 ? (v / 1e3).toFixed(1) + "K" : String(Math.round(v)); };
     const money = v => v >= 1000 ? "$" + Math.round(v).toLocaleString() : "$" + v.toFixed(2);
     const big = s ? (s.cost != null ? money(s.cost) : n(s.prompt)) : "…";
-    if (kind === "button") return `<b class="me-cost">${big}</b><small>${s ? `${n(s.prompt + s.written)} tokens` : "Usage"}</small>`;
-    return `<span class="me-t"><b class="me-cost">${big}</b><small>${s ? `${n(s.requests)} requests · ${n(s.prompt)} in · ${n(s.written)} out` : "Counting…"}</small></span>`;
+    return `<b class="me-cost">${big}</b><small>${s ? `${n(s.prompt + s.written)} tokens` : "Usage"}</small>`;
   }
   const drawUse = () => {
-    const b = $("#ag-me-name"); if (b) b.innerHTML = meUse("button");
-    const h = $("#me-use"); if (h) h.innerHTML = meUse();
+    const b = $("#ag-me-name"); if (b) b.innerHTML = meUse();
   };
   const loadUse = () => api("/agent/api/usage?server=1").then(d => { USE = d; drawUse(); }).catch(() => {});
   loadUse(); setInterval(loadUse, 60000);
   function drawMe() {
-    if (!USE) $("#ag-me-name").innerHTML = meUse("button");   // the button shows usage, not the name
+    if (!USE) $("#ag-me-name").innerHTML = meUse();   // the button shows usage, not the name
   }
   drawMe();
   // the name is kept on the server, for every device; this browser keeps a copy, to show it at once
@@ -5558,10 +5556,8 @@ const BAgent = (function () {
     if (open === undefined) open = m.hidden;
     m.hidden = !open; b.setAttribute("aria-expanded", open);
     if (!open) return;
-    loadUse();
     const row = (k, ic, t, extra = "") => `<button role="menuitem" data-me="${k}"><svg viewBox="0 0 20 20">${ME_IC[ic]}</svg>${t}${extra}</button>`;
-    m.innerHTML = `<div class="me-head me-use" data-me="usage" role="menuitem" tabindex="0" title="Usage of every model, all time"><span id="me-use">${meUse()}</span><svg class="me-edit" viewBox="0 0 16 16"><path d="m6 3.5 4.5 4.5L6 12.5"/></svg></div>
-      <hr>` + row("set", "set", "Settings") + row("voice", "voice", "Voice") + row("memory", "memory", "Memory") + row("routines", "routines", "Routines")
+    m.innerHTML = row("usage", "usage", "Usage") + row("set", "set", "Settings") + row("voice", "voice", "Voice") + row("memory", "memory", "Memory") + row("routines", "routines", "Routines")
       + `<hr>` + row("fails", "fails", "Failures", FAILS.fresh ? `<b class="dd-n fail-dot" title="${FAILS.fresh} new"></b>` : "")
       + (window.BTForkTheme ? `<hr><div class="me-theme"><svg viewBox="0 0 20 20" aria-hidden="true">${ME_IC.theme}</svg><span class="seg" role="group" aria-label="Theme">${[["dark", "Dark"], ["light", "Light"], ["system", "System"]].map(([k, t]) =>
           `<button data-me="theme" data-pick="${k}" aria-pressed="${BTForkTheme.pick() === k}">${t}</button>`).join("")}</span></div>` : "")
