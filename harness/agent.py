@@ -1415,7 +1415,7 @@ class Agent:
         try:
             from harness import browser as br
             if getattr(br._open.get(self.session.id), "held", False):
-                self.session.add("note", to_model=True, text=(
+                self.session.add("note", to_model=True, background="nudge", text=(   # for the model: not shown
                     "The user has taken over the browser and has control of it now. You can look (screenshot, snapshot, "
                     "find) but not click, type or go elsewhere until they press Hand back; if the request needs that, "
                     "say what you'd do and ask them to hand it back."))

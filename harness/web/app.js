@@ -1596,6 +1596,7 @@ const BAgent = (function () {
                                    "The agent service restarted (an update or a crash)"));
         if (e.background === "reaction" || e.background === "nudge" || e.background === "proc") return null;   // the chip / the command's own step says it; nudges are for the model
         if (/^the user interrupted your reply with a new message/.test(e.text || "")) return null;
+        if (/^The user has taken over the browser and has control of it now/.test(e.text || "")) return null;   // older: for the model
         if (/^that is \d+ (reads of .* in a row|\S+ calls in a row with the same arguments)/.test(e.text || "")) return null;   // older chats: the repeat warning, for the model   // for the model: your message shows it
         if (/^the command's cd to .* was not kept:/.test(e.text || "")) return null;   // older chats: for the model, now said in the command's result
         if (e.background === "subagent") {
