@@ -5568,7 +5568,7 @@ const BAgent = (function () {
   async function lbCheck() {                         // is a browser open in this chat? (cheap: no screenshot)
     const b = $("#ag-lb-btn"); if (!S.id) { b.hidden = true; return; }
     try { const r = await api(`/agent/api/sessions/${S.id}/browser`); b.hidden = !r.open; b.classList.toggle("on", !!LB.el);
-      if (!r.open && LB.el) lbClose(); pvSync(r.open); } catch (_) { b.hidden = true; pvSync(false); }
+      if (!r.open && LB.el) lbClose(); pvSync(r.open); pvPlace(); } catch (_) { b.hidden = true; pvSync(false); }
   }
   /* while the agent works in its browser, a small live picture of it at the foot of the chat; a tap opens the viewer */
   var PV = { el: null, sid: null, seen: 0, url: null, timer: 0, busy: false };
@@ -5583,7 +5583,7 @@ const BAgent = (function () {
     PV.sid = S.id; PV.seen = 0;
     const el = PV.el = frag(`<button type="button" class="bpv" title="The agent's browser: tap to watch or take over" aria-label="The agent's browser, live"><img alt=""><span class="bpv-url"></span></button>`);
     el.onclick = () => { pvSync(false); lbOpen(); };
-    $("#ag-log").append(el);
+    root.append(el); pvPlace();
     pvFrame();
   }
   async function pvFrame() {
@@ -5607,9 +5607,16 @@ const BAgent = (function () {
     PV.busy = false;
     if (PV.el === el) PV.timer = setTimeout(pvFrame, wait);
   }
-  // kept last in the chat as the steps come in
-  new MutationObserver(() => { const l = $("#ag-log"); if (PV.el && PV.el.parentNode === l && l.lastElementChild !== PV.el) l.append(PV.el); })
-    .observe($("#ag-log"), { childList: true });
+  function pvPlace() {                               // hung just under the Browser button, its right edge on the button's
+    const el = PV.el, b = $("#ag-lb-btn"); if (!el) return;
+    const r = b.getBoundingClientRect();
+    if (b.hidden || !r.width) { el.style.visibility = "hidden"; return; }
+    el.style.visibility = "";
+    el.style.top = `${Math.round(r.bottom + 6)}px`;
+    el.style.left = `${Math.round(Math.max(8, Math.min(r.right - el.offsetWidth, innerWidth - el.offsetWidth - 8)))}px`;
+  }
+  addEventListener("resize", pvPlace);
+  setInterval(pvPlace, 1000);                         // the header can change under it (a menu, the title's length)
   function lbBig(on) {                               // over everything, as a picture opens; still live, still takes over
     const m = LB.el; if (!m) return;
     m.classList.toggle("big", on);
